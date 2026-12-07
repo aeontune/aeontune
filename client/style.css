@@ -156,3 +156,7 @@ textarea:focus-visible {
 .muted {
   margin-top: 14px;
 }
+
+a {
+  color: #b6c8ed;
+}

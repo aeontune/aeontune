@@ -44,6 +44,7 @@ jobs:
         env:
           API_URL: ${{ vars.API_TEST_URL }}
           BASE_HREF: ./
+          PR_PREVIEW: 'true'
           COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           [[ "$API_URL" == https://api-test.aeontune.com ]]

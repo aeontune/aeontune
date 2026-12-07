@@ -1,4 +1,4 @@
-"""Build the Pages site using trusted landing files and static CI artifacts.
+"""Build the Pages site using the trusted production build and static CI artifacts.
 
 Do not execute PR code in this privileged workflow. Same-origin previews are
 pre-authentication development only; never publish them alongside live sessions.
@@ -102,8 +102,12 @@ def assemble():
     site = Path("pages-site")
     if site.exists():
         raise RuntimeError("Output directory already exists")
-    shutil.copytree("public-site", site)
+    production = Path("dist")
+    if not (production / "index.html").is_file() or not (production / "assets").is_dir():
+        raise RuntimeError("Production React build is missing")
+    shutil.copytree(production, site)
     links = []
+    published = {}
     if os.environ.get("PAGES_PREVIEWS_ENABLED") == "true":
         pages = gh_json(f"repos/{REPO}/pulls?state=open&base=main&per_page=100", paginate=True)
         for page in pages:
@@ -124,6 +128,7 @@ def assemble():
                     dest = target / filename
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     dest.write_bytes(data)
+                published[str(number)] = sha
                 links.append(
                     f'<li><a href="pr-{number}/">PR #{number}</a> — <code>{sha[:12]}</code> '
                     f'<a href="https://github.com/{REPO}/tree/{sha}">Source</a></li>'
@@ -133,10 +138,15 @@ def assemble():
         '<!doctype html><html lang="en"><meta charset="utf-8">'
         '<meta name="robots" content="noindex"><meta name="viewport" content="width=device-width">'
         '<title>AeonTune previews</title><h1>AeonTune development previews</h1>'
+        '<p><a href="/">Back to AeonTune</a></p>'
         '<p>Same-repository PR builds. Authentication and AI are not available yet.</p>'
         '<ul>' + "".join(links) + '</ul></html>\n', encoding="utf-8"
     )
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+            output.write("previews=" + json.dumps(published, separators=(",", ":")) + "\n")
     print(f"Assembled {len(links)} preview(s).")
+    return published
 
 
 if __name__ == "__main__":

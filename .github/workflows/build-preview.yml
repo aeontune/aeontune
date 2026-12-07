@@ -41,6 +41,7 @@ jobs:
         env:
           API_URL: ${{ vars.API_TEST_URL }}
           BASE_HREF: ./
+          PR_PREVIEW: 'true'
           COMMIT_SHA: ${{ steps.target.outputs.sha }}
         run: |
           [[ "$API_URL" == https://* ]]

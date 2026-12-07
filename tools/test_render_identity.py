@@ -25,12 +25,20 @@ if url == root:
         "type": "web_service",
         "suspended": "suspended" if state.exists() else "not_suspended",
     }))
-elif url == root + "/custom-domains?limit=100":
-    print(json.dumps([{"customDomain": {
+elif url == root + "/custom-domains/" + (
+    "api-test.aeontune.com" if target_id == "srv-testing" else "api.aeontune.com"
+):
+    if os.environ["MOCK_DOMAIN"] == "missing":
+        sys.exit(22)
+    domain = {
         "name": os.environ["MOCK_DOMAIN"],
         "verificationStatus": os.environ["MOCK_VERIFICATION"],
-        "server": {"id": target_id},
-    }}]))
+    }
+    if os.environ["MOCK_SERVER"] != "absent":
+        domain["server"] = {
+            "id": target_id if os.environ["MOCK_SERVER"] == "matching" else "srv-other"
+        }
+    print(json.dumps(domain))
 elif url == root + "/suspend" and "POST" in sys.argv:
     state.touch()
     print("{}")
@@ -40,7 +48,7 @@ else:
 
 
 class RenderIdentityTest(unittest.TestCase):
-    def invoke(self, target="test", domain="api-test.aeontune.com", verified="verified"):
+    def invoke(self, target="test", domain="api-test.aeontune.com", verified="verified", server="matching"):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             fake = root / "curl"
@@ -56,6 +64,7 @@ class RenderIdentityTest(unittest.TestCase):
                 "MOCK_ID": "srv-testing" if target == "test" else "srv-production",
                 "MOCK_DOMAIN": domain,
                 "MOCK_VERIFICATION": verified,
+                "MOCK_SERVER": server,
                 "MOCK_STATE": str(state),
             }
             result = subprocess.run(
@@ -76,6 +85,21 @@ class RenderIdentityTest(unittest.TestCase):
 
     def test_unverified_domain_is_rejected(self):
         result, suspended = self.invoke(verified="unverified")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(suspended)
+
+    def test_missing_optional_server_is_allowed(self):
+        result, suspended = self.invoke(server="absent")
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertTrue(suspended)
+
+    def test_conflicting_server_is_rejected(self):
+        result, suspended = self.invoke(server="conflicting")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(suspended)
+
+    def test_missing_domain_is_rejected(self):
+        result, suspended = self.invoke(domain="missing")
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(suspended)
 
