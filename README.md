@@ -1,0 +1,40 @@
+# AeonTune
+
+AI-assisted composition and arrangement for electronic music. Create a song from a prompt, edit individual notes and patterns, refine the arrangement with AI, audition it in the browser, and export MIDI to a DAW.
+
+**Status:** planning; no runnable application yet. AeonTune is a working name pending trademark clearance.
+
+## Scope
+
+Progressive House, Melodic House & Techno, and Trance. The first release includes full-song and loop-first workflows, a piano roll, drum step sequencer, chord editor, arrangement, high-quality preview sounds, a basic mixer and multitrack MIDI export. Enter original melodies directly in the piano roll. MIDI import is out of scope. Vocal synthesis and robotic speech are later research.
+
+## Architecture
+
+Follow the simple single-repository layout of [SCORCH](https://github.com/jussikinnula/scorch) and [Sirad Morse](https://github.com/sissiradistikilta/sirad-web-app).
+
+- `client/`: React, TypeScript, Vite, Web Audio.
+- `server/`: Node.js, TypeScript, Express, AI provider adapters.
+- `shared/`: portable project schema, composition engine, validation and API contracts.
+- `test/`: test helpers and integration fixtures.
+- `docs/`: product and engineering plans.
+- `assets/` (planned): approved instrument presets and sample manifests.
+
+Initial hosting: GitHub Pages for the non-commercial development frontend and Render for the API. Local combined mode and Docker deployment are planned. Commercial hosting must be moved to a suitable service before launch.
+
+## Documentation
+
+- [Product plan and milestones](docs/PLAN.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Project model](docs/PROJECT_MODEL.md)
+- [Music engine](docs/MUSIC_ENGINE.md)
+- [AI composer and API](docs/AI_COMPOSER.md)
+- [Audio engine](docs/AUDIO_ENGINE.md)
+- [User interface](docs/USER_INTERFACE.md)
+- [MIDI export](docs/MIDI_EXPORT.md)
+- [Vocal research](docs/VOCAL_ENGINE.md)
+- [Deployment](docs/DEPLOYMENT.md)
+- [Testing strategy](docs/TESTING.md)
+- [Licensing and commercial readiness](docs/LICENSING.md)
+- [Agent instructions](AGENTS.md)
+
+No license has been selected. Do not copy code or assets from other projects without checking their terms.
