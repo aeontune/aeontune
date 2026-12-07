@@ -17,6 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       ready: ${{ steps.target.outputs.ready }}
+      sha: ${{ steps.target.outputs.sha }}
+      previews: ${{ steps.assemble.outputs.previews }}
     steps:
       # Trusted main code only; PR artifacts are static untrusted bytes, never executed.
       - uses: actions/checkout@v4
@@ -55,6 +57,7 @@ jobs:
           [[ "$API_URL" == https://api.aeontune.com ]]
           npm run build:client
       - name: Assemble Pages site
+        id: assemble
         if: steps.target.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -79,3 +82,23 @@ jobs:
     steps:
       - uses: actions/deploy-pages@v4
         id: deployment
+
+  record-previews:
+    needs: [build, deploy]
+    if: github.ref == 'refs/heads/main' && needs.deploy.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      deployments: write
+      pull-requests: read
+    steps:
+      # Only the exact trusted main commit that assembled the deployed site.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.sha }}
+          persist-credentials: false
+      - name: Record published preview deployments
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISHED_PREVIEWS: ${{ needs.build.outputs.previews }}
+        run: python3 tools/record-preview-deployments.py

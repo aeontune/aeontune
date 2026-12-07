@@ -47,7 +47,8 @@ class PreviewTest(unittest.TestCase):
                 }), patch.object(publisher, "gh_json", side_effect=[[[pr]], pr]), patch.object(
                     publisher, "preview_files", return_value=publisher.unpack_preview(archive(), SHA)
                 ):
-                    publisher.assemble()
+                    published = publisher.assemble()
+                self.assertEqual(published, {"9": SHA})
                 self.assertIn("/assets/main.css", Path("pages-site/index.html").read_text())
                 self.assertTrue(Path("pages-site/assets/main.css").is_file())
                 self.assertTrue(Path("pages-site/pr-9/index.html").is_file())

@@ -5,6 +5,8 @@
 ### Added
 
 - Display the package version in the frontend header, with a six-character commit suffix in PR previews.
+- Record PR-specific GitHub deployment statuses after successful Pages publication.
+- Create immutable version tags after successful main CI.
 
 ### Fixed
 

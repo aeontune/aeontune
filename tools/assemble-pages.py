@@ -107,6 +107,7 @@ def assemble():
         raise RuntimeError("Production React build is missing")
     shutil.copytree(production, site)
     links = []
+    published = {}
     if os.environ.get("PAGES_PREVIEWS_ENABLED") == "true":
         pages = gh_json(f"repos/{REPO}/pulls?state=open&base=main&per_page=100", paginate=True)
         for page in pages:
@@ -127,6 +128,7 @@ def assemble():
                     dest = target / filename
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     dest.write_bytes(data)
+                published[str(number)] = sha
                 links.append(
                     f'<li><a href="pr-{number}/">PR #{number}</a> — <code>{sha[:12]}</code> '
                     f'<a href="https://github.com/{REPO}/tree/{sha}">Source</a></li>'
@@ -140,7 +142,11 @@ def assemble():
         '<p>Same-repository PR builds. Authentication and AI are not available yet.</p>'
         '<ul>' + "".join(links) + '</ul></html>\n', encoding="utf-8"
     )
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+            output.write("previews=" + json.dumps(published, separators=(",", ":")) + "\n")
     print(f"Assembled {len(links)} preview(s).")
+    return published
 
 
 if __name__ == "__main__":
