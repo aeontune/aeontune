@@ -1,0 +1,40 @@
+# Product plan
+
+## Vision
+
+An AI-assisted composition workstation for electronic music, not a finished-audio generator. Every generated note can be edited. The DAW remains the final production environment.
+
+## First release
+
+- Progressive House, Melodic House & Techno, Trance. Style profiles are defaults, not restrictions.
+- Generate a complete arrangement or develop an approved loop into a song. Inputs include BPM, key, instruments, duration, mood, chord progression, motifs, groove and section structure.
+- Full arrangement editor, piano roll, drum step sequencer, chord editor, transport, mixer, mute/solo and high-quality browser audition.
+- Write melodies from scratch by hand; lock motifs or tracks and ask AI to harmonize or arrange around them.
+- Prompt-based edits scoped to selections, sections, tracks or the whole song; preview proposed changes, undo/redo and alternatives. Branching is a candidate beyond simple revision history.
+- 808/909 kits provided by the owner; curated electronic bass, lead, pad, pluck, chord and arpeggio presets.
+- Type 1 MIDI and separate track MIDI files, section/pattern exports and a project bundle. DAW acceptance: Reason, REAPER, GarageBand and Renoise.
+- Local project persistence, import/export of native project format, no MIDI file import.
+
+## Later
+
+Investigate SoulX-Singer for sung vocals, speech synthesis, robotic voice and vocoder; export aligned WAV stems. Cloud project sync, collaboration, subscriptions and commercial deployment are separate decisions. No MIDI import is planned.
+
+## Milestones
+
+| Stage | Deliverable | Exit criteria |
+| --- | --- | --- |
+| 0.0.1 | Planning | Owner reviews scope, architecture and open decisions |
+| 0.1 | Foundation and core spike | CI, local shell, deterministic notes and arrangement, valid Type 1 MIDI playable in a target DAW |
+| 0.2 | Musical quality spike | Prompt produces coherent 8–16-bar loops and full arrangements in the three styles; listening review |
+| 0.3 | Audio preview | Owner kits, synth presets, stable transport and mixer; mobile/desktop browser tests |
+| 0.4 | Editors | Arrangement, piano roll, step sequencer, chords, undo/redo |
+| 0.5 | AI editing | Scoped transactional changes, locks, alternatives and history |
+| 0.9 | Release candidate | End-to-end workflow, DAW compatibility, secure hosted demo and self-hosted mode |
+| 1.0 | Personal-use release | Owner accepts musical quality and editing/export workflow |
+| Later | Vocal R&D and commercial readiness | Model/license evaluation, separate commercial hosting and security review |
+
+These are proposed milestones, not delivery commitments.
+
+## Open decisions
+
+Owner to confirm final product name and trademark clearance; exact synth DSP/preset scope; AI provider/model and budget; user authentication mechanism; project history/branching scope; initial custom domains; supported browser matrix; cloud storage and licensing. Musical references and acceptance examples are needed before tuning style profiles.

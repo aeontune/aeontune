@@ -1,0 +1,30 @@
+# Architecture
+
+Status: proposed baseline, not implementation.
+
+## Layout
+
+Use one npm root project, following SCORCH and Sirad Morse:
+
+```text
+client/             React views, editors, audio engine, local storage
+server/             Express API, authentication, AI orchestration
+shared/             pure music core, schema, commands, protocol, MIDI
+test/               fixtures, integration helpers
+tools/              maintenance and release scripts
+assets/             approved preset and kit manifests
+docs/               specifications and ADRs
+.github/workflows/  CI, frontend deploy, API deploy
+```
+
+React + TypeScript + Vite builds a static frontend; Express/Node serves a versioned JSON API. Use shared runtime schemas (Zod is a candidate), Vitest, Testing Library, ESLint and Prettier. Pin a supported Node LTS and dependency versions with a lockfile during implementation. Canvas is a candidate for dense timeline and piano roll rendering; accessible DOM controls surround it. Tone.js is a candidate for audio scheduling and synthesis, not a hard dependency decision.
+
+## Boundaries
+
+Browser owns the editable project, transport, playback, local persistence and MIDI export. Shared core owns deterministic transforms, command validation, tick math, harmony and compilation. Server owns AI keys, provider calls, quotas, authorization and request validation. AI returns typed proposals rather than arbitrary executable code. Project snapshots are sent only as needed and not persisted by default on the server.
+
+Browser -> HTTPS JSON API -> provider adapter -> LLM. Returned proposals are checked on server and applied atomically by the browser against the expected revision. Start with request/response; add SSE for progress or asynchronous jobs if necessary. No WebSocket requirement yet.
+
+Version project format independently from API protocol. Keep independently deployed clients and servers compatible within a documented version window. No mandatory external database in the first single-user local-first release. Future cloud storage and vocal workers are separate adapters.
+
+Hosting choices: static GitHub Pages (development/demo only), Render Express API, optional combined local server and Docker. No SSR or Next.js requirement. See DEPLOYMENT.md.

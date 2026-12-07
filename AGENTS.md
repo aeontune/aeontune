@@ -1,0 +1,17 @@
+# AGENTS.md
+
+Instructions for coding agents working on AeonTune. Read README.md and docs/PLAN.md first.
+
+- English everywhere: source, comments, UI, documentation and commit messages.
+- Keep the single npm project and client/server/shared split unless an ADR justifies changing it. Shared musical logic must run in both browser and Node without Node-only dependencies.
+- AI proposes musical edits; deterministic, validated transactions apply them. Never silently change locked tracks, notes or unrelated sections. User-entered notes are first-class data.
+- Use integer musical ticks and seeded randomness; audio timing is based on the AudioContext clock, never UI timers.
+- No MIDI import in the planned scope. Preserve MIDI export interoperability.
+- No provider keys, tokens, private project data or unlicensed samples in source, frontend builds or logs.
+- Follow the SCORCH script conventions: lint, format, typecheck, test and build before merge once implemented. Add regression tests for changed behavior; do not skip hooks or weaken checks.
+- Keep API and project schema versions explicit. Update documentation and migrations when contracts change; frontend and backend deploy independently.
+- Track actionable work in GitHub issues, update PLAN.md for scope and progress, and document significant decisions in docs/adr/. Use conventional English commits and PRs after the initial bootstrap.
+- Maintain CHANGELOG.md and increment package version for each merge once package.json exists. Do not select an open-source license without the owner's approval.
+- Never claim unrun tests passed. Do not provision paid services or publish private assets without approval.
+
+Current phase: planning only; implementation begins with the music-core proof of concept after owner review.
