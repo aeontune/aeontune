@@ -5,7 +5,11 @@ import type { Identity, LoginTransaction, SessionStore } from '../server/auth.js
 
 const FRONTEND = 'https://isolated-test.example';
 const CALLBACK = 'https://api-test.example/auth/google/callback';
-const identity: Identity = { subject: 'verified-subject', email: 'test@example.com', emailVerified: true };
+const identity: Identity = {
+  subject: 'verified-subject',
+  email: 'test@example.com',
+  emailVerified: true,
+};
 let server: Server | undefined;
 
 afterEach(async () => {
@@ -43,7 +47,7 @@ function mockStore(): SessionStore {
 }
 
 async function start(store = mockStore()) {
-  const verifyCallback = vi.fn(async (_url: URL, _tx: LoginTransaction) => identity);
+  const verifyCallback = vi.fn(async () => identity);
   const app = createApp({
     origins: [FRONTEND],
     auth: {
@@ -94,7 +98,9 @@ describe('authentication foundation (mock identity provider only)', () => {
     const response = await callback(login.cookie, login.state);
     expect(response.status).toBe(303);
     expect(response.headers.get('location')).toBe(FRONTEND + '/');
-    const header = response.headers.getSetCookie().find((c) => c.startsWith('__Host-aeontune-session='))!;
+    const header = response.headers
+      .getSetCookie()
+      .find((c) => c.startsWith('__Host-aeontune-session='))!;
     const session = header.split(';')[0];
     const result = await fetch(base + '/api/v1/session', { headers: { Cookie: session } });
     expect(result.headers.get('cache-control')).toBe('no-store');
@@ -106,10 +112,14 @@ describe('authentication foundation (mock identity provider only)', () => {
     });
     expect((await callback(login.cookie, login.state)).status).toBe(400);
     expect(verifyCallback).toHaveBeenCalledTimes(1);
-    expect((await fetch(base + '/api/v1/compose', {
-      method: 'POST',
-      headers: { Cookie: session },
-    })).status).toBe(503);
+    expect(
+      (
+        await fetch(base + '/api/v1/compose', {
+          method: 'POST',
+          headers: { Cookie: session },
+        })
+      ).status,
+    ).toBe(503);
   });
 
   it('rejects invalid state before calling the identity provider', async () => {
@@ -129,12 +139,15 @@ describe('authentication foundation (mock identity provider only)', () => {
     const { base, begin, callback } = await start();
     const login = await begin();
     const response = await callback(login.cookie, login.state);
-    const session = response.headers.getSetCookie()
-      .find((c) => c.startsWith('__Host-aeontune-session='))!.split(';')[0];
-    const logout = (origin: string) => fetch(base + '/auth/logout', {
-      method: 'POST',
-      headers: { Cookie: session, Origin: origin },
-    });
+    const session = response.headers
+      .getSetCookie()
+      .find((c) => c.startsWith('__Host-aeontune-session='))!
+      .split(';')[0];
+    const logout = (origin: string) =>
+      fetch(base + '/auth/logout', {
+        method: 'POST',
+        headers: { Cookie: session, Origin: origin },
+      });
     expect((await logout('https://other.example')).status).toBe(403);
     expect((await logout(FRONTEND)).status).toBe(204);
     const result = await fetch(base + '/api/v1/session', { headers: { Cookie: session } });
@@ -147,6 +160,8 @@ describe('authentication foundation (mock identity provider only)', () => {
     const login = await begin();
     const response = await callback(login.cookie, login.state);
     expect(response.status).toBe(401);
-    expect(response.headers.getSetCookie().some((c) => c.startsWith('__Host-aeontune-session='))).toBe(false);
+    expect(
+      response.headers.getSetCookie().some((c) => c.startsWith('__Host-aeontune-session=')),
+    ).toBe(false);
   });
 });
