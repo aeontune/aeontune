@@ -1,0 +1,47 @@
+name: Suspend closed PR test API
+on:
+  pull_request_target:
+    types: [closed]
+    branches: [main]
+permissions:
+  contents: read
+  pull-requests: read
+concurrency:
+  group: render-test-api
+  cancel-in-progress: false
+jobs:
+  cleanup:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Trusted default-branch code only. Never check out the PR here.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Check whether another open PR or main uses this SHA
+        id: target
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOSED_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          [[ "$CLOSED_SHA" =~ ^[0-9a-f]{40}$ ]]
+          if [[ "$(git rev-parse HEAD)" == "$CLOSED_SHA" ]]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          pages="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&per_page=100")"
+          if jq -e --arg sha "$CLOSED_SHA" 'any(.[][]; .head.sha == $sha)' <<< "$pages" >/dev/null; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Suspend only a matching live test deployment
+        if: steps.target.outputs.skip == 'false'
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
+          RENDER_TEST_SERVICE_ID: ${{ vars.RENDER_TEST_SERVICE_ID }}
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash tools/render-service.sh suspend-if-commit test

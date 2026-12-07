@@ -2,7 +2,7 @@
 # Called only by trusted workflows. Never run PR code with the Render management key.
 set -euo pipefail
 
-mode="${1:?deploy or suspend}"
+mode="${1:?deploy, suspend or suspend-if-commit}"
 target="${2:?production or test}"
 : "${RENDER_API_KEY:?Missing Render API key}"
 : "${RENDER_SERVICE_ID:?Missing production service ID}"
@@ -25,18 +25,41 @@ service="$(request "$api")"
 [[ "$(jq -er '.id' <<< "$service")" == "$id" ]]
 [[ "$(jq -er '.name' <<< "$service")" == "$name" ]] || { echo "Unexpected service name"; exit 1; }
 
+if [[ "$mode" == suspend-if-commit ]]; then
+  [[ "$target" == test ]] || { echo "Production suspension prohibited"; exit 1; }
+  : "${COMMIT_SHA:?Missing closed PR SHA}"
+  [[ "$COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]]
+  if [[ "$(jq -r '.suspended' <<< "$service")" == suspended ]]; then
+    echo "Test already suspended."; exit 0
+  fi
+  # Do not wake the free instance by calling its public version endpoint.
+  deploys="$(request "$api/deploys?limit=20")"
+  if ! jq -e --arg sha "$COMMIT_SHA" 'type == "array" and ([.[] | .deploy | select(.status == "live")] | length == 1) and any(.[]; .deploy.status == "live" and .deploy.commit.id == $sha) and all(.[]; .deploy.status | IN("live", "deactivated", "build_failed", "update_failed", "pre_deploy_failed", "canceled"))' <<< "$deploys" >/dev/null; then
+    echo "No exclusively matching live deployment; leaving test service untouched."; exit 0
+  fi
+  mode=suspend
+fi
+
 if [[ "$mode" == suspend ]]; then
   [[ "$target" == test ]] || { echo "Production suspension prohibited"; exit 1; }
   if [[ "$(jq -r '.suspended' <<< "$service")" != suspended ]]; then
     request -X POST "$api/suspend" >/dev/null
   fi
-  echo "Test service suspend requested."
-  exit 0
+  for i in {1..20}; do
+    service="$(request "$api")"
+    if [[ "$(jq -r '.suspended' <<< "$service")" == suspended ]]; then
+      echo "Test service suspended."; exit 0
+    fi
+    sleep 3
+  done
+  echo "Suspension not confirmed."; exit 1
 fi
 [[ "$mode" == deploy ]]
 : "${COMMIT_SHA:?Missing commit SHA}"
 [[ "$COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]]
-[[ "$url" == https://* ]] || { echo "Expected HTTPS API URL"; exit 1; }
+expected_url="https://api.aeontune.com"
+[[ "$target" != test ]] || expected_url="https://api-test.aeontune.com"
+[[ "${url%/}" == "$expected_url" ]] || { echo "Unexpected API URL"; exit 1; }
 if [[ "$(jq -r '.suspended' <<< "$service")" == suspended ]]; then
   [[ "$target" == test ]] || { echo "Production is suspended; resume manually"; exit 1; }
   request -X POST "$api/resume" >/dev/null
@@ -65,7 +88,10 @@ done
 for i in {1..12}; do
   if curl --fail --silent --show-error --max-time 20 "${url%/}/health" | jq -e '.status == "ok"' >/dev/null &&
      curl --fail --silent --show-error --max-time 20 "${url%/}/version" | jq -e --arg sha "$COMMIT_SHA" --arg name "$name" '.commitSha == $sha and .serviceName == $name and .apiVersion == 1' >/dev/null; then
-    echo "Verified $target health, commit and service identity."
+    curl --fail --silent --show-error --max-time 20 "${url%/}/api/v1/capabilities" | jq -e '.apiVersion == 1 and .ai == false' >/dev/null
+    code="$(curl --silent --show-error --max-time 20 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "${url%/}/api/v1/compose")"
+    [[ "$code" == 503 ]] || { echo "AI security gate not confirmed"; exit 1; }
+    echo "Verified $target health, commit, service identity and disabled AI."
     exit 0
   fi
   sleep 10

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.1 – 2026-12-07
+
+### Added
+
+- Private CI preview builds for verified same-repository pull requests.
+- Reviewed commit pinning for test API deployments and conditional cleanup of closed PR deployments.
+- Deployment smoke checks for the disabled AI gate and a standalone public landing page.
+
+### Security
+
+- Public Pages publication is limited to the landing page until authentication and security acceptance.
+
 ## 0.1.0 – 2026-12-07
 
 ### Added

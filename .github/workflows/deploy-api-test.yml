@@ -11,6 +11,10 @@ on:
         description: Same-repository PR number (0 = main; ignored for suspend)
         type: number
         default: 0
+      expected_sha:
+        description: Reviewed exact PR head SHA (required for PR deploy; blank for main or suspend)
+        type: string
+        required: false
 permissions:
   contents: read
   pull-requests: read
@@ -33,6 +37,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ inputs.pull_request }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
           REPO: ${{ github.repository }}
         run: |
           [[ "$PR" =~ ^[0-9]+$ ]]
@@ -42,6 +47,7 @@ jobs:
           else
             data="$(gh api "repos/$REPO/pulls/$PR")"
             sha="$(jq -er --arg repo "$REPO" 'select(.state == "open" and .head.repo.full_name == $repo and .base.ref == "main") | .head.sha' <<< "$data")"
+            [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ && "$EXPECTED_SHA" == "$sha" ]] || { echo "Reviewed PR SHA is required and must match the current head"; exit 1; }
             event=pull_request
           fi
           [[ "$sha" =~ ^[0-9a-f]{40}$ ]]

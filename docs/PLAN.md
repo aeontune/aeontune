@@ -29,8 +29,9 @@ Investigate SoulX-Singer for sung vocals, speech synthesis, robotic voice and vo
 | --- | --- | --- |
 | 0.0.1 | Planning | Owner reviews scope, architecture and open decisions |
 | 0.1 | Foundation and core spike | CI, local shell, deterministic notes and arrangement, valid Type 1 MIDI playable in a target DAW |
-| 0.1.x | Authentication and security | Google login, server-side beta authorization, quotas, frontend/backend security review, mock AI acceptance and owner approval before live AI |
-| 0.2 | Musical quality spike | Prompt produces coherent 8–16-bar loops and full arrangements in the three styles; listening review |
+| 0.1.1 | Deployment infrastructure | Private previews, verified deploys and isolated test cleanup; public workspace stays gated |
+| 0.2 | Authentication and security | Google login, server-side beta authorization, quotas, frontend/backend security review, mock AI acceptance and owner approval before live AI |
+| 0.2.x | Musical quality spike | Prompt produces coherent 8–16-bar loops and full arrangements in the three styles; listening review |
 | 0.3 | Audio preview | Owner kits, synth presets, stable transport and mixer; mobile/desktop browser tests |
 | 0.4 | Editors | Arrangement, piano roll, step sequencer, chords, undo/redo |
 | 0.5 | AI editing | Scoped transactional changes, locks, alternatives and history |

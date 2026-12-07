@@ -1,4 +1,4 @@
-name: Deploy frontend
+name: Deploy frontend landing page
 on:
   workflow_dispatch:
 permissions:
@@ -14,20 +14,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
       - run: npm ci
       - run: npm audit --audit-level=high
       - run: npm run lint && npm run typecheck && npm test && npm run format
-      - run: npm run build:client
-        env:
-          API_URL: ${{ vars.API_URL }}
-          BASE_HREF: ${{ vars.BASE_HREF || '/aeontune/' }}
+      # Public workspace publication is forbidden until SECURITY.md is satisfied.
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: public-site
   deploy:
     needs: build
     if: github.ref == 'refs/heads/main'

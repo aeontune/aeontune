@@ -1,6 +1,6 @@
 # Deployment
 
-Initial hosting: GitHub Pages for non-commercial development and two separate Render web services. The owner is preparing the services. No provisioning or DNS changes are performed by the repository.
+Initial hosting: GitHub Pages for non-commercial development and two separate Render web services. The owner provisioned both services and confirmed successful deployments and all GET smoke endpoints for 0.1.0 on 2026-12-07. No provisioning or DNS changes are performed by the repository.
 
 ## Local development
 
@@ -41,15 +41,16 @@ Configure each service's NODE_VERSION (22.23.5) and ALLOWED_ORIGINS (production 
 
 - CI checks npm ci, audit, lint, typecheck, tests, build and formatting.
 - Deploy API: manually run from main after successful CI for that exact SHA. Checks production service identity and deploys the SHA. Polls until live, then verifies /health and /version.
-- Deploy or suspend test API: manually run from main. Set operation deploy and a same-repository open PR number, or 0 to test main. Requires a successful CI run for the exact target. Resumes test if suspended, deploys the commit and verifies /health plus /version. Set operation suspend to stop it. Shared concurrency prevents overlapping test-service operations; one PR at a time. Never suspend production. Resume may temporarily start the previously deployed version before the new deploy succeeds. If deploy fails, do not assume the previous version is suitable.
-- Build PR frontend preview: creates a private Actions build artifact using API_TEST_URL and the verified PR SHA. It never uses production API credentials or publishes to Pages. Serve the artifact locally over HTTP for now. Hosted PR preview paths and cleanup are a subsequent task.
-- Deploy frontend: manual production Pages deployment from main, after checks. GitHub Pages settings and domain must be configured first.
+- Deploy or suspend test API: manually run from main. Set operation deploy and a same-repository open PR number plus its exact reviewed head SHA, or 0 to test main. The approved SHA must match the current PR head. Requires a successful CI run for the exact target. Resumes test if suspended, deploys the commit and verifies /health plus /version. Set operation suspend to stop it. Shared concurrency prevents overlapping test-service operations; one PR at a time. Never suspend production. Resume may temporarily start the previously deployed version before the new deploy succeeds. If deploy fails, do not assume the previous version is suitable.
+- Build PR frontend preview: creates a private Actions build artifact using API_TEST_URL and the verified PR SHA. It never uses production API credentials or publishes to Pages. Serve the artifact locally over HTTP for now. CI now also automatically builds private artifacts after successful checks for same-repository PRs. Hosted PR previews remain blocked until a separate origin and hosting are selected.
+- Deploy frontend landing page: manually publishes only public-site/, without the workspace or AI. Configure Pages source as GitHub Actions and custom domain www.aeontune.com. Do not publish without owner approval and applicable licensing clearance.
+- Suspend closed PR test API: trusted main workflow runs on same-repository PR close, never checks out PR code, and suspends only if the live deployment is the exact closed PR head, no deploy is in progress, and no open PR or main uses that SHA. If uncertain (including an older deployed PR revision), leave the service untouched and use manual suspend.
 
-The management script checks the IDs are different and verifies service names before modifying either. Only workflows from main receive management credentials. Do not use pull_request_target to execute PR code with secrets. Before testing a PR in the browser, confirm that /version on the test backend returns its exact SHA. Do not deploy fork PRs to Render with secrets. Suspend test when finished; suspension is manual initially to avoid shutting down a service currently used by another PR.
+The management script checks the IDs are different and verifies service names before modifying either. Only workflows from main receive management credentials. Do not use pull_request_target to execute PR code with secrets. Before testing a PR in the browser, confirm that /version on the test backend returns its exact SHA. Do not deploy fork PRs to Render with secrets. Suspend test when finished. Conditional PR-close cleanup is best effort, not an idle timer. All managed test operations share a concurrency group; do not operate the service concurrently from the Render dashboard.
 
-## First smoke test
+## Smoke test
 
-After merge and green CI, deploy test with pull_request=0. Verify /health -> status ok, /version -> apiVersion 1, serviceName aeontune-api-test and expected SHA. Verify capabilities reports AI disabled and compose always refuses requests without contacting a provider. Production health/version smoke tests may follow. Do not publish the unauthenticated workspace as a beta; public frontend and live AI require the SECURITY.md gate.
+After merge and green CI, deploy test with pull_request=0. Verify /health -> status ok, /version -> apiVersion 1, serviceName aeontune-api-test and expected SHA. Verify capabilities reports AI disabled and compose returns 503; the deployment script now checks both automatically. Production health/version smoke tests may follow. Do not publish the unauthenticated workspace as a beta; workspace publication and live AI require the SECURITY.md gate. Only the standalone landing page may be published before then.
 
 ## Pages and licensing
 
