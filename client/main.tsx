@@ -82,7 +82,7 @@ function App() {
       <header>
         <div>
           <h1>AeonTune</h1>
-          <p>Composition studio · Foundation 0.1.2</p>
+          <p>Composition studio · Foundation 0.1.3</p>
         </div>
         <span className="tag">Prototype</span>
       </header>
@@ -230,4 +230,45 @@ function App() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<App />);
+function SessionGate() {
+  const [status, setStatus] = useState('Checking session…');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function check() {
+      try {
+        const response = await fetch(__API_URL__ + '/api/v1/session', {
+          credentials: 'omit',
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error('Session unavailable');
+        if (!controller.signal.aborted) {
+          setStatus('Google sign-in is required. Authentication is not available yet.');
+        }
+      } catch {
+        if (!controller.signal.aborted) setStatus('Sign-in service unavailable.');
+      }
+    }
+    void check();
+    return () => controller.abort();
+  }, []);
+
+  return (
+    <main>
+      <h1>AeonTune</h1>
+      <p>Electronic music composition and arrangement.</p>
+      <section>
+        <h2>Sign-in required</h2>
+        <p role="status">{status}</p>
+        <p>AI is disabled. Local development remains available.</p>
+        <p>
+          Build: <code>{__BUILD_SHA__ || 'local'}</code>
+        </p>
+        <a href="https://github.com/aeontune/aeontune">Source code</a>
+      </section>
+    </main>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(import.meta.env.DEV ? <App /> : <SessionGate />);

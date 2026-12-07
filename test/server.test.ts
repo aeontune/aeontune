@@ -33,6 +33,9 @@ describe('API security gate', () => {
   it('reports health and refuses unconfigured AI', async () => {
     const url = await start(false);
     expect(await (await fetch(url + '/health')).json()).toEqual({ status: 'ok' });
+    const session = await fetch(url + '/api/v1/session');
+    expect(session.headers.get('cache-control')).toBe('no-store');
+    expect(await session.json()).toEqual({ authenticated: false, loginAvailable: false });
     expect(await (await fetch(url + '/version')).json()).toEqual({
       apiVersion: 1,
       commitSha: 'test-commit',
