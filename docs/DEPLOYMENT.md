@@ -22,7 +22,7 @@ Client 4200, API 4201. Use Node from .nvmrc and npm 10. Run npm ci after the ver
 | Start command | npm start | Same |
 | Health check | /health | /health |
 
-render.yaml is a reference blueprint for new services. Do not use it to create duplicates of existing manually configured services. Keep environment variables and credentials separate. The test service must not have production credentials or data. Leave OPENAI_API_KEY and OPENAI_MODEL unset initially on test so AI is disabled; only configure a separate budget-limited test key when real AI testing is required.
+render.yaml is a reference blueprint for new services. Do not use it to create duplicates of existing manually configured services. Keep environment variables and credentials separate. The test service must not have production credentials or data. Keep live AI disabled in both environments until the SECURITY.md release gate is met. Leave OPENAI_API_KEY and OPENAI_MODEL unset or remove previously configured keys until approval; a separate budget-limited test key is required for later live testing.
 
 ## GitHub Actions settings
 
@@ -35,7 +35,7 @@ render.yaml is a reference blueprint for new services. Do not use it to create d
 | RENDER_API_KEY | Secret | Key authorized to read and deploy both services and resume/suspend the test service |
 | BASE_HREF | Optional variable | / for custom domain; /aeontune/ for project Pages |
 
-Configure each service's NODE_VERSION (22.23.5), ALLOWED_ORIGINS (exact trusted frontend origins), and distinct strong AEONTUNE_ACCESS_TOKEN. OPENAI_API_KEY and OPENAI_MODEL are server-side only. PORT is injected by Render. Do not put credentials in frontend builds. CORS is not authentication.
+Configure each service's NODE_VERSION (22.23.5) and ALLOWED_ORIGINS (production frontend is https://www.aeontune.com; apex redirects to www). The shared AEONTUNE_ACCESS_TOKEN is retired. Google OAuth and session configuration will be specified during the authentication milestone. OPENAI_API_KEY and OPENAI_MODEL are server-side only. PORT is injected by Render. Do not put credentials in frontend builds. CORS is not authentication.
 
 ## Workflows
 
@@ -49,7 +49,7 @@ The management script checks the IDs are different and verifies service names be
 
 ## First smoke test
 
-After merge and green CI, deploy test with pull_request=0. Verify /health -> status ok, /version -> apiVersion 1, serviceName aeontune-api-test and expected SHA. Verify capabilities reports AI disabled until separately configured, and the compose endpoint refuses unauthorized requests. Then deploy production, test its version, and publish the frontend when authorized.
+After merge and green CI, deploy test with pull_request=0. Verify /health -> status ok, /version -> apiVersion 1, serviceName aeontune-api-test and expected SHA. Verify capabilities reports AI disabled and compose always refuses requests without contacting a provider. Production health/version smoke tests may follow. Do not publish the unauthenticated workspace as a beta; public frontend and live AI require the SECURITY.md gate.
 
 ## Pages and licensing
 

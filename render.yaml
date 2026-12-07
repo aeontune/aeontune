@@ -15,12 +15,7 @@ services:
         value: 22.23.5
       - key: ALLOWED_ORIGINS
         sync: false
-      - key: AEONTUNE_ACCESS_TOKEN
-        generateValue: true
-      - key: OPENAI_API_KEY
-        sync: false
-      - key: OPENAI_MODEL
-        sync: false
+      # Live AI disabled pending Google login and security approval.
   - type: web
     name: aeontune-api-test
     runtime: node
@@ -36,6 +31,4 @@ services:
         value: 22.23.5
       - key: ALLOWED_ORIGINS
         sync: false
-      - key: AEONTUNE_ACCESS_TOKEN
-        generateValue: true
-      # Real AI calls disabled until separate test credentials are configured.
+      # Live AI disabled pending Google login and security approval.

@@ -25,6 +25,10 @@ Initial hosting: GitHub Pages for the non-commercial development frontend and tw
 
 Use Node 22 and npm 10. See [Foundation setup and limitations](docs/FOUNDATION.md). Run `npm install` once to create the lockfile, then `npm run dev` (client 4200, server 4201). The offline composer works without an API key.
 
+## Beta access and security
+
+The hosted workspace will require Google sign-in. All authenticated users may use non-AI features; AI operations are restricted to owner-approved beta testers. Live AI is disabled until the security release gate in [SECURITY.md](docs/SECURITY.md) is met. The current offline prototype is for local development, not a public beta.
+
 ## Documentation
 
 - [Product plan and milestones](docs/PLAN.md)
@@ -37,6 +41,7 @@ Use Node 22 and npm 10. See [Foundation setup and limitations](docs/FOUNDATION.m
 - [MIDI export](docs/MIDI_EXPORT.md)
 - [Vocal research](docs/VOCAL_ENGINE.md)
 - [Deployment](docs/DEPLOYMENT.md)
+- [Security and beta access](docs/SECURITY.md)
 - [Testing strategy](docs/TESTING.md)
 - [Licensing and commercial readiness](docs/LICENSING.md)
 - [Agent instructions](AGENTS.md)
