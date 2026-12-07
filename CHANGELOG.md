@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.4 – 2026-12-07
+
+### Fixed
+
+- Retrieve the exact Render custom domain by name from the selected service; report safe identity and verification metadata.
+- Accept an omitted optional server field on the scoped endpoint, but reject conflicting IDs, missing domains and unverified domains.
+
 ## 0.1.3 – 2026-12-07
 
 ### Added

@@ -82,7 +82,7 @@ function App() {
       <header>
         <div>
           <h1>AeonTune</h1>
-          <p>Composition studio · Foundation 0.1.3</p>
+          <p>Composition studio · Foundation 0.1.4</p>
         </div>
         <span className="tag">Prototype</span>
       </header>

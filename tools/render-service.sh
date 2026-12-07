@@ -26,8 +26,18 @@ service="$(request "$api")"
 name="$(jq -er '.name | select(type == "string" and length > 0)' <<< "$service")"
 [[ "$(jq -er '.type' <<< "$service")" == web_service ]] || { echo "Unexpected service type"; exit 1; }
 # Display names are not stable identifiers. Confirm the verified domain belongs to the exact ID.
-domains="$(request "$api/custom-domains?limit=100")"
-jq -e --arg domain "$domain" --arg id "$id" 'type == "array" and any(.[]; .customDomain.name == $domain and .customDomain.verificationStatus == "verified" and .customDomain.server.id == $id)' <<< "$domains" >/dev/null || { echo "Expected verified custom domain not found: $domain"; exit 1; }
+# The single-domain endpoint is scoped to the validated service ID.
+# Its server field is optional. If returned, its ID must agree.
+if ! domain_info="$(request "$api/custom-domains/$domain")"; then
+  echo "Could not retrieve $domain for the selected service. Check Render Custom Domains."
+  exit 1
+fi
+echo "Domain metadata (name, verification status, server ID):"
+jq -c '{name, verificationStatus, serverId: .server.id}' <<< "$domain_info"
+jq -e --arg domain "$domain" --arg id "$id" '
+  type == "object" and .name == $domain and .verificationStatus == "verified"
+  and (.server.id == null or .server.id == $id)
+' <<< "$domain_info" >/dev/null || { echo "Domain identity or verification mismatch: $domain"; exit 1; }
 echo "Verified $target service identity: $name ($domain)"
 
 if [[ "$mode" == reconcile-closed ]]; then
