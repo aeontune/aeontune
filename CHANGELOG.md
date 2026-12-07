@@ -8,7 +8,7 @@
 
 ### Security
 
-- Hosted login and live AI remain disabled. Test and production database provisioning and frontend origin isolation remain pending.
+- Hosted login and live AI remain disabled. Backend database configuration and frontend origin isolation remain pending.
 
 ## 0.1.6 – 2026-12-07
 

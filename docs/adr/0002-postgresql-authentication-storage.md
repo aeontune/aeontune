@@ -1,8 +1,8 @@
 # ADR 0002 — PostgreSQL authentication storage
 
-Status: implemented in v0.1.7 with hosted provisioning and activation pending.
+Status: implemented in v0.1.7 with hosted database integration and activation pending.
 
-Use PostgreSQL 17 for durable authentication data. The database is independent of the web service filesystem and supports concurrent instances of the API. Production and test must use separate databases and credentials. This decision covers authentication storage. The hosting provider, service plan, backup policy and database operations are separate deployment decisions.
+Use PostgreSQL 17 for durable authentication data. The database is independent of the web service filesystem and supports concurrent instances of the API. For initial hosting, the test and production databases may share one Render PostgreSQL instance. Give each backend its own runtime role and grant it access only to its own database. The environments share instance capacity, maintenance and availability.
 
 The initial migration creates users keyed by the verified Google subject, short-lived login transactions and sessions. The session table references the durable user row. Both cookie identifiers are stored as SHA-256 digests. The login table also contains the state, nonce and PKCE verifier needed for the exchange. Restrict its access and purge expired data. Google tokens are discarded.
 
