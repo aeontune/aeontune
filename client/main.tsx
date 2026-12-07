@@ -73,7 +73,7 @@ function App() {
 
   function download() {
     const bytes = exportMidi(song);
-    const url = URL.createObjectURL(new Blob([bytes], { type: 'audio/midi' }));
+    const url = URL.createObjectURL(new Blob([new Uint8Array(bytes).buffer], { type: 'audio/midi' }));
     const anchor = document.createElement('a');
     anchor.href = url;
     anchor.download = (song.brief.title.replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '') || 'aeontune') + '.mid';

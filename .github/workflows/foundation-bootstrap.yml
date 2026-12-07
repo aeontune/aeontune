@@ -1,0 +1,78 @@
+# Temporary one-time bootstrap for the trusted foundation branch.
+# Delete this workflow once the generated lockfile and formatted files are committed.
+name: Foundation bootstrap
+on:
+  push:
+    branches: [feat/foundation]
+permissions:
+  contents: read
+concurrency:
+  group: foundation-bootstrap
+  cancel-in-progress: true
+jobs:
+  prepare:
+    if: github.repository == 'aeontune/aeontune'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Generate lockfile and format
+        run: |
+          npm install
+          npm run format:fix
+          mkdir -p /tmp/foundation-output
+          git ls-files -m -z | xargs -0 -r cp --parents -t /tmp/foundation-output/
+          cp package-lock.json /tmp/foundation-output/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: foundation-generated-files
+          path: /tmp/foundation-output/
+          include-hidden-files: true
+          retention-days: 7
+      - run: npm audit --audit-level=high
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm run format
+  commit-generated-files:
+    needs: prepare
+    if: github.repository == 'aeontune/aeontune' && github.ref == 'refs/heads/feat/foundation'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/foundation
+      - uses: actions/download-artifact@v4
+        with:
+          name: foundation-generated-files
+          path: /tmp/foundation-output
+      - name: Commit only approved generated files
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test ! -f package-lock.json
+          cp /tmp/foundation-output/package-lock.json package-lock.json
+          # Never copy executable workflow files or new files from the artifact.
+          while IFS= read -r -d '' file; do
+            case "$file" in
+              client/*|server/*|shared/*|test/*|package.json|tsconfig*.json|vite.config.ts|eslint.config.js|index.html|render.yaml|.prettierrc.json)
+                if [ -f "/tmp/foundation-output/$file" ]; then
+                  cp "/tmp/foundation-output/$file" "$file"
+                fi
+                ;;
+            esac
+          done < <(git ls-files -z)
+          git add package-lock.json
+          git add -u
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: commit verified lockfile and formatting"
+          git push origin HEAD:feat/foundation

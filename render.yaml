@@ -10,7 +10,7 @@ services:
     healthCheckPath: /health
     envVars:
       - key: NODE_VERSION
-        value: 22.16.0
+        value: 22.23.5
       - key: ALLOWED_ORIGINS
         sync: false
       - key: AEONTUNE_ACCESS_TOKEN

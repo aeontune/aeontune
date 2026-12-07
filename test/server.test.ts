@@ -14,7 +14,12 @@ async function start(configured: boolean) {
     origins: [],
     ...(configured ? { accessToken: 'test-token', apiKey: 'fake-key', model: 'fake-model' } : {}),
   }, async () => DEFAULT_BRIEF);
-  await new Promise<void>((resolve) => { server = app.listen(0, '127.0.0.1', resolve); });
+  await new Promise<void>((resolve, reject) => {
+    server = app.listen(0, '127.0.0.1', (error) => {
+      if (error) reject(error);
+      else resolve();
+    });
+  });
   const address = server!.address();
   if (!address || typeof address === 'string') throw new Error('No test address');
   return 'http://127.0.0.1:' + address.port;
