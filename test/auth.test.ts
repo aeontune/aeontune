@@ -13,6 +13,7 @@ const identity: Identity = {
 let server: Server | undefined;
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   if (server) {
     await new Promise<void>((resolve, reject) =>
       server!.close((error) => (error ? reject(error) : resolve())),
@@ -49,7 +50,7 @@ function mockStore(): SessionStore {
 async function start(store = mockStore()) {
   const verifyCallback = vi.fn(async () => identity);
   const app = createApp({
-    origins: [FRONTEND],
+    origins: [FRONTEND, 'https://other.example'],
     auth: {
       frontendOrigin: FRONTEND,
       callbackUrl: CALLBACK,
@@ -85,9 +86,9 @@ async function start(store = mockStore()) {
     const state = new URL(response.headers.get('location')!).searchParams.get('state')!;
     return { cookie, state };
   }
-  async function callback(cookie: string, state: string) {
+  async function callback(cookie: string, state: string, session?: string) {
     return fetch(base + '/auth/google/callback?code=mock&state=' + state, {
-      headers: { Cookie: cookie },
+      headers: { Cookie: session ? cookie + '; ' + session : cookie },
       redirect: 'manual',
     });
   }
@@ -159,12 +160,90 @@ describe('authentication foundation (mock identity provider only)', () => {
 
   it('rejects a failed provider verification', async () => {
     const { begin, callback, verifyCallback } = await start();
-    verifyCallback.mockRejectedValueOnce(new Error('Invalid token'));
+    verifyCallback.mockRejectedValueOnce(new Error('mock-sensitive-provider-details'));
     const login = await begin();
     const response = await callback(login.cookie, login.state);
     expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: 'Google sign-in failed' });
     expect(
       response.headers.getSetCookie().some((c) => c.startsWith('__Host-aeontune-session=')),
     ).toBe(false);
+  });
+
+  it('only allows the configured frontend to make credentialed CORS requests', async () => {
+    const { base } = await start();
+    const lookup = (origin: string) =>
+      fetch(base + '/api/v1/session', { headers: { Origin: origin } });
+    const trusted = await lookup(FRONTEND);
+    expect(trusted.headers.get('access-control-allow-origin')).toBe(FRONTEND);
+    expect(trusted.headers.get('access-control-allow-credentials')).toBe('true');
+    const otherAllowedOrigin = await lookup('https://other.example');
+    expect(otherAllowedOrigin.headers.get('access-control-allow-origin')).toBe(
+      'https://other.example',
+    );
+    expect(otherAllowedOrigin.headers.has('access-control-allow-credentials')).toBe(false);
+    const rejected = await lookup('https://outside.example');
+    expect(rejected.headers.has('access-control-allow-origin')).toBe(false);
+  });
+
+  it('consumes a login only once when two callbacks arrive concurrently', async () => {
+    const { begin, callback, verifyCallback } = await start();
+    const login = await begin();
+    const responses = await Promise.all([
+      callback(login.cookie, login.state),
+      callback(login.cookie, login.state),
+    ]);
+    expect(responses.map(({ status }) => status).sort()).toEqual([303, 400]);
+    expect(verifyCallback).toHaveBeenCalledTimes(1);
+  });
+
+  it('expires a login transaction after ten minutes', async () => {
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+    const { begin, callback, verifyCallback } = await start();
+    const login = await begin();
+    clock.mockReturnValue(now + 10 * 60 * 1000);
+    expect((await callback(login.cookie, login.state)).status).toBe(400);
+    expect(verifyCallback).not.toHaveBeenCalled();
+  });
+
+  it('rotates the session on sign-in and expires it after eight hours', async () => {
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+    const { base, begin, callback } = await start();
+    const signIn = async (previousSession?: string) => {
+      const login = await begin();
+      const response = await callback(login.cookie, login.state, previousSession);
+      expect(response.status).toBe(303);
+      return response.headers
+        .getSetCookie()
+        .find((value) => value.startsWith('__Host-aeontune-session='))!
+        .split(';')[0];
+    };
+    const lookup = async (session: string) => {
+      const response = await fetch(base + '/api/v1/session', { headers: { Cookie: session } });
+      return response.json();
+    };
+    const original = await signIn();
+    const rotated = await signIn(original);
+    expect(rotated).not.toBe(original);
+    expect(await lookup(original)).toMatchObject({ authenticated: false });
+    expect(await lookup(rotated)).toMatchObject({ authenticated: true, user: identity });
+    clock.mockReturnValue(now + 8 * 60 * 60 * 1000);
+    expect(await lookup(rotated)).toMatchObject({ authenticated: false });
+  });
+
+  it('handles a login store failure without disclosing details or exchanging the code', async () => {
+    const store = mockStore();
+    const { begin, callback, verifyCallback } = await start(store);
+    const login = await begin();
+    vi.spyOn(store, 'consumeLogin').mockRejectedValueOnce(
+      new Error('mock-sensitive-store-details'),
+    );
+    const response = await callback(login.cookie, login.state);
+    expect(response.status).toBe(503);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.json()).toEqual({ error: 'Authentication is unavailable' });
+    expect(verifyCallback).not.toHaveBeenCalled();
   });
 });

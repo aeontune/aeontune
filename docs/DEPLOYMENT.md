@@ -35,7 +35,9 @@ render.yaml is a reference blueprint for new services. Do not use it to create d
 | RENDER_API_KEY | Environment secret: render-management | Key authorized to read and deploy both services and resume/suspend the test service |
 | PAGES_PREVIEWS_ENABLED | Variable | true during pre-authentication development; disable before live sessions |
 
-Configure each service's NODE_VERSION (22.23.5) and ALLOWED_ORIGINS (production frontend is https://www.aeontune.com; apex redirects to www). The shared AEONTUNE_ACCESS_TOKEN is retired. 0.1.5 adds an inactive authentication foundation. Do not configure or enable a live Google adapter yet. The next step is selecting a maintained OIDC dependency, durable store and a safe origin for testing; no OAuth secrets are needed for this PR. OPENAI_API_KEY and OPENAI_MODEL are server-side only. PORT is injected by Render. Do not put credentials in frontend builds. CORS is not authentication.
+Configure each service's NODE_VERSION (22.23.5) and ALLOWED_ORIGINS (production frontend is https://www.aeontune.com; apex redirects to www). PORT is injected by Render. OPENAI_API_KEY and OPENAI_MODEL are server-side only and remain unset pending the security release gate.
+
+The 0.1.6 Google OIDC adapter is available for mocked tests. The running app does not load Google credentials or initialize authentication. After durable session storage, frontend isolation and owner approval, configure separate backend-only Google OAuth clients for production and testing. Register `https://api.aeontune.com/auth/google/callback` for production and `https://api-test.aeontune.com/auth/google/callback` for testing. The adapter requires HTTPS, including for any future local integration. The planned `http://localhost:4201/auth/google/callback` would need an explicit development-only design.
 
 ## Workflows
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.6 – 2026-12-07
+
+### Added
+
+- Server-side Google OpenID Connect adapter with discovery, authorization code flow, S256 PKCE and signed ID-token validation. Mocked discovery, token and key endpoints exercise the adapter in CI.
+
+### Security
+
+- Restrict credentialed CORS to the configured frontend origin and return generic errors when authentication storage fails.
+- Hosted Google sign-in stays disabled pending durable storage, frontend isolation and owner approval. AI composition remains disabled.
+
 ## 0.1.5 – 2026-12-07
 
 ### Added
