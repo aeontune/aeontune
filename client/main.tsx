@@ -271,4 +271,5 @@ function SessionGate() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(import.meta.env.DEV ? <App /> : <SessionGate />);
+const root = createRoot(document.getElementById('root')!);
+root.render(import.meta.env.DEV ? <App /> : <SessionGate />);
