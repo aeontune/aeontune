@@ -1,33 +1,58 @@
-# Deployment plan
+# Deployment
 
-Initial targets follow SCORCH and Sirad Morse. No services have been provisioned.
+Initial hosting: GitHub Pages for non-commercial development and two separate Render web services. The owner is preparing the services. No provisioning or DNS changes are performed by the repository.
 
-## Local
+## Local development
 
-Proposed ports: client 4200, API 4201 (avoid existing 4000/4001 and 4100/4101). Root scripts: npm run dev, dev:client, dev:server, start, start:app, build, typecheck, lint, format, test. Combined mode serves dist from Express when SERVE_FRONTEND=true. Docker deployment later uses the same application and server settings.
+Client 4200, API 4201. Use Node from .nvmrc and npm 10. Run npm ci after the verified lockfile is committed, then npm run dev. Combined mode uses npm run start:app. Docker is planned.
 
-## GitHub Pages (non-commercial development)
+## Render services
 
-Static Vite output only; no server or private keys in browser bundle. Plan .github/workflows/ci.yml, deploy-frontend.yml and deploy-api.yml. Build from main after checks, deploy via Pages Actions or gh-pages branch (decision pending). PR previews optional, only with safe staging API; do not give previews production write access. Configure base path for /aeontune/ or custom domain, use hash routes and relative asset URLs. Initial expected project site is https://aeontune.github.io/aeontune/ if Pages is enabled. Custom domain aeontune.com is a candidate, not confirmed or configured.
-
-Private organization repository requires an eligible GitHub plan (Team or Enterprise in this context); Pages output may be public despite private source. Do not expose private samples or documentation. GitHub Pages is not suitable for commercial SaaS: migrate frontend before commercial launch. See https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits .
-
-## Render
-
-Proposed service aeontune-api, Frankfurt region if available; service tier to be selected by owner. Blueprint render.yaml and API deploy workflow follow once the server builds. Bind 0.0.0.0:$PORT, health endpoint /health, start compiled server, use npm ci and immutable lockfile. Deploy main only after CI and on relevant server/shared/dependency changes; no auto-deploy duplication. Configure exact origins and require auth for AI routes before opening to the internet. Free-tier cold starts and ephemeral disk must not lose user projects; browser is canonical for v1. Use managed persistent storage for later cloud projects.
-
-| Setting | Location | Purpose |
+| Setting | Production | Testing |
 | --- | --- | --- |
-| API_URL | GitHub Actions variable / frontend build | Public API base URL |
-| BASE_HREF | frontend build | Pages path |
-| COMMIT_SHA | frontend build | Build identity |
-| PORT | Render / server | HTTP listener |
-| ALLOWED_ORIGINS | Render / server | Explicit origin allowlist |
-| SERVE_FRONTEND | server | Optional combined local mode |
-| OPENAI_API_KEY | Render secret / local ignored env | Provider credentials |
-| RENDER_API_KEY | GitHub Actions secret | Deploy API only if chosen |
-| RENDER_SERVICE_ID | GitHub Actions variable | Deploy target |
+| Name | aeontune-api | aeontune-api-test |
+| Custom domain | api.aeontune.com | api-test.aeontune.com |
+| Repository | aeontune/aeontune | aeontune/aeontune |
+| Linked branch | main | main |
+| Runtime | Node | Node |
+| Region | Frankfurt | Frankfurt |
+| Instance | Free initially | Free initially |
+| Auto-deploy | Off | Off |
+| Build command | npm ci --include=dev && npm run build:server | Same |
+| Start command | npm start | Same |
+| Health check | /health | /health |
 
-Never use provider keys or Render credentials in Vite environment variables or frontend build. Deploy secrets only after user authorization. CORS does not protect against direct API calls. Use server-side authentication, request limits, quotas and timeouts; protect logs and project data. No paid resources or DNS changes yet.
+render.yaml is a reference blueprint for new services. Do not use it to create duplicates of existing manually configured services. Keep environment variables and credentials separate. The test service must not have production credentials or data. Keep live AI disabled in both environments until the SECURITY.md release gate is met. Leave OPENAI_API_KEY and OPENAI_MODEL unset or remove previously configured keys until approval; a separate budget-limited test key is required for later live testing.
 
-References: https://render.com/docs/web-services and https://render.com/docs/blueprint-spec .
+## GitHub Actions settings
+
+| Name | Type | Value |
+| --- | --- | --- |
+| API_URL | Variable | https://api.aeontune.com |
+| API_TEST_URL | Variable | https://api-test.aeontune.com |
+| RENDER_SERVICE_ID | Variable | Production srv-... |
+| RENDER_TEST_SERVICE_ID | Variable | Test srv-... |
+| RENDER_API_KEY | Secret | Key authorized to read and deploy both services and resume/suspend the test service |
+| BASE_HREF | Optional variable | / for custom domain; /aeontune/ for project Pages |
+
+Configure each service's NODE_VERSION (22.23.5) and ALLOWED_ORIGINS (production frontend is https://www.aeontune.com; apex redirects to www). The shared AEONTUNE_ACCESS_TOKEN is retired. Google OAuth and session configuration will be specified during the authentication milestone. OPENAI_API_KEY and OPENAI_MODEL are server-side only. PORT is injected by Render. Do not put credentials in frontend builds. CORS is not authentication.
+
+## Workflows
+
+- CI checks npm ci, audit, lint, typecheck, tests, build and formatting.
+- Deploy API: manually run from main after successful CI for that exact SHA. Checks production service identity and deploys the SHA. Polls until live, then verifies /health and /version.
+- Deploy or suspend test API: manually run from main. Set operation deploy and a same-repository open PR number, or 0 to test main. Requires a successful CI run for the exact target. Resumes test if suspended, deploys the commit and verifies /health plus /version. Set operation suspend to stop it. Shared concurrency prevents overlapping test-service operations; one PR at a time. Never suspend production. Resume may temporarily start the previously deployed version before the new deploy succeeds. If deploy fails, do not assume the previous version is suitable.
+- Build PR frontend preview: creates a private Actions build artifact using API_TEST_URL and the verified PR SHA. It never uses production API credentials or publishes to Pages. Serve the artifact locally over HTTP for now. Hosted PR preview paths and cleanup are a subsequent task.
+- Deploy frontend: manual production Pages deployment from main, after checks. GitHub Pages settings and domain must be configured first.
+
+The management script checks the IDs are different and verifies service names before modifying either. Only workflows from main receive management credentials. Do not use pull_request_target to execute PR code with secrets. Before testing a PR in the browser, confirm that /version on the test backend returns its exact SHA. Do not deploy fork PRs to Render with secrets. Suspend test when finished; suspension is manual initially to avoid shutting down a service currently used by another PR.
+
+## First smoke test
+
+After merge and green CI, deploy test with pull_request=0. Verify /health -> status ok, /version -> apiVersion 1, serviceName aeontune-api-test and expected SHA. Verify capabilities reports AI disabled and compose always refuses requests without contacting a provider. Production health/version smoke tests may follow. Do not publish the unauthenticated workspace as a beta; public frontend and live AI require the SECURITY.md gate.
+
+## Pages and licensing
+
+Private organization repo Pages requires an eligible GitHub plan; public output may expose the frontend. Pages is not intended for commercial SaaS hosting. Under AGPL ensure applicable source access for the exact deployed version, including build scripts and notices, or verify separate rights-holder authorization and third-party compliance. Do not publish unapproved samples or private artifacts.
+
+References: https://render.com/docs/deploys , https://render.com/docs/environment-variables , https://api-docs.render.com/reference/create-deploy .

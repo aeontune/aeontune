@@ -1,0 +1,38 @@
+# Security and beta access requirements
+
+Status: mandatory owner decision, implementation pending. No live OpenAI requests until the security release gate is met in both frontend and backend. Applies to every environment with real provider credentials; mock tests are permitted.
+
+## Access policy
+
+| Capability | Signed out | Signed in | Approved beta tester |
+| --- | --- | --- | --- |
+| Landing page and sign-in | Yes | Yes | Yes |
+| Non-AI composition, editing, playback, native project storage and MIDI export | No | Yes | Yes |
+| AI generation, AI edits and other AI operations | No | No | Yes, after release gate and explicit enablement |
+
+Administrator permission is separate from beta access. Beta access is granted and revoked by the owner; users cannot self-enroll. Google login alone does not grant AI access. No shared access token or provider key entered into the frontend. The hosted app must require sign-in for the workspace. Client-side code remains downloadable and local processing is not a security boundary; enforce all server-side privileges at the API.
+
+## Authentication
+
+Use Google OpenID Connect sign-in with a maintained library, verified issuer, audience, signature, expiration and nonce/state as applicable. Prefer authorization code with PKCE and a server-managed session (implementation ADR to settle exact flow). Identify accounts by verified stable Google subject, not unverified email or client-supplied role. If email is used for invitation, require verified email and bind approval to the verified subject. Session cookies should be host-only, Secure, HttpOnly and appropriately SameSite, with CSRF protection for state-changing requests, short lifetime, rotation, logout and revocation. Keep credentials and session tokens out of URLs and logs.
+
+Production frontend origin is https://www.aeontune.com; apex redirects to www. API hosts are https://api.aeontune.com and https://api-test.aeontune.com. Isolate OAuth clients, callback URLs, session secrets and access grants across environments. No production secrets in previews. Test sessions must not authorize production. Prevent open redirects and OAuth callback abuse.
+
+## Authorization and cost protection
+
+Every AI request must be authenticated and checked server-side for current beta entitlement, environment enablement, quotas and request validation before invoking a provider. Deny by default (401 unauthenticated, 403 authenticated without permission, 503 disabled, 429 quota exceeded). Client displays features based on server-reported capabilities; hiding a button does not enforce authorization. Recheck revoked permissions on subsequent requests. Use durable access grants and usage accounting (storage choice pending); per-user and global limits, concurrent request cap, request size, output token limit, timeouts, monthly cost limits and a server-side emergency off switch. Fail closed if policy or usage storage is unavailable. Separate provider projects, keys and budgets; never expose keys to browser. Do not rely on CORS, provider budget or client logic alone.
+
+## Frontend and data
+
+Review XSS, dependency integrity, unsafe HTML, CSP and security headers for static hosting (document GitHub Pages header constraints and mitigation; change hosting if necessary). Restrict third-party scripts and connections. Namespace local projects by authenticated subject and prevent accidental display after switching accounts; browser storage is not protected from local device access. Explain data sent to AI providers, retention and deletion. Keep sensitive data out of analytics, errors and logs. Use HTTPS and explicit CORS origin allowlists. Preview paths sharing a production origin are not security isolation. Separate preview origins before exposing privileged test sessions.
+
+## Mandatory pre-AI release gate
+
+- Google login, logout, session expiry and invalid-token rejection work in deployed test environment.
+- Ordinary authenticated users can use all available non-AI features but receive 403 on direct AI API calls; unapproved, signed-out, revoked and cross-environment requests cannot reach provider.
+- Approved users can use mock AI; attempts to bypass UI, forge roles, replay invalid credentials, exceed quotas or abuse sessions are rejected.
+- Review frontend XSS, CSRF, CORS, redirects, session storage, dependency audit, secrets handling and production/test isolation. Verify logs do not disclose secrets.
+- Verify provider usage limits, request size, concurrency, timeout, global emergency disable, and zero provider calls for denied requests.
+- Owner approves documented test evidence and enables live AI explicitly, first on test with separate limited key. Production follows only after separate acceptance.
+
+Until then the Foundation prototype must report AI unavailable and reject compose requests regardless of any configured key or legacy access token. No hidden environment-variable bypass. Local offline development is permitted; do not publish unauthenticated workspace as a beta. Do not use real OpenAI credentials in CI.

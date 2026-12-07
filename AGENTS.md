@@ -11,7 +11,8 @@ Instructions for coding agents working on AeonTune. Read README.md and docs/PLAN
 - Follow the SCORCH script conventions: lint, format, typecheck, test and build before merge once implemented. Add regression tests for changed behavior; do not skip hooks or weaken checks.
 - Keep API and project schema versions explicit. Update documentation and migrations when contracts change; frontend and backend deploy independently.
 - Track actionable work in GitHub issues, update PLAN.md for scope and progress, and document significant decisions in docs/adr/. Use conventional English commits and PRs after the initial bootstrap.
-- Maintain CHANGELOG.md and increment package version for each merge once package.json exists. Do not select an open-source license without the owner's approval.
+- Maintain CHANGELOG.md and increment package version for each merge once package.json exists. The selected model is AGPL-3.0-only plus separately negotiated commercial licensing. Do not change licensing terms, add incompatible dependencies, accept external contributions without the approved contributor agreement, or publish a deployment without planning corresponding-source access. See docs/LICENSING.md.
+- Mandatory release gate: follow docs/SECURITY.md. Google login is required for the hosted workspace; AI is restricted to approved beta users and enforced server-side. Do not enable live provider calls, even in test, before the security gate is met and the owner approves. No shared-token bypass.
 - Never claim unrun tests passed. Do not provision paid services or publish private assets without approval.
 
-Current phase: planning only; implementation begins with the music-core proof of concept after owner review.
+Current phase: Foundation prototype. Read docs/FOUNDATION.md for actual implemented scope and verification gaps. Commit a verified lockfile and pass checks before deployment.

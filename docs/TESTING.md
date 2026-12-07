@@ -4,7 +4,7 @@ Follow existing projects: Vitest unit tests alongside source, Testing Library/js
 
 Core invariants: valid integer ticks, note bounds, deterministic seeds, clip flattening, timing, explicit pattern copy behavior, locks, atomic undo/redo, schema migrations and stale-revision rejection. Property tests for round-trip project serialization and random valid edits are candidates.
 
-AI tests use mock adapters and recorded sanitized fixtures; no paid calls in CI. Separate opt-in quality evaluation for real providers. Test malformed outputs, timeouts, rate limits, cancellation, authorization, payload limits and preservation of unaffected tracks.
+AI tests use mock adapters and recorded sanitized fixtures; no paid calls in CI. No real provider evaluation before the mandatory SECURITY.md release gate and owner approval. Add authentication, authorization, revocation, cross-environment session isolation, XSS/CSRF, cost quotas and zero-provider-call denial tests. Test malformed outputs, timeouts, rate limits, cancellation, authorization, payload limits and preservation of unaffected tracks.
 
 MIDI tests use independent decoding and DAW acceptance matrix. Audio tests cover playback, pause/seek/stop, loops, polyphony, choke groups and missing assets. UI tests cover manual melody entry, selecting scoped edits, track lock and exporting without AI. Real browser testing on desktop and iOS; no claims of support until verified.
 

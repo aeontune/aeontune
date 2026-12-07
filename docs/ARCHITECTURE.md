@@ -25,6 +25,6 @@ Browser owns the editable project, transport, playback, local persistence and MI
 
 Browser -> HTTPS JSON API -> provider adapter -> LLM. Returned proposals are checked on server and applied atomically by the browser against the expected revision. Start with request/response; add SSE for progress or asynchronous jobs if necessary. No WebSocket requirement yet.
 
-Version project format independently from API protocol. Keep independently deployed clients and servers compatible within a documented version window. No mandatory external database in the first single-user local-first release. Future cloud storage and vocal workers are separate adapters.
+Version project format independently from API protocol. Keep independently deployed clients and servers compatible within a documented version window. Music projects remain local-first. Authentication, beta grants and quota accounting require durable server-side state before live AI; storage technology is an open decision. See SECURITY.md for mandatory access policy and release gate. Future cloud storage and vocal workers are separate adapters.
 
 Hosting choices: static GitHub Pages (development/demo only), Render Express API, optional combined local server and Docker. No SSR or Next.js requirement. See DEPLOYMENT.md.

@@ -15,6 +15,10 @@ An AI-assisted composition workstation for electronic music, not a finished-audi
 - Type 1 MIDI and separate track MIDI files, section/pattern exports and a project bundle. DAW acceptance: Reason, REAPER, GarageBand and Renoise.
 - Local project persistence, import/export of native project format, no MIDI file import.
 
+## Mandatory security milestone
+
+Google sign-in is required for the hosted workspace. Non-AI features are available to all authenticated users. During beta, only explicitly approved testers may use AI functions. Complete the security gate in [SECURITY.md](SECURITY.md) before any live OpenAI request or public beta deployment; use mock providers until then.
+
 ## Later
 
 Investigate SoulX-Singer for sung vocals, speech synthesis, robotic voice and vocoder; export aligned WAV stems. Cloud project sync, collaboration, subscriptions and commercial deployment are separate decisions. No MIDI import is planned.
@@ -25,6 +29,7 @@ Investigate SoulX-Singer for sung vocals, speech synthesis, robotic voice and vo
 | --- | --- | --- |
 | 0.0.1 | Planning | Owner reviews scope, architecture and open decisions |
 | 0.1 | Foundation and core spike | CI, local shell, deterministic notes and arrangement, valid Type 1 MIDI playable in a target DAW |
+| 0.1.x | Authentication and security | Google login, server-side beta authorization, quotas, frontend/backend security review, mock AI acceptance and owner approval before live AI |
 | 0.2 | Musical quality spike | Prompt produces coherent 8–16-bar loops and full arrangements in the three styles; listening review |
 | 0.3 | Audio preview | Owner kits, synth presets, stable transport and mixer; mobile/desktop browser tests |
 | 0.4 | Editors | Arrangement, piano roll, step sequencer, chords, undo/redo |
@@ -37,4 +42,4 @@ These are proposed milestones, not delivery commitments.
 
 ## Open decisions
 
-Owner to confirm final product name and trademark clearance; exact synth DSP/preset scope; AI provider/model and budget; user authentication mechanism; project history/branching scope; initial custom domains; supported browser matrix; cloud storage and licensing. Musical references and acceptance examples are needed before tuning style profiles.
+Owner to confirm final product name and trademark clearance; exact synth DSP/preset scope; AI provider/model and budget; project history/branching scope; initial custom domains; supported browser matrix; cloud storage and licensing. Musical references and acceptance examples are needed before tuning style profiles.

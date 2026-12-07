@@ -1,0 +1,52 @@
+name: Build PR frontend preview
+on:
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: Same-repository PR number
+        type: number
+        required: true
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve verified PR
+        id: target
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pull_request }}
+          REPO: ${{ github.repository }}
+        run: |
+          [[ "$PR" =~ ^[1-9][0-9]*$ ]]
+          sha="$(gh api "repos/$REPO/pulls/$PR" | jq -er --arg repo "$REPO" 'select(.state == "open" and .head.repo.full_name == $repo and .base.ref == "main") | .head.sha')"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$sha&event=pull_request&per_page=1" |
+            jq -e '.workflow_runs[0].conclusion == "success"' >/dev/null
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.target.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - name: Build preview against test API only
+        env:
+          API_URL: ${{ vars.API_TEST_URL }}
+          BASE_HREF: ./
+          COMMIT_SHA: ${{ steps.target.outputs.sha }}
+        run: |
+          [[ "$API_URL" == https://* ]]
+          npm run build:client
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aeontune-preview-${{ inputs.pull_request }}-${{ steps.target.outputs.sha }}
+          path: dist
+          retention-days: 7

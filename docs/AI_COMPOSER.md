@@ -20,4 +20,4 @@ Commands include createSong, addTrack, replacePattern, createVariation, editNote
 
 Use schema-checked JSON requests/responses, bounded payload and event counts, predictable error codes, request IDs, timeout/cancellation and explicit retry policy. Rate-limit and authorize every AI route before invoking a paid provider. CORS is not authentication. Never accept arbitrary model-generated code or URLs for execution. Do not log prompts or musical content by default.
 
-Open issues: choose model/provider after a quality/cost spike; measure tokens, latency and failure rates; select initial single-user authentication and quotas.
+Live provider calls are blocked until the Google login, server-side beta authorization and security gate in SECURITY.md are implemented and approved. Capabilities must be session-specific when login is implemented. Use mock providers for development before the gate. Open issues: choose model/provider after the security gate; measure tokens, latency and failure rates; implement durable usage limits.

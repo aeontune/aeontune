@@ -2,7 +2,7 @@
 
 AI-assisted composition and arrangement for electronic music. Create a song from a prompt, edit individual notes and patterns, refine the arrangement with AI, audition it in the browser, and export MIDI to a DAW.
 
-**Status:** planning; no runnable application yet. AeonTune is a working name pending trademark clearance.
+**Status:** Foundation 0.1.0 prototype (pending verification). AeonTune is a working name pending trademark clearance.
 
 ## Scope
 
@@ -19,7 +19,15 @@ Follow the simple single-repository layout of [SCORCH](https://github.com/jussik
 - `docs/`: product and engineering plans.
 - `assets/` (planned): approved instrument presets and sample manifests.
 
-Initial hosting: GitHub Pages for the non-commercial development frontend and Render for the API. Local combined mode and Docker deployment are planned. Commercial hosting must be moved to a suitable service before launch.
+Initial hosting: GitHub Pages for the non-commercial development frontend and two Render services for production and on-demand test APIs. Local combined mode and Docker deployment are planned. Commercial hosting must be moved to a suitable service before launch.
+
+## Local development
+
+Use Node 22 and npm 10. See [Foundation setup and limitations](docs/FOUNDATION.md). Run `npm install` once to create the lockfile, then `npm run dev` (client 4200, server 4201). The offline composer works without an API key.
+
+## Beta access and security
+
+The hosted workspace will require Google sign-in. All authenticated users may use non-AI features; AI operations are restricted to owner-approved beta testers. Live AI is disabled until the security release gate in [SECURITY.md](docs/SECURITY.md) is met. The current offline prototype is for local development, not a public beta.
 
 ## Documentation
 
@@ -33,8 +41,13 @@ Initial hosting: GitHub Pages for the non-commercial development frontend and Re
 - [MIDI export](docs/MIDI_EXPORT.md)
 - [Vocal research](docs/VOCAL_ENGINE.md)
 - [Deployment](docs/DEPLOYMENT.md)
+- [Security and beta access](docs/SECURITY.md)
 - [Testing strategy](docs/TESTING.md)
 - [Licensing and commercial readiness](docs/LICENSING.md)
 - [Agent instructions](AGENTS.md)
 
-No license has been selected. Do not copy code or assets from other projects without checking their terms.
+## License
+
+AeonTune's first-party source code is licensed under the [GNU Affero General Public License, version 3 only (AGPL-3.0-only)](LICENSE). Commercial use is permitted under the AGPL subject to its conditions. A separate commercial license may be negotiated with the rights holder for use outside those conditions; no alternative license is granted without a separate written agreement.
+
+The software license does not impose royalties or copyleft on users' ordinary musical output merely because AeonTune generated it. Third-party assets, models and contributions may have separate rights and terms. See [licensing policy](docs/LICENSING.md) and [contribution policy](CONTRIBUTING.md).

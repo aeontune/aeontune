@@ -1,0 +1,59 @@
+name: Deploy or suspend test API
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Test service operation
+        type: choice
+        options: [deploy, suspend]
+        default: deploy
+      pull_request:
+        description: Same-repository PR number (0 = main; ignored for suspend)
+        type: number
+        default: 0
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+concurrency:
+  group: render-test-api
+  cancel-in-progress: false
+jobs:
+  test-api:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select a verified commit
+        if: inputs.operation == 'deploy'
+        id: target
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pull_request }}
+          REPO: ${{ github.repository }}
+        run: |
+          [[ "$PR" =~ ^[0-9]+$ ]]
+          if [[ "$PR" == 0 ]]; then
+            sha="$GITHUB_SHA"
+            event=push
+          else
+            data="$(gh api "repos/$REPO/pulls/$PR")"
+            sha="$(jq -er --arg repo "$REPO" 'select(.state == "open" and .head.repo.full_name == $repo and .base.ref == "main") | .head.sha' <<< "$data")"
+            event=pull_request
+          fi
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$sha&event=$event&per_page=1" |
+            jq -e '.workflow_runs[0].conclusion == "success"' >/dev/null
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - name: Manage test service
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
+          RENDER_TEST_SERVICE_ID: ${{ vars.RENDER_TEST_SERVICE_ID }}
+          API_TEST_URL: ${{ vars.API_TEST_URL }}
+          COMMIT_SHA: ${{ steps.target.outputs.sha }}
+          OPERATION: ${{ inputs.operation }}
+        run: bash tools/render-service.sh "$OPERATION" test
