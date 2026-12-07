@@ -113,7 +113,10 @@ export function compose(input: Brief): Song {
     duration: brief.barsPerSection * BAR,
   }));
   const track = (id: string, name: string, channel: number): Track => ({
-    id, name, channel, notes: [],
+    id,
+    name,
+    channel,
+    notes: [],
   });
   const kick = track('kick', 'Kick', 9);
   const hats = track('hats', 'Hi-hats', 9);
@@ -145,7 +148,7 @@ export function compose(input: Brief): Song {
         if (section !== 0 || localBar >= 4) {
           add(bass, 36 + brief.root + degree(chord), t + PPQ / 2, 205, 91);
           if (brief.genre !== 'Trance' && beat % 2 === 1) {
-            add(bass, 36 + brief.root + degree(chord), t + 3 * PPQ / 4, 95, 78);
+            add(bass, 36 + brief.root + degree(chord), t + (3 * PPQ) / 4, 95, 78);
             // Keep the first bass note from overlapping the second.
             bass.notes[bass.notes.length - 2].duration = 110;
           }
@@ -161,7 +164,13 @@ export function compose(input: Brief): Song {
       for (let step = 0; step < 8; step++) {
         if (breakdown && step % 2 !== 0) continue;
         const d = brief.motifDegrees[(step + (section === 3 ? 2 : 0)) % 8];
-        add(lead, 72 + brief.root + degree(d), start + step * PPQ / 2, 175, 72 + Math.floor(random() * 20));
+        add(
+          lead,
+          72 + brief.root + degree(d),
+          start + (step * PPQ) / 2,
+          175,
+          72 + Math.floor(random() * 20),
+        );
       }
     }
   }

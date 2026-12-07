@@ -4,35 +4,155 @@
   background: #10131d;
   color-scheme: dark;
 }
-* { box-sizing: border-box; }
-body { margin: 0; }
-main { max-width: 1200px; margin: auto; padding: 24px; }
-header, .arrangement-title, .actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-h1, h2, p { margin: 0 0 12px; }
-h1 { font-size: 32px; letter-spacing: 0.04em; }
-h2 { font-size: 19px; }
-p { color: #aab4ca; font-size: 14px; }
-section { margin-top: 20px; border: 1px solid #333a50; background: #1a2030; border-radius: 12px; padding: 20px; }
-.tag { color: #b6c8ed; border: 1px solid #586789; border-radius: 16px; padding: 5px 12px; font-size: 12px; }
-.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 16px; }
-label { display: grid; gap: 5px; font-size: 13px; }
-input, select, textarea, button { font: inherit; border: 1px solid #48536e; border-radius: 6px; padding: 9px; color: inherit; background: #101624; }
-textarea { min-height: 80px; resize: vertical; }
-button { cursor: pointer; background: #344c82; }
-button:disabled { opacity: 0.55; cursor: default; }
-button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid #b6c8ed; outline-offset: 2px; }
-.ai { display: grid; gap: 10px; margin-top: 18px; border-top: 1px solid #333a50; padding-top: 15px; }
-.timeline { display: grid; gap: 4px; overflow-x: auto; }
-.cell { min-width: 0; padding: 4px; font-size: 12px; }
-.heading { background: #252e43; padding: 9px; border-radius: 4px; }
-.heading small { display: block; color: #b6bfd4; margin-top: 4px; }
-.track { align-self: center; }
-.clip, .empty { border-radius: 4px; padding: 8px; min-height: 34px; }
-.empty { background: #141925; color: #69738a; }
-.color-0 { background: #754d3b; }
-.color-1 { background: #66573b; }
-.color-2 { background: #785444; }
-.color-3 { background: #3a5881; }
-.color-4 { background: #595084; }
-.color-5 { background: #376e68; }
-.muted { margin-top: 14px; }
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+main {
+  max-width: 1200px;
+  margin: auto;
+  padding: 24px;
+}
+header,
+.arrangement-title,
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+h1,
+h2,
+p {
+  margin: 0 0 12px;
+}
+h1 {
+  font-size: 32px;
+  letter-spacing: 0.04em;
+}
+h2 {
+  font-size: 19px;
+}
+p {
+  color: #aab4ca;
+  font-size: 14px;
+}
+section {
+  margin-top: 20px;
+  border: 1px solid #333a50;
+  background: #1a2030;
+  border-radius: 12px;
+  padding: 20px;
+}
+.tag {
+  color: #b6c8ed;
+  border: 1px solid #586789;
+  border-radius: 16px;
+  padding: 5px 12px;
+  font-size: 12px;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+label {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+}
+input,
+select,
+textarea,
+button {
+  font: inherit;
+  border: 1px solid #48536e;
+  border-radius: 6px;
+  padding: 9px;
+  color: inherit;
+  background: #101624;
+}
+textarea {
+  min-height: 80px;
+  resize: vertical;
+}
+button {
+  cursor: pointer;
+  background: #344c82;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #b6c8ed;
+  outline-offset: 2px;
+}
+.ai {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+  border-top: 1px solid #333a50;
+  padding-top: 15px;
+}
+.timeline {
+  display: grid;
+  gap: 4px;
+  overflow-x: auto;
+}
+.cell {
+  min-width: 0;
+  padding: 4px;
+  font-size: 12px;
+}
+.heading {
+  background: #252e43;
+  padding: 9px;
+  border-radius: 4px;
+}
+.heading small {
+  display: block;
+  color: #b6bfd4;
+  margin-top: 4px;
+}
+.track {
+  align-self: center;
+}
+.clip,
+.empty {
+  border-radius: 4px;
+  padding: 8px;
+  min-height: 34px;
+}
+.empty {
+  background: #141925;
+  color: #69738a;
+}
+.color-0 {
+  background: #754d3b;
+}
+.color-1 {
+  background: #66573b;
+}
+.color-2 {
+  background: #785444;
+}
+.color-3 {
+  background: #3a5881;
+}
+.color-4 {
+  background: #595084;
+}
+.color-5 {
+  background: #376e68;
+}
+.muted {
+  margin-top: 14px;
+}

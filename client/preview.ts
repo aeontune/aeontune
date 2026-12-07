@@ -20,20 +20,33 @@ export async function playExcerpt(song: Song): Promise<() => void> {
         const when = start + (note.tick - from) * secondsPerTick;
         const duration = Math.min(note.duration, to - note.tick) * secondsPerTick;
         oscillator.type = track.channel === 9 ? 'sine' : track.id === 'bass' ? 'triangle' : 'sine';
-        oscillator.frequency.value = track.channel === 9
-          ? track.id === 'kick' ? 65 : track.id === 'clap' ? 210 : 2500
-          : 440 * 2 ** ((note.pitch - 69) / 12);
+        oscillator.frequency.value =
+          track.channel === 9
+            ? track.id === 'kick'
+              ? 65
+              : track.id === 'clap'
+                ? 210
+                : 2500
+            : 440 * 2 ** ((note.pitch - 69) / 12);
         gain.gain.setValueAtTime(0.001, when);
-        gain.gain.linearRampToValueAtTime(note.velocity / 127 * 0.24, when + Math.min(0.008, duration / 3));
+        gain.gain.linearRampToValueAtTime(
+          (note.velocity / 127) * 0.24,
+          when + Math.min(0.008, duration / 3),
+        );
         gain.gain.exponentialRampToValueAtTime(0.001, when + duration);
         oscillator.connect(gain).connect(master);
         oscillator.start(when);
         oscillator.stop(when + duration + 0.005);
       }
     }
-    const close = () => { if (context.state !== 'closed') void context.close(); };
+    const close = () => {
+      if (context.state !== 'closed') void context.close();
+    };
     const timer = window.setTimeout(close, (to - from) * secondsPerTick * 1000 + 300);
-    return () => { window.clearTimeout(timer); close(); };
+    return () => {
+      window.clearTimeout(timer);
+      close();
+    };
   } catch (error) {
     await context.close();
     throw error;

@@ -31,7 +31,17 @@ const briefSchema = {
     motifDegrees: { type: 'array', items: { type: 'integer' } },
     seed: { type: 'integer' },
   },
-  required: ['title', 'genre', 'bpm', 'root', 'mode', 'barsPerSection', 'chordDegrees', 'motifDegrees', 'seed'],
+  required: [
+    'title',
+    'genre',
+    'bpm',
+    'root',
+    'mode',
+    'barsPerSection',
+    'chordDegrees',
+    'motifDegrees',
+    'seed',
+  ],
 };
 
 export const openAIProvider: Provider = async (prompt, config) => {
@@ -42,15 +52,22 @@ export const openAIProvider: Provider = async (prompt, config) => {
     body: JSON.stringify({
       model: config.model,
       store: false,
-      instructions: 'Create an original electronic music brief. BPM 100–160; root pitch class 0=C through 11=B; four chord scale degrees 0–6; eight melody scale degrees 0–6; seed integer 0–4294967295; title 1–100 characters. Choose barsPerSection 8, 16 or 32. Follow the requested musical style within the available choices.',
+      instructions:
+        'Create an original electronic music brief. BPM 100–160; root pitch class 0=C through 11=B; four chord scale degrees 0–6; eight melody scale degrees 0–6; seed integer 0–4294967295; title 1–100 characters. Choose barsPerSection 8, 16 or 32. Follow the requested musical style within the available choices.',
       input: prompt,
       max_output_tokens: 1200,
-      text: { format: { type: 'json_schema', name: 'music_brief', strict: true, schema: briefSchema } },
+      text: {
+        format: { type: 'json_schema', name: 'music_brief', strict: true, schema: briefSchema },
+      },
     }),
   });
   if (!response.ok) throw new Error('Provider request failed');
-  const body = await response.json() as { output?: { content?: { type: string; text?: string }[] }[] };
-  const output = body.output?.flatMap((item) => item.content || []).find((item) => item.type === 'output_text')?.text;
+  const body = (await response.json()) as {
+    output?: { content?: { type: string; text?: string }[] }[];
+  };
+  const output = body.output
+    ?.flatMap((item) => item.content || [])
+    .find((item) => item.type === 'output_text')?.text;
   if (!output) throw new Error('Provider returned no brief');
   return validateBrief(JSON.parse(output));
 };
@@ -64,17 +81,27 @@ function matchesToken(header: string | undefined, expected: string) {
 export function createApp(config: Config, provider: Provider = openAIProvider) {
   const app = express();
   app.disable('x-powered-by');
-  app.use(cors({ origin: (origin, callback) => callback(null, !origin || config.origins.includes(origin)) }));
+  app.use(
+    cors({
+      origin: (origin, callback) => callback(null, !origin || config.origins.includes(origin)),
+    }),
+  );
   app.use(express.json({ limit: '16kb' }));
   app.get('/health', (_req, res) => res.json({ status: 'ok' }));
   app.get('/version', (_req, res) => {
     res.set('Cache-Control', 'no-store');
-    res.json({ apiVersion: 1, commitSha: config.commitSha || null, serviceName: config.serviceName || 'local' });
+    res.json({
+      apiVersion: 1,
+      commitSha: config.commitSha || null,
+      serviceName: config.serviceName || 'local',
+    });
   });
-  app.get('/api/v1/capabilities', (_req, res) => res.json({
-    apiVersion: 1,
-    ai: Boolean(config.accessToken && config.apiKey && config.model),
-  }));
+  app.get('/api/v1/capabilities', (_req, res) =>
+    res.json({
+      apiVersion: 1,
+      ai: Boolean(config.accessToken && config.apiKey && config.model),
+    }),
+  );
 
   let windowStart = 0;
   let count = 0;

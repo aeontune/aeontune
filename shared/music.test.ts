@@ -45,7 +45,8 @@ describe('MIDI', () => {
     const song = compose(DEFAULT_BRIEF);
     const bytes = exportMidi(song);
     const view = new DataView(bytes.buffer);
-    const text = (offset: number, length: number) => String.fromCharCode(...bytes.slice(offset, offset + length));
+    const text = (offset: number, length: number) =>
+      String.fromCharCode(...bytes.slice(offset, offset + length));
     expect(text(0, 4)).toBe('MThd');
     expect(view.getUint32(4)).toBe(6);
     expect(view.getUint16(8)).toBe(1);

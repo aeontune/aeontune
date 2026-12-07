@@ -39,11 +39,21 @@ export function exportMidi(song: Song): Uint8Array {
   const tempo = Math.round(60000000 / song.brief.bpm);
   const conductor: Event[] = [
     { tick: 0, order: 0, bytes: meta(3, ascii(song.brief.title)) },
-    { tick: 0, order: 1, bytes: meta(81, [(tempo >>> 16) & 255, (tempo >>> 8) & 255, tempo & 255]) },
+    {
+      tick: 0,
+      order: 1,
+      bytes: meta(81, [(tempo >>> 16) & 255, (tempo >>> 8) & 255, tempo & 255]),
+    },
     { tick: 0, order: 2, bytes: meta(88, [4, 2, 24, 8]) },
     ...song.sections.map((s) => ({ tick: s.tick, order: 3, bytes: meta(6, ascii(s.name)) })),
   ];
-  const output = [...ascii('MThd'), ...u32(6), ...u16(1), ...u16(song.tracks.length + 1), ...u16(song.ppq)];
+  const output = [
+    ...ascii('MThd'),
+    ...u32(6),
+    ...u16(1),
+    ...u16(song.tracks.length + 1),
+    ...u16(song.ppq),
+  ];
   output.push(...chunk(conductor, song.duration));
   for (const track of song.tracks) {
     if (!Number.isInteger(track.channel) || track.channel < 0 || track.channel > 15) {
@@ -53,8 +63,13 @@ export function exportMidi(song: Song): Uint8Array {
     for (const note of track.notes) {
       if (
         ![note.tick, note.duration, note.pitch, note.velocity].every(Number.isInteger) ||
-        note.tick < 0 || note.duration <= 0 || note.tick + note.duration > song.duration ||
-        note.pitch < 0 || note.pitch > 127 || note.velocity < 1 || note.velocity > 127
+        note.tick < 0 ||
+        note.duration <= 0 ||
+        note.tick + note.duration > song.duration ||
+        note.pitch < 0 ||
+        note.pitch > 127 ||
+        note.velocity < 1 ||
+        note.velocity > 127
       ) {
         throw new Error('Invalid MIDI note');
       }
