@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2 – 2026-12-07
+
+### Fixed
+
+- Replace restricted pull_request_target cleanup with a secret-free PR-close signal and trusted workflow_run reconciliation.
+- Scope Render management credentials to a main-only Actions environment; document public artifact visibility.
+
 ## 0.1.1 – 2026-12-07
 
 ### Added
