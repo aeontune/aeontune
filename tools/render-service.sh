@@ -11,8 +11,8 @@ target="${2:?production or test}"
 [[ "$RENDER_TEST_SERVICE_ID" =~ ^srv-[a-zA-Z0-9]+$ ]]
 [[ "$RENDER_SERVICE_ID" != "$RENDER_TEST_SERVICE_ID" ]] || { echo "Service IDs must differ"; exit 1; }
 case "$target" in
-  production) id="$RENDER_SERVICE_ID"; name="aeontune-api"; url="${API_URL:-}";;
-  test) id="$RENDER_TEST_SERVICE_ID"; name="aeontune-api-test"; url="${API_TEST_URL:-}";;
+  production) id="$RENDER_SERVICE_ID"; domain="api.aeontune.com"; url="${API_URL:-}";;
+  test) id="$RENDER_TEST_SERVICE_ID"; domain="api-test.aeontune.com"; url="${API_TEST_URL:-}";;
   *) exit 2;;
 esac
 
@@ -23,7 +23,12 @@ request() {
 }
 service="$(request "$api")"
 [[ "$(jq -er '.id' <<< "$service")" == "$id" ]]
-[[ "$(jq -er '.name' <<< "$service")" == "$name" ]] || { echo "Unexpected service name"; exit 1; }
+name="$(jq -er '.name | select(type == "string" and length > 0)' <<< "$service")"
+[[ "$(jq -er '.type' <<< "$service")" == web_service ]] || { echo "Unexpected service type"; exit 1; }
+# Display names are not stable identifiers. Confirm the verified domain belongs to the exact ID.
+domains="$(request "$api/custom-domains?limit=100")"
+jq -e --arg domain "$domain" --arg id "$id" 'type == "array" and any(.[]; .customDomain.name == $domain and .customDomain.verificationStatus == "verified" and .customDomain.server.id == $id)' <<< "$domains" >/dev/null || { echo "Expected verified custom domain not found: $domain"; exit 1; }
+echo "Verified $target service identity: $name ($domain)"
 
 if [[ "$mode" == reconcile-closed ]]; then
   [[ "$target" == test ]] || { echo "Production suspension prohibited"; exit 1; }

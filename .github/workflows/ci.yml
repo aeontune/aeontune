@@ -25,6 +25,7 @@ jobs:
       - run: npm run build
       - run: npm run format
       - run: bash -n tools/render-service.sh
+      - run: python3 -m unittest discover -s tools -p 'test_*.py'
 
   preview:
     needs: checks
@@ -43,9 +44,11 @@ jobs:
         env:
           API_URL: ${{ vars.API_TEST_URL }}
           BASE_HREF: ./
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           [[ "$API_URL" == https://api-test.aeontune.com ]]
           npm run build:client
+          python3 -c 'import json, os; print(json.dumps({"schema": 1, "commit": os.environ["COMMIT_SHA"]}))' > dist/preview-manifest.json
       - uses: actions/upload-artifact@v4
         with:
           name: aeontune-preview-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}

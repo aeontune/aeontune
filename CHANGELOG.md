@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.3 – 2026-12-07
+
+### Added
+
+- Same-site GitHub Pages development preview assembly with a fail-closed sign-in placeholder.
+- Commit manifest and safe static artifact extraction.
+
+### Fixed
+
+- Render management validates the service ID and verified custom domain instead of a hard-coded display name.
+
 ## 0.1.2 – 2026-12-07
 
 ### Fixed

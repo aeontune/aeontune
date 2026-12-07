@@ -88,6 +88,10 @@ export function createApp(config: Config) {
       serviceName: config.serviceName || 'local',
     });
   });
+  app.get('/api/v1/session', (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ authenticated: false, loginAvailable: false });
+  });
   app.get('/api/v1/capabilities', (_req, res) =>
     res.json({
       apiVersion: 1,
