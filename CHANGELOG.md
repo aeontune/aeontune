@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.7 – 2026-12-07
+
+### Added
+
+- PostgreSQL storage for Google user identities, single-use login transactions and revocable sessions, with a SQL migration and database integration tests.
+
+### Security
+
+- Hosted login and live AI remain disabled. Test and production database provisioning and frontend origin isolation remain pending.
+
 ## 0.1.6 – 2026-12-07
 
 ### Added

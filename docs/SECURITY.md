@@ -14,7 +14,7 @@ Administrator permission is separate from beta access. Beta access is granted an
 
 ## Authentication
 
-0.1.6 implements the Google OIDC adapter using openid-client 6.9.1. The server entry point leaves authentication unconfigured and the frontend sign-in button is disabled. CI uses mocked discovery, token and JWKS endpoints. Hosted login requires durable storage, authentication rate limits, frontend origin isolation and owner approval.
+0.1.6 implements the Google OIDC adapter using openid-client 6.9.1. 0.1.7 adds a PostgreSQL-backed session store and migration. CI mocks the Google discovery, token and JWKS endpoints and uses a disposable PostgreSQL instance to exercise real database behavior. The server entry point leaves authentication unconfigured and the frontend sign-in button is disabled. Hosted login requires separately provisioned databases, authentication rate limits, frontend origin isolation and owner approval.
 
 The adapter discovers Google at `https://accounts.google.com` and uses authorization code flow with S256 PKCE, state and nonce. It requires an RS256 ID token and verifies the signature against the provider's JWKS along with issuer, audience, expiry and nonce. It requires a verified email and uses the Google subject as the stable account key. If email is used for invitation, bind approval to the verified subject. Server-managed session cookies are host-only, Secure, HttpOnly and SameSite=Lax. Sessions expire, rotate on login and are revoked on logout, which checks the frontend Origin. Keep credentials and session tokens out of URLs and logs. Suppress OAuth callback query strings in any infrastructure access logs before activation.
 

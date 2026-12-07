@@ -37,7 +37,11 @@ render.yaml is a reference blueprint for new services. Do not use it to create d
 
 Configure each service's NODE_VERSION (22.23.5) and ALLOWED_ORIGINS (production frontend is https://www.aeontune.com; apex redirects to www). PORT is injected by Render. OPENAI_API_KEY and OPENAI_MODEL are server-side only and remain unset pending the security release gate.
 
-The 0.1.6 Google OIDC adapter is available for mocked tests. The running app does not load Google credentials or initialize authentication. After durable session storage, frontend isolation and owner approval, configure separate backend-only Google OAuth clients for production and testing. Register `https://api.aeontune.com/auth/google/callback` for production and `https://api-test.aeontune.com/auth/google/callback` for testing. The adapter requires HTTPS, including for any future local integration. The planned `http://localhost:4201/auth/google/callback` would need an explicit development-only design.
+The Google OIDC adapter is available for mocked tests. The running app does not load Google credentials or initialize authentication. After durable storage is provisioned, the frontend is isolated and the owner approves activation, configure separate backend-only Google OAuth clients for production and testing. Register `https://api.aeontune.com/auth/google/callback` for production and `https://api-test.aeontune.com/auth/google/callback` for testing. The adapter requires HTTPS, including for any future local integration. The planned `http://localhost:4201/auth/google/callback` would need an explicit development-only design.
+
+The v0.1.7 stores can be tested with a disposable PostgreSQL 17 database. Set `AUTH_TEST_DATABASE_URL` to its connection URL and run `npm test`. The database test creates and removes its own schema. Without this variable, the database-specific suite is skipped locally. CI supplies the connection to a disposable database automatically.
+
+Before hosted activation, apply `server/migrations/0001-auth-storage.sql` once per environment as the migration role. Supply a separate least-privilege runtime connection with verified TLS, establish backups and set up periodic expiry cleanup using `PostgresSessionStore.purgeExpired()`. The current release provisions no databases and opens no database connection in the running app. See [the storage ADR](adr/0002-postgresql-authentication-storage.md).
 
 ## Workflows
 

@@ -2,7 +2,7 @@
 
 AI-assisted composition and arrangement for electronic music. Create a song from a prompt, edit individual notes and patterns, refine the arrangement with AI, audition it in the browser, and export MIDI to a DAW.
 
-**Status:** Google OIDC integration 0.1.6 development prototype. Hosted sign-in and live AI are disabled. AeonTune is a working name pending trademark clearance.
+**Status:** Durable authentication storage 0.1.7 development prototype. Hosted sign-in and live AI are disabled. AeonTune is a working name pending trademark clearance.
 
 ## Scope
 
