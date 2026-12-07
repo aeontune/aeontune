@@ -107,7 +107,9 @@ export function createAuthRouter(config?: AuthConfig) {
     try {
       if (previous) await config.store.consumeLogin(previous);
       const url = await config.provider.authorizationUrl(transaction);
-      if (url.origin !== 'https://accounts.google.com') throw new Error('Unexpected issuer');
+      if (url.origin !== 'https://accounts.google.com' || url.username || url.password) {
+        throw new Error('Unexpected authorization URL');
+      }
       await config.store.saveLogin(digest(id), transaction, Date.now() + LOGIN_MS);
       res.cookie(LOGIN_COOKIE, id, { ...COOKIE, maxAge: LOGIN_MS });
       res.redirect(303, url.href);

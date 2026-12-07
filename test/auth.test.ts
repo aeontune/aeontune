@@ -49,6 +49,11 @@ function mockStore(): SessionStore {
 
 async function start(store = mockStore()) {
   const verifyCallback = vi.fn(async () => identity);
+  const authorizationUrl = vi.fn(async (tx: LoginTransaction) => {
+    const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+    url.searchParams.set('state', tx.state);
+    return url;
+  });
   const app = createApp({
     origins: [FRONTEND, 'https://other.example'],
     auth: {
@@ -56,11 +61,7 @@ async function start(store = mockStore()) {
       callbackUrl: CALLBACK,
       store,
       provider: {
-        async authorizationUrl(tx) {
-          const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
-          url.searchParams.set('state', tx.state);
-          return url;
-        },
+        authorizationUrl,
         verifyCallback,
       },
     },
@@ -92,7 +93,7 @@ async function start(store = mockStore()) {
       redirect: 'manual',
     });
   }
-  return { base, begin, callback, verifyCallback };
+  return { base, begin, callback, authorizationUrl, verifyCallback };
 }
 
 describe('authentication foundation (mock identity provider only)', () => {
@@ -132,6 +133,28 @@ describe('authentication foundation (mock identity provider only)', () => {
     expect((await callback(login.cookie, 'wrong')).status).toBe(400);
     expect(verifyCallback).not.toHaveBeenCalled();
   });
+
+  it('rejects duplicate authorization codes before calling the identity provider', async () => {
+    const { base, begin, verifyCallback } = await start();
+    const login = await begin();
+    const response = await fetch(
+      base + '/auth/google/callback?code=first&code=second&state=' + login.state,
+      { headers: { Cookie: login.cookie }, redirect: 'manual' },
+    );
+    expect(response.status).toBe(400);
+    expect(verifyCallback).not.toHaveBeenCalled();
+  });
+
+  it.each(['https://outside.example/auth', 'https://user@accounts.google.com/auth'])(
+    'refuses an unsafe sign-in redirect to %s',
+    async (url) => {
+      const { base, authorizationUrl } = await start();
+      authorizationUrl.mockResolvedValueOnce(new URL(url));
+      const response = await fetch(base + '/auth/google/start', { redirect: 'manual' });
+      expect(response.status).toBe(503);
+      expect(response.headers.has('location')).toBe(false);
+    },
+  );
 
   it('rejects missing login cookies', async () => {
     const { callback, verifyCallback } = await start();
