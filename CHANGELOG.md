@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.8 – 2026-12-07
+
+### Added
+
+- Explicit test authentication database migration and runtime access checks. The application still starts with Google sign-in and AI disabled.
+
 ## 0.1.7 – 2026-12-07
 
 ### Added

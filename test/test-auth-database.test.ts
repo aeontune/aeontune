@@ -1,0 +1,87 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
+import { Pool } from 'pg';
+import { describe, expect, it } from 'vitest';
+
+const execute = promisify(execFile);
+const script = fileURLToPath(new URL('../tools/test-auth-database.mjs', import.meta.url));
+const connectionString = process.env.AUTH_TEST_DATABASE_URL;
+
+function run(operation: string, env: Record<string, string>) {
+  return execute(process.execPath, [script, operation], { env: { ...process.env, ...env } });
+}
+
+describe('test authentication database command', () => {
+  it('refuses production without including credentials in the error', async () => {
+    await expect(
+      run('migrate', {
+        AUTH_MIGRATION_DATABASE_URL: 'postgresql://test:test-password@127.0.0.1/aeontune_testing',
+        RENDER_SERVICE_ID: 'srv-dcbelvqfngtc73bsj2f0',
+      }),
+    ).rejects.toMatchObject({
+      stderr: 'Run this command only on the Render test API or a development machine.\n',
+    });
+  });
+
+  it('rejects a production database URL before connecting', async () => {
+    await expect(
+      run('check', {
+        DATABASE_URL: 'postgresql://test:test-password@127.0.0.1/aeontune_production',
+        RENDER_SERVICE_ID: '',
+      }),
+    ).rejects.toMatchObject({
+      stderr: 'DATABASE_URL must target aeontune_testing and contain a username and password.\n',
+    });
+  });
+
+  it.skipIf(!connectionString)('migrates once and checks a restricted runtime role', async () => {
+    const url = connectionString!;
+    const targetUrl = new URL(url);
+    expect(targetUrl.hostname).toBe('127.0.0.1');
+    expect(targetUrl.pathname).toBe('/aeontune_test');
+    targetUrl.pathname = '/aeontune_testing';
+    const admin = new Pool({ connectionString: url });
+    const target = new Pool({ connectionString: targetUrl.href });
+    const runtimeUrl = new URL(targetUrl);
+    runtimeUrl.username = 'aeontune_ci_runtime';
+    runtimeUrl.password = 'disposable_test_password';
+    const runtime = { DATABASE_URL: runtimeUrl.href, RENDER_SERVICE_ID: '' };
+    const migration = { AUTH_MIGRATION_DATABASE_URL: targetUrl.href, RENDER_SERVICE_ID: '' };
+    let databaseCreated = false;
+    let roleCreated = false;
+    try {
+      await admin.query('CREATE DATABASE aeontune_testing');
+      databaseCreated = true;
+      expect((await run('migrate', migration)).stdout.trim()).toBe(
+        'Test authentication schema migrated.',
+      );
+      expect((await run('migrate', migration)).stdout.trim()).toBe(
+        'Test authentication schema is current.',
+      );
+      await admin.query(
+        "CREATE ROLE aeontune_ci_runtime LOGIN PASSWORD 'disposable_test_password'",
+      );
+      roleCreated = true;
+      await expect(run('check', runtime)).rejects.toMatchObject({
+        stderr: 'Test authentication tables or runtime grants are missing.\n',
+      });
+      await target.query(`
+        GRANT USAGE ON SCHEMA public TO aeontune_ci_runtime;
+        GRANT SELECT, INSERT, UPDATE ON auth_users TO aeontune_ci_runtime;
+        GRANT SELECT, INSERT, DELETE ON auth_login_transactions, auth_sessions TO aeontune_ci_runtime
+      `);
+      expect((await run('check', runtime)).stdout.trim()).toBe(
+        'Test authentication database and runtime grants verified.',
+      );
+    } finally {
+      await target.end();
+      try {
+        if (databaseCreated) await admin.query('DROP DATABASE aeontune_testing');
+        if (roleCreated) await admin.query('DROP ROLE aeontune_ci_runtime');
+      } finally {
+        await admin.end();
+      }
+    }
+  });
+});
