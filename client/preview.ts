@@ -1,0 +1,41 @@
+import type { Song } from '../shared/music.js';
+import { BAR } from '../shared/music.js';
+
+export async function playExcerpt(song: Song): Promise<() => void> {
+  const context = new AudioContext();
+  try {
+    await context.resume();
+    const secondsPerTick = 60 / song.brief.bpm / song.ppq;
+    const from = song.sections[1].tick;
+    const to = Math.min(from + 4 * BAR, song.duration);
+    const start = context.currentTime + 0.1;
+    const master = context.createGain();
+    master.gain.value = 0.17;
+    master.connect(context.destination);
+    for (const track of song.tracks) {
+      for (const note of track.notes) {
+        if (note.tick < from || note.tick >= to) continue;
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        const when = start + (note.tick - from) * secondsPerTick;
+        const duration = Math.min(note.duration, to - note.tick) * secondsPerTick;
+        oscillator.type = track.channel === 9 ? 'sine' : track.id === 'bass' ? 'triangle' : 'sine';
+        oscillator.frequency.value = track.channel === 9
+          ? track.id === 'kick' ? 65 : track.id === 'clap' ? 210 : 2500
+          : 440 * 2 ** ((note.pitch - 69) / 12);
+        gain.gain.setValueAtTime(0.001, when);
+        gain.gain.linearRampToValueAtTime(note.velocity / 127 * 0.24, when + Math.min(0.008, duration / 3));
+        gain.gain.exponentialRampToValueAtTime(0.001, when + duration);
+        oscillator.connect(gain).connect(master);
+        oscillator.start(when);
+        oscillator.stop(when + duration + 0.005);
+      }
+    }
+    const close = () => { if (context.state !== 'closed') void context.close(); };
+    const timer = window.setTimeout(close, (to - from) * secondsPerTick * 1000 + 300);
+    return () => { window.clearTimeout(timer); close(); };
+  } catch (error) {
+    await context.close();
+    throw error;
+  }
+}

@@ -1,0 +1,169 @@
+export const PPQ = 480;
+export const BAR = PPQ * 4;
+export const GENRES = ['Progressive House', 'Melodic House & Techno', 'Trance'] as const;
+export type Genre = (typeof GENRES)[number];
+
+export interface Brief {
+  title: string;
+  genre: Genre;
+  bpm: number;
+  root: number;
+  mode: 'major' | 'minor';
+  barsPerSection: 8 | 16 | 32;
+  chordDegrees: number[];
+  motifDegrees: number[];
+  seed: number;
+}
+
+export interface Note {
+  pitch: number;
+  tick: number;
+  duration: number;
+  velocity: number;
+}
+
+export interface Track {
+  id: string;
+  name: string;
+  channel: number;
+  notes: Note[];
+}
+
+export interface Section {
+  name: string;
+  tick: number;
+  duration: number;
+}
+
+export interface Song {
+  schemaVersion: 1;
+  brief: Brief;
+  ppq: number;
+  sections: Section[];
+  tracks: Track[];
+  duration: number;
+}
+
+export const DEFAULT_BRIEF: Brief = {
+  title: 'Afterglow',
+  genre: 'Progressive House',
+  bpm: 124,
+  root: 5,
+  mode: 'minor',
+  barsPerSection: 8,
+  chordDegrees: [0, 5, 2, 6],
+  motifDegrees: [0, 2, 4, 2, 3, 4, 6, 4],
+  seed: 42,
+};
+
+const isInt = (value: unknown, min: number, max: number): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
+
+export function validateBrief(value: unknown): Brief {
+  if (!value || typeof value !== 'object') throw new Error('Invalid brief');
+  const b = value as Record<string, unknown>;
+  if (
+    typeof b.title !== 'string' ||
+    b.title.trim().length === 0 ||
+    b.title.length > 100 ||
+    !GENRES.includes(b.genre as Genre) ||
+    !isInt(b.bpm, 100, 160) ||
+    !isInt(b.root, 0, 11) ||
+    (b.mode !== 'major' && b.mode !== 'minor') ||
+    ![8, 16, 32].includes(b.barsPerSection as number) ||
+    !isInt(b.seed, 0, 4294967295) ||
+    !Array.isArray(b.chordDegrees) ||
+    b.chordDegrees.length !== 4 ||
+    !b.chordDegrees.every((n) => isInt(n, 0, 6)) ||
+    !Array.isArray(b.motifDegrees) ||
+    b.motifDegrees.length !== 8 ||
+    !b.motifDegrees.every((n) => isInt(n, 0, 6))
+  ) {
+    throw new Error('Brief outside supported musical ranges');
+  }
+  return {
+    title: b.title,
+    genre: b.genre as Genre,
+    bpm: b.bpm,
+    root: b.root,
+    mode: b.mode,
+    barsPerSection: b.barsPerSection as Brief['barsPerSection'],
+    chordDegrees: [...b.chordDegrees] as number[],
+    motifDegrees: [...b.motifDegrees] as number[],
+    seed: b.seed,
+  };
+}
+
+function randomGenerator(seed: number) {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+
+export function compose(input: Brief): Song {
+  const brief = validateBrief(input);
+  const random = randomGenerator(brief.seed);
+  const scale = brief.mode === 'minor' ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11];
+  const degree = (n: number) => scale[n % 7] + 12 * Math.floor(n / 7);
+  const sections: Section[] = ['Intro', 'A', 'Breakdown', 'B / Outro'].map((name, i) => ({
+    name,
+    tick: i * brief.barsPerSection * BAR,
+    duration: brief.barsPerSection * BAR,
+  }));
+  const track = (id: string, name: string, channel: number): Track => ({
+    id, name, channel, notes: [],
+  });
+  const kick = track('kick', 'Kick', 9);
+  const hats = track('hats', 'Hi-hats', 9);
+  const clap = track('clap', 'Clap', 9);
+  const bass = track('bass', 'Bass', 0);
+  const chords = track('chords', 'Chords / Pad', 1);
+  const lead = track('lead', 'Lead / Arpeggio', 2);
+  const tracks = [kick, hats, clap, bass, chords, lead];
+  const add = (t: Track, pitch: number, tick: number, duration: number, velocity: number) => {
+    t.notes.push({ pitch, tick, duration, velocity });
+  };
+
+  const totalBars = brief.barsPerSection * sections.length;
+  for (let bar = 0; bar < totalBars; bar++) {
+    const start = bar * BAR;
+    const section = Math.floor(bar / brief.barsPerSection);
+    const localBar = bar % brief.barsPerSection;
+    const chord = brief.chordDegrees[bar % 4];
+    const breakdown = section === 2;
+    const outro = section === 3 && localBar >= brief.barsPerSection - 4;
+    for (let beat = 0; beat < 4; beat++) {
+      const t = start + beat * PPQ;
+      if (!breakdown) {
+        add(kick, 36, t, 100, 112);
+        if (section !== 0 || localBar >= 2) {
+          add(hats, 42, t + PPQ / 2, 100, 65 + Math.floor(random() * 18));
+          if (beat % 2 === 1) add(clap, 39, t, 120, 94);
+        }
+        if (section !== 0 || localBar >= 4) {
+          add(bass, 36 + brief.root + degree(chord), t + PPQ / 2, 205, 91);
+          if (brief.genre !== 'Trance' && beat % 2 === 1) {
+            add(bass, 36 + brief.root + degree(chord), t + 3 * PPQ / 4, 95, 78);
+            // Keep the first bass note from overlapping the second.
+            bass.notes[bass.notes.length - 2].duration = 110;
+          }
+        }
+      }
+    }
+    if (!outro && (section !== 0 || localBar >= 4)) {
+      for (const interval of [0, 2, 4]) {
+        add(chords, 60 + brief.root + degree(chord + interval), start, BAR - 24, 66);
+      }
+    }
+    if (section > 0 && !outro) {
+      for (let step = 0; step < 8; step++) {
+        if (breakdown && step % 2 !== 0) continue;
+        const d = brief.motifDegrees[(step + (section === 3 ? 2 : 0)) % 8];
+        add(lead, 72 + brief.root + degree(d), start + step * PPQ / 2, 175, 72 + Math.floor(random() * 20));
+      }
+    }
+  }
+  return { schemaVersion: 1, brief, ppq: PPQ, sections, tracks, duration: totalBars * BAR };
+}

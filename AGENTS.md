@@ -14,4 +14,4 @@ Instructions for coding agents working on AeonTune. Read README.md and docs/PLAN
 - Maintain CHANGELOG.md and increment package version for each merge once package.json exists. Do not select an open-source license without the owner's approval.
 - Never claim unrun tests passed. Do not provision paid services or publish private assets without approval.
 
-Current phase: planning only; implementation begins with the music-core proof of concept after owner review.
+Current phase: Foundation prototype. Read docs/FOUNDATION.md for actual implemented scope and verification gaps. Commit a verified lockfile and pass checks before deployment.

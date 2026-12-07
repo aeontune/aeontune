@@ -2,7 +2,7 @@
 
 AI-assisted composition and arrangement for electronic music. Create a song from a prompt, edit individual notes and patterns, refine the arrangement with AI, audition it in the browser, and export MIDI to a DAW.
 
-**Status:** planning; no runnable application yet. AeonTune is a working name pending trademark clearance.
+**Status:** Foundation 0.1.0 prototype (pending verification). AeonTune is a working name pending trademark clearance.
 
 ## Scope
 
@@ -20,6 +20,10 @@ Follow the simple single-repository layout of [SCORCH](https://github.com/jussik
 - `assets/` (planned): approved instrument presets and sample manifests.
 
 Initial hosting: GitHub Pages for the non-commercial development frontend and Render for the API. Local combined mode and Docker deployment are planned. Commercial hosting must be moved to a suitable service before launch.
+
+## Local development
+
+Use Node 22 and npm 10. See [Foundation setup and limitations](docs/FOUNDATION.md). Run `npm install` once to create the lockfile, then `npm run dev` (client 4200, server 4201). The offline composer works without an API key.
 
 ## Documentation
 

@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: aeontune-api
+    runtime: node
+    region: frankfurt
+    branch: main
+    autoDeploy: false
+    buildCommand: npm ci --include=dev && npm run build:server
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.16.0
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: AEONTUNE_ACCESS_TOKEN
+        generateValue: true
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_MODEL
+        sync: false
