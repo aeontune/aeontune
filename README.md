@@ -41,4 +41,8 @@ Use Node 22 and npm 10. See [Foundation setup and limitations](docs/FOUNDATION.m
 - [Licensing and commercial readiness](docs/LICENSING.md)
 - [Agent instructions](AGENTS.md)
 
-No license has been selected. Do not copy code or assets from other projects without checking their terms.
+## License
+
+AeonTune's first-party source code is licensed under the [GNU Affero General Public License, version 3 only (AGPL-3.0-only)](LICENSE). Commercial use is permitted under the AGPL subject to its conditions. A separate commercial license may be negotiated with the rights holder for use outside those conditions; no alternative license is granted without a separate written agreement.
+
+The software license does not impose royalties or copyleft on users' ordinary musical output merely because AeonTune generated it. Third-party assets, models and contributions may have separate rights and terms. See [licensing policy](docs/LICENSING.md) and [contribution policy](CONTRIBUTING.md).
