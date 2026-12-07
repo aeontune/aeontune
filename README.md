@@ -2,7 +2,7 @@
 
 AI-assisted composition and arrangement for electronic music. Create a song from a prompt, edit individual notes and patterns, refine the arrangement with AI, audition it in the browser, and export MIDI to a DAW.
 
-**Status:** Foundation 0.1.0 prototype (pending verification). AeonTune is a working name pending trademark clearance.
+**Status:** Foundation 0.1.1 development prototype. AeonTune is a working name pending trademark clearance.
 
 ## Scope
 
@@ -23,7 +23,7 @@ Initial hosting: GitHub Pages for the non-commercial development frontend and tw
 
 ## Local development
 
-Use Node 22 and npm 10. See [Foundation setup and limitations](docs/FOUNDATION.md). Run `npm install` once to create the lockfile, then `npm run dev` (client 4200, server 4201). The offline composer works without an API key.
+Use Node 22 and npm 10. See [Foundation setup and limitations](docs/FOUNDATION.md). Run `npm ci`, then `npm run dev` (client 4200, server 4201). The offline composer works without an API key.
 
 ## Beta access and security
 

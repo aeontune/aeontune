@@ -11,6 +11,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -21,3 +24,29 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run format
+
+  preview:
+    needs: checks
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      - name: Build private preview
+        env:
+          API_URL: ${{ vars.API_TEST_URL }}
+          BASE_HREF: ./
+        run: |
+          [[ "$API_URL" == https://api-test.aeontune.com ]]
+          npm run build:client
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aeontune-preview-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          path: dist
+          retention-days: 7
