@@ -1,6 +1,6 @@
 # Security and beta access requirements
 
-Status: mandatory owner decision, authentication foundation in development. No live OpenAI requests until the security release gate is met in both frontend and backend. Applies to every environment with real provider credentials; mock tests are permitted.
+Status: mandatory owner decision, Google OIDC adapter implemented with hosted sign-in disabled. No live OpenAI requests until the security release gate is met in both frontend and backend. Applies to every environment with real provider credentials; mock tests are permitted.
 
 ## Access policy
 
@@ -14,11 +14,11 @@ Administrator permission is separate from beta access. Beta access is granted an
 
 ## Authentication
 
-0.1.5 implements the route and session-store contracts and mock-provider HTTP tests. The production entry point does not configure authentication, so login remains unavailable even if OAuth environment variables exist. No live Google token exchange or OpenAI call. The actual OIDC adapter, durable storage, rate limits, session expiration tests and preview-origin isolation must precede hosted login activation.
+0.1.6 implements the Google OIDC adapter using openid-client 6.9.1. The server entry point leaves authentication unconfigured and the frontend sign-in button is disabled. CI uses mocked discovery, token and JWKS endpoints. Hosted login requires durable storage, authentication rate limits, frontend origin isolation and owner approval.
 
-Use Google OpenID Connect sign-in with a maintained library, verified issuer, audience, signature, expiration and nonce/state as applicable. Prefer authorization code with PKCE and a server-managed session (implementation ADR to settle exact flow). Identify accounts by verified stable Google subject, not unverified email or client-supplied role. If email is used for invitation, require verified email and bind approval to the verified subject. Session cookies should be host-only, Secure, HttpOnly and appropriately SameSite, with CSRF protection for state-changing requests, short lifetime, rotation, logout and revocation. Keep credentials and session tokens out of URLs and logs.
+The adapter discovers Google at `https://accounts.google.com` and uses authorization code flow with S256 PKCE, state and nonce. It requires an RS256 ID token and verifies the signature against the provider's JWKS along with issuer, audience, expiry and nonce. It requires a verified email and uses the Google subject as the stable account key. If email is used for invitation, bind approval to the verified subject. Server-managed session cookies are host-only, Secure, HttpOnly and SameSite=Lax. Sessions expire, rotate on login and are revoked on logout, which checks the frontend Origin. Keep credentials and session tokens out of URLs and logs. Suppress OAuth callback query strings in any infrastructure access logs before activation.
 
-Production frontend origin is https://www.aeontune.com; apex redirects to www. API hosts are https://api.aeontune.com and https://api-test.aeontune.com. Isolate OAuth clients, callback URLs, session secrets and access grants across environments. No production secrets in previews. Test sessions must not authorize production. Prevent open redirects and OAuth callback abuse.
+Production frontend origin is https://www.aeontune.com; apex redirects to www. API hosts are https://api.aeontune.com and https://api-test.aeontune.com. Isolate OAuth clients, callback URLs, session stores and access grants across environments. Session cookies carry random opaque identifiers and the store uses their SHA-256 digests, so this design needs no `SESSION_SECRET`. Credentialed CORS is limited to the configured frontend origin. No production secrets in previews. Test sessions must not authorize production. Prevent open redirects and OAuth callback abuse.
 
 ## Authorization and cost protection
 

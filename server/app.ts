@@ -77,9 +77,12 @@ export function createApp(config: Config) {
   const app = express();
   app.disable('x-powered-by');
   app.use(
-    cors({
-      origin: (origin, callback) => callback(null, !origin || config.origins.includes(origin)),
-      credentials: Boolean(config.auth),
+    cors((req, callback) => {
+      const { origin } = req.headers;
+      callback(null, {
+        origin: !origin || config.origins.includes(origin),
+        credentials: Boolean(config.auth && origin === config.auth.frontendOrigin),
+      });
     }),
   );
   app.use(express.json({ limit: '16kb' }));
