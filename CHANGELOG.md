@@ -4,6 +4,7 @@
 
 ### Added
 
+- Publish a single GitHub Actions comment with the current frontend preview link after a successful Pages deployment.
 - Server-side Google OpenID Connect adapter with discovery, authorization code flow, S256 PKCE and signed ID-token validation. Mocked discovery, token and key endpoints exercise the adapter in CI.
 
 ### Security

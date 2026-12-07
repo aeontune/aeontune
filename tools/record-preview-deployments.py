@@ -1,4 +1,4 @@
-"""Record GitHub deployment status only after a successful Pages deployment."""
+"""Record deployment status and preview links after a successful Pages deployment."""
 import json
 import os
 import re
@@ -9,14 +9,15 @@ SHA = re.compile(r"[0-9a-f]{40}\Z")
 PR = re.compile(r"[1-9][0-9]*\Z")
 ENV = re.compile(r"preview-pr-([1-9][0-9]*)\Z")
 MARKER = "aeontune-pages-preview-v1"
+COMMENT_MARKER = "<!-- aeontune-pages-preview-v1 -->"
 
 
-def api(path, payload=None, paginate=False):
+def api(path, payload=None, paginate=False, method="POST"):
     args = ["gh", "api"]
     if paginate:
         args += ["--paginate", "--slurp"]
     if payload is not None:
-        args += ["--method", "POST", "--input", "-"]
+        args += ["--method", method, "--input", "-"]
     result = subprocess.check_output(
         args + [f"repos/{REPO}/{path}"],
         input=None if payload is None else json.dumps(payload).encode(),
@@ -42,8 +43,34 @@ def status(deployment_id, state, number):
         "log_url": f"https://github.com/{REPO}/actions/runs/{int(os.environ['GITHUB_RUN_ID'])}",
     }
     if state == "success":
-        data["environment_url"] = f"https://www.aeontune.com/pr-{number}/"
+        data["environment_url"] = preview_url(number)
     api(f"deployments/{deployment_id}/statuses", data)
+
+
+def preview_url(number):
+    return f"https://www.aeontune.com/pr-{number}/"
+
+
+def reconcile_comment(number, sha):
+    path = f"issues/{number}/comments"
+    body = (
+        f"[Open the frontend preview]({preview_url(number)}) for commit `{sha[:6]}`."
+        if sha else "There is no current frontend preview for this pull request."
+    )
+    body = f"{COMMENT_MARKER}\n{body}"
+    for page in api(f"{path}?per_page=100", paginate=True):
+        for comment in page:
+            user = comment.get("user") or {}
+            existing = comment.get("body") or ""
+            if (
+                user.get("login") == "github-actions[bot]" and user.get("type") == "Bot"
+                and existing.splitlines()[:1] == [COMMENT_MARKER]
+            ):
+                if existing != body:
+                    api(f"issues/comments/{int(comment['id'])}", {"body": body}, method="PATCH")
+                return
+    if sha:
+        api(path, {"body": body})
 
 
 def reconcile(published):
@@ -80,6 +107,8 @@ def reconcile(published):
             if keep is None and sha and deployment["sha"] == sha and latest == "success":
                 keep = deployment_id
             elif latest != "inactive":
+                if not sha:
+                    reconcile_comment(number, None)
                 status(deployment_id, "inactive", number)
         if sha and keep is None:
             deployment = api("deployments", {
@@ -95,6 +124,8 @@ def reconcile(published):
             if deployment["sha"] != sha:
                 raise RuntimeError("Deployment SHA mismatch")
             status(int(deployment["id"]), "success", number)
+        if sha:
+            reconcile_comment(number, sha)
 
 
 if __name__ == "__main__":

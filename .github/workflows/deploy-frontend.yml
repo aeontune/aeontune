@@ -90,14 +90,14 @@ jobs:
     permissions:
       contents: read
       deployments: write
-      pull-requests: read
+      pull-requests: write
     steps:
       # Only the exact trusted main commit that assembled the deployed site.
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.build.outputs.sha }}
           persist-credentials: false
-      - name: Record published preview deployments
+      - name: Record published preview deployments and update PR comments
         env:
           GH_TOKEN: ${{ github.token }}
           PUBLISHED_PREVIEWS: ${{ needs.build.outputs.previews }}
