@@ -32,6 +32,7 @@ Investigate SoulX-Singer for sung vocals, speech synthesis, robotic voice and vo
 | 0.1.1 | Deployment infrastructure | Hosted development previews, verified deploys and isolated test cleanup; public workspace stays gated |
 | 0.1.5 | Authentication foundation | Mock-tested transaction and session contracts; no live Google login |
 | 0.1.6 | Google OIDC integration | Mock-tested Google adapter with validated ID tokens; hosted sign-in stays disabled |
+| 0.1.7 | Durable authentication storage | PostgreSQL integration tests verify persistence, replay protection, expiry and revocation; hosted sign-in stays disabled |
 | 0.2 | Authentication and security | Google login, server-side beta authorization, quotas, frontend/backend security review, mock AI acceptance and owner approval before live AI |
 | 0.2.x | Musical quality spike | Prompt produces coherent 8–16-bar loops and full arrangements in the three styles; listening review |
 | 0.3 | Audio preview | Owner kits, synth presets, stable transport and mixer; mobile/desktop browser tests |
