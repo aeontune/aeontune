@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Use the same styled React frontend in production and PR previews; publish only after successful CI for main, and preserve the preview index.
 - Retrieve the exact Render custom domain by name from the selected service; report safe identity and verification metadata.
 - Accept an omitted optional server field on the scoped endpoint, but reject conflicting IDs, missing domains and unverified domains.
 

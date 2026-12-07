@@ -1,8 +1,11 @@
 import importlib.util
 import io
 import json
+import os
+import tempfile
 import unittest
 import zipfile
+from unittest.mock import patch
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location(
@@ -25,6 +28,47 @@ def archive(extra=None, commit=SHA):
 
 
 class PreviewTest(unittest.TestCase):
+    def test_assemble_production_and_preview(self):
+        with tempfile.TemporaryDirectory() as directory:
+            previous = Path.cwd()
+            try:
+                os.chdir(directory)
+                Path("dist/assets").mkdir(parents=True)
+                Path("dist/index.html").write_text(
+                    '<link rel="stylesheet" href="/assets/main.css">', encoding="utf-8"
+                )
+                Path("dist/assets/main.css").write_text("body {}", encoding="utf-8")
+                head = {"sha": SHA, "repo": {"full_name": publisher.REPO}}
+                pr = {"number": 9, "head": head, "state": "open"}
+                with patch.dict(os.environ, {
+                    "GITHUB_REPOSITORY": publisher.REPO,
+                    "GITHUB_REF": "refs/heads/main",
+                    "PAGES_PREVIEWS_ENABLED": "true",
+                }), patch.object(publisher, "gh_json", side_effect=[[[pr]], pr]), patch.object(
+                    publisher, "preview_files", return_value=publisher.unpack_preview(archive(), SHA)
+                ):
+                    publisher.assemble()
+                self.assertIn("/assets/main.css", Path("pages-site/index.html").read_text())
+                self.assertTrue(Path("pages-site/assets/main.css").is_file())
+                self.assertTrue(Path("pages-site/pr-9/index.html").is_file())
+                self.assertIn("pr-9/", Path("pages-site/previews.html").read_text())
+            finally:
+                os.chdir(previous)
+
+    def test_missing_production_build_fails_closed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            previous = Path.cwd()
+            try:
+                os.chdir(directory)
+                with patch.dict(os.environ, {
+                    "GITHUB_REPOSITORY": publisher.REPO,
+                    "GITHUB_REF": "refs/heads/main",
+                }), self.assertRaises(RuntimeError):
+                    publisher.assemble()
+                self.assertFalse(Path("pages-site").exists())
+            finally:
+                os.chdir(previous)
+
     def test_valid(self):
         self.assertIn("assets/index-123.js", publisher.unpack_preview(archive(), SHA))
 

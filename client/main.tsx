@@ -265,7 +265,12 @@ function SessionGate() {
         <p>
           Build: <code>{__BUILD_SHA__ || 'local'}</code>
         </p>
-        <a href="https://github.com/aeontune/aeontune">Source code</a>
+        <p>
+          <a href="/previews.html">Development previews</a>
+        </p>
+        <p>
+          <a href="https://github.com/aeontune/aeontune">Source code</a>
+        </p>
       </section>
     </main>
   );
