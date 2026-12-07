@@ -11,6 +11,8 @@ export interface Config {
   apiKey?: string;
   model?: string;
   serveFrontend?: boolean;
+  commitSha?: string;
+  serviceName?: string;
 }
 
 export type Provider = (prompt: string, config: Config) => Promise<Brief>;
@@ -65,6 +67,10 @@ export function createApp(config: Config, provider: Provider = openAIProvider) {
   app.use(cors({ origin: (origin, callback) => callback(null, !origin || config.origins.includes(origin)) }));
   app.use(express.json({ limit: '16kb' }));
   app.get('/health', (_req, res) => res.json({ status: 'ok' }));
+  app.get('/version', (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ apiVersion: 1, commitSha: config.commitSha || null, serviceName: config.serviceName || 'local' });
+  });
   app.get('/api/v1/capabilities', (_req, res) => res.json({
     apiVersion: 1,
     ai: Boolean(config.accessToken && config.apiKey && config.model),

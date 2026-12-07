@@ -19,7 +19,7 @@ Follow the simple single-repository layout of [SCORCH](https://github.com/jussik
 - `docs/`: product and engineering plans.
 - `assets/` (planned): approved instrument presets and sample manifests.
 
-Initial hosting: GitHub Pages for the non-commercial development frontend and Render for the API. Local combined mode and Docker deployment are planned. Commercial hosting must be moved to a suitable service before launch.
+Initial hosting: GitHub Pages for the non-commercial development frontend and two Render services for production and on-demand test APIs. Local combined mode and Docker deployment are planned. Commercial hosting must be moved to a suitable service before launch.
 
 ## Local development
 

@@ -12,6 +12,8 @@ afterEach(async () => {
 async function start(configured: boolean) {
   const app = createApp({
     origins: [],
+    commitSha: 'test-commit',
+    serviceName: 'aeontune-api-test',
     ...(configured ? { accessToken: 'test-token', apiKey: 'fake-key', model: 'fake-model' } : {}),
   }, async () => DEFAULT_BRIEF);
   await new Promise<void>((resolve, reject) => {
@@ -29,6 +31,7 @@ describe('API', () => {
   it('reports health and refuses unconfigured AI', async () => {
     const url = await start(false);
     expect(await (await fetch(url + '/health')).json()).toEqual({ status: 'ok' });
+    expect(await (await fetch(url + '/version')).json()).toEqual({ apiVersion: 1, commitSha: 'test-commit', serviceName: 'aeontune-api-test' });
     expect((await fetch(url + '/api/v1/compose', { method: 'POST' })).status).toBe(503);
   });
   it('requires authentication and returns a validated brief from a mock provider', async () => {

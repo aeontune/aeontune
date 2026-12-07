@@ -3,27 +3,30 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
+concurrency:
+  group: render-production-api
+  cancel-in-progress: false
 jobs:
   deploy:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version-file: .nvmrc
-      - run: npm ci
-      - run: npm audit --audit-level=high
-      - run: npm run lint && npm run typecheck && npm test && npm run format && npm run build:server
-      - name: Request Render deploy
+          persist-credentials: false
+      - name: Require successful CI for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=1" |
+            jq -e '.workflow_runs[0].conclusion == "success"' >/dev/null
+      - name: Deploy production and verify
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
+          RENDER_TEST_SERVICE_ID: ${{ vars.RENDER_TEST_SERVICE_ID }}
+          API_URL: ${{ vars.API_URL }}
           COMMIT_SHA: ${{ github.sha }}
-        run: |
-          test -n "$RENDER_API_KEY" && test -n "$RENDER_SERVICE_ID"
-          curl --fail-with-body --silent --show-error \
-            -X POST "https://api.render.com/v1/services/$RENDER_SERVICE_ID/deploys" \
-            -H "Authorization: Bearer $RENDER_API_KEY" \
-            -H "Content-Type: application/json" \
-            -d "{\"commitId\":\"$COMMIT_SHA\"}" > /dev/null
+        run: bash tools/render-service.sh deploy production

@@ -1,10 +1,12 @@
+# Reference blueprint for new services only. Do not create duplicates of manually configured services.
 services:
   - type: web
     name: aeontune-api
     runtime: node
     region: frankfurt
     branch: main
-    autoDeploy: false
+    plan: free
+    autoDeployTrigger: off
     buildCommand: npm ci --include=dev && npm run build:server
     startCommand: npm start
     healthCheckPath: /health
@@ -19,3 +21,21 @@ services:
         sync: false
       - key: OPENAI_MODEL
         sync: false
+  - type: web
+    name: aeontune-api-test
+    runtime: node
+    region: frankfurt
+    branch: main
+    plan: free
+    autoDeployTrigger: off
+    buildCommand: npm ci --include=dev && npm run build:server
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.23.5
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: AEONTUNE_ACCESS_TOKEN
+        generateValue: true
+      # Real AI calls disabled until separate test credentials are configured.
