@@ -1,13 +1,11 @@
 import express from 'express';
 import cors from 'cors';
-import { timingSafeEqual } from 'node:crypto';
 import { resolve } from 'node:path';
 import { GENRES, validateBrief } from '../shared/music.js';
 import type { Brief } from '../shared/music.js';
 
 export interface Config {
   origins: string[];
-  accessToken?: string;
   apiKey?: string;
   model?: string;
   serveFrontend?: boolean;
@@ -72,13 +70,7 @@ export const openAIProvider: Provider = async (prompt, config) => {
   return validateBrief(JSON.parse(output));
 };
 
-function matchesToken(header: string | undefined, expected: string) {
-  const actual = Buffer.from(header || '');
-  const target = Buffer.from('Bearer ' + expected);
-  return actual.length === target.length && timingSafeEqual(actual, target);
-}
-
-export function createApp(config: Config, provider: Provider = openAIProvider) {
+export function createApp(config: Config) {
   const app = express();
   app.disable('x-powered-by');
   app.use(
@@ -99,42 +91,13 @@ export function createApp(config: Config, provider: Provider = openAIProvider) {
   app.get('/api/v1/capabilities', (_req, res) =>
     res.json({
       apiVersion: 1,
-      ai: Boolean(config.accessToken && config.apiKey && config.model),
+      ai: false,
     }),
   );
 
-  let windowStart = 0;
-  let count = 0;
-  app.post('/api/v1/compose', async (req, res) => {
-    if (!config.accessToken || !config.apiKey || !config.model) {
-      res.status(503).json({ error: 'AI composition is not configured' });
-      return;
-    }
-    if (!matchesToken(req.get('authorization'), config.accessToken)) {
-      res.status(401).json({ error: 'Unauthorized' });
-      return;
-    }
-    const prompt = req.body?.prompt;
-    if (typeof prompt !== 'string' || prompt.trim().length < 1 || prompt.length > 4000) {
-      res.status(400).json({ error: 'Prompt must contain 1–4000 characters' });
-      return;
-    }
-    const now = Date.now();
-    if (now - windowStart >= 60000) {
-      windowStart = now;
-      count = 0;
-    }
-    if (count >= 6) {
-      res.status(429).json({ error: 'Composition rate limit reached' });
-      return;
-    }
-    count++;
-    try {
-      const brief = validateBrief(await provider(prompt, config));
-      res.json({ brief });
-    } catch {
-      res.status(502).json({ error: 'AI provider failed to produce a valid composition' });
-    }
+  // Mandatory security gate: no live provider calls before Google login and beta authorization.
+  app.post('/api/v1/compose', (_req, res) => {
+    res.status(503).json({ error: 'AI composition is disabled pending security approval' });
   });
   if (config.serveFrontend) app.use(express.static(resolve('dist')));
   return app;

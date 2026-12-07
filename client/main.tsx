@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { compose, DEFAULT_BRIEF, GENRES, validateBrief, BAR } from '../shared/music.js';
+import { compose, DEFAULT_BRIEF, GENRES, BAR } from '../shared/music.js';
 import type { Brief, Song } from '../shared/music.js';
 import { exportMidi } from '../shared/midi.js';
 import { playExcerpt } from './preview.js';
@@ -11,10 +11,7 @@ const KEYS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 function App() {
   const [brief, setBrief] = useState<Brief>(DEFAULT_BRIEF);
   const [song, setSong] = useState<Song>(() => compose(DEFAULT_BRIEF));
-  const [prompt, setPrompt] = useState('');
-  const [token, setToken] = useState('');
   const [status, setStatus] = useState('Offline composition ready.');
-  const [busy, setBusy] = useState(false);
   const [playing, setPlaying] = useState(false);
   const stop = useRef<(() => void) | null>(null);
   const playGeneration = useRef(0);
@@ -34,30 +31,6 @@ function App() {
   );
   const change = <K extends keyof Brief>(key: K, value: Brief[K]) =>
     setBrief((old) => ({ ...old, [key]: value }));
-
-  async function generateAI() {
-    setBusy(true);
-    setStatus('Requesting AI composition…');
-    try {
-      const response = await fetch(__API_URL__ + '/api/v1/compose', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-        body: JSON.stringify({ prompt }),
-        signal: AbortSignal.timeout(55000),
-      });
-      if (!response.ok) throw new Error('AI request failed (HTTP ' + response.status + ')');
-      const result = await response.json();
-      const next = validateBrief(result.brief);
-      stopPreview();
-      setBrief(next);
-      setSong(compose(next));
-      setStatus('AI brief compiled into a MIDI arrangement.');
-    } catch (error) {
-      setStatus(error instanceof Error ? error.message : 'AI generation failed.');
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function preview() {
     stopPreview();
@@ -180,7 +153,6 @@ function App() {
           </label>
         </div>
         <button
-          disabled={busy}
           onClick={() => {
             try {
               const next = compose(brief);
@@ -195,28 +167,7 @@ function App() {
           Generate offline
         </button>
         <div className="ai">
-          <label>
-            AI prompt
-            <textarea
-              maxLength={4000}
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              placeholder="A melancholic progressive house track, 124 BPM, F minor…"
-            />
-          </label>
-          <label>
-            API access token
-            <input
-              type="password"
-              autoComplete="off"
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-            />
-          </label>
-          <button disabled={busy || !prompt.trim() || !token} onClick={() => void generateAI()}>
-            {busy ? 'Composing…' : 'Generate with AI'}
-          </button>
-          <p>AI requires a configured backend. The access token stays in memory.</p>
+          <p>AI is disabled until Google sign-in and beta access controls are ready.</p>
         </div>
         <p role="status">{status}</p>
       </section>
