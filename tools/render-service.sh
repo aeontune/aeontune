@@ -2,7 +2,7 @@
 # Called only by trusted workflows. Never run PR code with the Render management key.
 set -euo pipefail
 
-mode="${1:?deploy, suspend or suspend-if-commit}"
+mode="${1:?deploy, suspend or reconcile-closed}"
 target="${2:?production or test}"
 : "${RENDER_API_KEY:?Missing Render API key}"
 : "${RENDER_SERVICE_ID:?Missing production service ID}"
@@ -24,6 +24,34 @@ request() {
 service="$(request "$api")"
 [[ "$(jq -er '.id' <<< "$service")" == "$id" ]]
 [[ "$(jq -er '.name' <<< "$service")" == "$name" ]] || { echo "Unexpected service name"; exit 1; }
+
+if [[ "$mode" == reconcile-closed ]]; then
+  [[ "$target" == test ]] || { echo "Production suspension prohibited"; exit 1; }
+  : "${GH_TOKEN:?Missing GitHub token}"
+  [[ "${GITHUB_REPOSITORY:-}" == aeontune/aeontune ]]
+  if [[ "$(jq -r '.suspended' <<< "$service")" == suspended ]]; then
+    echo "Test already suspended."; exit 0
+  fi
+  deploys="$(request "$api/deploys?limit=20")"
+  # Read Render metadata, never wake the free instance through its public API.
+  if ! COMMIT_SHA="$(jq -er 'select(type == "array") | select(all(.[]; .deploy.status | IN("live", "deactivated", "build_failed", "update_failed", "pre_deploy_failed", "canceled"))) | [.[] | .deploy | select(.status == "live")] | select(length == 1) | .[0].commit.id' <<< "$deploys")"; then
+    echo "Live deployment uncertain or another deploy active; leaving test untouched."; exit 0
+  fi
+  [[ "$COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]]
+  main_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+  if [[ "$COMMIT_SHA" == "$main_sha" ]]; then
+    echo "Test runs current main; leaving untouched."; exit 0
+  fi
+  open="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100")"
+  if jq -e --arg sha "$COMMIT_SHA" 'any(.[][]; .head.sha == $sha)' <<< "$open" >/dev/null; then
+    echo "An open PR uses this deployment; leaving untouched."; exit 0
+  fi
+  closed="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls?state=closed&base=main&per_page=100")"
+  if ! jq -e --arg sha "$COMMIT_SHA" --arg repo "$GITHUB_REPOSITORY" 'any(.[][]; .head.sha == $sha and .head.repo.full_name == $repo)' <<< "$closed" >/dev/null; then
+    echo "No closed same-repository PR matches; leaving untouched."; exit 0
+  fi
+  mode=suspend-if-commit
+fi
 
 if [[ "$mode" == suspend-if-commit ]]; then
   [[ "$target" == test ]] || { echo "Production suspension prohibited"; exit 1; }

@@ -24,6 +24,7 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run format
+      - run: bash -n tools/render-service.sh
 
   preview:
     needs: checks
@@ -38,7 +39,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: npm ci
-      - name: Build private preview
+      - name: Build preview artifact
         env:
           API_URL: ${{ vars.API_TEST_URL }}
           BASE_HREF: ./
