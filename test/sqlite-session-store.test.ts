@@ -1,11 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { Pool } from 'pg';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Identity } from '../server/auth.js';
-import { PostgresSessionStore } from '../server/postgres-session-store.js';
+import { SqliteSessionStore } from '../server/sqlite-session-store.js';
 
-const connectionString = process.env.AUTH_TEST_DATABASE_URL;
 const transaction = { state: 'test-state', nonce: 'test-nonce', verifier: 'test-verifier' };
 const digest = () => createHash('sha256').update(randomUUID()).digest('hex');
 const identity = (subject = randomUUID()): Identity => ({
@@ -15,34 +16,32 @@ const identity = (subject = randomUUID()): Identity => ({
 });
 const future = () => Date.now() + 60_000;
 
-describe.skipIf(!connectionString)('PostgreSQL authentication storage', () => {
-  const schema = 'auth_test_' + randomUUID().replaceAll('-', '');
-  const admin = new Pool({ connectionString });
-  const options = { connectionString, options: `-c search_path=${schema}` };
-  const pool = new Pool(options);
-  const store = new PostgresSessionStore(pool);
+describe('SQLite authentication storage', () => {
+  let directory: string;
+  let databasePath: string;
+  let db: DatabaseSync;
+  let store: SqliteSessionStore;
 
-  beforeAll(async () => {
-    await admin.query(`CREATE SCHEMA ${schema}`);
+  beforeAll(() => {
+    directory = mkdtempSync(join(tmpdir(), 'aeontune-auth-'));
+    databasePath = join(directory, 'auth.sqlite');
+    db = new DatabaseSync(databasePath);
+    store = new SqliteSessionStore(db);
     const migration = new URL('../server/migrations/0001-auth-storage.sql', import.meta.url);
-    await pool.query(await readFile(migration, 'utf8'));
+    db.exec(readFileSync(migration, 'utf8'));
   });
 
-  afterAll(async () => {
-    await pool.end();
-    try {
-      await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
-    } finally {
-      await admin.end();
-    }
+  afterAll(() => {
+    db?.close();
+    if (directory) rmSync(directory, { recursive: true, force: true });
   });
 
-  it('atomically consumes an unexpired login at most once across separate pools', async () => {
-    const otherPool = new Pool(options);
+  it('atomically consumes an unexpired login at most once across separate connections', async () => {
+    const otherDb = new DatabaseSync(databasePath);
     try {
       const login = digest();
       await store.saveLogin(login, transaction, future());
-      const otherStore = new PostgresSessionStore(otherPool);
+      const otherStore = new SqliteSessionStore(otherDb);
       const outcomes = await Promise.all([
         store.consumeLogin(login),
         otherStore.consumeLogin(login),
@@ -50,7 +49,7 @@ describe.skipIf(!connectionString)('PostgreSQL authentication storage', () => {
       expect(outcomes.filter((outcome) => outcome !== undefined)).toEqual([transaction]);
       expect(await store.consumeLogin(login)).toBeUndefined();
     } finally {
-      await otherPool.end();
+      otherDb.close();
     }
   });
 
@@ -58,29 +57,27 @@ describe.skipIf(!connectionString)('PostgreSQL authentication storage', () => {
     const login = digest();
     await store.saveLogin(login, transaction, Date.now() - 1000);
     expect(await store.consumeLogin(login)).toBeUndefined();
-    const result = await pool.query('SELECT 1 FROM auth_login_transactions WHERE id_digest = $1', [
-      login,
-    ]);
-    expect(result.rowCount).toBe(0);
+    expect(
+      db.prepare('SELECT 1 FROM auth_login_transactions WHERE id_digest = ?').get(login),
+    ).toBeUndefined();
   });
 
-  it('persists sessions across pool restarts and revokes them for all connections', async () => {
+  it('persists sessions after closing the writer connection and revokes them for all connections', async () => {
     const session = digest();
     const user = identity();
-    const otherPool = new Pool(options);
+    const otherDb = new DatabaseSync(databasePath);
     try {
-      await new PostgresSessionStore(otherPool).saveSession(session, user, future());
+      await new SqliteSessionStore(otherDb).saveSession(session, user, future());
     } finally {
-      await otherPool.end();
+      otherDb.close();
     }
     expect(await store.getSession(session)).toEqual(user);
     await store.revokeSession(session);
     await store.revokeSession(session);
     expect(await store.getSession(session)).toBeUndefined();
-    const result = await pool.query('SELECT email FROM auth_users WHERE google_subject = $1', [
-      user.subject,
-    ]);
-    expect(result.rows).toEqual([{ email: user.email }]);
+    expect(
+      db.prepare('SELECT email FROM auth_users WHERE google_subject = ?').get(user.subject),
+    ).toEqual({ email: user.email });
   });
 
   it('keys identities by Google subject and updates email without merging two subjects', async () => {
@@ -102,7 +99,7 @@ describe.skipIf(!connectionString)('PostgreSQL authentication storage', () => {
     await store.saveSession(session, user, future());
     await expect(
       store.saveSession(session, { ...user, email: 'updated@example.com' }, future()),
-    ).rejects.toMatchObject({ code: '23505' });
+    ).rejects.toThrow('UNIQUE constraint failed');
     expect(await store.getSession(session)).toEqual(user);
   });
 
@@ -123,18 +120,13 @@ describe.skipIf(!connectionString)('PostgreSQL authentication storage', () => {
     expect(await store.consumeLogin(activeLogin)).toEqual(transaction);
     expect(await store.getSession(active)).toEqual(user);
     expect(
-      (await pool.query('SELECT 1 FROM auth_sessions WHERE id_digest = $1', [expired])).rowCount,
-    ).toBe(0);
+      db.prepare('SELECT 1 FROM auth_sessions WHERE id_digest = ?').get(expired),
+    ).toBeUndefined();
     expect(
-      (
-        await pool.query('SELECT 1 FROM auth_login_transactions WHERE id_digest = $1', [
-          expiredLogin,
-        ])
-      ).rowCount,
-    ).toBe(0);
+      db.prepare('SELECT 1 FROM auth_login_transactions WHERE id_digest = ?').get(expiredLogin),
+    ).toBeUndefined();
     expect(
-      (await pool.query('SELECT 1 FROM auth_users WHERE google_subject = $1', [user.subject]))
-        .rowCount,
-    ).toBe(1);
+      db.prepare('SELECT 1 AS present FROM auth_users WHERE google_subject = ?').get(user.subject),
+    ).toEqual({ present: 1 });
   });
 });

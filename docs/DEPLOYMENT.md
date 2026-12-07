@@ -39,9 +39,9 @@ Configure each service's NODE_VERSION (22.23.5) and ALLOWED_ORIGINS (production 
 
 The Google OIDC adapter is available for mocked tests. The running app does not load Google credentials or initialize authentication. After durable storage is provisioned, the frontend is isolated and the owner approves activation, configure separate backend-only Google OAuth clients for production and testing. Register `https://api.aeontune.com/auth/google/callback` for production and `https://api-test.aeontune.com/auth/google/callback` for testing. The adapter requires HTTPS, including for any future local integration. The planned `http://localhost:4201/auth/google/callback` would need an explicit development-only design.
 
-The v0.1.7 stores can be tested with a disposable PostgreSQL 17 database. Set `AUTH_TEST_DATABASE_URL` to its connection URL and run `npm test`. The database test creates and removes its own schema. Without this variable, the database-specific suite is skipped locally. CI supplies the connection to a disposable database automatically.
+Run `npm test` with the Node.js version from `.nvmrc` to test the v0.1.7 SQLite store. The tests create and remove a temporary database file automatically. Node.js provides SQLite through `node:sqlite`.
 
-Before hosted activation, apply `server/migrations/0001-auth-storage.sql` once per environment as the migration role. Supply a separate least-privilege runtime connection with verified TLS, establish backups and set up periodic expiry cleanup using `PostgresSessionStore.purgeExpired()`. The current release provisions no databases and opens no database connection in the running app. See [the storage ADR](adr/0002-postgresql-authentication-storage.md).
+Before hosted activation, use one API instance per environment and initialize a separate SQLite file on a private persistent volume using `server/migrations/0001-auth-storage.sql`. Restrict access to the file and its directory. Set up backups and periodic expiry cleanup using `SqliteSessionStore.purgeExpired()`. The current app leaves the database unopened. See [the storage ADR](adr/0002-sqlite-authentication-storage.md).
 
 ## Workflows
 

@@ -4,7 +4,7 @@
 
 ### Added
 
-- PostgreSQL storage for Google user identities, single-use login transactions and revocable sessions, with a SQL migration and database integration tests.
+- Storage using Node.js SQLite for Google user identities, single-use login transactions and revocable sessions, with a SQL migration and database integration tests.
 
 ### Security
 
