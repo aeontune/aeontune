@@ -270,7 +270,8 @@ function SessionGate() {
       <section>
         <h2>Sign-in required</h2>
         <p role="status">{status}</p>
-        <p>AI is disabled. Local development remains available.</p>
+        <button disabled>Sign in with Google</button>
+        <p className="muted">AI is disabled. Local development remains available.</p>
         <p>
           <a href="/previews.html">Development previews</a>
         </p>

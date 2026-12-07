@@ -3,6 +3,8 @@ import cors from 'cors';
 import { resolve } from 'node:path';
 import { GENRES, validateBrief } from '../shared/music.js';
 import type { Brief } from '../shared/music.js';
+import { createAuthRouter } from './auth.js';
+import type { AuthConfig } from './auth.js';
 
 export interface Config {
   origins: string[];
@@ -11,6 +13,7 @@ export interface Config {
   serveFrontend?: boolean;
   commitSha?: string;
   serviceName?: string;
+  auth?: AuthConfig;
 }
 
 export type Provider = (prompt: string, config: Config) => Promise<Brief>;
@@ -76,6 +79,7 @@ export function createApp(config: Config) {
   app.use(
     cors({
       origin: (origin, callback) => callback(null, !origin || config.origins.includes(origin)),
+      credentials: Boolean(config.auth),
     }),
   );
   app.use(express.json({ limit: '16kb' }));
@@ -88,10 +92,7 @@ export function createApp(config: Config) {
       serviceName: config.serviceName || 'local',
     });
   });
-  app.get('/api/v1/session', (_req, res) => {
-    res.set('Cache-Control', 'no-store');
-    res.json({ authenticated: false, loginAvailable: false });
-  });
+  app.use(createAuthRouter(config.auth));
   app.get('/api/v1/capabilities', (_req, res) =>
     res.json({
       apiVersion: 1,

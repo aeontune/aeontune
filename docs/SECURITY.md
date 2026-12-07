@@ -1,6 +1,6 @@
 # Security and beta access requirements
 
-Status: mandatory owner decision, implementation pending. No live OpenAI requests until the security release gate is met in both frontend and backend. Applies to every environment with real provider credentials; mock tests are permitted.
+Status: mandatory owner decision, authentication foundation in development. No live OpenAI requests until the security release gate is met in both frontend and backend. Applies to every environment with real provider credentials; mock tests are permitted.
 
 ## Access policy
 
@@ -13,6 +13,8 @@ Status: mandatory owner decision, implementation pending. No live OpenAI request
 Administrator permission is separate from beta access. Beta access is granted and revoked by the owner; users cannot self-enroll. Google login alone does not grant AI access. No shared access token or provider key entered into the frontend. The hosted app must require sign-in for the workspace. Client-side code remains downloadable and local processing is not a security boundary; enforce all server-side privileges at the API.
 
 ## Authentication
+
+0.1.5 implements the route and session-store contracts and mock-provider HTTP tests. The production entry point does not configure authentication, so login remains unavailable even if OAuth environment variables exist. No live Google token exchange or OpenAI call. The actual OIDC adapter, durable storage, rate limits, session expiration tests and preview-origin isolation must precede hosted login activation.
 
 Use Google OpenID Connect sign-in with a maintained library, verified issuer, audience, signature, expiration and nonce/state as applicable. Prefer authorization code with PKCE and a server-managed session (implementation ADR to settle exact flow). Identify accounts by verified stable Google subject, not unverified email or client-supplied role. If email is used for invitation, require verified email and bind approval to the verified subject. Session cookies should be host-only, Secure, HttpOnly and appropriately SameSite, with CSRF protection for state-changing requests, short lifetime, rotation, logout and revocation. Keep credentials and session tokens out of URLs and logs.
 

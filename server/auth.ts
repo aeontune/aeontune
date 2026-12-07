@@ -1,0 +1,189 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { Router } from 'express';
+import type { Request, Response } from 'express';
+
+export interface Identity {
+  subject: string;
+  email: string;
+  emailVerified: true;
+}
+
+export interface LoginTransaction {
+  state: string;
+  nonce: string;
+  verifier: string;
+}
+
+export interface IdentityProvider {
+  authorizationUrl(transaction: LoginTransaction): Promise<URL>;
+  // The concrete OIDC library must validate signature, issuer, audience,
+  // expiry, nonce, state and PKCE before returning verified identity.
+  verifyCallback(url: URL, transaction: LoginTransaction): Promise<Identity>;
+}
+
+export interface SessionStore {
+  saveLogin(id: string, value: LoginTransaction, expires: number): Promise<void>;
+  consumeLogin(id: string): Promise<LoginTransaction | undefined>;
+  saveSession(id: string, value: Identity, expires: number): Promise<void>;
+  getSession(id: string): Promise<Identity | undefined>;
+  revokeSession(id: string): Promise<void>;
+}
+
+export interface AuthConfig {
+  frontendOrigin: string;
+  callbackUrl: string;
+  provider: IdentityProvider;
+  store: SessionStore;
+}
+
+const LOGIN_COOKIE = '__Host-aeontune-login';
+const SESSION_COOKIE = '__Host-aeontune-session';
+const LOGIN_MS = 10 * 60 * 1000;
+const SESSION_MS = 8 * 60 * 60 * 1000;
+const COOKIE = { httpOnly: true, secure: true, sameSite: 'lax' as const, path: '/' };
+const opaque = () => randomBytes(32).toString('base64url');
+const digest = (id: string) => createHash('sha256').update(id).digest('hex');
+
+function cookie(req: Request, name: string) {
+  const values = (req.headers.cookie || '')
+    .split(';')
+    .map((part) => part.trim())
+    .filter((part) => part.startsWith(name + '='));
+  const value = values.length === 1 ? values[0].slice(name.length + 1) : '';
+  return /^[A-Za-z0-9_-]{43}$/.test(value) ? digest(value) : undefined;
+}
+
+function clearLogin(res: Response) {
+  res.clearCookie(LOGIN_COOKIE, COOKIE);
+}
+
+export function createAuthRouter(config?: AuthConfig) {
+  const router = Router();
+  if (config) {
+    const frontend = new URL(config.frontendOrigin);
+    const callback = new URL(config.callbackUrl);
+    if (
+      frontend.protocol !== 'https:' ||
+      frontend.origin !== config.frontendOrigin ||
+      frontend.username ||
+      frontend.password ||
+      callback.protocol !== 'https:' ||
+      callback.username ||
+      callback.password ||
+      callback.search ||
+      callback.hash ||
+      callback.pathname !== '/auth/google/callback'
+    ) {
+      throw new Error('Invalid authentication configuration');
+    }
+  }
+
+  router.use(['/auth', '/api/v1/session'], (_req, res, next) => {
+    res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+    next();
+  });
+
+  router.get('/api/v1/session', async (req, res) => {
+    if (!config) {
+      res.json({ authenticated: false, loginAvailable: false });
+      return;
+    }
+    const id = cookie(req, SESSION_COOKIE);
+    const identity = id ? await config.store.getSession(id) : undefined;
+    res.json(
+      identity
+        ? { authenticated: true, loginAvailable: true, user: identity, ai: false }
+        : { authenticated: false, loginAvailable: true },
+    );
+  });
+
+  router.get('/auth/google/start', async (req, res) => {
+    if (!config) {
+      res.status(503).json({ error: 'Google sign-in is unavailable' });
+      return;
+    }
+    const previous = cookie(req, LOGIN_COOKIE);
+    if (previous) await config.store.consumeLogin(previous);
+    const id = opaque();
+    const transaction = { state: opaque(), nonce: opaque(), verifier: opaque() };
+    try {
+      const url = await config.provider.authorizationUrl(transaction);
+      if (url.origin !== 'https://accounts.google.com') throw new Error('Unexpected issuer');
+      await config.store.saveLogin(digest(id), transaction, Date.now() + LOGIN_MS);
+      res.cookie(LOGIN_COOKIE, id, { ...COOKIE, maxAge: LOGIN_MS });
+      res.redirect(303, url.href);
+    } catch {
+      clearLogin(res);
+      res.status(503).json({ error: 'Google sign-in is unavailable' });
+    }
+  });
+
+  router.get('/auth/google/callback', async (req, res) => {
+    clearLogin(res);
+    if (!config) {
+      res.status(503).json({ error: 'Google sign-in is unavailable' });
+      return;
+    }
+    const id = cookie(req, LOGIN_COOKIE);
+    const transaction = id ? await config.store.consumeLogin(id) : undefined;
+    if (!transaction) {
+      res.status(400).json({ error: 'Invalid or expired login' });
+      return;
+    }
+    const callback = new URL(config.callbackUrl);
+    callback.search = new URL(req.originalUrl, callback.origin).search;
+    const state = callback.searchParams.getAll('state');
+    const code = callback.searchParams.getAll('code');
+    if (
+      state.length !== 1 ||
+      state[0] !== transaction.state ||
+      code.length !== 1 ||
+      !code[0] ||
+      callback.searchParams.has('error')
+    ) {
+      res.status(400).json({ error: 'Invalid or expired login' });
+      return;
+    }
+    try {
+      const identity = await config.provider.verifyCallback(callback, transaction);
+      if (
+        !identity.subject ||
+        typeof identity.subject !== 'string' ||
+        !identity.email ||
+        typeof identity.email !== 'string' ||
+        identity.emailVerified !== true
+      ) {
+        throw new Error('Unverified identity');
+      }
+      const old = cookie(req, SESSION_COOKIE);
+      if (old) await config.store.revokeSession(old);
+      const session = opaque();
+      await config.store.saveSession(
+        digest(session),
+        { subject: identity.subject, email: identity.email, emailVerified: true },
+        Date.now() + SESSION_MS,
+      );
+      res.cookie(SESSION_COOKIE, session, { ...COOKIE, maxAge: SESSION_MS });
+      res.redirect(303, config.frontendOrigin + '/');
+    } catch {
+      res.status(401).json({ error: 'Google sign-in failed' });
+    }
+  });
+
+  router.post('/auth/logout', async (req, res) => {
+    if (!config) {
+      res.status(503).json({ error: 'Google sign-in is unavailable' });
+      return;
+    }
+    if (req.get('Origin') !== config.frontendOrigin) {
+      res.status(403).json({ error: 'Invalid request origin' });
+      return;
+    }
+    const id = cookie(req, SESSION_COOKIE);
+    if (id) await config.store.revokeSession(id);
+    res.clearCookie(SESSION_COOKIE, COOKIE);
+    res.status(204).end();
+  });
+
+  return router;
+}

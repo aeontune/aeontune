@@ -1,0 +1,170 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Server } from 'node:http';
+import { createApp } from '../server/app.js';
+import type { Identity, LoginTransaction, SessionStore } from '../server/auth.js';
+
+const FRONTEND = 'https://isolated-test.example';
+const CALLBACK = 'https://api-test.example/auth/google/callback';
+const identity: Identity = {
+  subject: 'verified-subject',
+  email: 'test@example.com',
+  emailVerified: true,
+};
+let server: Server | undefined;
+
+afterEach(async () => {
+  if (server) {
+    await new Promise<void>((resolve, reject) =>
+      server!.close((error) => (error ? reject(error) : resolve())),
+    );
+  }
+  server = undefined;
+});
+
+function mockStore(): SessionStore {
+  const logins = new Map<string, { value: LoginTransaction; expires: number }>();
+  const sessions = new Map<string, { value: Identity; expires: number }>();
+  return {
+    async saveLogin(id, value, expires) {
+      logins.set(id, { value, expires });
+    },
+    async consumeLogin(id) {
+      const entry = logins.get(id);
+      logins.delete(id);
+      return entry && entry.expires > Date.now() ? entry.value : undefined;
+    },
+    async saveSession(id, value, expires) {
+      sessions.set(id, { value, expires });
+    },
+    async getSession(id) {
+      const entry = sessions.get(id);
+      return entry && entry.expires > Date.now() ? entry.value : undefined;
+    },
+    async revokeSession(id) {
+      sessions.delete(id);
+    },
+  };
+}
+
+async function start(store = mockStore()) {
+  const verifyCallback = vi.fn(async () => identity);
+  const app = createApp({
+    origins: [FRONTEND],
+    auth: {
+      frontendOrigin: FRONTEND,
+      callbackUrl: CALLBACK,
+      store,
+      provider: {
+        async authorizationUrl(tx) {
+          const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+          url.searchParams.set('state', tx.state);
+          return url;
+        },
+        verifyCallback,
+      },
+    },
+  });
+  await new Promise<void>((resolve, reject) => {
+    server = app.listen(0, '127.0.0.1', (error) => {
+      if (error) reject(error);
+      else resolve();
+    });
+  });
+  const address = server!.address();
+  if (!address || typeof address === 'string') throw new Error('No test address');
+  const base = 'http://127.0.0.1:' + address.port;
+  async function begin() {
+    const response = await fetch(base + '/auth/google/start', { redirect: 'manual' });
+    expect(response.status).toBe(303);
+    const header = response.headers.get('set-cookie')!;
+    expect(header).toContain('HttpOnly');
+    expect(header).toContain('Secure');
+    expect(header).toContain('SameSite=Lax');
+    expect(header).not.toContain('Domain=');
+    const cookie = header.split(';')[0];
+    const state = new URL(response.headers.get('location')!).searchParams.get('state')!;
+    return { cookie, state };
+  }
+  async function callback(cookie: string, state: string) {
+    return fetch(base + '/auth/google/callback?code=mock&state=' + state, {
+      headers: { Cookie: cookie },
+      redirect: 'manual',
+    });
+  }
+  return { base, begin, callback, verifyCallback };
+}
+
+describe('authentication foundation (mock identity provider only)', () => {
+  it('creates a verified session and prevents callback replay', async () => {
+    const { base, begin, callback, verifyCallback } = await start();
+    const login = await begin();
+    const response = await callback(login.cookie, login.state);
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe(FRONTEND + '/');
+    const header = response.headers
+      .getSetCookie()
+      .find((c) => c.startsWith('__Host-aeontune-session='))!;
+    const session = header.split(';')[0];
+    const result = await fetch(base + '/api/v1/session', { headers: { Cookie: session } });
+    expect(result.headers.get('cache-control')).toBe('no-store');
+    expect(await result.json()).toEqual({
+      authenticated: true,
+      loginAvailable: true,
+      user: identity,
+      ai: false,
+    });
+    expect((await callback(login.cookie, login.state)).status).toBe(400);
+    expect(verifyCallback).toHaveBeenCalledTimes(1);
+    expect(
+      (
+        await fetch(base + '/api/v1/compose', {
+          method: 'POST',
+          headers: { Cookie: session },
+        })
+      ).status,
+    ).toBe(503);
+  });
+
+  it('rejects invalid state before calling the identity provider', async () => {
+    const { begin, callback, verifyCallback } = await start();
+    const login = await begin();
+    expect((await callback(login.cookie, 'wrong')).status).toBe(400);
+    expect(verifyCallback).not.toHaveBeenCalled();
+  });
+
+  it('rejects missing login cookies', async () => {
+    const { callback, verifyCallback } = await start();
+    expect((await callback('', 'arbitrary')).status).toBe(400);
+    expect(verifyCallback).not.toHaveBeenCalled();
+  });
+
+  it('requires the trusted origin for logout and revokes the session', async () => {
+    const { base, begin, callback } = await start();
+    const login = await begin();
+    const response = await callback(login.cookie, login.state);
+    const session = response.headers
+      .getSetCookie()
+      .find((c) => c.startsWith('__Host-aeontune-session='))!
+      .split(';')[0];
+    const logout = (origin: string) =>
+      fetch(base + '/auth/logout', {
+        method: 'POST',
+        headers: { Cookie: session, Origin: origin },
+      });
+    expect((await logout('https://other.example')).status).toBe(403);
+    expect((await logout(FRONTEND)).status).toBe(204);
+    const result = await fetch(base + '/api/v1/session', { headers: { Cookie: session } });
+    expect(await result.json()).toEqual({ authenticated: false, loginAvailable: true });
+  });
+
+  it('rejects a failed provider verification', async () => {
+    const { begin, callback, verifyCallback } = await start();
+    verifyCallback.mockRejectedValueOnce(new Error('Invalid token'));
+    const login = await begin();
+    const response = await callback(login.cookie, login.state);
+    expect(response.status).toBe(401);
+    expect(
+      response.headers.getSetCookie().some((c) => c.startsWith('__Host-aeontune-session=')),
+    ).toBe(false);
+  });
+});

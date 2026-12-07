@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.5 – 2026-12-07
+
+### Added
+
+- Server-managed authentication foundation with a provider and session-store interface, one-time login transactions, secure host-only cookies, session lookup and origin-checked logout.
+- Mock authentication integration tests; the Google sign-in button remains disabled until a real adapter and deployment isolation are approved.
+
 ## 0.1.4 – 2026-12-07
 
 ### Added
