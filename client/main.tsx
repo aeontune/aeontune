@@ -82,9 +82,11 @@ function App() {
       <header>
         <div>
           <h1>AeonTune</h1>
-          <p>Composition studio · Foundation 0.1.4</p>
+          <p>Composition studio</p>
         </div>
-        <span className="tag">Prototype</span>
+        <span className="tag" title={__BUILD_SHA__ || undefined}>
+          {__BUILD_VERSION__}
+        </span>
       </header>
       <section>
         <h2>Compose</h2>
@@ -256,15 +258,19 @@ function SessionGate() {
 
   return (
     <main>
-      <h1>AeonTune</h1>
-      <p>Electronic music composition and arrangement.</p>
+      <header>
+        <div>
+          <h1>AeonTune</h1>
+          <p>Electronic music composition and arrangement.</p>
+        </div>
+        <span className="tag" title={__BUILD_SHA__ || undefined}>
+          {__BUILD_VERSION__}
+        </span>
+      </header>
       <section>
         <h2>Sign-in required</h2>
         <p role="status">{status}</p>
         <p>AI is disabled. Local development remains available.</p>
-        <p>
-          Build: <code>{__BUILD_SHA__ || 'local'}</code>
-        </p>
         <p>
           <a href="/previews.html">Development previews</a>
         </p>

@@ -2,6 +2,10 @@
 
 ## 0.1.4 – 2026-12-07
 
+### Added
+
+- Display the package version in the frontend header, with a six-character commit suffix in PR previews.
+
 ### Fixed
 
 - Use the same styled React frontend in production and PR previews; publish only after successful CI for main, and preserve the preview index.
