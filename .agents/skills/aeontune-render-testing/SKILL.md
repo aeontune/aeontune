@@ -14,6 +14,14 @@ Read [deployment instructions](../../../docs/DEPLOYMENT.md) and [security requir
 - Use the published PR preview for frontend-only changes. For backend changes, deploy the exact PR commit to the test API. For database changes, apply the exact PR migrations to the test database before deploying that same commit.
 - Treat preview publication and CI as separate checks from functional acceptance. Verify the served frontend and, when needed, the live API SHA, schema and user flow before reporting the PR ready. Report any unavailable dependencies and untested behavior explicitly. Leave merging to the owner.
 
+## Production and the shared test backend
+
+- Production Pages and the production backend publish from the exact successful current `main` commit. A production backend deployment applies its pending production migrations first. Never send a PR revision to production.
+- Publish a Pages preview for each eligible PR automatically. Keep PR previews configured for the test API. A frontend-only PR can use the deployed test API when its contract is compatible.
+- Reserve the shared Render test backend for one PR at a time. Use the single `test-backend` PR label as the selection. If no PR or multiple PRs carry the label, automatic backend deployment must stop. Move the label explicitly before handing the backend to another PR.
+- An automatic deploy may update the selected PR after successful CI for its exact current head. Keep manual dispatch for explicit QA and retries. Preserve exact SHA checks, the hosted sign-in pin and explicit review before applying database migrations. Do not surprise another PR by replacing its backend.
+- Report the active PR and exact live backend SHA separately from the Pages preview status. A successful Pages deployment does not establish that its PR controls the shared backend.
+
 ## Test a development branch
 
 1. Verify the PR is open, its head belongs to `aeontune/aeontune`, and its base is `main`. Resolve its full reviewed head SHA and confirm that exact SHA passed the automatic `pull_request` CI run. Use the preview comment's test requirements as a starting point. A Pages preview can be live independently of the test API.
