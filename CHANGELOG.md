@@ -4,7 +4,7 @@
 
 ### Added
 
-- Session-aware workspace, sign-out, and an administrator console to find users who have signed in and grant or revoke AI beta access.
+- Session-aware workspace, sign-out, and an administrator console to find users who have signed in and grant or revoke AI beta access. PR previews can exercise both views with fictional accounts.
 
 ## 0.1.12 – 2026-12-08
 
