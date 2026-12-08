@@ -42,19 +42,42 @@ elif url == root + "/custom-domains/" + (
 elif url == root + "/suspend" and "POST" in sys.argv:
     state.touch()
     print("{}")
+elif url == root + "/deploys" and "POST" in sys.argv:
+    print('{"id":"dep-mock"}')
+elif url == root + "/deploys/dep-mock":
+    print('{"status":"live"}')
+elif url == os.environ["MOCK_PUBLIC_URL"] + "/health":
+    print('{"status":"ok"}')
+elif url == os.environ["MOCK_PUBLIC_URL"] + "/version":
+    print(json.dumps({
+        "commitSha": os.environ["MOCK_PUBLIC_SHA"], "apiVersion": 1,
+        "serviceName": os.environ["MOCK_PUBLIC_NAME"],
+    }))
+elif url == os.environ["MOCK_PUBLIC_URL"] + "/api/v1/capabilities":
+    print('{"apiVersion":1,"ai":false}')
+elif url == os.environ["MOCK_PUBLIC_URL"] + "/api/v1/compose" and "POST" in sys.argv:
+    print(os.environ["MOCK_COMPOSE_STATUS"])
 else:
     sys.exit("Unexpected request: " + url)
 """
 
 
 class RenderIdentityTest(unittest.TestCase):
-    def invoke(self, target="test", domain="api-test.aeontune.com", verified="verified", server="matching"):
+    def invoke(
+        self, target="test", domain="api-test.aeontune.com", verified="verified", server="matching",
+        operation="suspend", public_name="Different dashboard name", public_sha="a" * 40,
+        compose_status="503",
+    ):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             fake = root / "curl"
             fake.write_text(FAKE_CURL, encoding="utf-8")
             fake.chmod(0o755)
+            sleep = root / "sleep"
+            sleep.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            sleep.chmod(0o755)
             state = root / "suspended"
+            url = "https://" + ("api-test.aeontune.com" if target == "test" else "api.aeontune.com")
             env = {
                 **os.environ,
                 "PATH": str(root) + os.pathsep + os.environ["PATH"],
@@ -66,9 +89,16 @@ class RenderIdentityTest(unittest.TestCase):
                 "MOCK_VERIFICATION": verified,
                 "MOCK_SERVER": server,
                 "MOCK_STATE": str(state),
+                "API_URL": url,
+                "API_TEST_URL": url,
+                "COMMIT_SHA": "a" * 40,
+                "MOCK_PUBLIC_URL": url,
+                "MOCK_PUBLIC_NAME": public_name,
+                "MOCK_PUBLIC_SHA": public_sha,
+                "MOCK_COMPOSE_STATUS": compose_status,
             }
             result = subprocess.run(
-                ["bash", str(SCRIPT), "suspend", target],
+                ["bash", str(SCRIPT), operation, target],
                 env=env, capture_output=True, text=True, timeout=10,
             )
             return result, state.exists()
@@ -107,6 +137,33 @@ class RenderIdentityTest(unittest.TestCase):
         result, suspended = self.invoke(target="production", domain="api.aeontune.com")
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(suspended)
+
+    def test_test_deploy_accepts_current_staging_name(self):
+        result, _ = self.invoke(operation="deploy", public_name="aeontune-staging")
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("Verified test health, commit, service identity and disabled AI.", result.stdout)
+
+    def test_production_deploy_rejects_staging_name(self):
+        result, _ = self.invoke(
+            target="production", domain="api.aeontune.com",
+            operation="deploy", public_name="aeontune-staging",
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Deployment live but public endpoint did not match expected version.", result.stdout)
+
+    def test_test_deploy_rejects_wrong_commit_even_with_staging_name(self):
+        result, _ = self.invoke(
+            operation="deploy", public_name="aeontune-staging", public_sha="b" * 40,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Deployment live but public endpoint did not match expected version.", result.stdout)
+
+    def test_test_deploy_still_requires_disabled_compose(self):
+        result, _ = self.invoke(
+            operation="deploy", public_name="aeontune-staging", compose_status="200",
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("AI security gate not confirmed", result.stdout)
 
 
 if __name__ == "__main__":
