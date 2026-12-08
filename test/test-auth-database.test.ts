@@ -1,4 +1,7 @@
 import { execFile } from 'node:child_process';
+import { copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
@@ -8,8 +11,9 @@ const execute = promisify(execFile);
 const script = fileURLToPath(new URL('../tools/test-auth-database.mjs', import.meta.url));
 const connectionString = process.env.AUTH_TEST_DATABASE_URL;
 
-function run(operation: string, env: Record<string, string>) {
-  return execute(process.execPath, [script, operation], { env: { ...process.env, ...env } });
+function run(operation: string, env: Record<string, string>, directory?: string) {
+  const args = directory ? [script, operation, directory] : [script, operation];
+  return execute(process.execPath, args, { env: { ...process.env, ...env } });
 }
 
 describe('test authentication database command', () => {
@@ -48,6 +52,7 @@ describe('test authentication database command', () => {
     runtimeUrl.password = 'disposable_test_password';
     const runtime = { DATABASE_URL: runtimeUrl.href, RENDER_SERVICE_ID: '' };
     const migration = { AUTH_MIGRATION_DATABASE_URL: targetUrl.href, RENDER_SERVICE_ID: '' };
+    const selected = await mkdtemp(join(tmpdir(), 'aeontune-reviewed-migrations-'));
     let databaseCreated = false;
     let roleCreated = false;
     try {
@@ -74,6 +79,25 @@ describe('test authentication database command', () => {
       expect((await run('check', runtime)).stdout.trim()).toBe(
         'Test authentication database and runtime grants verified.',
       );
+
+      const initial = new URL('../server/migrations/0001-auth-storage.sql', import.meta.url);
+      await copyFile(initial, join(selected, '0001-auth-storage.sql'));
+      const next = join(selected, '0002-add-test-note.sql');
+      await writeFile(next, 'ALTER TABLE auth_users ADD COLUMN test_note text;');
+      expect((await run('migrate', migration, selected)).stdout.trim()).toBe(
+        'Test authentication schema migrated.',
+      );
+      expect((await run('migrate', migration, selected)).stdout.trim()).toBe(
+        'Test authentication schema is current.',
+      );
+      expect((await target.query('SELECT test_note FROM auth_users')).rowCount).toBe(0);
+      await writeFile(next, 'ALTER TABLE auth_users DROP COLUMN email;');
+      const mismatch = {
+        stderr: 'The selected commit does not match the applied test migration history.\n',
+      };
+      await expect(run('migrate', migration, selected)).rejects.toMatchObject(mismatch);
+      await expect(run('migrate', migration)).rejects.toMatchObject(mismatch);
+      expect((await target.query('SELECT email FROM auth_users')).rowCount).toBe(0);
     } finally {
       await target.end();
       try {
@@ -81,6 +105,7 @@ describe('test authentication database command', () => {
         if (roleCreated) await admin.query('DROP ROLE aeontune_ci_runtime');
       } finally {
         await admin.end();
+        await rm(selected, { recursive: true, force: true });
       }
     }
   });

@@ -1,12 +1,15 @@
 import console from 'node:console';
-import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import process from 'node:process';
-import { URL } from 'node:url';
+import { fileURLToPath, URL } from 'node:url';
 import pg from 'pg';
 
 const DATABASE = 'aeontune_testing';
 const RENDER_TEST_SERVICE_ID = 'srv-dcbergq9lscs73eh9rjg';
-const MIGRATION = '0001-auth-storage';
+const DEFAULT_MIGRATION_DIR = fileURLToPath(new URL('../server/migrations', import.meta.url));
+const MIGRATION_FILE = /^[0-9]{4}-[a-z0-9-]+\.sql$/;
 
 class SetupError extends Error {}
 
@@ -42,27 +45,53 @@ function connectionFor(variable) {
   };
 }
 
-async function migrate(client) {
-  const migration = new URL('../server/migrations/0001-auth-storage.sql', import.meta.url);
+async function migrate(client, directory) {
+  const files = (await readdir(directory, { withFileTypes: true })).sort((a, b) =>
+    a.name.localeCompare(b.name, 'en'),
+  );
+  if (
+    !files.length ||
+    files.some((file) => !file.isFile() || !MIGRATION_FILE.test(file.name)) ||
+    new Set(files.map((file) => file.name.slice(0, 4))).size !== files.length
+  ) {
+    throw new SetupError('Expected uniquely numbered SQL migration files.');
+  }
+  const migrations = await Promise.all(
+    files.map(async ({ name }) => {
+      const sql = await readFile(join(directory, name), 'utf8');
+      return { name, sql, checksum: createHash('sha256').update(sql).digest('hex') };
+    }),
+  );
   await client.query('BEGIN');
   try {
     await client.query("SELECT pg_advisory_xact_lock(hashtext('aeontune-auth-storage'))");
     await client.query(`CREATE TABLE IF NOT EXISTS auth_schema_migrations (
-      migration text PRIMARY KEY
+      migration text PRIMARY KEY,
+      checksum text NOT NULL
     )`);
-    const applied = await client.query(
-      'SELECT 1 FROM auth_schema_migrations WHERE migration = $1',
-      [MIGRATION],
+    const { rows: applied } = await client.query(
+      'SELECT migration, checksum FROM auth_schema_migrations ORDER BY migration COLLATE "C"',
     );
-    if (!applied.rowCount) {
-      await client.query(await readFile(migration, 'utf8'));
-      await client.query('INSERT INTO auth_schema_migrations VALUES ($1)', [MIGRATION]);
+    if (
+      applied.some(
+        (row, index) =>
+          migrations[index]?.name !== row.migration || migrations[index].checksum !== row.checksum,
+      )
+    ) {
+      throw new SetupError(
+        'The selected commit does not match the applied test migration history.',
+      );
+    }
+    const pending = migrations.slice(applied.length);
+    for (const { name, sql, checksum } of pending) {
+      await client.query(sql);
+      await client.query('INSERT INTO auth_schema_migrations VALUES ($1, $2)', [name, checksum]);
     }
     await client.query('COMMIT');
     console.log(
-      applied.rowCount
-        ? 'Test authentication schema is current.'
-        : 'Test authentication schema migrated.',
+      pending.length
+        ? 'Test authentication schema migrated.'
+        : 'Test authentication schema is current.',
     );
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined);
@@ -89,7 +118,7 @@ async function check(client) {
 async function main() {
   const operation = process.argv[2];
   if (operation !== 'migrate' && operation !== 'check') {
-    throw new SetupError('Usage: npm run auth:db -- migrate|check');
+    throw new SetupError('Usage: npm run auth:db -- migrate [directory] | check');
   }
   const renderService = process.env.RENDER_SERVICE_ID;
   if (renderService && renderService !== RENDER_TEST_SERVICE_ID) {
@@ -102,7 +131,9 @@ async function main() {
     const { rows } = await client.query('SELECT current_database() AS database');
     if (rows[0].database !== DATABASE) throw new SetupError('Unexpected database.');
     await client.query('SET search_path TO public');
-    await (operation === 'migrate' ? migrate(client) : check(client));
+    await (operation === 'migrate'
+      ? migrate(client, process.argv[3] ?? DEFAULT_MIGRATION_DIR)
+      : check(client));
   } finally {
     await client.end().catch(() => undefined);
   }
