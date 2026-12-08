@@ -43,7 +43,9 @@ The v0.1.7 stores can be tested with a disposable PostgreSQL 17 database. Set `A
 
 Before hosted activation, start with the `aeontune_testing` database. A future `aeontune_production` database can share its Render PostgreSQL instance. Revoke the default `PUBLIC` connection grant on each application database and grant access to the appropriate migration and runtime roles. Keep the migration credentials separate from the backend credentials. Establish backups and schedule expiry cleanup with `PostgresSessionStore.purgeExpired()`.
 
-Run test setup explicitly from the test service shell or a development machine with database access. Set `AUTH_MIGRATION_DATABASE_URL` only for `npm run auth:db -- migrate`. The command serializes migrations and records the applied revision. It uses verified TLS for remote hosts and rejects a production database name or Render service ID.
+Run **Migrate test authentication database** manually from `main` after CI passes for that revision. The `render-management` environment must be restricted to `main`. Store the external test database URL with migration credentials as its `DATABASE_URL_TESTING` secret. The workflow passes that value only to the migration command. The command serializes migrations, records the applied revision, verifies remote TLS and rejects a production database name or Render service ID.
+
+To run the same command directly from a machine that can reach the database, set `AUTH_MIGRATION_DATABASE_URL` for `npm run auth:db -- migrate`. Use the disposable PostgreSQL service in CI to test unmerged schema changes. The Render test API can deploy a verified development branch independently of when the test database was migrated. See the [Render testing skill](../.agents/skills/aeontune-render-testing/SKILL.md).
 
 After migration, grant the test runtime role the following permissions. Use the actual runtime role name if it differs.
 
