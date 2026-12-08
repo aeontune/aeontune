@@ -1,5 +1,11 @@
-import { describe, expect, it } from 'vitest';
-import { readTestAuthSettings } from '../server/test-auth.js';
+import { Pool } from 'pg';
+import { describe, expect, it, vi } from 'vitest';
+import { createTestAuth, readTestAuthSettings } from '../server/test-auth.js';
+
+vi.mock('node:fs', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node:fs')>()),
+  existsSync: () => true,
+}));
 
 const settings = {
   AUTH_TEST_ENABLED: 'true',
@@ -31,5 +37,18 @@ describe('hosted test authentication configuration', () => {
     { DATABASE_URL: settings.DATABASE_URL + '?sslmode=disable' },
   ])('fails closed for invalid test configuration %#', (overrides) => {
     expect(() => readTestAuthSettings({ ...settings, ...overrides })).toThrow();
+  });
+
+  it('distinguishes a database connection error without leaking its details', async () => {
+    const query = vi
+      .spyOn(Pool.prototype, 'query')
+      .mockRejectedValueOnce(new Error('Driver error containing fake credentials'));
+    try {
+      await expect(createTestAuth(settings)).rejects.toThrow(
+        'Test authentication could not connect to PostgreSQL or check the auth_user_access table.',
+      );
+    } finally {
+      query.mockRestore();
+    }
   });
 });

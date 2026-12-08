@@ -76,17 +76,33 @@ export async function createTestAuth(env: NodeJS.ProcessEnv) {
   });
   pool.on('error', () => console.error('Test authentication database connection interrupted.'));
   try {
-    const { rows } = await pool.query<{ restricted: boolean }>(`
-      SELECT current_database() = 'aeontune_testing'
-        AND NOT has_column_privilege('auth_user_access', 'administrator', 'INSERT')
-        AND NOT has_column_privilege('auth_user_access', 'administrator', 'UPDATE')
-        AND NOT has_table_privilege('auth_user_access', 'DELETE') AS restricted
-    `);
-    if (!rows[0]?.restricted) throw new Error('Test authentication requires a restricted role.');
+    const { rows } = await pool
+      .query<{ restricted: boolean }>(
+        `
+        SELECT current_database() = 'aeontune_testing'
+          AND NOT has_column_privilege('auth_user_access', 'administrator', 'INSERT')
+          AND NOT has_column_privilege('auth_user_access', 'administrator', 'UPDATE')
+          AND NOT has_table_privilege('auth_user_access', 'DELETE') AS restricted
+      `,
+      )
+      .catch(() => {
+        throw new Error(
+          'Test authentication could not connect to PostgreSQL or check the auth_user_access table.',
+        );
+      });
+    if (!rows[0]?.restricted) {
+      throw new Error(
+        'Test DATABASE_URL must use a restricted runtime role without administrator write access.',
+      );
+    }
+    const store = new PostgresSessionStore(pool);
+    await store.purgeExpired().catch(() => {
+      throw new Error(
+        'Test authentication could not delete expired login transactions and sessions.',
+      );
+    });
     const callbackUrl = TEST_FRONTEND + '/auth/google/callback';
     const provider = await createGoogleIdentityProvider({ clientId, clientSecret, callbackUrl });
-    const store = new PostgresSessionStore(pool);
-    await store.purgeExpired();
     return {
       frontendOrigin: TEST_FRONTEND,
       callbackUrl,
@@ -96,10 +112,8 @@ export async function createTestAuth(env: NodeJS.ProcessEnv) {
       allowedEmails,
       loginRequestsPerMinute: 60,
     };
-  } catch {
+  } catch (error) {
     await pool.end();
-    throw new Error(
-      'Test authentication could not initialize. Check database grants and Google settings.',
-    );
+    throw error;
   }
 }
