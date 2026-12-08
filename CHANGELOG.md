@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.9 – 2026-12-08
+
+### Fixed
+
+- Accept the existing `aeontune-staging` name when verifying the deployed test API.
+
 ## 0.1.8 – 2026-12-07
 
 ### Added

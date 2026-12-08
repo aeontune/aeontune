@@ -77,7 +77,7 @@ Every merge increments package.json and the root package-lock.json version and u
 
 ## Smoke test
 
-After merge and green CI, deploy test with pull_request=0. Verify /health -> status ok, /version -> apiVersion 1, serviceName matching the actual Render display name and expected SHA. Verify capabilities reports AI disabled and compose returns 503; the deployment script now checks both automatically. Production health/version smoke tests may follow. Do not publish the unauthenticated workspace as a beta; workspace publication and live AI require the SECURITY.md gate. Only the sign-in-gated React frontend may be published before then.
+After merge and green CI, deploy test with pull_request=0. Verify /health -> status ok, /version -> apiVersion 1, the expected SHA, and serviceName matching the Render display name or the test alias aeontune-staging. Verify capabilities reports AI disabled and compose returns 503; the deployment script now checks both automatically. Production health/version smoke tests may follow. Do not publish the unauthenticated workspace as a beta; workspace publication and live AI require the SECURITY.md gate. Only the sign-in-gated React frontend may be published before then.
 
 ## Pages and licensing
 

@@ -130,7 +130,11 @@ done
 [[ "$status" == live ]] || { echo "Timed out waiting for live deploy"; exit 1; }
 for i in {1..12}; do
   if curl --fail --silent --show-error --max-time 20 "${url%/}/health" | jq -e '.status == "ok"' >/dev/null &&
-     curl --fail --silent --show-error --max-time 20 "${url%/}/version" | jq -e --arg sha "$COMMIT_SHA" --arg name "$name" '.commitSha == $sha and .serviceName == $name and .apiVersion == 1' >/dev/null; then
+     curl --fail --silent --show-error --max-time 20 "${url%/}/version" |
+       jq -e --arg sha "$COMMIT_SHA" --arg name "$name" --arg target "$target" '
+         .commitSha == $sha and .apiVersion == 1
+         and (.serviceName == $name or ($target == "test" and .serviceName == "aeontune-staging"))
+       ' >/dev/null; then
     curl --fail --silent --show-error --max-time 20 "${url%/}/api/v1/capabilities" | jq -e '.apiVersion == 1 and .ai == false' >/dev/null
     code="$(curl --silent --show-error --max-time 20 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "${url%/}/api/v1/compose")"
     [[ "$code" == 503 ]] || { echo "AI security gate not confirmed"; exit 1; }

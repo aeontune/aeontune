@@ -19,7 +19,7 @@ Read [deployment instructions](../../../docs/DEPLOYMENT.md) and [security requir
 
 3. If the PR includes schema changes, add `-f migrate_database=true` to the same dispatch. The workflow applies the reviewed commit's SQL before deploying that commit. Review both the code and its SQL before dispatching.
 4. Wait for the run and verify the live endpoint at `https://api-test.aeontune.com`. Expect `/health` to return `ok`, `/version` to report the full reviewed SHA and API version 1, and `/api/v1/session` to report sign-in unavailable. Verify `/api/v1/capabilities` reports AI disabled and `POST /api/v1/compose` returns HTTP 503.
-5. If the run reports a version mismatch, inspect the live SHA and the workflow log. Render has reported the test service name as `aeontune-testing` while the API reported `aeontune-staging`. Report a name-only verification failure separately from the deployed SHA. Render operations validate the exact service ID, web service type and verified custom domain.
+5. If the run reports a version mismatch, inspect the live SHA and the workflow log. The test API may report `aeontune-staging` when Render shows `aeontune-testing`. Render operations validate the exact service ID, web service type and verified custom domain.
 6. Suspend the test service only when requested or through the existing PR-close cleanup, which compares the live SHA against PR state. Keep production out of test operations.
 
 ## Migrate the test database
