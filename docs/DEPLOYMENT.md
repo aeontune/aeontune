@@ -60,7 +60,9 @@ Store migration files in `server/migrations/` with unique four-digit prefixes, f
 
 To run the same command directly from a machine that can reach the database, set `AUTH_MIGRATION_DATABASE_URL` for `npm run auth:db -- migrate`. The command defaults to the current checkout's `server/migrations/` directory. See the [Render testing skill](../.agents/skills/aeontune-render-testing/SKILL.md).
 
-After migration, grant the test runtime role the following permissions. Use the actual runtime role name if it differs.
+After migration, manually dispatch **Prepare test database runtime** from `main`. Its protected `render-management` job uses `DATABASE_URL_TESTING` and `RENDER_API_KEY` to validate the existing Render test service and database. It provisions the dedicated `aeontune_testing_render_runtime` login, verifies its grants using the generated credential, and updates the test service's existing internal `DATABASE_URL`. Run the usual reviewed PR deploy afterward to pick up the configuration. The role name is reserved for this workflow. A rerun verifies an already configured credential without rotating it. The workflow rejects a database host mismatch or any test role that can connect to `aeontune_production`.
+
+The test runtime role needs these database permissions. For manual setup, use the actual runtime role name if it differs.
 
 ```sql
 GRANT CONNECT ON DATABASE aeontune_testing TO aeontune_testing_app;

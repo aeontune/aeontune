@@ -1,11 +1,17 @@
 # Changelog
 
-## 0.1.13 – 2026-12-08
+## 0.1.14 – 2026-12-08
 
 ### Added
 
 - Session-aware workspace, sign-out, and an administrator console to find users who have signed in and grant or revoke AI beta access.
 - Optional Google sign-in for invited testers on the existing Render test service, using the `ALLOWED_EMAILS` allowlist.
+
+## 0.1.13 – 2026-12-08
+
+### Added
+
+- Add a manually triggered workflow to configure a restricted database runtime role for the verified Render test service.
 
 ## 0.1.12 – 2026-12-08
 

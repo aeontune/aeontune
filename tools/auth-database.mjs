@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, URL } from 'node:url';
 import pg from 'pg';
+import { prepareTestRuntime, RuntimeSetupError } from './test-runtime-database.mjs';
 
 const TEST_DATABASE = 'aeontune_testing';
 const PRODUCTION_DATABASE = 'aeontune_production';
@@ -160,14 +161,18 @@ async function check(client) {
 async function main() {
   const operation = process.argv[2];
   const production = operation === 'create-production' || operation === 'migrate-production';
-  if (operation !== 'migrate' && operation !== 'check' && !production) {
+  const prepare = operation === 'prepare-test-runtime';
+  if (operation !== 'migrate' && operation !== 'check' && !production && !prepare) {
     throw new SetupError(
-      'Usage: npm run auth:db -- migrate [directory] | check | create-production | migrate-production',
+      'Usage: npm run auth:db -- migrate [directory] | check | prepare-test-runtime | create-production | migrate-production',
     );
   }
   const renderService = process.env.RENDER_SERVICE_ID;
   if (production && renderService) {
     throw new SetupError('Run production database operations outside Render web services.');
+  }
+  if (prepare && renderService) {
+    throw new SetupError('Prepare the test runtime outside Render web services.');
   }
   if (renderService && renderService !== RENDER_TEST_SERVICE_ID) {
     throw new SetupError('Run this command only on the Render test API or a development machine.');
@@ -187,7 +192,14 @@ async function main() {
     }
     if (production) assertRestrictedProductionDatabase(await productionDatabaseAccess(client));
     await client.query('SET search_path TO public');
-    if (operation === 'check') {
+    if (prepare) {
+      const changed = await prepareTestRuntime(client, connection, check, process.env);
+      console.log(
+        changed
+          ? 'Test service runtime credential configured.'
+          : 'Test service runtime credential is current.',
+      );
+    } else if (operation === 'check') {
       await check(client);
     } else {
       const directory = production
@@ -204,7 +216,9 @@ main().catch((error) => {
   const code = error?.code;
   const detail = typeof code === 'string' && /^[A-Z0-9_]+$/.test(code) ? ` (${code})` : '';
   console.error(
-    error instanceof SetupError ? error.message : `Database operation failed${detail}.`,
+    error instanceof SetupError || error instanceof RuntimeSetupError
+      ? error.message
+      : `Database operation failed${detail}.`,
   );
   process.exitCode = 1;
 });

@@ -46,3 +46,7 @@ Use the reviewed frontend served directly by the test API at `https://api-test.a
 1. Verify that the updated **Deploy or suspend test API** workflow is on `main` and that the `render-management` GitHub Environment permits only `main`. Its `DATABASE_URL_TESTING` secret holds the external URL for `aeontune_testing` with migration credentials.
 2. Use the same manual dispatch with `migrate_database=true`. The workflow runs trusted `main` tooling and retrieves only numbered SQL files from the exact selected commit. Check the log for a migrated or current schema before the deploy step. If migration history diverges, confirm how to reconcile the shared test database before switching branches.
 3. To verify the runtime role, run `npm run auth:db -- check` with the test backend’s `DATABASE_URL` from an authorized environment with database access. Migration success alone does not verify runtime grants. Keep production credentials and all connection URLs out of commands, logs, PRs and chat.
+
+## Prepare the test database runtime
+
+If the test service rejects its database role, manually dispatch `prepare-test-runtime.yml` from `main` after the test schema migration. The workflow verifies the test service and database, configures the dedicated limited role using protected credentials, and updates only the test service's `DATABASE_URL`. After it succeeds, deploy the same reviewed PR commit and verify the live result.
