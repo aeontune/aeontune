@@ -39,7 +39,7 @@ Read [deployment instructions](../../../docs/DEPLOYMENT.md) and [security requir
 
 ## Test real Google sign-in
 
-Use the reviewed frontend served directly by the test API at `https://api-test.aeontune.com`. The Pages preview links to it and sends no credentials. Configure the separate test OAuth client, `ALLOWED_EMAILS`, least-privilege test database role and exact `AUTH_TEST_REVIEWED_SHA` as described in the deployment instructions. While credentials are configured, restrict the service to that reviewed PR SHA. If the deployed workflow predates the SHA pin check, coordinate a single exclusive test window with the owner and keep all other deployments off the test service until the credentials are removed. Check a permitted account, an uninvited account, sign-out and the disabled AI gate. Use test authorization results for review before merging.
+Use the reviewed frontend served directly by the test API at `https://api-test.aeontune.com`. The Pages preview starts sign-in by navigating to the test API and makes no credentialed API requests. Configure the separate test OAuth client, `ALLOWED_EMAILS`, least-privilege test database role and exact `AUTH_TEST_REVIEWED_SHA` as described in the deployment instructions. While credentials are configured, restrict the service to that reviewed PR SHA. If the deployed workflow predates the SHA pin check, coordinate a single exclusive test window with the owner and keep all other deployments off the test service until the credentials are removed. Check a permitted account, an uninvited account, sign-out and the disabled AI gate. Use test authorization results for review before merging.
 
 ## Migrate the test database
 

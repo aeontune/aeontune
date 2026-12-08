@@ -68,7 +68,8 @@ label {
 input,
 select,
 textarea,
-button {
+button,
+.button-link {
   font: inherit;
   border: 1px solid #48536e;
   border-radius: 6px;
@@ -80,15 +81,21 @@ textarea {
   min-height: 80px;
   resize: vertical;
 }
-button {
+button,
+.button-link {
   cursor: pointer;
   background: #344c82;
+}
+.button-link {
+  display: inline-block;
+  text-decoration: none;
 }
 button:disabled {
   opacity: 0.55;
   cursor: default;
 }
 button:focus-visible,
+.button-link:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
