@@ -42,6 +42,8 @@ describe('API security gate', () => {
       serviceName: 'aeontune-api-test',
     });
     expect((await fetch(url + '/api/v1/compose', { method: 'POST' })).status).toBe(503);
+    expect((await fetch(url + '/api/v1/access')).status).toBe(503);
+    expect((await fetch(url + '/api/v1/admin/beta', { method: 'POST' })).status).toBe(503);
   });
 
   it('refuses AI even with provider settings and a legacy bearer token', async () => {

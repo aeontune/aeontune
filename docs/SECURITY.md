@@ -22,6 +22,10 @@ Production frontend origin is https://www.aeontune.com; apex redirects to www. A
 
 ## Authorization and cost protection
 
+The `auth_user_access` table stores independent administrator and AI beta grants keyed by the verified Google subject. A missing row grants neither permission. The optional access router reads the signed-in user’s grants at `GET /api/v1/access`. `POST /api/v1/admin/beta` accepts a known Google subject and an `enabled` boolean, requires the exact frontend Origin and uses the caller’s server-managed session. The database checks administrator permission in the same statement that grants or revokes beta access. The runtime role can write beta grants only. Operator-managed administrator grants are outside the API.
+
+The hosted entry point leaves these routes unavailable. Beta entitlement is distinct from provider availability. The compose endpoint continues to return HTTP 503 for all users.
+
 Every AI request must be authenticated and checked server-side for current beta entitlement, environment enablement, quotas and request validation before invoking a provider. Deny by default (401 unauthenticated, 403 authenticated without permission, 503 disabled, 429 quota exceeded). Client displays features based on server-reported capabilities; hiding a button does not enforce authorization. Recheck revoked permissions on subsequent requests. Use durable access grants and usage accounting (storage choice pending); per-user and global limits, concurrent request cap, request size, output token limit, timeouts, monthly cost limits and a server-side emergency off switch. Fail closed if policy or usage storage is unavailable. Separate provider projects, keys and budgets; never expose keys to browser. Do not rely on CORS, provider budget or client logic alone.
 
 ## Frontend and data

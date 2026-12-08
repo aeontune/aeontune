@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.11 – 2026-12-08
+
+### Added
+
+- Durable administrator and AI beta grants, with server-side access lookup and administrator-only beta grant and revocation.
+- An additive PostgreSQL migration for user access. Hosted authentication, access management and live AI remain disabled.
+
 ## 0.1.10 – 2026-12-08
 
 ### Added

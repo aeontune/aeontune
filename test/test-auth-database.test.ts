@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
+import { PostgresAccessStore } from '../server/access.js';
 
 const execute = promisify(execFile);
 const script = fileURLToPath(new URL('../tools/test-auth-database.mjs', import.meta.url));
@@ -51,6 +52,7 @@ describe('test authentication database command', () => {
     runtimeUrl.username = 'aeontune_ci_runtime';
     runtimeUrl.password = 'disposable_test_password';
     const runtime = { DATABASE_URL: runtimeUrl.href, RENDER_SERVICE_ID: '' };
+    const app = new Pool({ connectionString: runtimeUrl.href });
     const migration = { AUTH_MIGRATION_DATABASE_URL: targetUrl.href, RENDER_SERVICE_ID: '' };
     const selected = await mkdtemp(join(tmpdir(), 'aeontune-reviewed-migrations-'));
     let databaseCreated = false;
@@ -74,15 +76,39 @@ describe('test authentication database command', () => {
       await target.query(`
         GRANT USAGE ON SCHEMA public TO aeontune_ci_runtime;
         GRANT SELECT, INSERT, UPDATE ON auth_users TO aeontune_ci_runtime;
-        GRANT SELECT, INSERT, DELETE ON auth_login_transactions, auth_sessions TO aeontune_ci_runtime
+        GRANT SELECT, INSERT, DELETE ON auth_login_transactions, auth_sessions TO aeontune_ci_runtime;
+        GRANT SELECT, INSERT (google_subject, ai_beta), UPDATE (ai_beta)
+          ON auth_user_access TO aeontune_ci_runtime
       `);
       expect((await run('check', runtime)).stdout.trim()).toBe(
         'Test authentication database and runtime grants verified.',
       );
 
+      await target.query(`
+        INSERT INTO auth_users (google_subject, email) VALUES
+          ('admin', 'admin@example.com'), ('tester', 'tester@example.com');
+        INSERT INTO auth_user_access (google_subject, administrator) VALUES ('admin', true)
+      `);
+      const access = new PostgresAccessStore(app);
+      expect(await access.getAccess('tester')).toEqual({ administrator: false, aiBeta: false });
+      expect(await access.getAccess('admin')).toEqual({ administrator: true, aiBeta: false });
+      expect(await access.setBetaAccess('tester', 'tester', true)).toBe('forbidden');
+      expect(await access.setBetaAccess('admin', 'unknown', true)).toBe('missing');
+      expect(await access.setBetaAccess('admin', 'tester', true)).toBe('updated');
+      expect(await access.getAccess('tester')).toEqual({ administrator: false, aiBeta: true });
+      expect(await access.setBetaAccess('admin', 'tester', false)).toBe('updated');
+      expect(await access.getAccess('tester')).toEqual({ administrator: false, aiBeta: false });
+      await expect(
+        app.query(
+          "UPDATE auth_user_access SET administrator = true WHERE google_subject = 'tester'",
+        ),
+      ).rejects.toMatchObject({ code: '42501' });
+
       const initial = new URL('../server/migrations/0001-auth-storage.sql', import.meta.url);
       await copyFile(initial, join(selected, '0001-auth-storage.sql'));
-      const next = join(selected, '0002-add-test-note.sql');
+      const roles = new URL('../server/migrations/0002-user-access.sql', import.meta.url);
+      await copyFile(roles, join(selected, '0002-user-access.sql'));
+      const next = join(selected, '0003-add-test-note.sql');
       await writeFile(next, 'ALTER TABLE auth_users ADD COLUMN test_note text;');
       expect((await run('migrate', migration, selected)).stdout.trim()).toBe(
         'Test authentication schema migrated.',
@@ -90,15 +116,16 @@ describe('test authentication database command', () => {
       expect((await run('migrate', migration, selected)).stdout.trim()).toBe(
         'Test authentication schema is current.',
       );
-      expect((await target.query('SELECT test_note FROM auth_users')).rowCount).toBe(0);
+      expect((await target.query('SELECT test_note FROM auth_users')).rowCount).toBe(2);
       await writeFile(next, 'ALTER TABLE auth_users DROP COLUMN email;');
       const mismatch = {
         stderr: 'The selected commit does not match the applied test migration history.\n',
       };
       await expect(run('migrate', migration, selected)).rejects.toMatchObject(mismatch);
       await expect(run('migrate', migration)).rejects.toMatchObject(mismatch);
-      expect((await target.query('SELECT email FROM auth_users')).rowCount).toBe(0);
+      expect((await target.query('SELECT email FROM auth_users')).rowCount).toBe(2);
     } finally {
+      await app.end();
       await target.end();
       try {
         if (databaseCreated) await admin.query('DROP DATABASE aeontune_testing');

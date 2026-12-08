@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Server } from 'node:http';
 import { createApp } from '../server/app.js';
+import type { AccessStore } from '../server/access.js';
 import type { Identity, LoginTransaction, SessionStore } from '../server/auth.js';
 
 const FRONTEND = 'https://isolated-test.example';
@@ -47,7 +48,7 @@ function mockStore(): SessionStore {
   };
 }
 
-async function start(store = mockStore()) {
+async function start(store = mockStore(), access?: AccessStore) {
   const verifyCallback = vi.fn(async () => identity);
   const authorizationUrl = vi.fn(async (tx: LoginTransaction) => {
     const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
@@ -60,6 +61,7 @@ async function start(store = mockStore()) {
       frontendOrigin: FRONTEND,
       callbackUrl: CALLBACK,
       store,
+      access,
       provider: {
         authorizationUrl,
         verifyCallback,
@@ -95,6 +97,61 @@ async function start(store = mockStore()) {
   }
   return { base, begin, callback, authorizationUrl, verifyCallback };
 }
+
+describe('beta access authorization', () => {
+  it('uses the verified session subject, requires the frontend origin, and keeps AI disabled', async () => {
+    const getAccess = vi.fn<AccessStore['getAccess']>();
+    const setBetaAccess = vi.fn<AccessStore['setBetaAccess']>();
+    const { base, begin, callback } = await start(mockStore(), { getAccess, setBetaAccess });
+    const post = (
+      cookie = '',
+      origin = FRONTEND,
+      body = { subject: 'tester-subject', enabled: true },
+    ) =>
+      fetch(base + '/api/v1/admin/beta', {
+        method: 'POST',
+        headers: { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+
+    expect((await fetch(base + '/api/v1/access')).status).toBe(401);
+    expect((await post()).status).toBe(401);
+    const login = await begin();
+    const response = await callback(login.cookie, login.state);
+    expect(response.status).toBe(303);
+    const session = response.headers
+      .getSetCookie()
+      .find((value) => value.startsWith('__Host-aeontune-session='))!
+      .split(';')[0];
+
+    expect((await post(session, 'https://other.example')).status).toBe(403);
+    const forged = { subject: 'tester-subject', enabled: true, administrator: true };
+    expect((await post(session, FRONTEND, forged)).status).toBe(400);
+    expect(setBetaAccess).not.toHaveBeenCalled();
+
+    getAccess.mockResolvedValueOnce({ administrator: false, aiBeta: true });
+    const accessResponse = await fetch(base + '/api/v1/access', { headers: { Cookie: session } });
+    expect(accessResponse.headers.get('cache-control')).toBe('no-store');
+    expect(await accessResponse.json()).toEqual({ administrator: false, aiBeta: true });
+    expect(getAccess).toHaveBeenCalledWith(identity.subject);
+
+    setBetaAccess.mockResolvedValueOnce('forbidden');
+    expect((await post(session)).status).toBe(403);
+    setBetaAccess.mockResolvedValueOnce('missing');
+    expect((await post(session)).status).toBe(404);
+    setBetaAccess.mockResolvedValueOnce('updated');
+    expect((await post(session)).status).toBe(204);
+    expect(setBetaAccess).toHaveBeenLastCalledWith(identity.subject, 'tester-subject', true);
+    expect(
+      (
+        await fetch(base + '/api/v1/compose', {
+          method: 'POST',
+          headers: { Cookie: session },
+        })
+      ).status,
+    ).toBe(503);
+  });
+});
 
 describe('authentication foundation (mock identity provider only)', () => {
   it('creates a verified session and prevents callback replay', async () => {

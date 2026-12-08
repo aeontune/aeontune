@@ -56,9 +56,13 @@ GRANT CONNECT ON DATABASE aeontune_testing TO aeontune_testing_app;
 GRANT USAGE ON SCHEMA public TO aeontune_testing_app;
 GRANT SELECT, INSERT, UPDATE ON public.auth_users TO aeontune_testing_app;
 GRANT SELECT, INSERT, DELETE ON public.auth_login_transactions, public.auth_sessions TO aeontune_testing_app;
+GRANT SELECT, INSERT (google_subject, ai_beta), UPDATE (ai_beta)
+    ON public.auth_user_access TO aeontune_testing_app;
 ```
 
 Set `DATABASE_URL` to the Render internal URL with test runtime credentials and run `npm run auth:db -- check` to verify access. The API entry point does not read the URL, migrate the schema or initialize authentication. See [the storage ADR](adr/0002-postgresql-authentication-storage.md).
+
+Keep administrator grants under operator control. The runtime role must not have permission to change the administrator column or delete access records. A future activation can assign an administrator to an existing verified Google subject using the migration or operator role.
 
 ## Workflows
 
