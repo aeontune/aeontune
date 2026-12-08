@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Router } from 'express';
 import type { ErrorRequestHandler, Request, Response } from 'express';
+import type { AccessStore } from './access.js';
 
 export interface Identity {
   subject: string;
@@ -36,6 +37,7 @@ export interface AuthConfig {
   callbackUrl: string;
   provider: IdentityProvider;
   store: SessionStore;
+  access?: AccessStore;
 }
 
 const LOGIN_COOKIE = '__Host-aeontune-login';
@@ -59,6 +61,11 @@ function clearLogin(res: Response) {
   res.clearCookie(LOGIN_COOKIE, COOKIE);
 }
 
+async function sessionIdentity(req: Request, store: SessionStore) {
+  const id = cookie(req, SESSION_COOKIE);
+  return id ? store.getSession(id) : undefined;
+}
+
 export function parseGoogleCallbackUrl(value: string) {
   const callback = new URL(value);
   if (callback.protocol !== 'https:' || value !== callback.origin + '/auth/google/callback') {
@@ -77,7 +84,7 @@ export function createAuthRouter(config?: AuthConfig) {
     }
   }
 
-  router.use(['/auth', '/api/v1/session'], (_req, res, next) => {
+  router.use(['/auth', '/api/v1/session', '/api/v1/access', '/api/v1/admin'], (_req, res, next) => {
     res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
     next();
   });
@@ -87,13 +94,63 @@ export function createAuthRouter(config?: AuthConfig) {
       res.json({ authenticated: false, loginAvailable: false });
       return;
     }
-    const id = cookie(req, SESSION_COOKIE);
-    const identity = id ? await config.store.getSession(id) : undefined;
+    const identity = await sessionIdentity(req, config.store);
     res.json(
       identity
         ? { authenticated: true, loginAvailable: true, user: identity, ai: false }
         : { authenticated: false, loginAvailable: true },
     );
+  });
+
+  router.get('/api/v1/access', async (req, res) => {
+    if (!config?.access) {
+      res.status(503).json({ error: 'Access information is unavailable' });
+      return;
+    }
+    const identity = await sessionIdentity(req, config.store);
+    if (!identity) {
+      res.status(401).json({ error: 'Sign-in required' });
+      return;
+    }
+    res.json(await config.access.getAccess(identity.subject));
+  });
+
+  router.post('/api/v1/admin/beta', async (req, res) => {
+    if (!config?.access) {
+      res.status(503).json({ error: 'Beta access management is unavailable' });
+      return;
+    }
+    if (req.get('Origin') !== config.frontendOrigin) {
+      res.status(403).json({ error: 'Invalid request origin' });
+      return;
+    }
+    const identity = await sessionIdentity(req, config.store);
+    if (!identity) {
+      res.status(401).json({ error: 'Sign-in required' });
+      return;
+    }
+    const body = req.body as Record<string, unknown> | undefined;
+    if (
+      !body ||
+      typeof body.subject !== 'string' ||
+      !body.subject.trim() ||
+      body.subject.length > 255 ||
+      typeof body.enabled !== 'boolean' ||
+      Object.keys(body).length !== 2
+    ) {
+      res.status(400).json({ error: 'A subject and beta access setting are required' });
+      return;
+    }
+    const outcome = await config.access.setBetaAccess(identity.subject, body.subject, body.enabled);
+    if (outcome === 'forbidden') {
+      res.status(403).json({ error: 'Administrator access required' });
+      return;
+    }
+    if (outcome === 'missing') {
+      res.status(404).json({ error: 'User not found' });
+      return;
+    }
+    res.status(204).end();
   });
 
   router.get('/auth/google/start', async (req, res) => {

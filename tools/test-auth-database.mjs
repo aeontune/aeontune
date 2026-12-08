@@ -101,14 +101,24 @@ async function migrate(client, directory) {
 
 async function check(client) {
   const { rows } = await client.query(`
-    SELECT bool_and(
+    SELECT has_schema_privilege('public', 'USAGE') AND bool_and(
       COALESCE(has_table_privilege(to_regclass('public.' || table_name), privilege), false)
-    ) AS ready
+    ) AND COALESCE((
+      SELECT has_column_privilege(access_table, 'google_subject', 'INSERT')
+         AND has_column_privilege(access_table, 'ai_beta', 'INSERT')
+         AND has_column_privilege(access_table, 'ai_beta', 'UPDATE')
+         AND NOT has_column_privilege(access_table, 'administrator', 'INSERT')
+         AND NOT has_column_privilege(access_table, 'administrator', 'UPDATE')
+         AND NOT has_table_privilege(access_table, 'DELETE')
+      FROM (SELECT to_regclass('public.auth_user_access') AS access_table) AS access
+      WHERE access_table IS NOT NULL
+    ), false) AS ready
     FROM (VALUES
       ('auth_users', 'SELECT'), ('auth_users', 'INSERT'), ('auth_users', 'UPDATE'),
       ('auth_login_transactions', 'SELECT'), ('auth_login_transactions', 'INSERT'),
       ('auth_login_transactions', 'DELETE'),
-      ('auth_sessions', 'SELECT'), ('auth_sessions', 'INSERT'), ('auth_sessions', 'DELETE')
+      ('auth_sessions', 'SELECT'), ('auth_sessions', 'INSERT'), ('auth_sessions', 'DELETE'),
+      ('auth_user_access', 'SELECT')
     ) AS required(table_name, privilege)`);
   if (!rows[0].ready)
     throw new SetupError('Test authentication tables or runtime grants are missing.');
