@@ -4,7 +4,7 @@ import { compose, DEFAULT_BRIEF, GENRES, BAR } from '../shared/music.js';
 import type { Brief, Song } from '../shared/music.js';
 import { exportMidi } from '../shared/midi.js';
 import { playExcerpt } from './preview.js';
-import { accountRequest, AccessManagement, AccountPanel } from './account.js';
+import { accountRequest, AccountPanel } from './account.js';
 import './style.css';
 
 const KEYS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -249,7 +249,7 @@ function SessionGate() {
         const signal = controller.signal;
         const response = await accountRequest('/api/v1/session', { signal, credentials: 'omit' });
         const availability = (await response.json()) as Session;
-        if (!availability.loginAvailable) {
+        if (!availability.loginAvailable || __PR_PREVIEW__) {
           if (!signal.aborted) setStatus('Google sign-in is unavailable.');
           return;
         }
@@ -316,57 +316,5 @@ function SessionGate() {
   );
 }
 
-function AccountPreview() {
-  const [role, setRole] = useState<'user' | 'administrator'>();
-  const [aiBeta, setAiBeta] = useState(false);
-  const demoUser = 'tester@example.com';
-
-  if (role) {
-    return (
-      <App
-        account={
-          <section>
-            <h2>Account demo</h2>
-            <p>{role === 'administrator' ? 'admin@example.com' : demoUser}</p>
-            <p className="muted">Demo accounts and changes exist only on this page.</p>
-            <button onClick={() => setRole(undefined)}>Exit demo</button>
-            {role === 'user' && <p>AI beta access {aiBeta ? 'granted' : 'not granted'}.</p>}
-            {role === 'administrator' && (
-              <AccessManagement
-                initialEmail={demoUser}
-                findAccounts={async (email) =>
-                  email.toLowerCase() === demoUser
-                    ? [{ email: demoUser, subject: 'demo-tester', aiBeta }]
-                    : []
-                }
-                setBetaAccess={async (_subject, enabled) => setAiBeta(enabled)}
-              />
-            )}
-          </section>
-        }
-      />
-    );
-  }
-
-  return (
-    <main>
-      <header>
-        <h1>AeonTune</h1>
-        <span className="tag" title={__BUILD_SHA__ || undefined}>
-          {__BUILD_VERSION__}
-        </span>
-      </header>
-      <section>
-        <h2>Account demo</h2>
-        <p>Try the studio or beta access controls with a demo account.</p>
-        <div className="actions">
-          <button onClick={() => setRole('user')}>Open user demo</button>
-          <button onClick={() => setRole('administrator')}>Open administrator demo</button>
-        </div>
-      </section>
-    </main>
-  );
-}
-
 const root = createRoot(document.getElementById('root')!);
-root.render(import.meta.env.DEV ? <App /> : __PR_PREVIEW__ ? <AccountPreview /> : <SessionGate />);
+root.render(import.meta.env.DEV ? <App /> : <SessionGate />);

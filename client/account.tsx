@@ -55,31 +55,13 @@ export function AccountPanel({ email, signOut }: { email: string; signOut: () =>
         Sign out
       </button>
       {notice && <p role="status">{notice}</p>}
-      {access?.administrator && (
-        <AccessManagement
-          findAccounts={async (email) => {
-            const response = await post('/api/v1/admin/accounts/search', { email });
-            return (await response.json()) as AccessAccount[];
-          }}
-          setBetaAccess={async (subject, enabled) => {
-            await post('/api/v1/admin/beta', { subject, enabled });
-          }}
-        />
-      )}
+      {access?.administrator && <AccessManagement />}
     </section>
   );
 }
 
-export function AccessManagement({
-  findAccounts,
-  setBetaAccess,
-  initialEmail = '',
-}: {
-  findAccounts: (email: string) => Promise<AccessAccount[]>;
-  setBetaAccess: (subject: string, enabled: boolean) => Promise<void>;
-  initialEmail?: string;
-}) {
-  const [email, setEmail] = useState(initialEmail);
+function AccessManagement() {
+  const [email, setEmail] = useState('');
   const [accounts, setAccounts] = useState<AccessAccount[]>([]);
   const [notice, setNotice] = useState('');
   const [pending, setPending] = useState(false);
@@ -90,7 +72,8 @@ export function AccessManagement({
     setAccounts([]);
     setNotice('');
     try {
-      const matches = await findAccounts(email.trim());
+      const response = await post('/api/v1/admin/accounts/search', { email: email.trim() });
+      const matches = (await response.json()) as AccessAccount[];
       setAccounts(matches);
       if (!matches.length) setNotice('No account found. The user must sign in first.');
     } catch {
@@ -105,7 +88,7 @@ export function AccessManagement({
     setNotice('');
     const enabled = !account.aiBeta;
     try {
-      await setBetaAccess(account.subject, enabled);
+      await post('/api/v1/admin/beta', { subject: account.subject, enabled });
       setAccounts((current) =>
         current.map((item) =>
           item.subject === account.subject ? { ...item, aiBeta: enabled } : item,
