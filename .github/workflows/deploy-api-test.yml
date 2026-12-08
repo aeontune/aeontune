@@ -15,6 +15,10 @@ on:
         description: Reviewed exact PR head SHA (required for PR deploy; blank for main or suspend)
         type: string
         required: false
+      postgres_host:
+        description: External Render PostgreSQL hostname for the credential-free probe
+        type: string
+        required: false
 permissions:
   contents: read
   pull-requests: read
@@ -23,6 +27,42 @@ concurrency:
   group: render-test-api
   cancel-in-progress: false
 jobs:
+  postgres-connectivity:
+    if: github.ref == 'refs/heads/test/render-postgres-connectivity'
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verify PostgreSQL TLS without authenticating
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import socket
+          import ssl
+          import struct
+
+          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as event:
+              host = json.load(event).get("inputs", {}).get("postgres_host", "")
+          if not re.fullmatch(r"dpg-[a-z0-9-]+\.frankfurt-postgres\.render\.com", host):
+              raise SystemExit("Expected an external Frankfurt Render PostgreSQL hostname.")
+
+          stage = "TCP connection"
+          try:
+              with socket.create_connection((host, 5432), timeout=10) as connection:
+                  stage = "PostgreSQL TLS negotiation"
+                  connection.sendall(struct.pack("!II", 8, 80877103))
+                  if connection.recv(1) != b"S":
+                      raise SystemExit("PostgreSQL did not accept TLS negotiation.")
+                  stage = "PostgreSQL certificate verification"
+                  context = ssl.create_default_context()
+                  with context.wrap_socket(connection, server_hostname=host) as secured:
+                      print(f"PostgreSQL connection verified using {secured.version()}.")
+          except OSError as error:
+              raise SystemExit(f"{stage} failed ({type(error).__name__}).") from None
+          PY
+
   test-api:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
