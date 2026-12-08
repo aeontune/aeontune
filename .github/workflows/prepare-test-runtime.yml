@@ -1,0 +1,28 @@
+name: Prepare test database runtime
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: render-test-api
+  cancel-in-progress: false
+jobs:
+  configure:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: render-management
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci --omit=dev --ignore-scripts
+      - name: Configure the dedicated runtime on the verified test service
+        env:
+          AUTH_MIGRATION_DATABASE_URL: ${{ secrets.DATABASE_URL_TESTING }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_TEST_SERVICE_ID: ${{ vars.RENDER_TEST_SERVICE_ID }}
+        run: npm run auth:db -- prepare-test-runtime
