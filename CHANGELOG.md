@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.12 – 2026-12-08
+
+### Added
+
+- Add manual production database creation from trusted main and apply pending production migrations before the Render API deployment.
+
 ## 0.1.11 – 2026-12-08
 
 ### Added

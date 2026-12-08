@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { PostgresAccessStore } from '../server/access.js';
 
 const execute = promisify(execFile);
-const script = fileURLToPath(new URL('../tools/test-auth-database.mjs', import.meta.url));
+const script = fileURLToPath(new URL('../tools/auth-database.mjs', import.meta.url));
 const connectionString = process.env.AUTH_TEST_DATABASE_URL;
 
 function run(operation: string, env: Record<string, string>, directory?: string) {
@@ -39,6 +39,62 @@ describe('test authentication database command', () => {
       stderr: 'DATABASE_URL must target aeontune_testing and contain a username and password.\n',
     });
   });
+
+  it('rejects a testing URL for production operations before connecting', async () => {
+    await expect(
+      run('create-production', {
+        AUTH_MIGRATION_DATABASE_URL: 'postgresql://test:test-password@127.0.0.1/aeontune_testing',
+        RENDER_SERVICE_ID: '',
+      }),
+    ).rejects.toMatchObject({
+      stderr:
+        'AUTH_MIGRATION_DATABASE_URL must target aeontune_production and contain a username and password.\n',
+    });
+  });
+
+  it.skipIf(!connectionString)(
+    'creates a restricted production database and applies pending migrations',
+    async () => {
+      const url = connectionString!;
+      const targetUrl = new URL(url);
+      expect(targetUrl.hostname).toBe('127.0.0.1');
+      expect(targetUrl.pathname).toBe('/aeontune_test');
+      targetUrl.pathname = '/aeontune_production';
+      const admin = new Pool({ connectionString: url });
+      const target = new Pool({ connectionString: targetUrl.href });
+      const settings = { AUTH_MIGRATION_DATABASE_URL: targetUrl.href, RENDER_SERVICE_ID: '' };
+      let databaseCreated = false;
+      try {
+        expect((await run('create-production', settings)).stdout.trim()).toBe(
+          'Production database created.',
+        );
+        databaseCreated = true;
+        expect((await run('create-production', settings)).stdout.trim()).toBe(
+          'Production database already exists.',
+        );
+        expect(
+          (await target.query("SELECT to_regclass('public.auth_users') AS relation")).rows[0],
+        ).toEqual({ relation: null });
+        expect((await run('migrate-production', settings)).stdout.trim()).toBe(
+          'Production authentication schema migrated.',
+        );
+        expect((await run('migrate-production', settings)).stdout.trim()).toBe(
+          'Production authentication schema is current.',
+        );
+        expect(
+          (await target.query('SELECT count(*)::int AS applied FROM auth_schema_migrations'))
+            .rows[0],
+        ).toEqual({ applied: 2 });
+      } finally {
+        await target.end();
+        try {
+          if (databaseCreated) await admin.query('DROP DATABASE aeontune_production');
+        } finally {
+          await admin.end();
+        }
+      }
+    },
+  );
 
   it.skipIf(!connectionString)('migrates once and checks a restricted runtime role', async () => {
     const url = connectionString!;

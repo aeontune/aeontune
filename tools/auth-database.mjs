@@ -6,35 +6,36 @@ import process from 'node:process';
 import { fileURLToPath, URL } from 'node:url';
 import pg from 'pg';
 
-const DATABASE = 'aeontune_testing';
+const TEST_DATABASE = 'aeontune_testing';
+const PRODUCTION_DATABASE = 'aeontune_production';
 const RENDER_TEST_SERVICE_ID = 'srv-dcbergq9lscs73eh9rjg';
 const DEFAULT_MIGRATION_DIR = fileURLToPath(new URL('../server/migrations', import.meta.url));
 const MIGRATION_FILE = /^[0-9]{4}-[a-z0-9-]+\.sql$/;
 
 class SetupError extends Error {}
 
-function connectionFor(variable) {
+function connectionFor(variable, database) {
   let url;
   try {
     url = new URL(process.env[variable]);
   } catch {
-    throw new SetupError(`Set ${variable} to the test PostgreSQL connection URL.`);
+    throw new SetupError(`Set ${variable} to the PostgreSQL connection URL for ${database}.`);
   }
   if (
     !['postgres:', 'postgresql:'].includes(url.protocol) ||
-    url.pathname !== `/${DATABASE}` ||
+    url.pathname !== `/${database}` ||
     !url.hostname ||
     !url.username ||
     !url.password
   ) {
     throw new SetupError(
-      `${variable} must target ${DATABASE} and contain a username and password.`,
+      `${variable} must target ${database} and contain a username and password.`,
     );
   }
 
   // Parse the fields explicitly so URL options cannot weaken server certificate verification.
   return {
-    database: DATABASE,
+    database,
     host: url.hostname,
     port: url.port ? Number(url.port) : 5432,
     user: decodeURIComponent(url.username),
@@ -45,7 +46,38 @@ function connectionFor(variable) {
   };
 }
 
-async function migrate(client, directory) {
+async function productionDatabaseAccess(client) {
+  const { rows } = await client.query(
+    `
+    SELECT datallowconn,
+      NOT EXISTS (
+        SELECT 1 FROM aclexplode(COALESCE(datacl, acldefault('d', datdba)))
+        WHERE grantee = 0 AND privilege_type = 'CONNECT'
+      ) AS restricted
+    FROM pg_database WHERE datname = $1`,
+    [PRODUCTION_DATABASE],
+  );
+  return rows[0];
+}
+
+function assertRestrictedProductionDatabase(database) {
+  if (!database?.datallowconn || !database.restricted) {
+    throw new SetupError('Production database must allow connections and deny PUBLIC access.');
+  }
+}
+
+async function createProductionDatabase(client) {
+  const existing = await productionDatabaseAccess(client);
+  if (!existing) {
+    await client.query('CREATE DATABASE aeontune_production ALLOW_CONNECTIONS false');
+    await client.query('REVOKE ALL ON DATABASE aeontune_production FROM PUBLIC');
+    await client.query('ALTER DATABASE aeontune_production ALLOW_CONNECTIONS true');
+  }
+  assertRestrictedProductionDatabase(await productionDatabaseAccess(client));
+  console.log(existing ? 'Production database already exists.' : 'Production database created.');
+}
+
+async function migrate(client, directory, label) {
   const files = (await readdir(directory, { withFileTypes: true })).sort((a, b) =>
     a.name.localeCompare(b.name, 'en'),
   );
@@ -79,7 +111,7 @@ async function migrate(client, directory) {
       )
     ) {
       throw new SetupError(
-        'The selected commit does not match the applied test migration history.',
+        `The selected commit does not match the applied ${label.toLowerCase()} migration history.`,
       );
     }
     const pending = migrations.slice(applied.length);
@@ -90,8 +122,8 @@ async function migrate(client, directory) {
     await client.query('COMMIT');
     console.log(
       pending.length
-        ? 'Test authentication schema migrated.'
-        : 'Test authentication schema is current.',
+        ? `${label} authentication schema migrated.`
+        : `${label} authentication schema is current.`,
     );
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined);
@@ -127,23 +159,42 @@ async function check(client) {
 
 async function main() {
   const operation = process.argv[2];
-  if (operation !== 'migrate' && operation !== 'check') {
-    throw new SetupError('Usage: npm run auth:db -- migrate [directory] | check');
+  const production = operation === 'create-production' || operation === 'migrate-production';
+  if (operation !== 'migrate' && operation !== 'check' && !production) {
+    throw new SetupError(
+      'Usage: npm run auth:db -- migrate [directory] | check | create-production | migrate-production',
+    );
   }
   const renderService = process.env.RENDER_SERVICE_ID;
+  if (production && renderService) {
+    throw new SetupError('Run production database operations outside Render web services.');
+  }
   if (renderService && renderService !== RENDER_TEST_SERVICE_ID) {
     throw new SetupError('Run this command only on the Render test API or a development machine.');
   }
-  const variable = operation === 'migrate' ? 'AUTH_MIGRATION_DATABASE_URL' : 'DATABASE_URL';
-  const client = new pg.Client(connectionFor(variable));
+  const database = production ? PRODUCTION_DATABASE : TEST_DATABASE;
+  const variable = operation === 'check' ? 'DATABASE_URL' : 'AUTH_MIGRATION_DATABASE_URL';
+  const connection = connectionFor(variable, database);
+  if (operation === 'create-production') connection.database = 'postgres';
+  const client = new pg.Client(connection);
   try {
     await client.connect();
     const { rows } = await client.query('SELECT current_database() AS database');
-    if (rows[0].database !== DATABASE) throw new SetupError('Unexpected database.');
+    if (rows[0].database !== connection.database) throw new SetupError('Unexpected database.');
+    if (operation === 'create-production') {
+      await createProductionDatabase(client);
+      return;
+    }
+    if (production) assertRestrictedProductionDatabase(await productionDatabaseAccess(client));
     await client.query('SET search_path TO public');
-    await (operation === 'migrate'
-      ? migrate(client, process.argv[3] ?? DEFAULT_MIGRATION_DIR)
-      : check(client));
+    if (operation === 'check') {
+      await check(client);
+    } else {
+      const directory = production
+        ? DEFAULT_MIGRATION_DIR
+        : (process.argv[3] ?? DEFAULT_MIGRATION_DIR);
+      await migrate(client, directory, production ? 'Production' : 'Test');
+    }
   } finally {
     await client.end().catch(() => undefined);
   }
@@ -153,7 +204,7 @@ main().catch((error) => {
   const code = error?.code;
   const detail = typeof code === 'string' && /^[A-Z0-9_]+$/.test(code) ? ` (${code})` : '';
   console.error(
-    error instanceof SetupError ? error.message : `Test database operation failed${detail}.`,
+    error instanceof SetupError ? error.message : `Database operation failed${detail}.`,
   );
   process.exitCode = 1;
 });

@@ -1,6 +1,12 @@
 name: Deploy API
 on:
   workflow_dispatch:
+    inputs:
+      operation:
+        description: Create the production database, or migrate and deploy the API
+        type: choice
+        options: [deploy, create-database]
+        default: deploy
 permissions:
   contents: read
   actions: read
@@ -18,12 +24,28 @@ jobs:
         with:
           persist-credentials: false
       - name: Require successful CI for this commit
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=1" |
-            jq -e '.workflow_runs[0].conclusion == "success"' >/dev/null
+            jq -e --arg sha "$GITHUB_SHA" '.workflow_runs[0] | .conclusion == "success" and .head_sha == $sha and .head_branch == "main"' >/dev/null
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci --omit=dev --ignore-scripts
+      - name: Create the production database
+        if: inputs.operation == 'create-database'
+        env:
+          AUTH_MIGRATION_DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: npm run auth:db -- create-production
+      - name: Apply pending production migrations
+        if: inputs.operation == 'deploy'
+        env:
+          AUTH_MIGRATION_DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: npm run auth:db -- migrate-production
       - name: Deploy production and verify
+        if: inputs.operation == 'deploy'
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}

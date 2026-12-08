@@ -1,6 +1,6 @@
 {
   "name": "aeontune",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "private": true,
   "type": "module",
   "engines": {
@@ -15,7 +15,7 @@
     "build:client": "vite build",
     "build:server": "tsc -p tsconfig.server.json",
     "start": "node dist-server/server/index.js",
-    "auth:db": "node tools/test-auth-database.mjs",
+    "auth:db": "node tools/auth-database.mjs",
     "start:app": "npm run build && node dist-server/server/index.js --serve-frontend",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
     "lint": "eslint .",
