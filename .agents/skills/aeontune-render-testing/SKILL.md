@@ -9,7 +9,7 @@ Read [deployment instructions](../../../docs/DEPLOYMENT.md) and [security requir
 
 ## Test a development branch
 
-1. Verify the PR is open, its head belongs to `aeontune/aeontune`, and its base is `main`. Resolve its full reviewed head SHA and confirm that exact SHA passed the automatic `pull_request` CI run. A Pages preview can be live independently of the test API.
+1. Verify the PR is open, its head belongs to `aeontune/aeontune`, and its base is `main`. Resolve its full reviewed head SHA and confirm that exact SHA passed the automatic `pull_request` CI run. Use the preview comment's test requirements as a starting point. A Pages preview can be live independently of the test API.
 2. Dispatch **Deploy or suspend test API** from `main`, using `operation=deploy`, the PR number and `expected_sha` set to the reviewed SHA. The shared test service can serve one PR at a time.
 
    ```bash

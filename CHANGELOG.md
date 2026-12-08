@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.10 – 2026-12-08
+
+### Added
+
+- Report whether the current PR preview needs a test API deployment or SQL migration in its GitHub Actions comment.
+
 ## 0.1.9 – 2026-12-08
 
 ### Fixed
