@@ -41,9 +41,24 @@ The Google OIDC adapter is available for mocked tests. The running app does not 
 
 The v0.1.7 stores can be tested with a disposable PostgreSQL 17 database. Set `AUTH_TEST_DATABASE_URL` to its connection URL and run `npm test`. The database test creates and removes its own schema. Without this variable, the database-specific suite is skipped locally. CI supplies the connection to a disposable database automatically.
 
-Before hosted activation, start with the `aeontune_testing` database. A future `aeontune_production` database can share its Render PostgreSQL instance. Revoke the default `PUBLIC` connection grant on each application database and grant access to the appropriate migration and runtime roles. Keep the migration credentials separate from the backend credentials. Apply `server/migrations/0001-auth-storage.sql` once per environment, establish backups and schedule expiry cleanup with `PostgresSessionStore.purgeExpired()`.
+Before hosted activation, start with the `aeontune_testing` database. A future `aeontune_production` database can share its Render PostgreSQL instance. Revoke the default `PUBLIC` connection grant on each application database and grant access to the appropriate migration and runtime roles. Keep the migration credentials separate from the backend credentials. Establish backups and schedule expiry cleanup with `PostgresSessionStore.purgeExpired()`.
 
-When backend integration is approved, use Render’s internal connection URL with verified TLS and the runtime role for the corresponding environment. The current app opens no database connection and requires no database credentials. See [the storage ADR](adr/0002-postgresql-authentication-storage.md).
+To test a PR that changes the database, manually dispatch **Deploy or suspend test API** from `main` with `operation=deploy`, the PR number, its reviewed `expected_sha` and `migrate_database=true`. The workflow requires successful CI for that exact PR head, applies its SQL migrations to `aeontune_testing`, and then deploys the same commit to the test API. The trusted workflow and its migration runner come from `main`. Only numbered SQL files are fetched from the reviewed PR commit. The `render-management` environment must be restricted to `main`; it provides `DATABASE_URL_TESTING` only to the migration step. That secret must hold the external test URL and migration credentials. The command verifies remote TLS and rejects a production database name or Render service ID.
+
+Store migration files in `server/migrations/` with unique four-digit prefixes, for example `0002-add-user-role.sql`. The runner owns the transaction. Add new files in order and leave applied files unchanged. The shared test database records each file checksum. A PR that lacks or changes a migration already applied from another branch is rejected before deployment. Review a schema reconciliation separately before switching between divergent branches. Use disposable PostgreSQL in CI for isolated migration tests.
+
+To run the same command directly from a machine that can reach the database, set `AUTH_MIGRATION_DATABASE_URL` for `npm run auth:db -- migrate`. The command defaults to the current checkout's `server/migrations/` directory. See the [Render testing skill](../.agents/skills/aeontune-render-testing/SKILL.md).
+
+After migration, grant the test runtime role the following permissions. Use the actual runtime role name if it differs.
+
+```sql
+GRANT CONNECT ON DATABASE aeontune_testing TO aeontune_testing_app;
+GRANT USAGE ON SCHEMA public TO aeontune_testing_app;
+GRANT SELECT, INSERT, UPDATE ON public.auth_users TO aeontune_testing_app;
+GRANT SELECT, INSERT, DELETE ON public.auth_login_transactions, public.auth_sessions TO aeontune_testing_app;
+```
+
+Set `DATABASE_URL` to the Render internal URL with test runtime credentials and run `npm run auth:db -- check` to verify access. The API entry point does not read the URL, migrate the schema or initialize authentication. See [the storage ADR](adr/0002-postgresql-authentication-storage.md).
 
 ## Workflows
 

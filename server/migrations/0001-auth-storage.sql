@@ -1,5 +1,3 @@
-BEGIN;
-
 CREATE TABLE auth_users (
     google_subject text PRIMARY KEY,
     email text NOT NULL CHECK (btrim(email) <> ''),
@@ -23,5 +21,3 @@ CREATE TABLE auth_sessions (
 CREATE INDEX auth_login_transactions_expiry_idx ON auth_login_transactions (expires_at);
 CREATE INDEX auth_sessions_expiry_idx ON auth_sessions (expires_at);
 CREATE INDEX auth_sessions_subject_idx ON auth_sessions (google_subject);
-
-COMMIT;
