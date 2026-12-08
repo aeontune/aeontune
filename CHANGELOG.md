@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.13 – 2026-12-08
+
+### Added
+
+- Add a manually triggered workflow to configure a restricted database runtime role for the verified Render test service.
+
 ## 0.1.12 – 2026-12-08
 
 ### Added

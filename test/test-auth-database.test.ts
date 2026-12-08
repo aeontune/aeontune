@@ -140,6 +140,44 @@ describe('test authentication database command', () => {
         'Test authentication database and runtime grants verified.',
       );
 
+      const helper = new URL('../tools/test-runtime-database.mjs', import.meta.url).href;
+      const verification = await execute(
+        process.execPath,
+        [
+          '--input-type=module',
+          '-e',
+          `import pg from 'pg';
+           import { provisionRole } from ${JSON.stringify(helper)};
+           const owner = new pg.Client({ connectionString: process.env.TEST_OPERATOR_URL });
+           await owner.connect();
+           try {
+             const password = await provisionRole(owner);
+             const url = new URL(process.env.TEST_OPERATOR_URL);
+             url.username = 'aeontune_testing_render_runtime';
+             url.password = password;
+             const runtime = new pg.Client({ connectionString: url.href });
+             try {
+               await runtime.connect();
+               await runtime.query('SELECT google_subject FROM auth_users');
+               await runtime.query('DELETE FROM auth_sessions WHERE false');
+               await runtime.query('UPDATE auth_user_access SET ai_beta = true WHERE false');
+               try {
+                 await runtime.query('UPDATE auth_user_access SET administrator = true WHERE false');
+                 throw new Error('Test runtime unexpectedly changed administrator privileges.');
+               } catch (error) {
+                 if (error.code !== '42501') throw error;
+               }
+             } finally {
+               await runtime.end();
+             }
+           } finally {
+             await owner.end();
+           }`,
+        ],
+        { env: { ...process.env, TEST_OPERATOR_URL: targetUrl.href } },
+      );
+      expect(verification.stdout).toBe('');
+
       await target.query(`
         INSERT INTO auth_users (google_subject, email) VALUES
           ('admin', 'admin@example.com'), ('tester', 'tester@example.com');
@@ -186,6 +224,7 @@ describe('test authentication database command', () => {
       try {
         if (databaseCreated) await admin.query('DROP DATABASE aeontune_testing');
         if (roleCreated) await admin.query('DROP ROLE aeontune_ci_runtime');
+        await admin.query('DROP ROLE IF EXISTS aeontune_testing_render_runtime');
       } finally {
         await admin.end();
         await rm(selected, { recursive: true, force: true });
