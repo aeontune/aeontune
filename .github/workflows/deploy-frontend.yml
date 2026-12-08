@@ -62,7 +62,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PAGES_PREVIEWS_ENABLED: ${{ vars.PAGES_PREVIEWS_ENABLED }}
-        run: python3 tools/assemble-pages.py
+          MAIN_SHA: ${{ steps.target.outputs.sha }}
+        run: |
+          python3 tools/assemble-pages.py
+          printf '{"commitSha":"%s"}\n' "$MAIN_SHA" > pages-site/build-meta.json
       - uses: actions/configure-pages@v5
         if: steps.target.outputs.ready == 'true'
       - uses: actions/upload-pages-artifact@v3
@@ -82,6 +85,33 @@ jobs:
     steps:
       - uses: actions/deploy-pages@v4
         id: deployment
+
+  smoke-production:
+    needs: [build, deploy]
+    if: github.ref == 'refs/heads/main' && needs.deploy.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Verify the deployed production frontend and its script
+        env:
+          MAIN_SHA: ${{ needs.build.outputs.sha }}
+        run: |
+          base=https://www.aeontune.com
+          meta="$RUNNER_TEMP/aeontune-pages-meta.json"
+          for attempt in {1..12}; do
+            if curl -fsS --max-time 10 "$base/build-meta.json?commit=$MAIN_SHA" -o "$meta" &&
+              jq -e --arg sha "$MAIN_SHA" '.commitSha == $sha' "$meta" >/dev/null; then
+              html="$(curl -fsS --max-time 10 "$base/?commit=$MAIN_SHA")"
+              script="$(sed -nE 's|.*src="(/assets/[^"]+\.js)".*|\1|p' <<< "$html")"
+              [[ "$script" =~ ^/assets/[a-zA-Z0-9._-]+\.js$ ]]
+              curl -fsS --max-time 10 "$base$script" -o /dev/null
+              echo "Verified production frontend commit $MAIN_SHA and its browser bundle."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "The production frontend did not publish the expected commit."
+          exit 1
 
   record-previews:
     needs: [build, deploy]

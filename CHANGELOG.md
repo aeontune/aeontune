@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.14 – 2026-12-08
+
+### Added
+
+- Publish the production backend after successful CI on the current main commit. Run post-deployment checks for the production frontend and API.
+- Reserve the shared Render test backend for one eligible PR with the `test-backend` label. Deploy its successful CI head automatically when a reviewed database migration is unnecessary. Keep manual deployment and post-deployment API checks.
+
 ## 0.1.13 – 2026-12-08
 
 ### Added

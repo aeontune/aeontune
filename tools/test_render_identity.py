@@ -60,6 +60,12 @@ elif url == os.environ["MOCK_PUBLIC_URL"] + "/version":
     }))
 elif url == os.environ["MOCK_PUBLIC_URL"] + "/api/v1/capabilities":
     print('{"apiVersion":1,"ai":false}')
+elif url == os.environ["MOCK_PUBLIC_URL"] + "/api/v1/session":
+    print(json.dumps({"authenticated": False, "loginAvailable": os.environ["MOCK_LOGIN_AVAILABLE"] == "true"}))
+elif url == os.environ["MOCK_PUBLIC_URL"] + "/":
+    print('<div id="root"></div>')
+elif url == os.environ["MOCK_PUBLIC_URL"] + "/auth/google/start":
+    print(os.environ["MOCK_LOGIN_REDIRECT"])
 elif url == os.environ["MOCK_PUBLIC_URL"] + "/api/v1/compose" and "POST" in sys.argv:
     print(os.environ["MOCK_COMPOSE_STATUS"])
 else:
@@ -72,6 +78,7 @@ class RenderIdentityTest(unittest.TestCase):
         self, target="test", domain="api-test.aeontune.com", verified="verified", server="matching",
         operation="suspend", public_name="Different dashboard name", public_sha="a" * 40,
         compose_status="503", auth_setting_status="404", auth_reviewed_sha="", pull_request="false",
+        login_available="false", login_redirect="303 https://accounts.google.com/o/oauth2/v2/auth",
     ):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -104,6 +111,8 @@ class RenderIdentityTest(unittest.TestCase):
                 "MOCK_AUTH_SETTING_STATUS": auth_setting_status,
                 "MOCK_AUTH_REVIEWED_SHA": auth_reviewed_sha,
                 "PR_DEPLOY": pull_request,
+                "MOCK_LOGIN_AVAILABLE": login_available,
+                "MOCK_LOGIN_REDIRECT": login_redirect,
             }
             result = subprocess.run(
                 ["bash", str(SCRIPT), operation, target],
@@ -176,7 +185,20 @@ class RenderIdentityTest(unittest.TestCase):
     def test_test_deploy_accepts_current_staging_name(self):
         result, _ = self.invoke(operation="deploy", public_name="aeontune-staging")
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-        self.assertIn("Verified test health, commit, service identity and disabled AI.", result.stdout)
+        self.assertIn("Verified test health, commit, service identity, session and disabled AI.", result.stdout)
+
+    def test_test_deploy_verifies_hosted_sign_in_redirect(self):
+        options = dict(operation="deploy", public_name="aeontune-staging", login_available="true")
+        result, _ = self.invoke(**options)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        result, _ = self.invoke(**options, login_redirect="303 https://wrong.example/")
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_production_smoke_requires_sign_in_to_remain_disabled(self):
+        result, _ = self.invoke(
+            target="production", domain="api.aeontune.com", operation="deploy", login_available="true",
+        )
+        self.assertNotEqual(result.returncode, 0)
 
     def test_production_deploy_rejects_staging_name(self):
         result, _ = self.invoke(
