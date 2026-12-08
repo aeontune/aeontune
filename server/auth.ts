@@ -38,6 +38,8 @@ export interface AuthConfig {
   provider: IdentityProvider;
   store: SessionStore;
   access?: AccessStore;
+  allowedEmails?: ReadonlySet<string>;
+  loginRequestsPerMinute?: number;
 }
 
 const LOGIN_COOKIE = '__Host-aeontune-login';
@@ -61,9 +63,15 @@ function clearLogin(res: Response) {
   res.clearCookie(LOGIN_COOKIE, COOKIE);
 }
 
-async function sessionIdentity(req: Request, store: SessionStore) {
+async function sessionIdentity(req: Request, config: AuthConfig) {
   const id = cookie(req, SESSION_COOKIE);
-  return id ? store.getSession(id) : undefined;
+  if (!id) return undefined;
+  const identity = await config.store.getSession(id);
+  if (identity && config.allowedEmails && !config.allowedEmails.has(identity.email.toLowerCase())) {
+    await config.store.revokeSession(id);
+    return undefined;
+  }
+  return identity;
 }
 
 export function parseGoogleCallbackUrl(value: string) {
@@ -89,12 +97,32 @@ export function createAuthRouter(config?: AuthConfig) {
     next();
   });
 
+  const limit = config?.loginRequestsPerMinute;
+  if (limit) {
+    let windowEnds = 0;
+    let remaining = 0;
+    router.use(['/auth/google/start', '/auth/google/callback'], (_req, res, next) => {
+      const now = Date.now();
+      if (now >= windowEnds) {
+        windowEnds = now + 60_000;
+        remaining = limit;
+      }
+      if (remaining <= 0) {
+        res.set('Retry-After', String(Math.ceil((windowEnds - now) / 1000)));
+        res.status(429).json({ error: 'Too many sign-in requests. Try again shortly.' });
+        return;
+      }
+      remaining--;
+      next();
+    });
+  }
+
   router.get('/api/v1/session', async (req, res) => {
     if (!config) {
       res.json({ authenticated: false, loginAvailable: false });
       return;
     }
-    const identity = await sessionIdentity(req, config.store);
+    const identity = await sessionIdentity(req, config);
     res.json(
       identity
         ? { authenticated: true, loginAvailable: true, user: identity, ai: false }
@@ -107,7 +135,7 @@ export function createAuthRouter(config?: AuthConfig) {
       res.status(503).json({ error: 'Access information is unavailable' });
       return;
     }
-    const identity = await sessionIdentity(req, config.store);
+    const identity = await sessionIdentity(req, config);
     if (!identity) {
       res.status(401).json({ error: 'Sign-in required' });
       return;
@@ -124,7 +152,7 @@ export function createAuthRouter(config?: AuthConfig) {
       res.status(403).json({ error: 'Invalid request origin' });
       return;
     }
-    const identity = await sessionIdentity(req, config.store);
+    const identity = await sessionIdentity(req, config);
     if (!identity) {
       res.status(401).json({ error: 'Sign-in required' });
       return;
@@ -151,7 +179,7 @@ export function createAuthRouter(config?: AuthConfig) {
       res.status(403).json({ error: 'Invalid request origin' });
       return;
     }
-    const identity = await sessionIdentity(req, config.store);
+    const identity = await sessionIdentity(req, config);
     if (!identity) {
       res.status(401).json({ error: 'Sign-in required' });
       return;
@@ -242,6 +270,10 @@ export function createAuthRouter(config?: AuthConfig) {
       identity.emailVerified !== true
     ) {
       res.status(401).json({ error: 'Google sign-in failed' });
+      return;
+    }
+    if (config.allowedEmails && !config.allowedEmails.has(identity.email.toLowerCase())) {
+      res.status(403).json({ error: 'This Google account is not permitted to sign in' });
       return;
     }
     const old = cookie(req, SESSION_COOKIE);

@@ -1,11 +1,28 @@
 import 'dotenv/config';
 import { createApp } from './app.js';
+import { createTestAuth } from './test-auth.js';
 
+let auth;
+try {
+  auth = await createTestAuth(process.env);
+} catch (error) {
+  console.error(
+    error instanceof Error ? error.message : 'Could not initialize test authentication.',
+  );
+  process.exit(1);
+}
 const port = Number(process.env.PORT || 4201);
 const app = createApp({
-  origins: (process.env.ALLOWED_ORIGINS || 'http://localhost:4200').split(',').map((s) => s.trim()),
+  auth,
+  origins: auth
+    ? [auth.frontendOrigin]
+    : (process.env.ALLOWED_ORIGINS || 'http://localhost:4200').split(',').map((s) => s.trim()),
   commitSha: process.env.RENDER_GIT_COMMIT || process.env.COMMIT_SHA,
   serviceName: process.env.RENDER_SERVICE_NAME,
-  serveFrontend: process.env.SERVE_FRONTEND === 'true' || process.argv.includes('--serve-frontend'),
+  serveFrontend:
+    Boolean(auth) ||
+    process.env.SERVE_FRONTEND === 'true' ||
+    process.argv.includes('--serve-frontend'),
+  frontendHost: auth ? new URL(auth.frontendOrigin).hostname : undefined,
 });
 app.listen(port, '0.0.0.0', () => console.log('AeonTune API listening on port ' + port));

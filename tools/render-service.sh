@@ -2,7 +2,7 @@
 # Called only by trusted workflows. Never run PR code with the Render management key.
 set -euo pipefail
 
-mode="${1:?deploy, suspend or reconcile-closed}"
+mode="${1:?deploy, check-pr-deploy, suspend or reconcile-closed}"
 target="${2:?production or test}"
 : "${RENDER_API_KEY:?Missing Render API key}"
 : "${RENDER_SERVICE_ID:?Missing production service ID}"
@@ -39,6 +39,32 @@ jq -e --arg domain "$domain" --arg id "$id" '
   and (.server.id == null or .server.id == $id)
 ' <<< "$domain_info" >/dev/null || { echo "Domain identity or verification mismatch: $domain"; exit 1; }
 echo "Verified $target service identity: $name ($domain)"
+
+if [[ "$mode" == check-pr-deploy || ( "$mode" == deploy && "${PR_DEPLOY:-}" == true ) ]]; then
+  [[ "$target" == test ]]
+  : "${COMMIT_SHA:?Missing reviewed PR commit}"
+  [[ "$COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]]
+  for key in AUTH_TEST_ENABLED ALLOWED_EMAILS GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET; do
+    status="$(curl --silent --show-error --connect-timeout 10 --max-time 40 \
+      -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $RENDER_API_KEY" \
+      "$api/env-vars/$key")"
+    case "$status" in
+      404) ;;
+      200)
+        if ! pinned_sha="$(request "$api/env-vars/AUTH_TEST_REVIEWED_SHA" 2>/dev/null | jq -er '.value')" ||
+          [[ "$pinned_sha" != "$COMMIT_SHA" ]]; then
+          echo "Hosted sign-in settings are present. Set AUTH_TEST_REVIEWED_SHA to the exact approved PR commit."
+          exit 1
+        fi
+        echo "Test service permits this exact reviewed commit during the Google sign-in trial."
+        break;;
+      *) echo "Could not verify hosted sign-in is unconfigured for a PR deployment."; exit 1;;
+    esac
+  done
+  if [[ "$mode" == check-pr-deploy ]]; then
+    exit 0
+  fi
+fi
 
 if [[ "$mode" == reconcile-closed ]]; then
   [[ "$target" == test ]] || { echo "Production suspension prohibited"; exit 1; }

@@ -5,7 +5,14 @@ description: Deploy and verify reviewed AeonTune development branches on the sha
 
 # AeonTune Render testing
 
-Read [deployment instructions](../../../docs/DEPLOYMENT.md) and [security requirements](../../../docs/SECURITY.md). Use the existing GitHub Actions workflows. Keep Google sign-in and live AI disabled until separately approved.
+Read [deployment instructions](../../../docs/DEPLOYMENT.md) and [security requirements](../../../docs/SECURITY.md). Use the existing GitHub Actions workflows. Keep live AI disabled and enable Google sign-in only for an owner-approved test.
+
+## Validate before merge
+
+- Use the Pages preview and the shared Render test backend to validate the actual candidate while the PR is open. Do not require a feature PR to merge before enabling its functional test.
+- Run privileged orchestration from `main` to protect its GitHub Environment and credentials. Select the reviewed PR number and its exact successful head SHA as the deployment and migration target. Recheck CI and redeploy after any new commit. If the required orchestration itself is missing from `main`, keep its minimal change in a separate infrastructure PR and validate that independently of the unmerged feature.
+- Use the published PR preview for frontend-only changes. For backend changes, deploy the exact PR commit to the test API. For database changes, apply the exact PR migrations to the test database before deploying that same commit.
+- Treat preview publication and CI as separate checks from functional acceptance. Verify the served frontend and, when needed, the live API SHA, schema and user flow before reporting the PR ready. Report any unavailable dependencies and untested behavior explicitly. Leave merging to the owner.
 
 ## Test a development branch
 
@@ -18,9 +25,13 @@ Read [deployment instructions](../../../docs/DEPLOYMENT.md) and [security requir
    ```
 
 3. If the PR includes schema changes, add `-f migrate_database=true` to the same dispatch. The workflow applies the reviewed commit's SQL before deploying that commit. Review both the code and its SQL before dispatching.
-4. Wait for the run and verify the live endpoint at `https://api-test.aeontune.com`. Expect `/health` to return `ok`, `/version` to report the full reviewed SHA and API version 1, and `/api/v1/session` to report sign-in unavailable. Verify `/api/v1/capabilities` reports AI disabled and `POST /api/v1/compose` returns HTTP 503.
+4. The workflow resumes the test service if it is suspended. Wait for the run and verify `https://api-test.aeontune.com`. Expect `/health` to return `ok` and `/version` to report the full reviewed SHA and API version 1. Check that `/api/v1/session` matches the approved test configuration. Verify `/api/v1/capabilities` reports AI disabled and `POST /api/v1/compose` returns HTTP 503.
 5. If the run reports a version mismatch, inspect the live SHA and the workflow log. The test API may report `aeontune-staging` when Render shows `aeontune-testing`. Render operations validate the exact service ID, web service type and verified custom domain.
 6. Suspend the test service only when requested or through the existing PR-close cleanup, which compares the live SHA against PR state. Keep production out of test operations.
+
+## Test real Google sign-in
+
+Use the reviewed frontend served directly by the test API at `https://api-test.aeontune.com`. The Pages preview links to it and sends no credentials. Configure the separate test OAuth client, `ALLOWED_EMAILS`, least-privilege test database role and exact `AUTH_TEST_REVIEWED_SHA` as described in the deployment instructions. While credentials are configured, restrict the service to that reviewed PR SHA. If the deployed workflow predates the SHA pin check, coordinate a single exclusive test window with the owner and keep all other deployments off the test service until the credentials are removed. Check a permitted account, an uninvited account, sign-out and the disabled AI gate. Use test authorization results for review before merging.
 
 ## Migrate the test database
 

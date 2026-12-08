@@ -5,6 +5,7 @@
 ### Added
 
 - Session-aware workspace, sign-out, and an administrator console to find users who have signed in and grant or revoke AI beta access.
+- Optional Google sign-in for invited testers on the existing Render test service, using the `ALLOWED_EMAILS` allowlist.
 
 ## 0.1.12 – 2026-12-08
 

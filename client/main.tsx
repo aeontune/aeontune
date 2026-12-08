@@ -239,17 +239,22 @@ type Session =
   | { authenticated: true; loginAvailable: true; user: { email: string } };
 
 function SessionGate() {
-  const [status, setStatus] = useState('Checking session…');
+  const [status, setStatus] = useState(
+    __PR_PREVIEW__
+      ? 'Google sign-in is available on the test workspace when enabled.'
+      : 'Checking session…',
+  );
   const [session, setSession] = useState<Session>();
 
   useEffect(() => {
+    if (__PR_PREVIEW__) return;
     const controller = new AbortController();
     async function check() {
       try {
         const signal = controller.signal;
         const response = await accountRequest('/api/v1/session', { signal, credentials: 'omit' });
         const availability = (await response.json()) as Session;
-        if (!availability.loginAvailable || __PR_PREVIEW__) {
+        if (!availability.loginAvailable) {
           if (!signal.aborted) setStatus('Google sign-in is unavailable.');
           return;
         }
@@ -298,12 +303,16 @@ function SessionGate() {
       <section>
         <h2>Sign-in required</h2>
         <p role="status">{status}</p>
-        <button
-          disabled={!session?.loginAvailable}
-          onClick={() => window.location.assign(__API_URL__ + '/auth/google/start')}
-        >
-          Sign in with Google
-        </button>
+        {__PR_PREVIEW__ ? (
+          <a href={__API_URL__ || 'https://api-test.aeontune.com'}>Open test workspace</a>
+        ) : (
+          <button
+            disabled={!session?.loginAvailable}
+            onClick={() => window.location.assign(__API_URL__ + '/auth/google/start')}
+          >
+            Sign in with Google
+          </button>
+        )}
         <p className="muted">AI is disabled. Local development remains available.</p>
         <p>
           <a href="/previews.html">Development previews</a>

@@ -42,6 +42,11 @@ elif url == root + "/custom-domains/" + (
 elif url == root + "/suspend" and "POST" in sys.argv:
     state.touch()
     print("{}")
+elif url.startswith(root + "/env-vars/"):
+    if url.endswith("/AUTH_TEST_REVIEWED_SHA"):
+        print(json.dumps({"value": os.environ["MOCK_AUTH_REVIEWED_SHA"]}))
+    else:
+        print(os.environ["MOCK_AUTH_SETTING_STATUS"] if url.endswith("/GOOGLE_CLIENT_SECRET") else "404")
 elif url == root + "/deploys" and "POST" in sys.argv:
     print('{"id":"dep-mock"}')
 elif url == root + "/deploys/dep-mock":
@@ -66,7 +71,7 @@ class RenderIdentityTest(unittest.TestCase):
     def invoke(
         self, target="test", domain="api-test.aeontune.com", verified="verified", server="matching",
         operation="suspend", public_name="Different dashboard name", public_sha="a" * 40,
-        compose_status="503",
+        compose_status="503", auth_setting_status="404", auth_reviewed_sha="", pull_request="false",
     ):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -96,6 +101,9 @@ class RenderIdentityTest(unittest.TestCase):
                 "MOCK_PUBLIC_NAME": public_name,
                 "MOCK_PUBLIC_SHA": public_sha,
                 "MOCK_COMPOSE_STATUS": compose_status,
+                "MOCK_AUTH_SETTING_STATUS": auth_setting_status,
+                "MOCK_AUTH_REVIEWED_SHA": auth_reviewed_sha,
+                "PR_DEPLOY": pull_request,
             }
             result = subprocess.run(
                 ["bash", str(SCRIPT), operation, target],
@@ -107,6 +115,33 @@ class RenderIdentityTest(unittest.TestCase):
         result, suspended = self.invoke()
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertTrue(suspended)
+
+    def test_pr_deploy_guard_allows_unconfigured_service(self):
+        result, _ = self.invoke(operation="check-pr-deploy")
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
+    def test_pr_deploy_guard_blocks_configured_service(self):
+        result, _ = self.invoke(operation="check-pr-deploy", auth_setting_status="200")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Set AUTH_TEST_REVIEWED_SHA to the exact approved PR commit", result.stdout)
+
+    def test_pr_deploy_guard_accepts_only_the_pinned_commit_with_credentials(self):
+        for approved_sha, success in (("a" * 40, True), ("b" * 40, False)):
+            with self.subTest(approved_sha=approved_sha):
+                result, _ = self.invoke(
+                    operation="check-pr-deploy", auth_setting_status="200", auth_reviewed_sha=approved_sha,
+                )
+                self.assertEqual(result.returncode == 0, success, result.stdout)
+
+    def test_pr_deploy_guard_fails_closed_for_api_errors(self):
+        result, _ = self.invoke(operation="check-pr-deploy", auth_setting_status="403")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Could not verify hosted sign-in is unconfigured", result.stdout)
+
+    def test_pr_deploy_rechecks_before_requesting_a_deploy(self):
+        result, _ = self.invoke(operation="deploy", auth_setting_status="200", pull_request="true")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("Requested test deployment", result.stdout)
 
     def test_wrong_domain_is_rejected(self):
         result, suspended = self.invoke(domain="api.aeontune.com")
