@@ -18,6 +18,7 @@ export default defineConfig(({ mode }) => {
     define: {
       __BUILD_VERSION__: JSON.stringify(buildVersion(version, preview, sha)),
       __BUILD_SHA__: JSON.stringify(sha),
+      __PR_PREVIEW__: JSON.stringify(preview),
       __API_URL__: JSON.stringify(
         env.API_URL || (mode === 'development' ? 'http://localhost:4201' : ''),
       ),

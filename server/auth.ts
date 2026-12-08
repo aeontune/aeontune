@@ -115,6 +115,33 @@ export function createAuthRouter(config?: AuthConfig) {
     res.json(await config.access.getAccess(identity.subject));
   });
 
+  router.post('/api/v1/admin/accounts/search', async (req, res) => {
+    if (!config?.access) {
+      res.status(503).json({ error: 'Account search is unavailable' });
+      return;
+    }
+    if (req.get('Origin') !== config.frontendOrigin) {
+      res.status(403).json({ error: 'Invalid request origin' });
+      return;
+    }
+    const identity = await sessionIdentity(req, config.store);
+    if (!identity) {
+      res.status(401).json({ error: 'Sign-in required' });
+      return;
+    }
+    const email = req.body?.email;
+    if (typeof email !== 'string' || email.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(email)) {
+      res.status(400).json({ error: 'A complete email address is required' });
+      return;
+    }
+    const accounts = await config.access.findAccounts(identity.subject, email);
+    if (!accounts) {
+      res.status(403).json({ error: 'Administrator access required' });
+      return;
+    }
+    res.json(accounts);
+  });
+
   router.post('/api/v1/admin/beta', async (req, res) => {
     if (!config?.access) {
       res.status(503).json({ error: 'Beta access management is unavailable' });

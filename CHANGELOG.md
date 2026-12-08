@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.13 – 2026-12-08
+
+### Added
+
+- Session-aware workspace, sign-out, and an administrator console to find users who have signed in and grant or revoke AI beta access.
+
 ## 0.1.12 – 2026-12-08
 
 ### Added

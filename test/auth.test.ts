@@ -102,7 +102,12 @@ describe('beta access authorization', () => {
   it('uses the verified session subject, requires the frontend origin, and keeps AI disabled', async () => {
     const getAccess = vi.fn<AccessStore['getAccess']>();
     const setBetaAccess = vi.fn<AccessStore['setBetaAccess']>();
-    const { base, begin, callback } = await start(mockStore(), { getAccess, setBetaAccess });
+    const findAccounts = vi.fn<AccessStore['findAccounts']>();
+    const { base, begin, callback } = await start(mockStore(), {
+      getAccess,
+      setBetaAccess,
+      findAccounts,
+    });
     const post = (
       cookie = '',
       origin = FRONTEND,
@@ -113,9 +118,16 @@ describe('beta access authorization', () => {
         headers: { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
+    const search = (cookie = '', origin = FRONTEND, email = 'tester@example.com') =>
+      fetch(base + '/api/v1/admin/accounts/search', {
+        method: 'POST',
+        headers: { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
 
     expect((await fetch(base + '/api/v1/access')).status).toBe(401);
     expect((await post()).status).toBe(401);
+    expect((await search()).status).toBe(401);
     const login = await begin();
     const response = await callback(login.cookie, login.state);
     expect(response.status).toBe(303);
@@ -128,6 +140,17 @@ describe('beta access authorization', () => {
     const forged = { subject: 'tester-subject', enabled: true, administrator: true };
     expect((await post(session, FRONTEND, forged)).status).toBe(400);
     expect(setBetaAccess).not.toHaveBeenCalled();
+    expect((await search(session, 'https://other.example')).status).toBe(403);
+    expect((await search(session, FRONTEND, 'tester')).status).toBe(400);
+    expect(findAccounts).not.toHaveBeenCalled();
+    findAccounts.mockResolvedValueOnce(undefined);
+    expect((await search(session)).status).toBe(403);
+    const tester = { subject: 'tester-subject', email: 'tester@example.com', aiBeta: false };
+    findAccounts.mockResolvedValueOnce([tester]);
+    const searchResponse = await search(session);
+    expect(searchResponse.headers.get('cache-control')).toBe('no-store');
+    expect(await searchResponse.json()).toEqual([tester]);
+    expect(findAccounts).toHaveBeenLastCalledWith(identity.subject, tester.email);
 
     getAccess.mockResolvedValueOnce({ administrator: false, aiBeta: true });
     const accessResponse = await fetch(base + '/api/v1/access', { headers: { Cookie: session } });

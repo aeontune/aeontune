@@ -5,8 +5,15 @@ export interface UserAccess {
   aiBeta: boolean;
 }
 
+export interface AccessAccount {
+  subject: string;
+  email: string;
+  aiBeta: boolean;
+}
+
 export interface AccessStore {
   getAccess(subject: string): Promise<UserAccess>;
+  findAccounts(actor: string, email: string): Promise<AccessAccount[] | undefined>;
   setBetaAccess(
     actor: string,
     subject: string,
@@ -23,6 +30,24 @@ export class PostgresAccessStore implements AccessStore {
       [subject],
     );
     return rows[0] ?? { administrator: false, aiBeta: false };
+  }
+
+  async findAccounts(actor: string, email: string) {
+    const { rows } = await this.pool.query<{ accounts: AccessAccount[] }>(
+      `SELECT ARRAY(
+         SELECT json_build_object(
+           'subject', users.google_subject, 'email', users.email, 'aiBeta', COALESCE(access.ai_beta, false)
+         )
+         FROM auth_users AS users
+         LEFT JOIN auth_user_access AS access USING (google_subject)
+         WHERE lower(users.email) = lower($2)
+         ORDER BY users.google_subject
+       ) AS accounts
+       FROM auth_user_access AS administrator
+       WHERE administrator.google_subject = $1 AND administrator.administrator`,
+      [actor, email],
+    );
+    return rows[0]?.accounts;
   }
 
   async setBetaAccess(actor: string, subject: string, enabled: boolean) {
