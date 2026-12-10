@@ -1,18 +1,24 @@
 # Changelog
 
-## 0.1.14 – 2026-12-08
+## 0.1.15 – 2026-12-10
 
 ### Added
 
 - Publish the production backend after successful CI on the current main commit. Run post-deployment checks for the production frontend and API.
 - Reserve the shared Render test backend for one eligible PR with the `test-backend` label. Deploy its successful CI head automatically when a reviewed database migration is unnecessary. Keep manual deployment and post-deployment API checks.
 
-## 0.1.13 – 2026-12-08
+## 0.1.14 – 2026-12-10
 
 ### Added
 
 - Session-aware workspace, sign-out, and an administrator console to find users who have signed in and grant or revoke AI beta access.
 - Optional Google sign-in for invited testers on the existing Render test service, using the `ALLOWED_EMAILS` allowlist.
+
+## 0.1.13 – 2026-12-08
+
+### Added
+
+- Add a manually triggered workflow to configure a restricted database runtime role for the verified Render test service.
 
 ## 0.1.12 – 2026-12-08
 

@@ -240,9 +240,7 @@ type Session =
 
 function SessionGate() {
   const [status, setStatus] = useState(
-    __PR_PREVIEW__
-      ? 'Google sign-in is available on the test workspace when enabled.'
-      : 'Checking session…',
+    __PR_PREVIEW__ ? 'After signing in, you will open the test studio.' : 'Checking session…',
   );
   const [session, setSession] = useState<Session>();
 
@@ -304,7 +302,13 @@ function SessionGate() {
         <h2>Sign-in required</h2>
         <p role="status">{status}</p>
         {__PR_PREVIEW__ ? (
-          <a href={__API_URL__ || 'https://api-test.aeontune.com'}>Open test workspace</a>
+          <a
+            className="button-link"
+            href={(__API_URL__ || 'https://api-test.aeontune.com') + '/auth/google/start'}
+            referrerPolicy="no-referrer"
+          >
+            Sign in with Google
+          </a>
         ) : (
           <button
             disabled={!session?.loginAvailable}

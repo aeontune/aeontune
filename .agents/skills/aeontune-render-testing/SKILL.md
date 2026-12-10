@@ -39,10 +39,14 @@ Read [deployment instructions](../../../docs/DEPLOYMENT.md) and [security requir
 
 ## Test real Google sign-in
 
-Use the reviewed frontend served directly by the test API at `https://api-test.aeontune.com`. The Pages preview links to it and sends no credentials. Configure the separate test OAuth client, `ALLOWED_EMAILS`, least-privilege test database role and exact `AUTH_TEST_REVIEWED_SHA` as described in the deployment instructions. While credentials are configured, restrict the service to that reviewed PR SHA. If the deployed workflow predates the SHA pin check, coordinate a single exclusive test window with the owner and keep all other deployments off the test service until the credentials are removed. Check a permitted account, an uninvited account, sign-out and the disabled AI gate. Use test authorization results for review before merging.
+Use the reviewed frontend served directly by the test API at `https://api-test.aeontune.com`. The Pages preview starts sign-in by navigating to the test API and makes no credentialed API requests. Configure the separate test OAuth client, `ALLOWED_EMAILS`, least-privilege test database role and exact `AUTH_TEST_REVIEWED_SHA` as described in the deployment instructions. While credentials are configured, restrict the service to that reviewed PR SHA. If the deployed workflow predates the SHA pin check, coordinate a single exclusive test window with the owner and keep all other deployments off the test service until the credentials are removed. Check a permitted account, an uninvited account, sign-out and the disabled AI gate. Use test authorization results for review before merging.
 
 ## Migrate the test database
 
 1. Verify that the updated **Deploy or suspend test API** workflow is on `main` and that the `render-management` GitHub Environment permits only `main`. Its `DATABASE_URL_TESTING` secret holds the external URL for `aeontune_testing` with migration credentials.
 2. Use the same manual dispatch with `migrate_database=true`. The workflow runs trusted `main` tooling and retrieves only numbered SQL files from the exact selected commit. Check the log for a migrated or current schema before the deploy step. If migration history diverges, confirm how to reconcile the shared test database before switching branches.
 3. To verify the runtime role, run `npm run auth:db -- check` with the test backend’s `DATABASE_URL` from an authorized environment with database access. Migration success alone does not verify runtime grants. Keep production credentials and all connection URLs out of commands, logs, PRs and chat.
+
+## Prepare the test database runtime
+
+If the test service rejects its database role, manually dispatch `prepare-test-runtime.yml` from `main` after the test schema migration. The workflow verifies the test service and database, configures the dedicated limited role using protected credentials, and updates only the test service's `DATABASE_URL`. After it succeeds, deploy the same reviewed PR commit and verify the live result.
