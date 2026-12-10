@@ -20,9 +20,7 @@ const app = createApp({
   commitSha: process.env.RENDER_GIT_COMMIT || process.env.COMMIT_SHA,
   serviceName: process.env.RENDER_SERVICE_NAME,
   serveFrontend:
-    Boolean(auth) ||
-    process.env.SERVE_FRONTEND === 'true' ||
-    process.argv.includes('--serve-frontend'),
-  frontendHost: auth ? new URL(auth.frontendOrigin).hostname : undefined,
+    !auth && (process.env.SERVE_FRONTEND === 'true' || process.argv.includes('--serve-frontend')),
+  frontendHost: auth ? new URL(auth.callbackUrl).hostname : undefined,
 });
 app.listen(port, '0.0.0.0', () => console.log('AeonTune API listening on port ' + port));

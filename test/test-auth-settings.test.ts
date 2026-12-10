@@ -2,13 +2,11 @@ import { Pool } from 'pg';
 import { describe, expect, it, vi } from 'vitest';
 import { createTestAuth, readTestAuthSettings } from '../server/test-auth.js';
 
-vi.mock('node:fs', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('node:fs')>()),
-  existsSync: () => true,
-}));
-
 const settings = {
   AUTH_TEST_ENABLED: 'true',
+  AUTH_TEST_PREVIEW_PR: '35',
+  AUTH_TEST_REVIEWED_SHA: 'a'.repeat(40),
+  RENDER_GIT_COMMIT: 'a'.repeat(40),
   RENDER_SERVICE_ID: 'srv-dcbergq9lscs73eh9rjg',
   ALLOWED_EMAILS: ' Tester@example.com, ADMIN@example.com, tester@example.com ',
   GOOGLE_CLIENT_ID: 'fake-client',
@@ -22,6 +20,7 @@ describe('hosted test authentication configuration', () => {
   });
 
   it('parses exact, case-insensitive email addresses for the verified test service', () => {
+    expect(readTestAuthSettings(settings)?.frontendPath).toBe('/pr-35/');
     expect(readTestAuthSettings(settings)?.allowedEmails).toEqual(
       new Set(['tester@example.com', 'admin@example.com']),
     );
@@ -30,6 +29,9 @@ describe('hosted test authentication configuration', () => {
   it.each([
     { RENDER_SERVICE_ID: 'srv-dcbelvqfngtc73bsj2f0' },
     { AUTH_TEST_REVIEWED_SHA: 'a'.repeat(40), RENDER_GIT_COMMIT: 'b'.repeat(40) },
+    { AUTH_TEST_PREVIEW_PR: undefined },
+    { AUTH_TEST_PREVIEW_PR: '../anything' },
+    { AUTH_TEST_REVIEWED_SHA: undefined },
     { ALLOWED_EMAILS: '' },
     { ALLOWED_EMAILS: '@example.com' },
     { GOOGLE_CLIENT_SECRET: undefined },

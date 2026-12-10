@@ -5,7 +5,7 @@ import type { AccessAccount, UserAccess } from '../server/access.js';
 export async function accountRequest(path: string, init?: RequestInit) {
   const response = await fetch(__API_URL__ + path, {
     ...init,
-    credentials: __PR_PREVIEW__ ? 'omit' : (init?.credentials ?? 'include'),
+    credentials: init?.credentials ?? 'include',
     cache: 'no-store',
   });
   if (!response.ok) throw new Error('Account request failed');

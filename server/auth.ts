@@ -35,6 +35,7 @@ export interface SessionStore {
 
 export interface AuthConfig {
   frontendOrigin: string;
+  frontendPath?: string;
   callbackUrl: string;
   provider: IdentityProvider;
   store: SessionStore;
@@ -91,6 +92,9 @@ export function createAuthRouter(config?: AuthConfig) {
     if (frontend.protocol !== 'https:' || frontend.origin !== config.frontendOrigin) {
       throw new Error('Invalid authentication configuration');
     }
+    if (config.frontendPath !== undefined && !/^\/pr-[1-9][0-9]*\/$/.test(config.frontendPath)) {
+      throw new Error('Invalid authentication return path');
+    }
   }
 
   router.use(['/auth', '/api/v1/session', '/api/v1/access', '/api/v1/admin'], (_req, res, next) => {
@@ -124,10 +128,11 @@ export function createAuthRouter(config?: AuthConfig) {
       return;
     }
     const identity = await sessionIdentity(req, config);
+    const availability = { loginAvailable: true, previewPath: config.frontendPath };
     res.json(
       identity
-        ? { authenticated: true, loginAvailable: true, user: identity, ai: false }
-        : { authenticated: false, loginAvailable: true },
+        ? { ...availability, authenticated: true, user: identity, ai: false }
+        : { ...availability, authenticated: false },
     );
   });
 
@@ -321,7 +326,7 @@ export function createAuthRouter(config?: AuthConfig) {
       return;
     }
     res.cookie(SESSION_COOKIE, session, { ...COOKIE, maxAge: SESSION_MS });
-    res.redirect(303, config.frontendOrigin + '/');
+    res.redirect(303, config.frontendOrigin + (config.frontendPath ?? '/'));
   });
 
   router.post('/auth/logout', async (req, res) => {

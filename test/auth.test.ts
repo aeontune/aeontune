@@ -52,7 +52,7 @@ function mockStore(): SessionStore {
 async function start(
   store = mockStore(),
   access?: AccessStore,
-  options?: Pick<AuthConfig, 'allowedEmails' | 'loginRequestsPerMinute'>,
+  options?: Pick<AuthConfig, 'allowedEmails' | 'loginRequestsPerMinute' | 'frontendPath'>,
 ) {
   const verifyCallback = vi.fn(async () => identity);
   const authorizationUrl = vi.fn(async (tx: LoginTransaction) => {
@@ -103,6 +103,31 @@ async function start(
   }
   return { base, begin, callback, authorizationUrl, verifyCallback };
 }
+
+describe('reviewed preview sign-in', () => {
+  it('sets the session at the API and redirects to the configured PR path', async () => {
+    const { begin, callback, base } = await start(mockStore(), undefined, {
+      frontendPath: '/pr-35/',
+    });
+    const availability = await fetch(base + '/api/v1/session', { headers: { Origin: FRONTEND } });
+    expect(availability.headers.get('access-control-allow-credentials')).toBe('true');
+    expect(await availability.json()).toMatchObject({
+      loginAvailable: true,
+      previewPath: '/pr-35/',
+    });
+    const login = await begin();
+    const response = await callback(login.cookie, login.state);
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe(FRONTEND + '/pr-35/');
+    expect(
+      response.headers
+        .getSetCookie()
+        .some(
+          (cookie) => cookie.startsWith('__Host-aeontune-session=') && !cookie.includes('Domain='),
+        ),
+    ).toBe(true);
+  });
+});
 
 describe('restricted hosted sign-in', () => {
   it('rejects a verified account outside the allowlist before persisting a session', async () => {
