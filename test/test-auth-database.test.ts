@@ -180,9 +180,22 @@ describe('test authentication database command', () => {
 
       await target.query(`
         INSERT INTO auth_users (google_subject, email) VALUES
-          ('admin', 'admin@example.com'), ('tester', 'tester@example.com');
-        INSERT INTO auth_user_access (google_subject, administrator) VALUES ('admin', true)
+          ('admin', 'admin@example.com'), ('tester', 'tester@example.com')
       `);
+      const bootstrap = (email: string) =>
+        run('bootstrap-test-administrator', { ...migration, TEST_ADMIN_BOOTSTRAP_EMAIL: email });
+      await expect(bootstrap('absent@example.com')).rejects.toMatchObject({
+        stderr: 'No unique, unblocked test account matches the configured email.\n',
+      });
+      expect((await bootstrap(' ADMIN@example.com ')).stdout.trim()).toBe(
+        'The first test administrator was granted.',
+      );
+      expect((await bootstrap('admin@example.com')).stdout.trim()).toBe(
+        'The configured test account is already an administrator.',
+      );
+      await expect(bootstrap('tester@example.com')).rejects.toMatchObject({
+        stderr: 'A test administrator already exists. Use the existing administrator account.\n',
+      });
       const access = new PostgresAccessStore(app);
       expect(await access.getAccess('tester')).toEqual({ administrator: false, aiBeta: false });
       expect(await access.getAccess('admin')).toEqual({ administrator: true, aiBeta: false });

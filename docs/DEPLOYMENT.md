@@ -75,7 +75,7 @@ GRANT SELECT, INSERT (google_subject, ai_beta), UPDATE (ai_beta)
 
 Set `DATABASE_URL` to the Render internal URL with test runtime credentials and run `npm run auth:db -- check` to verify access. The test entry point reads this URL only when invited sign-in is enabled. Migrations run separately before deployment. See [the storage ADR](adr/0002-postgresql-authentication-storage.md).
 
-Keep administrator grants under operator control. The runtime role must not have permission to change the administrator column or delete access records. After the first successful login, use the test database operator role to grant administrator permission to that verified Google subject.
+After the intended first administrator signs in to the test studio, set `TEST_ADMIN_BOOTSTRAP_EMAIL` in the protected GitHub `render-management` environment. Dispatch **Prepare test database runtime** from `main` with `operation=bootstrap-administrator`. It grants access only to the unique existing signed-in account that matches the configured address, keeps the address out of logs and stops if a different administrator already exists. Refresh the test studio after success. No Render config change or backend deployment is necessary.
 
 ## Production database and deploy
 
