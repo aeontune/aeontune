@@ -158,20 +158,65 @@ async function check(client) {
   console.log('Test authentication database and runtime grants verified.');
 }
 
+async function bootstrapTestAdministrator(client, email) {
+  await client.query('BEGIN');
+  try {
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('aeontune-account-administration'))");
+    const { rows } = await client.query(
+      `SELECT google_subject, COALESCE((to_jsonb(auth_users)->>'login_blocked')::boolean, false) AS blocked
+       FROM public.auth_users WHERE lower(email) = $1 LIMIT 2 FOR UPDATE`,
+      [email],
+    );
+    if (rows.length !== 1 || rows[0].blocked) {
+      throw new SetupError('No unique, unblocked test account matches the configured email.');
+    }
+    const subject = rows[0].google_subject;
+    const { rows: administrators } = await client.query(
+      `SELECT EXISTS (SELECT 1 FROM public.auth_user_access WHERE administrator) AS any_admin,
+              EXISTS (SELECT 1 FROM public.auth_user_access
+                      WHERE administrator AND google_subject = $1) AS selected_admin`,
+      [subject],
+    );
+    const { any_admin: anyAdmin, selected_admin: selectedAdmin } = administrators[0];
+    if (anyAdmin && !selectedAdmin) {
+      throw new SetupError(
+        'A test administrator already exists. Use the existing administrator account.',
+      );
+    }
+    if (!selectedAdmin) {
+      await client.query(
+        `INSERT INTO public.auth_user_access (google_subject, administrator) VALUES ($1, true)
+         ON CONFLICT (google_subject) DO UPDATE SET administrator = true`,
+        [subject],
+      );
+    }
+    await client.query('COMMIT');
+    console.log(
+      selectedAdmin
+        ? 'The configured test account is already an administrator.'
+        : 'The first test administrator was granted.',
+    );
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  }
+}
+
 async function main() {
   const operation = process.argv[2];
   const production = operation === 'create-production' || operation === 'migrate-production';
   const prepare = operation === 'prepare-test-runtime';
-  if (operation !== 'migrate' && operation !== 'check' && !production && !prepare) {
+  const bootstrap = operation === 'bootstrap-test-administrator';
+  if (operation !== 'migrate' && operation !== 'check' && !production && !prepare && !bootstrap) {
     throw new SetupError(
-      'Usage: npm run auth:db -- migrate [directory] | check | prepare-test-runtime | create-production | migrate-production',
+      'Usage: npm run auth:db -- migrate [directory] | check | prepare-test-runtime | bootstrap-test-administrator | create-production | migrate-production',
     );
   }
   const renderService = process.env.RENDER_SERVICE_ID;
   if (production && renderService) {
     throw new SetupError('Run production database operations outside Render web services.');
   }
-  if (prepare && renderService) {
+  if ((prepare || bootstrap) && renderService) {
     throw new SetupError('Prepare the test runtime outside Render web services.');
   }
   if (renderService && renderService !== RENDER_TEST_SERVICE_ID) {
@@ -180,6 +225,13 @@ async function main() {
   const database = production ? PRODUCTION_DATABASE : TEST_DATABASE;
   const variable = operation === 'check' ? 'DATABASE_URL' : 'AUTH_MIGRATION_DATABASE_URL';
   const connection = connectionFor(variable, database);
+  const adminEmail = process.env.TEST_ADMIN_BOOTSTRAP_EMAIL?.trim().toLowerCase();
+  if (
+    bootstrap &&
+    (!adminEmail || adminEmail.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(adminEmail))
+  ) {
+    throw new SetupError('Set TEST_ADMIN_BOOTSTRAP_EMAIL to the first test administrator email.');
+  }
   if (operation === 'create-production') connection.database = 'postgres';
   const client = new pg.Client(connection);
   try {
@@ -192,7 +244,9 @@ async function main() {
     }
     if (production) assertRestrictedProductionDatabase(await productionDatabaseAccess(client));
     await client.query('SET search_path TO public');
-    if (prepare) {
+    if (bootstrap) {
+      await bootstrapTestAdministrator(client, adminEmail);
+    } else if (prepare) {
       const changed = await prepareTestRuntime(client, connection, check, process.env);
       console.log(
         changed

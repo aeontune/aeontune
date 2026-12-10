@@ -50,3 +50,7 @@ Use the reviewed frontend served directly by the test API at `https://api-test.a
 ## Prepare the test database runtime
 
 If the test service rejects its database role, manually dispatch `prepare-test-runtime.yml` from `main` after the test schema migration. The workflow verifies the test service and database, configures the dedicated limited role using protected credentials, and updates only the test service's `DATABASE_URL`. After it succeeds, deploy the same reviewed PR commit and verify the live result.
+
+## Grant the first test administrator
+
+The intended administrator must have signed in previously. Set their verified address as the protected `render-management` secret `TEST_ADMIN_BOOTSTRAP_EMAIL`. Dispatch `prepare-test-runtime.yml` from `main` with `operation=bootstrap-administrator`. On success, the administrator can refresh the test studio. This operation is limited to the test database and will not replace an existing administrator.

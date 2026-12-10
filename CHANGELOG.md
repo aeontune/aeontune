@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.17 – 2026-12-10
+
+### Added
+
+- Add a protected operation to grant the first test administrator to an existing verified account.
+
 ## 0.1.16 – 2026-12-10
 
 ### Fixed
