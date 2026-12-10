@@ -59,7 +59,7 @@ export function AccountPanel({
   return (
     <section>
       <h2>Account</h2>
-      <p>{email}</p>
+      <p className="account-email">{email}</p>
       <button disabled={signingOut} onClick={() => void logout()}>
         Sign out
       </button>

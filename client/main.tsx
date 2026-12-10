@@ -8,6 +8,8 @@ import { accountRequest, AccountPanel } from './account.js';
 import './style.css';
 
 const KEYS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const TEST_STUDIO_ORIGIN = 'https://api-test.aeontune.com';
+const isTestStudio = !__PR_PREVIEW__ && __API_URL__ === TEST_STUDIO_ORIGIN;
 
 function App({ account }: { account?: React.ReactNode }) {
   const [brief, setBrief] = useState<Brief>(DEFAULT_BRIEF);
@@ -83,7 +85,7 @@ function App({ account }: { account?: React.ReactNode }) {
       <header>
         <div>
           <h1>AeonTune</h1>
-          <p>Composition studio</p>
+          <p>{isTestStudio ? 'Test studio' : 'Composition studio'}</p>
         </div>
         <span className="tag" title={__BUILD_SHA__ || undefined}>
           {__BUILD_VERSION__}
@@ -293,7 +295,7 @@ function SessionGate() {
       <header>
         <div>
           <h1>AeonTune</h1>
-          <p>Electronic music composition and arrangement.</p>
+          <p>{isTestStudio ? 'Test studio' : 'Electronic music composition and arrangement.'}</p>
         </div>
         <span className="tag" title={__BUILD_SHA__ || undefined}>
           {__BUILD_VERSION__}
@@ -305,7 +307,7 @@ function SessionGate() {
         {__PR_PREVIEW__ ? (
           <a
             className="button-link"
-            href={(__API_URL__ || 'https://api-test.aeontune.com') + '/auth/google/start'}
+            href={(__API_URL__ || TEST_STUDIO_ORIGIN) + '/auth/google/start'}
             referrerPolicy="no-referrer"
           >
             Sign in with Google
@@ -320,7 +322,9 @@ function SessionGate() {
         )}
         <p className="muted">AI is disabled. Local development remains available.</p>
         <p>
-          <a href="/previews.html">Development previews</a>
+          <a href={isTestStudio ? 'https://www.aeontune.com/previews.html' : '/previews.html'}>
+            Development previews
+          </a>
         </p>
         <p>
           <a href="https://github.com/aeontune/aeontune">Source code</a>
