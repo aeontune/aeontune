@@ -60,6 +60,14 @@ jobs:
           gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$sha&event=$event&per_page=1" |
             jq -e --arg sha "$sha" '.workflow_runs[0] | .conclusion == "success" and .head_sha == $sha' >/dev/null
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - name: Confirm the PR is eligible for deployment to the test service
+        if: inputs.operation == 'deploy' && inputs.pull_request != 0
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
+          RENDER_TEST_SERVICE_ID: ${{ vars.RENDER_TEST_SERVICE_ID }}
+          COMMIT_SHA: ${{ steps.target.outputs.sha }}
+        run: bash tools/render-service.sh check-pr-deploy test
       - name: Fetch reviewed SQL migration files
         if: inputs.operation == 'deploy' && inputs.migrate_database
         id: migrations
@@ -105,4 +113,5 @@ jobs:
           API_TEST_URL: ${{ vars.API_TEST_URL }}
           COMMIT_SHA: ${{ steps.target.outputs.sha }}
           OPERATION: ${{ inputs.operation }}
+          PR_DEPLOY: ${{ inputs.pull_request != 0 }}
         run: bash tools/render-service.sh "$OPERATION" test

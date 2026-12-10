@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Server } from 'node:http';
 import { createApp } from '../server/app.js';
 import type { AccessStore } from '../server/access.js';
-import type { Identity, LoginTransaction, SessionStore } from '../server/auth.js';
+import type { AuthConfig, Identity, LoginTransaction, SessionStore } from '../server/auth.js';
 
 const FRONTEND = 'https://isolated-test.example';
 const CALLBACK = 'https://api-test.example/auth/google/callback';
@@ -48,7 +48,11 @@ function mockStore(): SessionStore {
   };
 }
 
-async function start(store = mockStore(), access?: AccessStore) {
+async function start(
+  store = mockStore(),
+  access?: AccessStore,
+  options?: Pick<AuthConfig, 'allowedEmails' | 'loginRequestsPerMinute'>,
+) {
   const verifyCallback = vi.fn(async () => identity);
   const authorizationUrl = vi.fn(async (tx: LoginTransaction) => {
     const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
@@ -62,6 +66,7 @@ async function start(store = mockStore(), access?: AccessStore) {
       callbackUrl: CALLBACK,
       store,
       access,
+      ...options,
       provider: {
         authorizationUrl,
         verifyCallback,
@@ -98,11 +103,63 @@ async function start(store = mockStore(), access?: AccessStore) {
   return { base, begin, callback, authorizationUrl, verifyCallback };
 }
 
+describe('restricted hosted sign-in', () => {
+  it('rejects a verified account outside the allowlist before persisting a session', async () => {
+    const store = mockStore();
+    const saveSession = vi.spyOn(store, 'saveSession');
+    const { begin, callback } = await start(store, undefined, {
+      allowedEmails: new Set(['someone@example.com']),
+    });
+    const login = await begin();
+    const response = await callback(login.cookie, login.state);
+    expect(response.status).toBe(403);
+    expect(saveSession).not.toHaveBeenCalled();
+    expect(response.headers.getSetCookie().some((cookie) => cookie.includes('session='))).toBe(
+      false,
+    );
+  });
+
+  it('signs in the allowed account and rejects its session after removal from the allowlist', async () => {
+    const allowedEmails = new Set([identity.email]);
+    const { begin, callback, base } = await start(mockStore(), undefined, { allowedEmails });
+    const login = await begin();
+    const response = await callback(login.cookie, login.state);
+    expect(response.status).toBe(303);
+    const session = response.headers
+      .getSetCookie()
+      .find((cookie) => cookie.startsWith('__Host-aeontune-session='))!
+      .split(';')[0];
+    const readSession = async () => {
+      const result = await fetch(base + '/api/v1/session', { headers: { Cookie: session } });
+      return result.json();
+    };
+    expect(await readSession()).toMatchObject({ authenticated: true });
+    allowedEmails.clear();
+    expect(await readSession()).toEqual({ authenticated: false, loginAvailable: true });
+    allowedEmails.add(identity.email);
+    expect(await readSession()).toEqual({ authenticated: false, loginAvailable: true });
+  });
+
+  it('limits requests to the Google sign-in routes without blocking session reads', async () => {
+    const { begin, base } = await start(mockStore(), undefined, { loginRequestsPerMinute: 1 });
+    await begin();
+    const limited = await fetch(base + '/auth/google/callback');
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get('retry-after')).toBeTruthy();
+    expect((await fetch(base + '/api/v1/session')).status).toBe(200);
+  });
+});
+
 describe('beta access authorization', () => {
   it('uses the verified session subject, requires the frontend origin, and keeps AI disabled', async () => {
     const getAccess = vi.fn<AccessStore['getAccess']>();
     const setBetaAccess = vi.fn<AccessStore['setBetaAccess']>();
-    const { base, begin, callback } = await start(mockStore(), { getAccess, setBetaAccess });
+    const findAccounts = vi.fn<AccessStore['findAccounts']>();
+    const { base, begin, callback } = await start(mockStore(), {
+      getAccess,
+      setBetaAccess,
+      findAccounts,
+    });
     const post = (
       cookie = '',
       origin = FRONTEND,
@@ -113,9 +170,16 @@ describe('beta access authorization', () => {
         headers: { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
+    const search = (cookie = '', origin = FRONTEND, email = 'tester@example.com') =>
+      fetch(base + '/api/v1/admin/accounts/search', {
+        method: 'POST',
+        headers: { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
 
     expect((await fetch(base + '/api/v1/access')).status).toBe(401);
     expect((await post()).status).toBe(401);
+    expect((await search()).status).toBe(401);
     const login = await begin();
     const response = await callback(login.cookie, login.state);
     expect(response.status).toBe(303);
@@ -128,6 +192,17 @@ describe('beta access authorization', () => {
     const forged = { subject: 'tester-subject', enabled: true, administrator: true };
     expect((await post(session, FRONTEND, forged)).status).toBe(400);
     expect(setBetaAccess).not.toHaveBeenCalled();
+    expect((await search(session, 'https://other.example')).status).toBe(403);
+    expect((await search(session, FRONTEND, 'tester')).status).toBe(400);
+    expect(findAccounts).not.toHaveBeenCalled();
+    findAccounts.mockResolvedValueOnce(undefined);
+    expect((await search(session)).status).toBe(403);
+    const tester = { subject: 'tester-subject', email: 'tester@example.com', aiBeta: false };
+    findAccounts.mockResolvedValueOnce([tester]);
+    const searchResponse = await search(session);
+    expect(searchResponse.headers.get('cache-control')).toBe('no-store');
+    expect(await searchResponse.json()).toEqual([tester]);
+    expect(findAccounts).toHaveBeenLastCalledWith(identity.subject, tester.email);
 
     getAccess.mockResolvedValueOnce({ administrator: false, aiBeta: true });
     const accessResponse = await fetch(base + '/api/v1/access', { headers: { Cookie: session } });

@@ -11,6 +11,7 @@ export interface Config {
   apiKey?: string;
   model?: string;
   serveFrontend?: boolean;
+  frontendHost?: string;
   commitSha?: string;
   serviceName?: string;
   auth?: AuthConfig;
@@ -94,6 +95,14 @@ export function createApp(config: Config) {
       commitSha: config.commitSha || null,
       serviceName: config.serviceName || 'local',
     });
+  });
+  // Keep the Render default hostname out of the sign-in flow. Health probes can use either host.
+  app.use((req, res, next) => {
+    if (config.frontendHost && req.hostname !== config.frontendHost) {
+      res.sendStatus(404);
+      return;
+    }
+    next();
   });
   app.use(createAuthRouter(config.auth));
   app.get('/api/v1/capabilities', (_req, res) =>

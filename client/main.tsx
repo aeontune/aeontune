@@ -4,11 +4,12 @@ import { compose, DEFAULT_BRIEF, GENRES, BAR } from '../shared/music.js';
 import type { Brief, Song } from '../shared/music.js';
 import { exportMidi } from '../shared/midi.js';
 import { playExcerpt } from './preview.js';
+import { accountRequest, AccountPanel } from './account.js';
 import './style.css';
 
 const KEYS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
-function App() {
+function App({ account }: { account?: React.ReactNode }) {
   const [brief, setBrief] = useState<Brief>(DEFAULT_BRIEF);
   const [song, setSong] = useState<Song>(() => compose(DEFAULT_BRIEF));
   const [status, setStatus] = useState('Offline composition ready.');
@@ -88,6 +89,7 @@ function App() {
           {__BUILD_VERSION__}
         </span>
       </header>
+      {account}
       <section>
         <h2>Compose</h2>
         <div className="fields">
@@ -232,22 +234,35 @@ function App() {
   );
 }
 
+type Session =
+  | { authenticated: false; loginAvailable: boolean }
+  | { authenticated: true; loginAvailable: true; user: { email: string } };
+
 function SessionGate() {
-  const [status, setStatus] = useState('Checking session…');
+  const [status, setStatus] = useState(
+    __PR_PREVIEW__ ? 'After signing in, you will open the test studio.' : 'Checking session…',
+  );
+  const [session, setSession] = useState<Session>();
 
   useEffect(() => {
+    if (__PR_PREVIEW__) return;
     const controller = new AbortController();
     async function check() {
       try {
-        const response = await fetch(__API_URL__ + '/api/v1/session', {
-          credentials: 'omit',
-          cache: 'no-store',
-          signal: controller.signal,
-        });
-        if (!response.ok) throw new Error('Session unavailable');
-        if (!controller.signal.aborted) {
-          setStatus('Google sign-in is required. Authentication is not available yet.');
+        const signal = controller.signal;
+        const response = await accountRequest('/api/v1/session', { signal, credentials: 'omit' });
+        const availability = (await response.json()) as Session;
+        if (!availability.loginAvailable) {
+          if (!signal.aborted) setStatus('Google sign-in is unavailable.');
+          return;
         }
+        const signedInResponse = await accountRequest('/api/v1/session', { signal });
+        const value = (await signedInResponse.json()) as Session;
+        if (signal.aborted) return;
+        setSession(value);
+        setStatus(
+          value.loginAvailable ? 'Sign in to open the studio.' : 'Google sign-in is unavailable.',
+        );
       } catch {
         if (!controller.signal.aborted) setStatus('Sign-in service unavailable.');
       }
@@ -255,6 +270,22 @@ function SessionGate() {
     void check();
     return () => controller.abort();
   }, []);
+
+  if (session?.authenticated) {
+    return (
+      <App
+        account={
+          <AccountPanel
+            email={session.user.email}
+            signOut={() => {
+              setSession({ authenticated: false, loginAvailable: true });
+              setStatus('Sign in to open the studio.');
+            }}
+          />
+        }
+      />
+    );
+  }
 
   return (
     <main>
@@ -270,7 +301,22 @@ function SessionGate() {
       <section>
         <h2>Sign-in required</h2>
         <p role="status">{status}</p>
-        <button disabled>Sign in with Google</button>
+        {__PR_PREVIEW__ ? (
+          <a
+            className="button-link"
+            href={(__API_URL__ || 'https://api-test.aeontune.com') + '/auth/google/start'}
+            referrerPolicy="no-referrer"
+          >
+            Sign in with Google
+          </a>
+        ) : (
+          <button
+            disabled={!session?.loginAvailable}
+            onClick={() => window.location.assign(__API_URL__ + '/auth/google/start')}
+          >
+            Sign in with Google
+          </button>
+        )}
         <p className="muted">AI is disabled. Local development remains available.</p>
         <p>
           <a href="/previews.html">Development previews</a>

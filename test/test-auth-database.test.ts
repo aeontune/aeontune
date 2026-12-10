@@ -186,10 +186,18 @@ describe('test authentication database command', () => {
       const access = new PostgresAccessStore(app);
       expect(await access.getAccess('tester')).toEqual({ administrator: false, aiBeta: false });
       expect(await access.getAccess('admin')).toEqual({ administrator: true, aiBeta: false });
+      expect(await access.findAccounts('tester', 'admin@example.com')).toBeUndefined();
+      expect(await access.findAccounts('admin', 'unknown@example.com')).toEqual([]);
+      expect(await access.findAccounts('admin', 'TESTER@example.com')).toEqual([
+        { subject: 'tester', email: 'tester@example.com', aiBeta: false },
+      ]);
       expect(await access.setBetaAccess('tester', 'tester', true)).toBe('forbidden');
       expect(await access.setBetaAccess('admin', 'unknown', true)).toBe('missing');
       expect(await access.setBetaAccess('admin', 'tester', true)).toBe('updated');
       expect(await access.getAccess('tester')).toEqual({ administrator: false, aiBeta: true });
+      expect(await access.findAccounts('admin', 'tester@example.com')).toEqual([
+        { subject: 'tester', email: 'tester@example.com', aiBeta: true },
+      ]);
       expect(await access.setBetaAccess('admin', 'tester', false)).toBe('updated');
       expect(await access.getAccess('tester')).toEqual({ administrator: false, aiBeta: false });
       await expect(

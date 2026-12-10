@@ -35,6 +35,7 @@ Investigate SoulX-Singer for sung vocals, speech synthesis, robotic voice and vo
 | 0.1.7 | Durable authentication storage | PostgreSQL integration tests verify persistence, replay protection, expiry and revocation; hosted sign-in stays disabled |
 | 0.1.8 | Test authentication database setup | Explicit test migration and runtime grant checks; hosted sign-in stays disabled |
 | 0.1.11 | Administrator and beta access foundation | Separate durable grants and server-side authorization tests; admin UI and hosted activation remain pending |
+| 0.1.13 | Account and beta access console | Session-aware workspace, administrator-only account lookup and beta grant controls; hosted activation remains pending |
 | 0.2 | Authentication and security | Google login, server-side beta authorization, quotas, frontend/backend security review, mock AI acceptance and owner approval before live AI |
 | 0.2.x | Musical quality spike | Prompt produces coherent 8–16-bar loops and full arrangements in the three styles; listening review |
 | 0.3 | Audio preview | Owner kits, synth presets, stable transport and mixer; mobile/desktop browser tests |
