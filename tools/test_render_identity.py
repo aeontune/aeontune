@@ -43,16 +43,17 @@ elif url == root + "/suspend" and "POST" in sys.argv:
     state.touch()
     print("{}")
 elif url.startswith(root + "/env-vars/"):
-    if url.endswith("/AUTH_TEST_REVIEWED_SHA"):
-        pin = state.with_name("reviewed-sha")
+    if url.endswith(("/AUTH_TEST_REVIEWED_SHA", "/AUTH_TEST_PREVIEW_PR")):
+        sha = url.endswith("/AUTH_TEST_REVIEWED_SHA")
+        pin = state.with_name("reviewed-sha" if sha else "reviewed-pr")
         if "PUT" in sys.argv:
             if os.environ["MOCK_PIN_WRITE_FAIL"] == "true":
                 sys.exit(22)
             changed = json.loads(sys.argv[sys.argv.index("-d") + 1])
-            assert changed == {"value": os.environ["COMMIT_SHA"]}
+            assert changed == {"value": os.environ["COMMIT_SHA" if sha else "PR"]}
             pin.write_text(changed["value"])
         else:
-            print(json.dumps({"value": pin.read_text() if pin.exists() else os.environ["MOCK_AUTH_REVIEWED_SHA"]}))
+            print(json.dumps({"value": pin.read_text() if pin.exists() else os.environ["MOCK_AUTH_REVIEWED_SHA" if sha else "MOCK_AUTH_REVIEWED_PR"]}))
     else:
         print(os.environ["MOCK_AUTH_SETTING_STATUS"] if url.endswith("/GOOGLE_CLIENT_SECRET") else "404")
 elif url == root + "/deploys" and "POST" in sys.argv:
@@ -69,9 +70,12 @@ elif url == os.environ["MOCK_PUBLIC_URL"] + "/version":
 elif url == os.environ["MOCK_PUBLIC_URL"] + "/api/v1/capabilities":
     print('{"apiVersion":1,"ai":false}')
 elif url == os.environ["MOCK_PUBLIC_URL"] + "/api/v1/session":
-    print(json.dumps({"authenticated": False, "loginAvailable": os.environ["MOCK_LOGIN_AVAILABLE"] == "true"}))
+    session = {"authenticated": False, "loginAvailable": os.environ["MOCK_LOGIN_AVAILABLE"] == "true"}
+    if os.environ["MOCK_PREVIEW_PATH"]:
+        session["previewPath"] = os.environ["MOCK_PREVIEW_PATH"]
+    print(json.dumps(session))
 elif url == os.environ["MOCK_PUBLIC_URL"] + "/":
-    print('<div id="root"></div>')
+    print(os.environ['MOCK_ROOT_STATUS'] if os.environ['MOCK_PREVIEW_PATH'] else '<div id="root"></div>')
 elif url == os.environ["MOCK_PUBLIC_URL"] + "/auth/google/start":
     print(os.environ["MOCK_LOGIN_REDIRECT"])
 elif url == os.environ["MOCK_PUBLIC_URL"] + "/api/v1/compose" and "POST" in sys.argv:
@@ -87,7 +91,8 @@ class RenderIdentityTest(unittest.TestCase):
         operation="suspend", public_name="Different dashboard name", public_sha="a" * 40,
         compose_status="503", auth_setting_status="404", auth_reviewed_sha="", pull_request="false",
         login_available="false", login_redirect="303 https://accounts.google.com/o/oauth2/v2/auth",
-        authorize_reviewed="false", pin_write_fail="false",
+        authorize_reviewed="false", pin_write_fail="false", auth_reviewed_pr="35",
+        preview_path="", root_status="404",
     ):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -120,6 +125,10 @@ class RenderIdentityTest(unittest.TestCase):
                 "MOCK_AUTH_SETTING_STATUS": auth_setting_status,
                 "MOCK_AUTH_REVIEWED_SHA": auth_reviewed_sha,
                 "PR_DEPLOY": pull_request,
+                "PR": "35",
+                "MOCK_AUTH_REVIEWED_PR": auth_reviewed_pr,
+                "MOCK_PREVIEW_PATH": preview_path,
+                "MOCK_ROOT_STATUS": root_status,
                 "AUTHORIZE_REVIEWED_PR": authorize_reviewed,
                 "MOCK_PIN_WRITE_FAIL": pin_write_fail,
                 "MOCK_LOGIN_AVAILABLE": login_available,
@@ -160,6 +169,20 @@ class RenderIdentityTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertLess(result.stdout.index("Authorized the exact reviewed PR"), result.stdout.index("Requested test deployment"))
+
+    def test_reviewed_preview_routing_and_api_only_smoke_check(self):
+        options = dict(
+            operation="deploy", auth_setting_status="200", authorize_reviewed="true",
+            auth_reviewed_pr="18", auth_reviewed_sha="a" * 40,
+            public_name="aeontune-staging", pull_request="true", login_available="true",
+        )
+        result, _ = self.invoke(**options, preview_path="/pr-35/")
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("Authorized the exact reviewed PR", result.stdout)
+        result, _ = self.invoke(**options, preview_path="/pr-25/")
+        self.assertNotEqual(result.returncode, 0)
+        result, _ = self.invoke(**options, preview_path="/pr-35/", root_status="200")
+        self.assertNotEqual(result.returncode, 0)
 
     def test_manual_deploy_stops_when_render_rejects_the_pin(self):
         result, _ = self.invoke(

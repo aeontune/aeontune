@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.18 – 2026-12-10
+
+### Added
+
+- Configure the exact PR number for reviewed test builds and verify API-only preview sign-in deployments.
+
 ## 0.1.17 – 2026-12-10
 
 ### Added
