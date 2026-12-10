@@ -1,5 +1,9 @@
 name: Deploy API
 on:
+  workflow_run:
+    workflows: [CI]
+    branches: [main]
+    types: [completed]
   workflow_dispatch:
     inputs:
       operation:
@@ -15,41 +19,60 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.conclusion == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: render-management
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
       - name: Require successful CI for this commit
+        id: target
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=1" |
-            jq -e --arg sha "$GITHUB_SHA" '.workflow_runs[0] | .conclusion == "success" and .head_sha == $sha and .head_branch == "main"' >/dev/null
+          sha="$(git rev-parse HEAD)"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          if [[ "$sha" != "$main_sha" ]]; then
+            echo "Main advanced beyond this run. Leaving production unchanged."
+            exit 0
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&event=push&per_page=1" |
+            jq -e --arg sha "$sha" '.workflow_runs[0] | .conclusion == "success" and .head_sha == $sha and .head_branch == "main"' >/dev/null
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
+        if: steps.target.outputs.sha != ''
         with:
           node-version-file: .nvmrc
       - run: npm ci --omit=dev --ignore-scripts
+        if: steps.target.outputs.sha != ''
       - name: Create the production database
-        if: inputs.operation == 'create-database'
+        if: steps.target.outputs.sha != '' && inputs.operation == 'create-database'
         env:
           AUTH_MIGRATION_DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: npm run auth:db -- create-production
       - name: Apply pending production migrations
-        if: inputs.operation == 'deploy'
+        if: steps.target.outputs.sha != '' && (github.event_name == 'workflow_run' || inputs.operation == 'deploy')
         env:
           AUTH_MIGRATION_DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: npm run auth:db -- migrate-production
       - name: Deploy production and verify
-        if: inputs.operation == 'deploy'
+        if: steps.target.outputs.sha != '' && (github.event_name == 'workflow_run' || inputs.operation == 'deploy')
         env:
+          GH_TOKEN: ${{ github.token }}
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
           RENDER_TEST_SERVICE_ID: ${{ vars.RENDER_TEST_SERVICE_ID }}
           API_URL: ${{ vars.API_URL }}
-          COMMIT_SHA: ${{ github.sha }}
-        run: bash tools/render-service.sh deploy production
+          COMMIT_SHA: ${{ steps.target.outputs.sha }}
+        run: |
+          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          if [[ "$COMMIT_SHA" != "$main_sha" ]]; then
+            echo "Main advanced during this run. Leaving the active Render deployment unchanged."
+            exit 0
+          fi
+          bash tools/render-service.sh deploy production

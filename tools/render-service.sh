@@ -162,9 +162,20 @@ for i in {1..12}; do
          and (.serviceName == $name or ($target == "test" and .serviceName == "aeontune-staging"))
        ' >/dev/null; then
     curl --fail --silent --show-error --max-time 20 "${url%/}/api/v1/capabilities" | jq -e '.apiVersion == 1 and .ai == false' >/dev/null
+    session="$(curl --fail --silent --show-error --max-time 20 "${url%/}/api/v1/session")"
+    jq -e '.authenticated == false and (.loginAvailable | type == "boolean")' <<< "$session" >/dev/null
+    if [[ "$target" == production ]]; then
+      jq -e '.loginAvailable == false' <<< "$session" >/dev/null
+    elif jq -e '.loginAvailable' <<< "$session" >/dev/null; then
+      html="$(curl --fail --silent --show-error --max-time 20 "${url%/}/")"
+      [[ "$html" == *'<div id="root"></div>'* ]]
+      # Use only the first redirect. Do not visit Google or log the authorization URL.
+      redirect="$(curl --silent --show-error --max-time 20 -o /dev/null -w '%{http_code} %{redirect_url}' "${url%/}/auth/google/start")"
+      [[ "$redirect" == '303 https://accounts.google.com/'* ]]
+    fi
     code="$(curl --silent --show-error --max-time 20 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "${url%/}/api/v1/compose")"
     [[ "$code" == 503 ]] || { echo "AI security gate not confirmed"; exit 1; }
-    echo "Verified $target health, commit, service identity and disabled AI."
+    echo "Verified $target health, commit, service identity, session and disabled AI."
     exit 0
   fi
   sleep 10

@@ -1,5 +1,8 @@
 name: Deploy or suspend test API
 on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
   workflow_dispatch:
     inputs:
       operation:
@@ -22,13 +25,14 @@ on:
 permissions:
   contents: read
   pull-requests: read
+  issues: read
   actions: read
 concurrency:
   group: render-test-api
   cancel-in-progress: false
 jobs:
   test-api:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.conclusion == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: render-management
@@ -37,15 +41,33 @@ jobs:
         with:
           persist-credentials: false
       - name: Select a verified commit
-        if: inputs.operation == 'deploy'
+        if: github.event_name == 'workflow_run' || inputs.operation == 'deploy'
         id: target
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ inputs.pull_request }}
           EXPECTED_SHA: ${{ inputs.expected_sha }}
+          TRIGGER_SHA: ${{ github.event.workflow_run.head_sha }}
           REPO: ${{ github.repository }}
         run: |
+          selected="$(gh api --paginate "repos/$REPO/issues?state=open&labels=test-backend&per_page=100" | jq -cs '[.[][] | select(has("pull_request")) | .number]')"
+          count="$(jq -er 'length' <<< "$selected")"
+          if [[ "$count" -gt 1 ]]; then
+            echo "Multiple PRs reserve the shared test backend. Keep the test-backend label on one PR."
+            exit 1
+          fi
+          if [[ -n "$TRIGGER_SHA" ]]; then
+            if [[ "$count" == 0 ]]; then
+              echo "No PR reserves the shared test backend."
+              exit 0
+            fi
+            PR="$(jq -er '.[0]' <<< "$selected")"
+            EXPECTED_SHA="$TRIGGER_SHA"
+          elif [[ "$count" == 1 && "$PR" != "$(jq -er '.[0]' <<< "$selected")" ]]; then
+            echo "Another PR reserves the shared test backend. Move or remove its test-backend label first."
+            exit 1
+          fi
           [[ "$PR" =~ ^[0-9]+$ ]]
           if [[ "$PR" == 0 ]]; then
             sha="$GITHUB_SHA"
@@ -53,15 +75,29 @@ jobs:
           else
             data="$(gh api "repos/$REPO/pulls/$PR")"
             sha="$(jq -er --arg repo "$REPO" 'select(.state == "open" and .head.repo.full_name == $repo and .base.ref == "main") | .head.sha' <<< "$data")"
+            if [[ -n "$TRIGGER_SHA" && "$sha" != "$TRIGGER_SHA" ]]; then
+              echo "This CI run is for a different PR or an outdated head."
+              exit 0
+            fi
             [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ && "$EXPECTED_SHA" == "$sha" ]] || { echo "Reviewed PR SHA is required and must match the current head"; exit 1; }
+            if [[ -n "$TRIGGER_SHA" ]] &&
+              ! gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" |
+                jq -es --argjson count "$(jq -er '.changed_files' <<< "$data")" '
+                  [ .[][] ] | length == $count and all(.[]; [.filename, .previous_filename // ""]
+                    | all(.[]; startswith("server/migrations/") | not))
+                ' >/dev/null; then
+              echo "The PR may require SQL migrations. Review them and dispatch a manual test deployment."
+              exit 0
+            fi
             event=pull_request
           fi
           [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
           gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$sha&event=$event&per_page=1" |
             jq -e --arg sha "$sha" '.workflow_runs[0] | .conclusion == "success" and .head_sha == $sha' >/dev/null
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "pr=$PR" >> "$GITHUB_OUTPUT"
       - name: Confirm the PR is eligible for deployment to the test service
-        if: inputs.operation == 'deploy' && inputs.pull_request != 0
+        if: steps.target.outputs.sha != '' && steps.target.outputs.pr != '0'
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
@@ -106,12 +142,34 @@ jobs:
           MIGRATION_DIRECTORY: ${{ steps.migrations.outputs.directory }}
         run: npm run auth:db -- migrate "$MIGRATION_DIRECTORY"
       - name: Manage test service
+        if: inputs.operation == 'suspend' || steps.target.outputs.sha != ''
         env:
+          GH_TOKEN: ${{ github.token }}
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
           RENDER_TEST_SERVICE_ID: ${{ vars.RENDER_TEST_SERVICE_ID }}
           API_TEST_URL: ${{ vars.API_TEST_URL }}
           COMMIT_SHA: ${{ steps.target.outputs.sha }}
-          OPERATION: ${{ inputs.operation }}
-          PR_DEPLOY: ${{ inputs.pull_request != 0 }}
-        run: bash tools/render-service.sh "$OPERATION" test
+          OPERATION: ${{ inputs.operation || 'deploy' }}
+          PR: ${{ steps.target.outputs.pr }}
+          AUTO_DEPLOY: ${{ github.event_name == 'workflow_run' }}
+        run: |
+          export PR_DEPLOY=false
+          if [[ "$OPERATION" == deploy && "$PR" != 0 ]]; then
+            data="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR")"
+            jq -e --arg sha "$COMMIT_SHA" 'select(.state == "open" and .head.sha == $sha)' <<< "$data" >/dev/null
+            export PR_DEPLOY=true
+          fi
+          if [[ "$OPERATION" == deploy ]]; then
+            selected="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&labels=test-backend&per_page=100" | jq -cs '[.[][] | select(has("pull_request")) | .number]')"
+            if ! jq -e --argjson pr "$PR" --argjson auto "$AUTO_DEPLOY" '
+              . == [$pr] or (length == 0 and ($auto | not))
+            ' <<< "$selected" >/dev/null; then
+              echo "The shared test backend selection changed. Leaving the active deployment unchanged."
+              exit 1
+            fi
+          fi
+          bash tools/render-service.sh "$OPERATION" test
+          if [[ "$OPERATION" == deploy && "$PR" != 0 ]]; then
+            printf '### Shared test backend\n\nPR #%s is live at `%s`.\n' "$PR" "$COMMIT_SHA" >> "$GITHUB_STEP_SUMMARY"
+          fi
