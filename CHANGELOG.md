@@ -7,6 +7,12 @@
 - Return test Google sign-in to the reviewed Pages preview and serve the test backend as an API only.
 - Add an administrator console to browse accounts, manage administrator and service OpenAI key access, and block or restore sign-in. Blocking revokes active sessions.
 
+## 0.1.18 – 2026-12-10
+
+### Added
+
+- Configure the exact PR number for reviewed test builds and verify API-only preview sign-in deployments.
+
 ## 0.1.17 – 2026-12-10
 
 ### Added
