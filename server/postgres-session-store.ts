@@ -24,18 +24,20 @@ export class PostgresSessionStore implements SessionStore {
     return rows[0];
   }
 
-  async saveSession(id: string, value: Identity, expires: number): Promise<void> {
+  async saveSession(id: string, value: Identity, expires: number): Promise<boolean> {
     if (value.emailVerified !== true) throw new Error('Unverified identity');
-    await this.pool.query(
+    const result = await this.pool.query(
       `WITH saved_user AS (
          INSERT INTO auth_users (google_subject, email) VALUES ($2, $3)
          ON CONFLICT (google_subject) DO UPDATE SET email = EXCLUDED.email
+         WHERE NOT auth_users.login_blocked
          RETURNING google_subject
        )
        INSERT INTO auth_sessions (id_digest, google_subject, expires_at)
        SELECT $1, google_subject, $4 FROM saved_user`,
       [id, value.subject, value.email, new Date(expires)],
     );
+    return result.rowCount === 1;
   }
 
   async getSession(id: string): Promise<Identity | undefined> {
@@ -43,7 +45,8 @@ export class PostgresSessionStore implements SessionStore {
       `SELECT users.google_subject AS subject, users.email, true AS "emailVerified"
        FROM auth_sessions AS sessions
        JOIN auth_users AS users USING (google_subject)
-       WHERE sessions.id_digest = $1 AND sessions.expires_at > statement_timestamp()`,
+       WHERE sessions.id_digest = $1 AND sessions.expires_at > statement_timestamp()
+         AND NOT users.login_blocked`,
       [id],
     );
     return rows[0];

@@ -56,6 +56,14 @@ export async function provisionRole(client) {
       GRANT SELECT, INSERT (google_subject, ai_beta), UPDATE (ai_beta)
         ON public.auth_user_access TO ${ROLE}
     `);
+    const { rows: functions } = await client.query(
+      "SELECT to_regprocedure('public.set_account_administrator(text,text,boolean)') AS installed",
+    );
+    if (functions[0]?.installed) {
+      await client.query(
+        `GRANT EXECUTE ON FUNCTION public.set_account_administrator(text, text, boolean) TO ${ROLE}`,
+      );
+    }
     await client.query('COMMIT');
     return password;
   } catch (error) {

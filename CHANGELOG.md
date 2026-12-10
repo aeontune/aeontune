@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.16 – 2026-12-10
+
+### Added
+
+- Add an administrator console to browse accounts, manage administrator and service OpenAI key access, and block or restore sign-in. Blocking revokes active sessions.
+
 ## 0.1.15 – 2026-12-10
 
 ### Added

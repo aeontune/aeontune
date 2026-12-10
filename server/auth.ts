@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Router } from 'express';
 import type { ErrorRequestHandler, Request, Response } from 'express';
+import { ACCOUNT_PAGE_SIZE } from './access.js';
 import type { AccessStore } from './access.js';
 
 export interface Identity {
@@ -26,7 +27,7 @@ export interface SessionStore {
   saveLogin(id: string, value: LoginTransaction, expires: number): Promise<void>;
   // Atomically remove the entry and return it only if it has not expired.
   consumeLogin(id: string): Promise<LoginTransaction | undefined>;
-  saveSession(id: string, value: Identity, expires: number): Promise<void>;
+  saveSession(id: string, value: Identity, expires: number): Promise<boolean>;
   // Return only an unexpired session.
   getSession(id: string): Promise<Identity | undefined>;
   revokeSession(id: string): Promise<void>;
@@ -143,9 +144,9 @@ export function createAuthRouter(config?: AuthConfig) {
     res.json(await config.access.getAccess(identity.subject));
   });
 
-  router.post('/api/v1/admin/accounts/search', async (req, res) => {
+  async function adminRequest(req: Request, res: Response) {
     if (!config?.access) {
-      res.status(503).json({ error: 'Account search is unavailable' });
+      res.status(503).json({ error: 'Account management is unavailable' });
       return;
     }
     if (req.get('Origin') !== config.frontendOrigin) {
@@ -157,12 +158,18 @@ export function createAuthRouter(config?: AuthConfig) {
       res.status(401).json({ error: 'Sign-in required' });
       return;
     }
+    return { access: config.access, actor: identity.subject };
+  }
+
+  router.post('/api/v1/admin/accounts/search', async (req, res) => {
+    const admin = await adminRequest(req, res);
+    if (!admin) return;
     const email = req.body?.email;
     if (typeof email !== 'string' || email.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(email)) {
       res.status(400).json({ error: 'A complete email address is required' });
       return;
     }
-    const accounts = await config.access.findAccounts(identity.subject, email);
+    const accounts = await admin.access.findAccounts(admin.actor, email);
     if (!accounts) {
       res.status(403).json({ error: 'Administrator access required' });
       return;
@@ -170,20 +177,30 @@ export function createAuthRouter(config?: AuthConfig) {
     res.json(accounts);
   });
 
-  router.post('/api/v1/admin/beta', async (req, res) => {
-    if (!config?.access) {
-      res.status(503).json({ error: 'Beta access management is unavailable' });
+  router.post('/api/v1/admin/accounts', async (req, res) => {
+    const admin = await adminRequest(req, res);
+    if (!admin) return;
+    const after = req.body?.after;
+    if (after !== undefined && (typeof after !== 'string' || !after.trim() || after.length > 255)) {
+      res.status(400).json({ error: 'Invalid account cursor' });
       return;
     }
-    if (req.get('Origin') !== config.frontendOrigin) {
-      res.status(403).json({ error: 'Invalid request origin' });
+    const rows = await admin.access.listAccounts(admin.actor, after);
+    if (!rows) {
+      res.status(403).json({ error: 'Administrator access required' });
       return;
     }
-    const identity = await sessionIdentity(req, config);
-    if (!identity) {
-      res.status(401).json({ error: 'Sign-in required' });
-      return;
-    }
+    const accounts = rows.slice(0, ACCOUNT_PAGE_SIZE);
+    res.json({ accounts, next: rows.length > ACCOUNT_PAGE_SIZE ? accounts.at(-1)?.subject : null });
+  });
+
+  async function updateAccount(
+    req: Request,
+    res: Response,
+    action: 'beta' | 'login-block' | 'administrator',
+  ) {
+    const admin = await adminRequest(req, res);
+    if (!admin) return;
     const body = req.body as Record<string, unknown> | undefined;
     if (
       !body ||
@@ -193,10 +210,15 @@ export function createAuthRouter(config?: AuthConfig) {
       typeof body.enabled !== 'boolean' ||
       Object.keys(body).length !== 2
     ) {
-      res.status(400).json({ error: 'A subject and beta access setting are required' });
+      res.status(400).json({ error: 'A subject and access setting are required' });
       return;
     }
-    const outcome = await config.access.setBetaAccess(identity.subject, body.subject, body.enabled);
+    const outcome =
+      action === 'login-block'
+        ? await admin.access.setLoginBlocked(admin.actor, body.subject, body.enabled)
+        : action === 'administrator'
+          ? await admin.access.setAdministrator(admin.actor, body.subject, body.enabled)
+          : await admin.access.setBetaAccess(admin.actor, body.subject, body.enabled);
     if (outcome === 'forbidden') {
       res.status(403).json({ error: 'Administrator access required' });
       return;
@@ -205,8 +227,18 @@ export function createAuthRouter(config?: AuthConfig) {
       res.status(404).json({ error: 'User not found' });
       return;
     }
+    if (outcome === 'protected') {
+      res.status(409).json({ error: 'This account change is not allowed' });
+      return;
+    }
     res.status(204).end();
-  });
+  }
+
+  router.post('/api/v1/admin/beta', (req, res) => updateAccount(req, res, 'beta'));
+  router.post('/api/v1/admin/login-block', (req, res) => updateAccount(req, res, 'login-block'));
+  router.post('/api/v1/admin/administrator', (req, res) =>
+    updateAccount(req, res, 'administrator'),
+  );
 
   router.get('/auth/google/start', async (req, res) => {
     if (!config) {
@@ -279,11 +311,15 @@ export function createAuthRouter(config?: AuthConfig) {
     const old = cookie(req, SESSION_COOKIE);
     if (old) await config.store.revokeSession(old);
     const session = opaque();
-    await config.store.saveSession(
+    const saved = await config.store.saveSession(
       digest(session),
       { subject: identity.subject, email: identity.email, emailVerified: true },
       Date.now() + SESSION_MS,
     );
+    if (!saved) {
+      res.status(403).json({ error: 'This Google account is not permitted to sign in' });
+      return;
+    }
     res.cookie(SESSION_COOKIE, session, { ...COOKIE, maxAge: SESSION_MS });
     res.redirect(303, config.frontendOrigin + '/');
   });

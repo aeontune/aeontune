@@ -75,7 +75,7 @@ GRANT SELECT, INSERT (google_subject, ai_beta), UPDATE (ai_beta)
 
 Set `DATABASE_URL` to the Render internal URL with test runtime credentials and run `npm run auth:db -- check` to verify access. The test entry point reads this URL only when invited sign-in is enabled. Migrations run separately before deployment. See [the storage ADR](adr/0002-postgresql-authentication-storage.md).
 
-Keep administrator grants under operator control. The runtime role must not have permission to change the administrator column or delete access records. After the first successful login, use the test database operator role to grant administrator permission to that verified Google subject.
+After the first successful login, use the test database operator to grant administrator permission to the first administrator’s verified Google subject. That administrator can then manage other accounts in the test studio. The runtime cannot directly write the administrator column or delete access records. Migration 0003 grants the dedicated Render test role permission to execute the narrow administrator function in the test database. For alternative test runtime roles, grant EXECUTE on public.set_account_administrator(text, text, boolean) after applying the migration.
 
 ## Production database and deploy
 

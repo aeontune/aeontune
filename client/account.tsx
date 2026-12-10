@@ -12,15 +12,24 @@ export async function accountRequest(path: string, init?: RequestInit) {
   return response;
 }
 
-function post(path: string, body: object) {
+function post(path: string, body: object, signal?: AbortSignal) {
   return accountRequest(path, {
     method: 'POST',
+    signal,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
 }
 
-export function AccountPanel({ email, signOut }: { email: string; signOut: () => void }) {
+export function AccountPanel({
+  email,
+  subject,
+  signOut,
+}: {
+  email: string;
+  subject: string;
+  signOut: () => void;
+}) {
   const [access, setAccess] = useState<UserAccess>();
   const [signingOut, setSigningOut] = useState(false);
   const [notice, setNotice] = useState('');
@@ -55,26 +64,86 @@ export function AccountPanel({ email, signOut }: { email: string; signOut: () =>
         Sign out
       </button>
       {notice && <p role="status">{notice}</p>}
-      {access?.administrator && <AccessManagement />}
+      {access?.administrator && <AccessManagement subject={subject} />}
     </section>
   );
 }
 
-function AccessManagement() {
+interface AccountPage {
+  accounts: AccessAccount[];
+  next: string | null;
+}
+
+type AccountAction = 'aiBeta' | 'administrator' | 'loginBlocked';
+const accountActions = {
+  aiBeta: {
+    path: 'beta',
+    enable: 'Grant service OpenAI key access',
+    disable: 'Revoke service OpenAI key access',
+  },
+  administrator: {
+    path: 'administrator',
+    enable: 'Grant administrator access',
+    disable: 'Revoke administrator access',
+  },
+  loginBlocked: { path: 'login-block', enable: 'Block sign-in', disable: 'Restore sign-in' },
+};
+
+async function accountPage(after?: string, signal?: AbortSignal) {
+  const response = await post('/api/v1/admin/accounts', { after }, signal);
+  return (await response.json()) as AccountPage;
+}
+
+function AccessManagement({ subject }: { subject: string }) {
   const [email, setEmail] = useState('');
   const [accounts, setAccounts] = useState<AccessAccount[]>([]);
+  const [next, setNext] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState(true);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    void accountPage(undefined, signal)
+      .then((page) => {
+        if (signal.aborted) return;
+        setAccounts(page.accounts);
+        setNext(page.next);
+        if (!page.accounts.length) setNotice('No users have signed in yet.');
+      })
+      .catch(() => {
+        if (!signal.aborted) setNotice('Could not load accounts. Try again.');
+      })
+      .finally(() => {
+        if (!signal.aborted) setPending(false);
+      });
+    return () => controller.abort();
+  }, []);
+
+  async function browse(after?: string) {
+    setPending(true);
+    setNotice('');
+    try {
+      const page = await accountPage(after);
+      setAccounts((previous) => (after ? [...previous, ...page.accounts] : page.accounts));
+      setNext(page.next);
+      if (!after && !page.accounts.length) setNotice('No users have signed in yet.');
+    } catch {
+      setNotice('Could not load accounts. Try again.');
+    } finally {
+      setPending(false);
+    }
+  }
 
   async function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPending(true);
-    setAccounts([]);
     setNotice('');
     try {
       const response = await post('/api/v1/admin/accounts/search', { email: email.trim() });
       const matches = (await response.json()) as AccessAccount[];
       setAccounts(matches);
+      setNext(null);
       if (!matches.length) setNotice('No account found. The user must sign in first.');
     } catch {
       setNotice('Could not find accounts. Try again.');
@@ -83,20 +152,23 @@ function AccessManagement() {
     }
   }
 
-  async function toggle(account: AccessAccount) {
+  async function toggle(account: AccessAccount, action: AccountAction) {
     setPending(true);
     setNotice('');
-    const enabled = !account.aiBeta;
+    const enabled = !account[action];
     try {
-      await post('/api/v1/admin/beta', { subject: account.subject, enabled });
+      await post('/api/v1/admin/' + accountActions[action].path, {
+        subject: account.subject,
+        enabled,
+      });
       setAccounts((current) =>
         current.map((item) =>
-          item.subject === account.subject ? { ...item, aiBeta: enabled } : item,
+          item.subject === account.subject ? { ...item, [action]: enabled } : item,
         ),
       );
-      setNotice(enabled ? 'AI beta access granted.' : 'AI beta access revoked.');
+      setNotice('Account updated.');
     } catch {
-      setNotice('Could not update beta access. Try again.');
+      setNotice('Could not update the account. Refresh the list and try again.');
     } finally {
       setPending(false);
     }
@@ -104,7 +176,7 @@ function AccessManagement() {
 
   return (
     <div>
-      <h3>Manage AI beta access</h3>
+      <h3>User administration</h3>
       <form onSubmit={(event) => void search(event)}>
         <label>
           Account email
@@ -114,27 +186,53 @@ function AccessManagement() {
             maxLength={254}
             value={email}
             disabled={pending}
-            onChange={(event) => {
-              setEmail(event.target.value);
-              setAccounts([]);
-              setNotice('');
-            }}
+            onChange={(event) => setEmail(event.target.value)}
           />
         </label>
-        <button disabled={pending}>Find account</button>
+        <div className="actions">
+          <button disabled={pending}>Find account</button>
+          <button type="button" disabled={pending} onClick={() => void browse()}>
+            Show all accounts
+          </button>
+        </div>
       </form>
       {accounts.length > 0 && (
-        <ul>
+        <ul className="admin-accounts">
           {accounts.map((account) => (
             <li key={account.subject}>
-              {account.email}
-              {accounts.length > 1 && <small> · Google ID {account.subject}</small>}{' '}
-              <button disabled={pending} onClick={() => void toggle(account)}>
-                {account.aiBeta ? 'Revoke AI beta access' : 'Grant AI beta access'}
-              </button>
+              <strong>{account.email}</strong>
+              <p>
+                {account.administrator ? 'Administrator' : 'Member'} ·{' '}
+                {account.loginBlocked ? 'Sign-in blocked' : 'Sign-in allowed'}
+              </p>
+              <div className="actions">
+                {(Object.keys(accountActions) as AccountAction[]).map((action) => {
+                  const unavailable =
+                    (action === 'administrator' &&
+                      (account.subject === subject || account.loginBlocked)) ||
+                    (action === 'loginBlocked' && account.administrator);
+                  if (unavailable) return null;
+                  return (
+                    <button
+                      key={action}
+                      disabled={pending}
+                      onClick={() => void toggle(account, action)}
+                    >
+                      {account[action]
+                        ? accountActions[action].disable
+                        : accountActions[action].enable}
+                    </button>
+                  );
+                })}
+              </div>
             </li>
           ))}
         </ul>
+      )}
+      {next && (
+        <button disabled={pending} onClick={() => void browse(next)}>
+          Load more accounts
+        </button>
       )}
       {notice && <p role="status">{notice}</p>}
     </div>

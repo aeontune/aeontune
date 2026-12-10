@@ -37,6 +37,7 @@ function mockStore(): SessionStore {
     },
     async saveSession(id, value, expires) {
       sessions.set(id, { value, expires });
+      return true;
     },
     async getSession(id) {
       const entry = sessions.get(id);
@@ -155,10 +156,16 @@ describe('beta access authorization', () => {
     const getAccess = vi.fn<AccessStore['getAccess']>();
     const setBetaAccess = vi.fn<AccessStore['setBetaAccess']>();
     const findAccounts = vi.fn<AccessStore['findAccounts']>();
+    const listAccounts = vi.fn<AccessStore['listAccounts']>();
+    const setLoginBlocked = vi.fn<AccessStore['setLoginBlocked']>();
+    const setAdministrator = vi.fn<AccessStore['setAdministrator']>();
     const { base, begin, callback } = await start(mockStore(), {
       getAccess,
       setBetaAccess,
       findAccounts,
+      listAccounts,
+      setLoginBlocked,
+      setAdministrator,
     });
     const post = (
       cookie = '',
@@ -197,12 +204,50 @@ describe('beta access authorization', () => {
     expect(findAccounts).not.toHaveBeenCalled();
     findAccounts.mockResolvedValueOnce(undefined);
     expect((await search(session)).status).toBe(403);
-    const tester = { subject: 'tester-subject', email: 'tester@example.com', aiBeta: false };
+    const tester = {
+      subject: 'tester-subject',
+      email: 'tester@example.com',
+      aiBeta: false,
+      administrator: false,
+      loginBlocked: false,
+    };
     findAccounts.mockResolvedValueOnce([tester]);
     const searchResponse = await search(session);
     expect(searchResponse.headers.get('cache-control')).toBe('no-store');
     expect(await searchResponse.json()).toEqual([tester]);
     expect(findAccounts).toHaveBeenLastCalledWith(identity.subject, tester.email);
+    const adminRequest = (path: string, body: object, origin = FRONTEND) =>
+      fetch(base + '/api/v1/admin/' + path, {
+        method: 'POST',
+        headers: { Cookie: session, Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    listAccounts.mockResolvedValueOnce(undefined);
+    expect((await adminRequest('accounts', {})).status).toBe(403);
+    listAccounts.mockResolvedValueOnce(
+      Array.from({ length: 26 }, (_, index) => ({ ...tester, subject: 'user-' + index })),
+    );
+    const listing = await (await adminRequest('accounts', {})).json();
+    expect(listing.accounts).toHaveLength(25);
+    expect(listing.next).toBe('user-24');
+    expect(
+      (
+        await adminRequest(
+          'login-block',
+          { subject: tester.subject, enabled: true },
+          'https://other.example',
+        )
+      ).status,
+    ).toBe(403);
+    expect(setLoginBlocked).not.toHaveBeenCalled();
+    setLoginBlocked.mockResolvedValueOnce('updated');
+    expect(
+      (await adminRequest('login-block', { subject: tester.subject, enabled: true })).status,
+    ).toBe(204);
+    setAdministrator.mockResolvedValueOnce('protected');
+    expect(
+      (await adminRequest('administrator', { subject: identity.subject, enabled: false })).status,
+    ).toBe(409);
 
     getAccess.mockResolvedValueOnce({ administrator: false, aiBeta: true });
     const accessResponse = await fetch(base + '/api/v1/access', { headers: { Cookie: session } });

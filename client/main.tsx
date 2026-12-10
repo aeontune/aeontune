@@ -236,7 +236,7 @@ function App({ account }: { account?: React.ReactNode }) {
 
 type Session =
   | { authenticated: false; loginAvailable: boolean }
-  | { authenticated: true; loginAvailable: true; user: { email: string } };
+  | { authenticated: true; loginAvailable: true; user: { email: string; subject: string } };
 
 function SessionGate() {
   const [status, setStatus] = useState(
@@ -277,6 +277,7 @@ function SessionGate() {
         account={
           <AccountPanel
             email={session.user.email}
+            subject={session.user.subject}
             signOut={() => {
               setSession({ authenticated: false, loginAvailable: true });
               setStatus('Sign in to open the studio.');

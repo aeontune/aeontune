@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
 import { PostgresAccessStore } from '../server/access.js';
+import { PostgresSessionStore } from '../server/postgres-session-store.js';
 
 const execute = promisify(execFile);
 const script = fileURLToPath(new URL('../tools/auth-database.mjs', import.meta.url));
@@ -84,7 +85,7 @@ describe('test authentication database command', () => {
         expect(
           (await target.query('SELECT count(*)::int AS applied FROM auth_schema_migrations'))
             .rows[0],
-        ).toEqual({ applied: 2 });
+        ).toEqual({ applied: 3 });
       } finally {
         await target.end();
         try {
@@ -134,7 +135,8 @@ describe('test authentication database command', () => {
         GRANT SELECT, INSERT, UPDATE ON auth_users TO aeontune_ci_runtime;
         GRANT SELECT, INSERT, DELETE ON auth_login_transactions, auth_sessions TO aeontune_ci_runtime;
         GRANT SELECT, INSERT (google_subject, ai_beta), UPDATE (ai_beta)
-          ON auth_user_access TO aeontune_ci_runtime
+          ON auth_user_access TO aeontune_ci_runtime;
+        GRANT EXECUTE ON FUNCTION public.set_account_administrator(text, text, boolean) TO aeontune_ci_runtime
       `);
       expect((await run('check', runtime)).stdout.trim()).toBe(
         'Test authentication database and runtime grants verified.',
@@ -189,14 +191,26 @@ describe('test authentication database command', () => {
       expect(await access.findAccounts('tester', 'admin@example.com')).toBeUndefined();
       expect(await access.findAccounts('admin', 'unknown@example.com')).toEqual([]);
       expect(await access.findAccounts('admin', 'TESTER@example.com')).toEqual([
-        { subject: 'tester', email: 'tester@example.com', aiBeta: false },
+        {
+          subject: 'tester',
+          email: 'tester@example.com',
+          aiBeta: false,
+          administrator: false,
+          loginBlocked: false,
+        },
       ]);
       expect(await access.setBetaAccess('tester', 'tester', true)).toBe('forbidden');
       expect(await access.setBetaAccess('admin', 'unknown', true)).toBe('missing');
       expect(await access.setBetaAccess('admin', 'tester', true)).toBe('updated');
       expect(await access.getAccess('tester')).toEqual({ administrator: false, aiBeta: true });
       expect(await access.findAccounts('admin', 'tester@example.com')).toEqual([
-        { subject: 'tester', email: 'tester@example.com', aiBeta: true },
+        {
+          subject: 'tester',
+          email: 'tester@example.com',
+          aiBeta: true,
+          administrator: false,
+          loginBlocked: false,
+        },
       ]);
       expect(await access.setBetaAccess('admin', 'tester', false)).toBe('updated');
       expect(await access.getAccess('tester')).toEqual({ administrator: false, aiBeta: false });
@@ -206,11 +220,41 @@ describe('test authentication database command', () => {
         ),
       ).rejects.toMatchObject({ code: '42501' });
 
+      const users = await access.listAccounts('admin', 'admin');
+      expect(users?.map((user) => user.subject)).toEqual(['tester']);
+      expect(await access.listAccounts('tester')).toBeUndefined();
+      expect(await access.setAdministrator('tester', 'admin', false)).toBe('forbidden');
+      expect(await access.setAdministrator('admin', 'admin', false)).toBe('protected');
+      expect(await access.setAdministrator('admin', 'tester', true)).toBe('updated');
+      expect(await access.setLoginBlocked('admin', 'tester', true)).toBe('protected');
+      expect(await access.setAdministrator('admin', 'tester', false)).toBe('updated');
+
+      const store = new PostgresSessionStore(app);
+      const oldSession = 'a'.repeat(64);
+      const newSession = 'b'.repeat(64);
+      const testerIdentity = {
+        subject: 'tester',
+        email: 'tester@example.com',
+        emailVerified: true,
+      } as const;
+      const expires = Date.now() + 60_000;
+      expect(await store.saveSession(oldSession, testerIdentity, expires)).toBe(true);
+      expect(await access.setLoginBlocked('tester', 'admin', true)).toBe('forbidden');
+      expect(await access.setLoginBlocked('admin', 'tester', true)).toBe('updated');
+      expect(await store.getSession(oldSession)).toBeUndefined();
+      expect(await store.saveSession(newSession, testerIdentity, expires)).toBe(false);
+      expect(await access.setAdministrator('admin', 'tester', true)).toBe('protected');
+      expect(await access.setLoginBlocked('admin', 'tester', false)).toBe('updated');
+      expect(await store.getSession(oldSession)).toBeUndefined();
+      expect(await store.saveSession(newSession, testerIdentity, expires)).toBe(true);
+
       const initial = new URL('../server/migrations/0001-auth-storage.sql', import.meta.url);
       await copyFile(initial, join(selected, '0001-auth-storage.sql'));
       const roles = new URL('../server/migrations/0002-user-access.sql', import.meta.url);
       await copyFile(roles, join(selected, '0002-user-access.sql'));
-      const next = join(selected, '0003-add-test-note.sql');
+      const loginBlock = new URL('../server/migrations/0003-login-block.sql', import.meta.url);
+      await copyFile(loginBlock, join(selected, '0003-login-block.sql'));
+      const next = join(selected, '0004-add-test-note.sql');
       await writeFile(next, 'ALTER TABLE auth_users ADD COLUMN test_note text;');
       expect((await run('migrate', migration, selected)).stdout.trim()).toBe(
         'Test authentication schema migrated.',

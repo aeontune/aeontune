@@ -26,6 +26,10 @@ describe.skipIf(!connectionString)('PostgreSQL authentication storage', () => {
     await admin.query(`CREATE SCHEMA ${schema}`);
     const migration = new URL('../server/migrations/0001-auth-storage.sql', import.meta.url);
     await pool.query(await readFile(migration, 'utf8'));
+    for (const file of ['0002-user-access.sql', '0003-login-block.sql']) {
+      const sql = await readFile(new URL('../server/migrations/' + file, import.meta.url), 'utf8');
+      await pool.query(sql.replaceAll('public.', schema + '.'));
+    }
   });
 
   afterAll(async () => {
