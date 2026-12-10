@@ -103,6 +103,7 @@ jobs:
           RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
           RENDER_TEST_SERVICE_ID: ${{ vars.RENDER_TEST_SERVICE_ID }}
           COMMIT_SHA: ${{ steps.target.outputs.sha }}
+          PR: ${{ steps.target.outputs.pr }}
           AUTHORIZE_REVIEWED_PR: ${{ github.event_name == 'workflow_dispatch' }}
         run: bash tools/render-service.sh check-pr-deploy test
       - name: Fetch reviewed SQL migration files

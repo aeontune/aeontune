@@ -55,9 +55,13 @@ if [[ "$mode" == check-pr-deploy || ( "$mode" == deploy && "${PR_DEPLOY:-}" == t
     case "$status" in
       404) ;;
       200)
+        : "${PR:?Missing reviewed PR number}"
+        [[ "$PR" =~ ^[1-9][0-9]*$ ]]
         pin_url="$api/env-vars/AUTH_TEST_REVIEWED_SHA"
-        if ! pinned_sha="$(request "$pin_url" 2>/dev/null | jq -er '.value')" ||
-          [[ "$pinned_sha" != "$COMMIT_SHA" ]]; then
+        pr_url="$api/env-vars/AUTH_TEST_PREVIEW_PR"
+        pinned_sha="$(request "$pin_url" 2>/dev/null | jq -er '.value')" || pinned_sha=''
+        pinned_pr="$(request "$pr_url" 2>/dev/null | jq -er '.value')" || pinned_pr=''
+        if [[ "$pinned_sha" != "$COMMIT_SHA" || "$pinned_pr" != "$PR" ]]; then
           if [[ "${AUTHORIZE_REVIEWED_PR:-}" != true ]]; then
             echo "Hosted sign-in settings are present. Manually deploy the reviewed PR commit first."
             exit 1
@@ -67,8 +71,15 @@ if [[ "$mode" == check-pr-deploy || ( "$mode" == deploy && "${PR_DEPLOY:-}" == t
             break
           fi
           pin_payload="$(jq -nc --arg sha "$COMMIT_SHA" '{value:$sha}')"
-          request -X PUT -d "$pin_payload" -o /dev/null "$pin_url"
+          pr_payload="$(jq -nc --arg pr "$PR" '{value:$pr}')"
+          if [[ "$pinned_pr" != "$PR" ]]; then
+            request -X PUT -d "$pr_payload" -o /dev/null "$pr_url"
+          fi
+          if [[ "$pinned_sha" != "$COMMIT_SHA" ]]; then
+            request -X PUT -d "$pin_payload" -o /dev/null "$pin_url"
+          fi
           request "$pin_url" | jq -e --arg sha "$COMMIT_SHA" '.value == $sha' >/dev/null
+          request "$pr_url" | jq -e --arg pr "$PR" '.value == $pr' >/dev/null
           echo "Authorized the exact reviewed PR commit on the test service."
         fi
         echo "Test service permits this exact reviewed commit during the Google sign-in trial."
@@ -179,8 +190,16 @@ for i in {1..12}; do
     if [[ "$target" == production ]]; then
       jq -e '.loginAvailable == false' <<< "$session" >/dev/null
     elif jq -e '.loginAvailable' <<< "$session" >/dev/null; then
-      html="$(curl --fail --silent --show-error --max-time 20 "${url%/}/")"
-      [[ "$html" == *'<div id="root"></div>'* ]]
+      preview_path="$(jq -r '.previewPath // ""' <<< "$session")"
+      if [[ -n "$preview_path" ]]; then
+        [[ "$preview_path" == "/pr-$PR/" ]]
+        root_status="$(curl --silent --show-error --max-time 20 -o /dev/null -w '%{http_code}' "${url%/}/")"
+        [[ "$root_status" == 404 ]]
+      else
+        # Older reviewed builds still serve the test studio from the API host.
+        html="$(curl --fail --silent --show-error --max-time 20 "${url%/}/")"
+        [[ "$html" == *'<div id="root"></div>'* ]]
+      fi
       # Use only the first redirect. Do not visit Google or log the authorization URL.
       redirect="$(curl --silent --show-error --max-time 20 -o /dev/null -w '%{http_code} %{redirect_url}' "${url%/}/auth/google/start")"
       [[ "$redirect" == '303 https://accounts.google.com/'* ]]
