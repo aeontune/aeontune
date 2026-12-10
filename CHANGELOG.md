@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.16 – 2026-12-10
+
+### Fixed
+
+- Authorize the exact reviewed commit from a manual test deployment without a separate Render environment edit.
+
 ## 0.1.15 – 2026-12-10
 
 ### Added
