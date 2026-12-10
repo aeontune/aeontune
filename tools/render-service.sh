@@ -15,6 +15,10 @@ case "$target" in
   test) id="$RENDER_TEST_SERVICE_ID"; domain="api-test.aeontune.com"; url="${API_TEST_URL:-}";;
   *) exit 2;;
 esac
+if [[ "$mode" == deploy && "${url%/}" != "https://$domain" ]]; then
+  echo "Unexpected API URL"
+  exit 1
+fi
 
 api="https://api.render.com/v1/services/$id"
 request() {
@@ -51,10 +55,21 @@ if [[ "$mode" == check-pr-deploy || ( "$mode" == deploy && "${PR_DEPLOY:-}" == t
     case "$status" in
       404) ;;
       200)
-        if ! pinned_sha="$(request "$api/env-vars/AUTH_TEST_REVIEWED_SHA" 2>/dev/null | jq -er '.value')" ||
+        pin_url="$api/env-vars/AUTH_TEST_REVIEWED_SHA"
+        if ! pinned_sha="$(request "$pin_url" 2>/dev/null | jq -er '.value')" ||
           [[ "$pinned_sha" != "$COMMIT_SHA" ]]; then
-          echo "Hosted sign-in settings are present. Set AUTH_TEST_REVIEWED_SHA to the exact approved PR commit."
-          exit 1
+          if [[ "${AUTHORIZE_REVIEWED_PR:-}" != true ]]; then
+            echo "Hosted sign-in settings are present. Manually deploy the reviewed PR commit first."
+            exit 1
+          fi
+          if [[ "$mode" == check-pr-deploy ]]; then
+            echo "The manual deployment will authorize the exact reviewed PR commit."
+            break
+          fi
+          pin_payload="$(jq -nc --arg sha "$COMMIT_SHA" '{value:$sha}')"
+          request -X PUT -d "$pin_payload" -o /dev/null "$pin_url"
+          request "$pin_url" | jq -e --arg sha "$COMMIT_SHA" '.value == $sha' >/dev/null
+          echo "Authorized the exact reviewed PR commit on the test service."
         fi
         echo "Test service permits this exact reviewed commit during the Google sign-in trial."
         break;;
@@ -126,9 +141,6 @@ fi
 [[ "$mode" == deploy ]]
 : "${COMMIT_SHA:?Missing commit SHA}"
 [[ "$COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]]
-expected_url="https://api.aeontune.com"
-[[ "$target" != test ]] || expected_url="https://api-test.aeontune.com"
-[[ "${url%/}" == "$expected_url" ]] || { echo "Unexpected API URL"; exit 1; }
 if [[ "$(jq -r '.suspended' <<< "$service")" == suspended ]]; then
   [[ "$target" == test ]] || { echo "Production is suspended; resume manually"; exit 1; }
   request -X POST "$api/resume" >/dev/null

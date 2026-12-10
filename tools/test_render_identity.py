@@ -44,7 +44,15 @@ elif url == root + "/suspend" and "POST" in sys.argv:
     print("{}")
 elif url.startswith(root + "/env-vars/"):
     if url.endswith("/AUTH_TEST_REVIEWED_SHA"):
-        print(json.dumps({"value": os.environ["MOCK_AUTH_REVIEWED_SHA"]}))
+        pin = state.with_name("reviewed-sha")
+        if "PUT" in sys.argv:
+            if os.environ["MOCK_PIN_WRITE_FAIL"] == "true":
+                sys.exit(22)
+            changed = json.loads(sys.argv[sys.argv.index("-d") + 1])
+            assert changed == {"value": os.environ["COMMIT_SHA"]}
+            pin.write_text(changed["value"])
+        else:
+            print(json.dumps({"value": pin.read_text() if pin.exists() else os.environ["MOCK_AUTH_REVIEWED_SHA"]}))
     else:
         print(os.environ["MOCK_AUTH_SETTING_STATUS"] if url.endswith("/GOOGLE_CLIENT_SECRET") else "404")
 elif url == root + "/deploys" and "POST" in sys.argv:
@@ -79,6 +87,7 @@ class RenderIdentityTest(unittest.TestCase):
         operation="suspend", public_name="Different dashboard name", public_sha="a" * 40,
         compose_status="503", auth_setting_status="404", auth_reviewed_sha="", pull_request="false",
         login_available="false", login_redirect="303 https://accounts.google.com/o/oauth2/v2/auth",
+        authorize_reviewed="false", pin_write_fail="false",
     ):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -111,6 +120,8 @@ class RenderIdentityTest(unittest.TestCase):
                 "MOCK_AUTH_SETTING_STATUS": auth_setting_status,
                 "MOCK_AUTH_REVIEWED_SHA": auth_reviewed_sha,
                 "PR_DEPLOY": pull_request,
+                "AUTHORIZE_REVIEWED_PR": authorize_reviewed,
+                "MOCK_PIN_WRITE_FAIL": pin_write_fail,
                 "MOCK_LOGIN_AVAILABLE": login_available,
                 "MOCK_LOGIN_REDIRECT": login_redirect,
             }
@@ -132,7 +143,31 @@ class RenderIdentityTest(unittest.TestCase):
     def test_pr_deploy_guard_blocks_configured_service(self):
         result, _ = self.invoke(operation="check-pr-deploy", auth_setting_status="200")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Set AUTH_TEST_REVIEWED_SHA to the exact approved PR commit", result.stdout)
+        self.assertIn("Manually deploy the reviewed PR commit first", result.stdout)
+
+    def test_manual_preflight_does_not_change_the_pin(self):
+        result, _ = self.invoke(
+            operation="check-pr-deploy", auth_setting_status="200", authorize_reviewed="true",
+            pin_write_fail="true",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("will authorize the exact reviewed PR commit", result.stdout)
+
+    def test_manual_deploy_updates_the_pin_before_deploy(self):
+        result, _ = self.invoke(
+            operation="deploy", auth_setting_status="200", authorize_reviewed="true",
+            public_name="aeontune-staging", pull_request="true",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertLess(result.stdout.index("Authorized the exact reviewed PR"), result.stdout.index("Requested test deployment"))
+
+    def test_manual_deploy_stops_when_render_rejects_the_pin(self):
+        result, _ = self.invoke(
+            operation="deploy", auth_setting_status="200", authorize_reviewed="true",
+            public_name="aeontune-staging", pull_request="true", pin_write_fail="true",
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("Requested test deployment", result.stdout)
 
     def test_pr_deploy_guard_accepts_only_the_pinned_commit_with_credentials(self):
         for approved_sha, success in (("a" * 40, True), ("b" * 40, False)):
