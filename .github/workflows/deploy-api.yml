@@ -9,7 +9,7 @@ on:
       operation:
         description: Deploy the API, manage the production database, or grant the first administrator
         type: choice
-        options: [deploy, create-database, check-runtime, bootstrap-administrator]
+        options: [deploy, create-database, prepare-runtime, check-runtime, bootstrap-administrator]
         default: deploy
 permissions:
   contents: read
@@ -61,6 +61,13 @@ jobs:
           AUTH_MIGRATION_DATABASE_URL: ${{ secrets.DATABASE_URL }}
           ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
         run: npm run auth:db -- bootstrap-production-administrator
+      - name: Prepare the dedicated production runtime credential
+        if: steps.target.outputs.sha != '' && inputs.operation == 'prepare-runtime'
+        env:
+          AUTH_MIGRATION_DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_PRODUCTION_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
+        run: npm run auth:db -- prepare-production-runtime
       - name: Apply pending production migrations
         if: steps.target.outputs.sha != '' && (github.event_name == 'workflow_run' || inputs.operation == 'deploy')
         env:

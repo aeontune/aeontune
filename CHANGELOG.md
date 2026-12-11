@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.24 – 2026-12-11
+
+### Added
+
+- Add a protected operation to prepare and verify a dedicated production API database role.
+
 ## 0.1.23 – 2026-12-11
 
 ### Added

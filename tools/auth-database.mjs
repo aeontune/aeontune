@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, URL } from 'node:url';
 import pg from 'pg';
-import { prepareTestRuntime, RuntimeSetupError } from './test-runtime-database.mjs';
+import { prepareRenderRuntime, RuntimeSetupError } from './render-runtime-database.mjs';
 
 const TEST_DATABASE = 'aeontune_testing';
 const PRODUCTION_DATABASE = 'aeontune_production';
@@ -226,10 +226,14 @@ async function bootstrapAdministrator(client, email, label) {
 async function main() {
   const operation = process.argv[2];
   const productionBootstrap = operation === 'bootstrap-production-administrator';
+  const productionPrepare = operation === 'prepare-production-runtime';
   const production =
-    operation === 'create-production' || operation === 'migrate-production' || productionBootstrap;
+    operation === 'create-production' ||
+    operation === 'migrate-production' ||
+    productionBootstrap ||
+    productionPrepare;
   const checkProduction = operation === 'check-production-runtime';
-  const prepare = operation === 'prepare-test-runtime';
+  const prepare = operation === 'prepare-test-runtime' || productionPrepare;
   const bootstrap = operation === 'bootstrap-test-administrator' || productionBootstrap;
   if (
     operation !== 'migrate' &&
@@ -240,7 +244,7 @@ async function main() {
     !bootstrap
   ) {
     throw new SetupError(
-      'Usage: npm run auth:db -- migrate [directory] | check | prepare-test-runtime | bootstrap-test-administrator | create-production | migrate-production | check-production-runtime | bootstrap-production-administrator',
+      'Usage: npm run auth:db -- migrate [directory] | check | prepare-test-runtime | bootstrap-test-administrator | create-production | migrate-production | check-production-runtime | prepare-production-runtime | bootstrap-production-administrator',
     );
   }
   const renderService = process.env.RENDER_SERVICE_ID;
@@ -294,11 +298,11 @@ async function main() {
     if (bootstrap) {
       await bootstrapAdministrator(client, adminEmail, productionBootstrap ? 'production' : 'test');
     } else if (prepare) {
-      const changed = await prepareTestRuntime(client, connection, check, process.env);
+      const target = productionPrepare ? 'production' : 'test';
+      const verify = productionPrepare ? checkProductionRuntime : check;
+      const changed = await prepareRenderRuntime(target, client, connection, verify, process.env);
       console.log(
-        changed
-          ? 'Test service runtime credential configured.'
-          : 'Test service runtime credential is current.',
+        `The ${target} service runtime credential is ${changed ? 'configured' : 'current'}.`,
       );
     } else if (operation === 'check') {
       await check(client);
