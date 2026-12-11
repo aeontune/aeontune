@@ -129,6 +129,37 @@ describe('test authentication database command', () => {
         expect((await check(runtimeUrl)).stdout.trim()).toBe(
           'Production authentication database and runtime grants verified.',
         );
+        const helper = new URL('../tools/render-runtime-database.mjs', import.meta.url).href;
+        await execute(
+          process.execPath,
+          [
+            '--input-type=module',
+            '-e',
+            `import pg from 'pg';
+             import { provisionRole } from ${JSON.stringify(helper)};
+             const url = new URL(process.env.TEST_OPERATOR_URL);
+             const owner = new pg.Client({ connectionString: url.href });
+             await owner.connect();
+             try {
+               const password = await provisionRole(owner, 'production');
+               url.username = 'aeontune_production_render_runtime';
+               url.password = password;
+               const runtime = new pg.Client({ connectionString: url.href });
+               await runtime.connect();
+               try {
+                 const { rows } = await runtime.query(\`SELECT
+                   has_function_privilege('public.set_account_administrator(text, text, boolean)', 'EXECUTE') AS grant_admin,
+                   has_column_privilege('public.auth_user_access', 'administrator', 'UPDATE') AS update_admin\`);
+                 if (!rows[0].grant_admin || rows[0].update_admin) throw new Error('Unexpected administrator grants');
+               } finally {
+                 await runtime.end();
+               }
+             } finally {
+               await owner.end();
+             }`,
+          ],
+          { env: { ...process.env, TEST_OPERATOR_URL: targetUrl.href } },
+        );
         const bootstrap = (email: string) =>
           run('bootstrap-production-administrator', { ...settings, ADMIN_EMAIL: email });
         await expect(bootstrap('first@example.com')).rejects.toMatchObject({
@@ -159,6 +190,7 @@ describe('test authentication database command', () => {
         try {
           if (databaseCreated) await admin.query('DROP DATABASE aeontune_production');
           if (roleCreated) await admin.query('DROP ROLE aeontune_ci_production');
+          await admin.query('DROP ROLE IF EXISTS aeontune_production_render_runtime');
         } finally {
           await admin.end();
         }
@@ -211,7 +243,7 @@ describe('test authentication database command', () => {
         'Test authentication database and runtime grants verified.',
       );
 
-      const helper = new URL('../tools/test-runtime-database.mjs', import.meta.url).href;
+      const helper = new URL('../tools/render-runtime-database.mjs', import.meta.url).href;
       const verification = await execute(
         process.execPath,
         [
