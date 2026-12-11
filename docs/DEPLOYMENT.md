@@ -24,6 +24,10 @@ Client 4200, API 4201. Use Node from .nvmrc and npm 10. Run npm ci after the ver
 
 render.yaml is a reference blueprint for new services. Do not use it to create duplicates of existing manually configured services. Keep environment variables and credentials separate. The test service must not have production credentials or data. Keep live AI disabled in both environments until the SECURITY.md release gate is met. Leave OPENAI_API_KEY and OPENAI_MODEL unset or remove previously configured keys until approval; a separate budget-limited test key is required for later live testing.
 
+## Verify the production authentication runtime role
+
+Run `npm run auth:db -- check-production-runtime` from the production API shell using the service's existing `DATABASE_URL`, or from an authorized operator environment with a runtime URL that uses verified TLS. The command connects as the runtime role, checks the expected database, grants and administrator function, and prints a result without credentials or account data. It does not modify grants or user data. PR CI checks both permitted and rejected grants against a disposable PostgreSQL instance. Keep the production credentials out of PR workflows.
+
 ## GitHub Actions settings
 
 | Name | Type | Value |

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.22 – 2026-12-11
+
+### Added
+
+- Add a read-only check for the production authentication database runtime role.
+
 ## 0.1.21 – 2026-12-11
 
 ### Changed

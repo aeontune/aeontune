@@ -53,6 +53,17 @@ describe('test authentication database command', () => {
     });
   });
 
+  it('refuses to check production runtime grants from the Render test service', async () => {
+    await expect(
+      run('check-production-runtime', {
+        DATABASE_URL: 'postgresql://test:test-password@127.0.0.1/aeontune_production',
+        RENDER_SERVICE_ID: 'srv-dcbergq9lscs73eh9rjg',
+      }),
+    ).rejects.toMatchObject({
+      stderr: 'Run this command only on the Render production API or a development machine.\n',
+    });
+  });
+
   it.skipIf(!connectionString)(
     'creates a restricted production database and applies pending migrations',
     async () => {
@@ -65,6 +76,7 @@ describe('test authentication database command', () => {
       const target = new Pool({ connectionString: targetUrl.href });
       const settings = { AUTH_MIGRATION_DATABASE_URL: targetUrl.href, RENDER_SERVICE_ID: '' };
       let databaseCreated = false;
+      let roleCreated = false;
       try {
         expect((await run('create-production', settings)).stdout.trim()).toBe(
           'Production database created.',
@@ -86,10 +98,48 @@ describe('test authentication database command', () => {
           (await target.query('SELECT count(*)::int AS applied FROM auth_schema_migrations'))
             .rows[0],
         ).toEqual({ applied: 3 });
+        const check = (url: URL) =>
+          run('check-production-runtime', { DATABASE_URL: url.href, RENDER_SERVICE_ID: '' });
+        const restrictedError = {
+          stderr:
+            'Production runtime role is overprivileged or lacks administrator function access.\n',
+        };
+        await expect(check(targetUrl)).rejects.toMatchObject(restrictedError);
+
+        await admin.query(
+          "CREATE ROLE aeontune_ci_production LOGIN PASSWORD 'disposable_test_password'",
+        );
+        roleCreated = true;
+        const runtimeUrl = new URL(targetUrl);
+        runtimeUrl.username = 'aeontune_ci_production';
+        runtimeUrl.password = 'disposable_test_password';
+        await target.query(`
+          GRANT CONNECT ON DATABASE aeontune_production TO aeontune_ci_production;
+          GRANT USAGE ON SCHEMA public TO aeontune_ci_production;
+          GRANT SELECT, INSERT, UPDATE ON auth_users TO aeontune_ci_production;
+          GRANT SELECT, INSERT, DELETE ON auth_login_transactions, auth_sessions TO aeontune_ci_production;
+          GRANT SELECT, INSERT (google_subject, ai_beta), UPDATE (ai_beta)
+            ON auth_user_access TO aeontune_ci_production;
+        `);
+        await expect(check(runtimeUrl)).rejects.toMatchObject(restrictedError);
+        await target.query(`
+          GRANT EXECUTE ON FUNCTION public.set_account_administrator(text, text, boolean)
+            TO aeontune_ci_production;
+        `);
+        expect((await check(runtimeUrl)).stdout.trim()).toBe(
+          'Production authentication database and runtime grants verified.',
+        );
+        await target.query(
+          'GRANT UPDATE (administrator) ON auth_user_access TO aeontune_ci_production',
+        );
+        await expect(check(runtimeUrl)).rejects.toMatchObject({
+          stderr: 'Production authentication tables or runtime grants are missing.\n',
+        });
       } finally {
         await target.end();
         try {
           if (databaseCreated) await admin.query('DROP DATABASE aeontune_production');
+          if (roleCreated) await admin.query('DROP ROLE aeontune_ci_production');
         } finally {
           await admin.end();
         }

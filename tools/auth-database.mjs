@@ -10,12 +10,13 @@ import { prepareTestRuntime, RuntimeSetupError } from './test-runtime-database.m
 const TEST_DATABASE = 'aeontune_testing';
 const PRODUCTION_DATABASE = 'aeontune_production';
 const RENDER_TEST_SERVICE_ID = 'srv-dcbergq9lscs73eh9rjg';
+const RENDER_PRODUCTION_SERVICE_ID = 'srv-dcbelvqfngtc73bsj2f0';
 const DEFAULT_MIGRATION_DIR = fileURLToPath(new URL('../server/migrations', import.meta.url));
 const MIGRATION_FILE = /^[0-9]{4}-[a-z0-9-]+\.sql$/;
 
 class SetupError extends Error {}
 
-function connectionFor(variable, database) {
+function connectionFor(variable, database, allowRenderPrivateConnection) {
   let url;
   try {
     url = new URL(process.env[variable]);
@@ -35,13 +36,14 @@ function connectionFor(variable, database) {
   }
 
   // Parse the fields explicitly so URL options cannot weaken server certificate verification.
+  const privateRenderHost = allowRenderPrivateConnection && /^dpg-[a-z0-9-]+$/.test(url.hostname);
   return {
     database,
     host: url.hostname,
     port: url.port ? Number(url.port) : 5432,
     user: decodeURIComponent(url.username),
     password: decodeURIComponent(url.password),
-    ssl: url.hostname === '127.0.0.1' ? false : { rejectUnauthorized: true },
+    ssl: url.hostname === '127.0.0.1' || privateRenderHost ? false : { rejectUnauthorized: true },
     connectionTimeoutMillis: 10_000,
     statement_timeout: 15_000,
   };
@@ -132,7 +134,7 @@ async function migrate(client, directory, label) {
   }
 }
 
-async function check(client) {
+async function check(client, label = 'Test') {
   const { rows } = await client.query(`
     SELECT has_schema_privilege('public', 'USAGE') AND bool_and(
       COALESCE(has_table_privilege(to_regclass('public.' || table_name), privilege), false)
@@ -154,8 +156,27 @@ async function check(client) {
       ('auth_user_access', 'SELECT')
     ) AS required(table_name, privilege)`);
   if (!rows[0].ready)
-    throw new SetupError('Test authentication tables or runtime grants are missing.');
-  console.log('Test authentication database and runtime grants verified.');
+    throw new SetupError(`${label} authentication tables or runtime grants are missing.`);
+  console.log(`${label} authentication database and runtime grants verified.`);
+}
+
+async function checkProductionRuntime(client) {
+  const { rows } = await client.query(`
+    SELECT NOT (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls)
+      AND NOT EXISTS (SELECT 1 FROM pg_auth_members WHERE member = pg_roles.oid)
+      AND NOT has_schema_privilege('public', 'CREATE')
+      AND COALESCE(NOT has_table_privilege(to_regclass('public.auth_users'), 'DELETE, TRUNCATE'), false)
+      AND COALESCE(NOT has_table_privilege(to_regclass('public.auth_user_access'), 'TRUNCATE'), false)
+      AND COALESCE(has_function_privilege(
+        to_regprocedure('public.set_account_administrator(text, text, boolean)'), 'EXECUTE'
+      ), false) AS restricted
+    FROM pg_roles WHERE rolname = current_user`);
+  if (!rows[0]?.restricted) {
+    throw new SetupError(
+      'Production runtime role is overprivileged or lacks administrator function access.',
+    );
+  }
+  await check(client, 'Production');
 }
 
 async function bootstrapTestAdministrator(client, email) {
@@ -205,11 +226,19 @@ async function bootstrapTestAdministrator(client, email) {
 async function main() {
   const operation = process.argv[2];
   const production = operation === 'create-production' || operation === 'migrate-production';
+  const checkProduction = operation === 'check-production-runtime';
   const prepare = operation === 'prepare-test-runtime';
   const bootstrap = operation === 'bootstrap-test-administrator';
-  if (operation !== 'migrate' && operation !== 'check' && !production && !prepare && !bootstrap) {
+  if (
+    operation !== 'migrate' &&
+    operation !== 'check' &&
+    !production &&
+    !checkProduction &&
+    !prepare &&
+    !bootstrap
+  ) {
     throw new SetupError(
-      'Usage: npm run auth:db -- migrate [directory] | check | prepare-test-runtime | bootstrap-test-administrator | create-production | migrate-production',
+      'Usage: npm run auth:db -- migrate [directory] | check | prepare-test-runtime | bootstrap-test-administrator | create-production | migrate-production | check-production-runtime',
     );
   }
   const renderService = process.env.RENDER_SERVICE_ID;
@@ -219,12 +248,22 @@ async function main() {
   if ((prepare || bootstrap) && renderService) {
     throw new SetupError('Prepare the test runtime outside Render web services.');
   }
-  if (renderService && renderService !== RENDER_TEST_SERVICE_ID) {
-    throw new SetupError('Run this command only on the Render test API or a development machine.');
+  const expectedRenderService = checkProduction
+    ? RENDER_PRODUCTION_SERVICE_ID
+    : RENDER_TEST_SERVICE_ID;
+  if (renderService && renderService !== expectedRenderService) {
+    throw new SetupError(
+      `Run this command only on the Render ${checkProduction ? 'production' : 'test'} API or a development machine.`,
+    );
   }
-  const database = production ? PRODUCTION_DATABASE : TEST_DATABASE;
-  const variable = operation === 'check' ? 'DATABASE_URL' : 'AUTH_MIGRATION_DATABASE_URL';
-  const connection = connectionFor(variable, database);
+  const database = production || checkProduction ? PRODUCTION_DATABASE : TEST_DATABASE;
+  const variable =
+    operation === 'check' || checkProduction ? 'DATABASE_URL' : 'AUTH_MIGRATION_DATABASE_URL';
+  const connection = connectionFor(
+    variable,
+    database,
+    checkProduction && renderService === expectedRenderService,
+  );
   const adminEmail = process.env.TEST_ADMIN_BOOTSTRAP_EMAIL?.trim().toLowerCase();
   if (
     bootstrap &&
@@ -240,6 +279,12 @@ async function main() {
     if (rows[0].database !== connection.database) throw new SetupError('Unexpected database.');
     if (operation === 'create-production') {
       await createProductionDatabase(client);
+      return;
+    }
+    if (checkProduction) {
+      await client.query('SET default_transaction_read_only TO on');
+      assertRestrictedProductionDatabase(await productionDatabaseAccess(client));
+      await checkProductionRuntime(client);
       return;
     }
     if (production) assertRestrictedProductionDatabase(await productionDatabaseAccess(client));
