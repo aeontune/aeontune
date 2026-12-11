@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Create the production database, or migrate and deploy the API
+        description: Deploy the API, manage the production database, or grant the first administrator
         type: choice
-        options: [deploy, create-database]
+        options: [deploy, create-database, check-runtime, bootstrap-administrator]
         default: deploy
 permissions:
   contents: read
@@ -55,11 +55,26 @@ jobs:
         env:
           AUTH_MIGRATION_DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: npm run auth:db -- create-production
+      - name: Grant the first production administrator
+        if: steps.target.outputs.sha != '' && inputs.operation == 'bootstrap-administrator'
+        env:
+          AUTH_MIGRATION_DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+        run: npm run auth:db -- bootstrap-production-administrator
       - name: Apply pending production migrations
         if: steps.target.outputs.sha != '' && (github.event_name == 'workflow_run' || inputs.operation == 'deploy')
         env:
           AUTH_MIGRATION_DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: npm run auth:db -- migrate-production
+      - name: Verify the production runtime database grants
+        if: steps.target.outputs.sha != '' && (inputs.operation == 'check-runtime' || inputs.operation == 'deploy' || github.event_name == 'workflow_run')
+        env:
+          AUTH_MIGRATION_DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
+          RENDER_TEST_SERVICE_ID: ${{ vars.RENDER_TEST_SERVICE_ID }}
+          CHECK_RUNTIME_IF_AUTH_ENABLED: ${{ inputs.operation != 'check-runtime' }}
+        run: bash tools/render-service.sh check-production-runtime production
       - name: Deploy production and verify
         if: steps.target.outputs.sha != '' && (github.event_name == 'workflow_run' || inputs.operation == 'deploy')
         env:

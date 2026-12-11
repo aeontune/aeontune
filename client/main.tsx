@@ -298,6 +298,10 @@ function SessionGate() {
     );
   }
 
+  if (__PUBLIC_LANDING__) {
+    return <PublicLanding loginAvailable={session?.loginAvailable === true} />;
+  }
+
   return (
     <main>
       <header>
@@ -330,7 +334,7 @@ function SessionGate() {
   );
 }
 
-function PublicLanding() {
+function PublicLanding({ loginAvailable }: { loginAvailable: boolean }) {
   return (
     <main>
       <header>
@@ -339,14 +343,20 @@ function PublicLanding() {
       </header>
       <section aria-label="About AeonTune">
         <p>AeonTune is an electronic music composition and arrangement studio in development.</p>
-        <p>The studio is currently available to invited testers.</p>
-        <a href="https://github.com/aeontune/aeontune">Source code</a>
+        {loginAvailable ? (
+          <button onClick={() => window.location.assign(__API_URL__ + '/auth/google/start')}>
+            Sign in with Google
+          </button>
+        ) : (
+          <p>The studio is currently available in development previews.</p>
+        )}
+        <p>
+          <a href="https://github.com/aeontune/aeontune">Source code</a>
+        </p>
       </section>
     </main>
   );
 }
 
 const root = createRoot(document.getElementById('root')!);
-root.render(
-  __PUBLIC_LANDING__ ? <PublicLanding /> : import.meta.env.DEV ? <App /> : <SessionGate />,
-);
+root.render(import.meta.env.DEV ? <App /> : <SessionGate />);

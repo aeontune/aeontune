@@ -2,7 +2,7 @@
 # Called only by trusted workflows. Never run PR code with the Render management key.
 set -euo pipefail
 
-mode="${1:?deploy, check-pr-deploy, suspend or reconcile-closed}"
+mode="${1:?deploy, check-pr-deploy, check-production-runtime, suspend or reconcile-closed}"
 target="${2:?production or test}"
 : "${RENDER_API_KEY:?Missing Render API key}"
 : "${RENDER_SERVICE_ID:?Missing production service ID}"
@@ -44,11 +44,31 @@ jq -e --arg domain "$domain" --arg id "$id" '
 ' <<< "$domain_info" >/dev/null || { echo "Domain identity or verification mismatch: $domain"; exit 1; }
 echo "Verified $target service identity: $name ($domain)"
 
+if [[ "$target" == production && ( "$mode" == deploy || "$mode" == check-production-runtime ) ]]; then
+  login_expected=false
+  settings="$(curl --silent --show-error --connect-timeout 10 --max-time 40 \
+    -H "Authorization: Bearer $RENDER_API_KEY" -w '\n%{http_code}' "$api/env-vars/AUTH_PRODUCTION_ENABLED")"
+  case "${settings##*$'\n'}" in
+    200) if jq -e '.value == "true"' <<< "${settings%$'\n'*}" >/dev/null; then login_expected=true; fi;;
+    404) ;;
+    *) echo "Could not verify the production sign-in setting."; exit 1;;
+  esac
+  if [[ "$mode" == check-production-runtime ]]; then
+    if [[ "${CHECK_RUNTIME_IF_AUTH_ENABLED:-}" == true && "$login_expected" == false ]]; then
+      echo "Production sign-in is disabled. Runtime verification is available as a manual operation."
+      exit 0
+    fi
+    runtime="$(request "$api/env-vars/DATABASE_URL")"
+    RENDER_RUNTIME_RESPONSE="$runtime" node tools/check-render-production-runtime.mjs
+    exit 0
+  fi
+fi
+
 if [[ "$mode" == check-pr-deploy || ( "$mode" == deploy && "${PR_DEPLOY:-}" == true ) ]]; then
   [[ "$target" == test ]]
   : "${COMMIT_SHA:?Missing reviewed PR commit}"
   [[ "$COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]]
-  for key in AUTH_TEST_ENABLED ALLOWED_EMAILS GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET; do
+  for key in ALLOWED_EMAILS GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET; do
     status="$(curl --silent --show-error --connect-timeout 10 --max-time 40 \
       -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $RENDER_API_KEY" \
       "$api/env-vars/$key")"
@@ -188,7 +208,11 @@ for i in {1..12}; do
     session="$(curl --fail --silent --show-error --max-time 20 "${url%/}/api/v1/session")"
     jq -e '.authenticated == false and (.loginAvailable | type == "boolean")' <<< "$session" >/dev/null
     if [[ "$target" == production ]]; then
-      jq -e '.loginAvailable == false' <<< "$session" >/dev/null
+      jq -e --argjson enabled "$login_expected" '.loginAvailable == $enabled and .previewPath == null' <<< "$session" >/dev/null
+      if [[ "$login_expected" == true ]]; then
+        redirect="$(curl --silent --show-error --max-time 20 -o /dev/null -w '%{http_code} %{redirect_url}' "${url%/}/auth/google/start")"
+        [[ "$redirect" == '303 https://accounts.google.com/'* ]]
+      fi
     elif jq -e '.loginAvailable' <<< "$session" >/dev/null; then
       preview_path="$(jq -r '.previewPath // ""' <<< "$session")"
       if [[ -n "$preview_path" ]]; then

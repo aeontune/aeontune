@@ -52,7 +52,12 @@ function mockStore(): SessionStore {
 async function start(
   store = mockStore(),
   access?: AccessStore,
-  options?: Pick<AuthConfig, 'allowedEmails' | 'loginRequestsPerMinute' | 'frontendPath'>,
+  options?: Partial<
+    Pick<
+      AuthConfig,
+      'allowedEmails' | 'loginRequestsPerMinute' | 'frontendPath' | 'frontendOrigin' | 'callbackUrl'
+    >
+  >,
 ) {
   const verifyCallback = vi.fn(async () => identity);
   const authorizationUrl = vi.fn(async (tx: LoginTransaction) => {
@@ -130,6 +135,24 @@ describe('reviewed preview sign-in', () => {
           (cookie) => cookie.startsWith('__Host-aeontune-session=') && !cookie.includes('Domain='),
         ),
     ).toBe(true);
+  });
+});
+
+describe('production sign-in', () => {
+  it('accepts a verified account and returns to the fixed production frontend', async () => {
+    const store = mockStore();
+    const saved = vi.spyOn(store, 'saveSession');
+    const { begin, callback, base } = await start(store, undefined, {
+      frontendOrigin: 'https://www.aeontune.com',
+      callbackUrl: 'https://api.aeontune.com/auth/google/callback',
+    });
+    const availability = await fetch(base + '/api/v1/session');
+    expect(await availability.json()).toEqual({ authenticated: false, loginAvailable: true });
+    const login = await begin();
+    const response = await callback(login.cookie, login.state);
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('https://www.aeontune.com/');
+    expect(saved).toHaveBeenCalledWith(expect.any(String), identity, expect.any(Number));
   });
 });
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.23 – 2026-12-11
+
+### Added
+
+- Prepare production Google sign-in and a protected first-administrator operation. Production sign-in remains off until explicitly enabled.
+
+### Changed
+
+- Start Google sign-in on the reviewed test deployment without a separate test sign-in flag.
+
 ## 0.1.22 – 2026-12-11
 
 ### Added

@@ -129,6 +129,25 @@ describe('test authentication database command', () => {
         expect((await check(runtimeUrl)).stdout.trim()).toBe(
           'Production authentication database and runtime grants verified.',
         );
+        const bootstrap = (email: string) =>
+          run('bootstrap-production-administrator', { ...settings, ADMIN_EMAIL: email });
+        await expect(bootstrap('first@example.com')).rejects.toMatchObject({
+          stderr: 'No unique, unblocked production account matches the configured email.\n',
+        });
+        await target.query(`
+          INSERT INTO auth_users (google_subject, email) VALUES
+            ('first-subject', 'first@example.com'), ('second-subject', 'second@example.com')
+        `);
+        expect((await bootstrap(' FIRST@example.com ')).stdout.trim()).toBe(
+          'The first production administrator was granted.',
+        );
+        expect((await bootstrap('first@example.com')).stdout.trim()).toBe(
+          'The configured production account is already an administrator.',
+        );
+        await expect(bootstrap('second@example.com')).rejects.toMatchObject({
+          stderr:
+            'A production administrator already exists. Use the existing administrator account.\n',
+        });
         await target.query(
           'GRANT UPDATE (administrator) ON auth_user_access TO aeontune_ci_production',
         );

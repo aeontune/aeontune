@@ -43,7 +43,13 @@ elif url == root + "/suspend" and "POST" in sys.argv:
     state.touch()
     print("{}")
 elif url.startswith(root + "/env-vars/"):
-    if url.endswith(("/AUTH_TEST_REVIEWED_SHA", "/AUTH_TEST_PREVIEW_PR")):
+    if url.endswith("/AUTH_PRODUCTION_ENABLED"):
+        if os.environ["MOCK_PRODUCTION_AUTH"] == "true":
+            print('{"value":"true"}')
+            print("200")
+        else:
+            print("404")
+    elif url.endswith(("/AUTH_TEST_REVIEWED_SHA", "/AUTH_TEST_PREVIEW_PR")):
         sha = url.endswith("/AUTH_TEST_REVIEWED_SHA")
         pin = state.with_name("reviewed-sha" if sha else "reviewed-pr")
         if "PUT" in sys.argv:
@@ -92,7 +98,7 @@ class RenderIdentityTest(unittest.TestCase):
         compose_status="503", auth_setting_status="404", auth_reviewed_sha="", pull_request="false",
         login_available="false", login_redirect="303 https://accounts.google.com/o/oauth2/v2/auth",
         authorize_reviewed="false", pin_write_fail="false", auth_reviewed_pr="35",
-        preview_path="", root_status="404",
+        preview_path="", root_status="404", production_auth="false",
     ):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -109,6 +115,7 @@ class RenderIdentityTest(unittest.TestCase):
                 "PATH": str(root) + os.pathsep + os.environ["PATH"],
                 "RENDER_API_KEY": "mock-only",
                 "RENDER_SERVICE_ID": "srv-production",
+                "MOCK_PRODUCTION_AUTH": production_auth,
                 "RENDER_TEST_SERVICE_ID": "srv-testing",
                 "MOCK_ID": "srv-testing" if target == "test" else "srv-production",
                 "MOCK_DOMAIN": domain,
@@ -256,6 +263,14 @@ class RenderIdentityTest(unittest.TestCase):
         result, _ = self.invoke(
             target="production", domain="api.aeontune.com", operation="deploy", login_available="true",
         )
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_production_smoke_checks_the_enabled_sign_in(self):
+        options = dict(target="production", domain="api.aeontune.com", operation="deploy",
+                       production_auth="true", login_available="true")
+        result, _ = self.invoke(**options)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        result, _ = self.invoke(**options, preview_path="/pr-35/")
         self.assertNotEqual(result.returncode, 0)
 
     def test_production_deploy_rejects_staging_name(self):
