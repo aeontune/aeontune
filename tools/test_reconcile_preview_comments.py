@@ -1,13 +1,12 @@
 import base64
 import importlib.util
 import json
-import os
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location(
-    "recorder", Path(__file__).with_name("record-preview-deployments.py")
+    "recorder", Path(__file__).with_name("reconcile-preview-comments.py")
 )
 recorder = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(recorder)
@@ -22,75 +21,43 @@ ACTIVE_COMMENT = (
 BOT = {"login": "github-actions[bot]", "type": "Bot"}
 
 
-class DeploymentTest(unittest.TestCase):
-    def test_records_exact_published_sha(self):
-        pr = {
-            "state": "open", "base": {"ref": "main"},
-            "head": {"sha": SHA, "repo": {"full_name": recorder.REPO}},
-        }
-        with patch.dict(os.environ, {"GITHUB_RUN_ID": "123"}), patch.object(
-            recorder, "api", side_effect=[pr, [[]], {"id": 7, "sha": SHA}, {}, [[]], {}]
-        ) as api:
+class CommentTest(unittest.TestCase):
+    issue_url = f"https://api.github.com/repos/{recorder.REPO}/issues/9"
+    existing = {"id": 8, "body": ACTIVE_COMMENT, "user": BOT, "issue_url": issue_url}
+    active = {
+        "state": "open", "base": {"ref": "main"},
+        "head": {"sha": SHA, "repo": {"full_name": recorder.REPO}},
+    }
+
+    def test_posts_comment_for_exact_published_sha_without_deployment(self):
+        with patch.object(recorder, "api", side_effect=[self.active, [[]], {}]) as api:
             recorder.reconcile({"9": SHA})
-            self.assertEqual(api.call_args_list[2].args[1]["ref"], SHA)
-            self.assertEqual(api.call_args_list[3].args[1]["state"], "success")
-            self.assertEqual(
-                api.call_args_list[3].args[1]["environment_url"],
-                PREVIEW_URL,
-            )
+            self.assertEqual(api.call_count, 3)
             api.assert_called_with("issues/9/comments", {"body": ACTIVE_COMMENT})
 
     def test_published_comment_reports_the_migration_requirement(self):
         diff = {"files": [{"filename": "server/migrations/0002-user-roles.sql"}]}
-        pr = {
-            "state": "open", "base": {"ref": "main", "sha": "b" * 40},
-            "head": {"sha": SHA, "repo": {"full_name": recorder.REPO}}, "changed_files": 1,
-        }
-        with patch.dict(os.environ, {"GITHUB_RUN_ID": "123"}), patch.object(
-            recorder, "api", side_effect=[pr, [[]], {"id": 7, "sha": SHA}, {}, diff, [[]], {}]
-        ) as api:
+        pr = dict(self.active, base={"ref": "main", "sha": "b" * 40}, changed_files=1)
+        with patch.object(recorder, "api", side_effect=[pr, [[]], diff, {}]) as api:
             recorder.reconcile({"9": SHA})
             body = api.call_args.args[1]["body"]
             self.assertIn("migrate_database=true", body)
             self.assertIn(PREVIEW_URL, body)
             self.assertIn(recorder.TEST_API, body)
 
-    def test_removed_preview_is_inactivated(self):
-        old = {
-            "environment": "preview-pr-9", "id": 7, "sha": SHA,
-            "payload": {"manager": recorder.MARKER},
-        }
-        comment = {"id": 8, "body": ACTIVE_COMMENT, "user": BOT}
-        with patch.dict(os.environ, {"GITHUB_RUN_ID": "123"}), patch.object(
-            recorder, "api", side_effect=[[[old]], [{"state": "success"}], [[comment]], {}, {}]
-        ) as api:
+    def test_removed_preview_updates_the_existing_comment_without_a_deployment_record(self):
+        with patch.object(recorder, "api", side_effect=[[[], [self.existing]], {}]) as api:
             recorder.reconcile({})
-            self.assertEqual(api.call_args.args[1]["state"], "inactive")
-            self.assertEqual(api.call_args_list[-2].args[0], "issues/comments/8")
-            self.assertNotIn(PREVIEW_URL, api.call_args_list[-2].args[1]["body"])
-
-    def test_existing_success_moves_to_the_new_url(self):
-        pr = {
-            "state": "open", "base": {"ref": "main"},
-            "head": {"sha": SHA, "repo": {"full_name": recorder.REPO}},
-        }
-        deployment = {
-            "environment": "preview-pr-9", "id": 7, "sha": SHA,
-            "payload": {"manager": recorder.MARKER},
-        }
-        old_status = {"state": "success", "environment_url": "https://www.aeontune.com/pr-9/"}
-        with patch.dict(os.environ, {"GITHUB_RUN_ID": "123"}), patch.object(
-            recorder, "api", side_effect=[pr, [[deployment]], [old_status], {}, [[]], {}]
-        ) as api:
-            recorder.reconcile({"9": SHA})
-            self.assertEqual(api.call_args_list[3].args[0], "deployments/7/statuses")
-            self.assertEqual(api.call_args_list[3].args[1]["environment_url"], PREVIEW_URL)
-            self.assertFalse(any(call.args[0] == "deployments" for call in api.call_args_list))
+            self.assertEqual(api.call_count, 2)
+            self.assertEqual(api.call_args.args[0], "issues/comments/8")
+            self.assertEqual(api.call_args.kwargs["method"], "PATCH")
+            self.assertNotIn(PREVIEW_URL, api.call_args.args[1]["body"])
 
     def test_existing_comment_is_updated_in_place(self):
-        comment = {"id": 8, "body": ACTIVE_COMMENT, "user": BOT}
-        with patch.object(recorder, "api", side_effect=[[[], [comment]], {}]) as api:
-            recorder.reconcile_comment("9", "b" * 40)
+        new_sha = "b" * 40
+        pr = dict(self.active, head={"sha": new_sha, "repo": {"full_name": recorder.REPO}})
+        with patch.object(recorder, "api", side_effect=[pr, [[self.existing]], {}]) as api:
+            recorder.reconcile({"9": new_sha})
             api.assert_called_with(
                 "issues/comments/8",
                 {"body": ACTIVE_COMMENT.replace("aaaaaa", "bbbbbb")},
@@ -98,30 +65,36 @@ class DeploymentTest(unittest.TestCase):
             )
 
     def test_unchanged_comment_is_not_rewritten(self):
-        comment = {"id": 8, "body": ACTIVE_COMMENT, "user": BOT}
-        with patch.object(recorder, "api", return_value=[[comment]]) as api:
-            recorder.reconcile_comment("9", SHA)
-            api.assert_called_once_with("issues/9/comments?per_page=100", paginate=True)
+        with patch.object(recorder, "api", side_effect=[self.active, [[self.existing]]]) as api:
+            recorder.reconcile({"9": SHA})
+            self.assertEqual(api.call_count, 2)
 
     def test_marker_in_user_comment_does_not_grant_ownership(self):
-        comment = {"id": 8, "body": ACTIVE_COMMENT, "user": {"login": "contributor", "type": "User"}}
-        with patch.object(recorder, "api", side_effect=[[[comment]], {}]) as api:
-            recorder.reconcile_comment("9", SHA)
+        forged = dict(self.existing, user={"login": "contributor", "type": "User"})
+        with patch.object(recorder, "api", side_effect=[self.active, [[forged]], {}]) as api:
+            recorder.reconcile({"9": SHA})
             api.assert_called_with("issues/9/comments", {"body": ACTIVE_COMMENT})
 
     def test_removal_without_a_managed_comment_does_not_post(self):
         with patch.object(recorder, "api", return_value=[[]]) as api:
-            recorder.reconcile_comment("9", None)
-            api.assert_called_once_with("issues/9/comments?per_page=100", paginate=True)
+            recorder.reconcile({})
+            api.assert_called_once_with("issues/comments?per_page=100", paginate=True)
 
     def test_closed_pr_not_recorded(self):
         with patch.object(recorder, "api", side_effect=[{"state": "closed"}, [[]]]) as api:
             recorder.reconcile({"9": SHA})
             self.assertEqual(api.call_count, 2)
 
+    def test_stale_preview_does_not_get_a_link(self):
+        pr = dict(self.active, head={"sha": "b" * 40, "repo": {"full_name": recorder.REPO}})
+        with patch.object(recorder, "api", side_effect=[pr, [[self.existing]], {}]) as api:
+            recorder.reconcile({"9": SHA})
+            self.assertNotIn(PREVIEW_URL, api.call_args.args[1]["body"])
+
     def test_invalid_metadata_rejected(self):
-        with self.assertRaises(ValueError):
-            recorder.reconcile({"../main": SHA})
+        for number in ("../main", 9):
+            with self.subTest(number=number), self.assertRaises(ValueError):
+                recorder.reconcile({number: SHA})
 
 
 class TestRequirementsTest(unittest.TestCase):
