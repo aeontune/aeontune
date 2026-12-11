@@ -52,6 +52,7 @@ jobs:
           API_URL: ${{ vars.API_URL }}
           BASE_HREF: /
           PR_PREVIEW: 'false'
+          PUBLIC_LANDING: 'true'
           COMMIT_SHA: ${{ steps.target.outputs.sha }}
         run: |
           [[ "$API_URL" == https://api.aeontune.com ]]
