@@ -28,7 +28,7 @@ def archive(extra=None, commit=SHA):
 
 
 class PreviewTest(unittest.TestCase):
-    def test_assemble_production_and_preview(self):
+    def test_assemble_preview_site_without_production_assets(self):
         with tempfile.TemporaryDirectory() as directory:
             previous = Path.cwd()
             try:
@@ -49,21 +49,23 @@ class PreviewTest(unittest.TestCase):
                 ):
                     published = publisher.assemble()
                 self.assertEqual(published, {"9": SHA})
-                self.assertIn("/assets/main.css", Path("pages-site/index.html").read_text())
-                self.assertTrue(Path("pages-site/assets/main.css").is_file())
+                self.assertIn("pr-9/", Path("pages-site/index.html").read_text())
+                self.assertFalse(Path("pages-site/assets").exists())
+                self.assertFalse(Path("pages-site/CNAME").exists())
                 self.assertTrue(Path("pages-site/pr-9/index.html").is_file())
                 self.assertIn("pr-9/", Path("pages-site/previews.html").read_text())
+                self.assertEqual(json.loads(Path("pages-site/preview-set.json").read_text()), published)
             finally:
                 os.chdir(previous)
 
-    def test_missing_production_build_fails_closed(self):
+    def test_untrusted_branch_fails_closed(self):
         with tempfile.TemporaryDirectory() as directory:
             previous = Path.cwd()
             try:
                 os.chdir(directory)
                 with patch.dict(os.environ, {
                     "GITHUB_REPOSITORY": publisher.REPO,
-                    "GITHUB_REF": "refs/heads/main",
+                    "GITHUB_REF": "refs/heads/another-branch",
                 }), self.assertRaises(RuntimeError):
                     publisher.assemble()
                 self.assertFalse(Path("pages-site").exists())

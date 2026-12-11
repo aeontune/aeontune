@@ -320,7 +320,7 @@ function SessionGate() {
         </button>
         <p className="muted">AI is disabled. Local development remains available.</p>
         <p>
-          <a href="/previews.html">Development previews</a>
+          <a href="https://previews.aeontune.com/">Development previews</a>
         </p>
         <p>
           <a href="https://github.com/aeontune/aeontune">Source code</a>

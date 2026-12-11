@@ -12,7 +12,7 @@ spec = importlib.util.spec_from_file_location(
 recorder = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(recorder)
 SHA = "a" * 40
-PREVIEW_URL = "https://www.aeontune.com/pr-9/"
+PREVIEW_URL = "https://previews.aeontune.com/pr-9/"
 ACTIVE_COMMENT = (
     f"{recorder.COMMENT_MARKER}\n[Open the frontend preview]({PREVIEW_URL}) for commit `aaaaaa`.\n\n"
     "**Test backend**\n\n"
@@ -68,6 +68,24 @@ class DeploymentTest(unittest.TestCase):
             self.assertEqual(api.call_args.args[1]["state"], "inactive")
             self.assertEqual(api.call_args_list[-2].args[0], "issues/comments/8")
             self.assertNotIn(PREVIEW_URL, api.call_args_list[-2].args[1]["body"])
+
+    def test_existing_success_moves_to_the_new_url(self):
+        pr = {
+            "state": "open", "base": {"ref": "main"},
+            "head": {"sha": SHA, "repo": {"full_name": recorder.REPO}},
+        }
+        deployment = {
+            "environment": "preview-pr-9", "id": 7, "sha": SHA,
+            "payload": {"manager": recorder.MARKER},
+        }
+        old_status = {"state": "success", "environment_url": "https://www.aeontune.com/pr-9/"}
+        with patch.dict(os.environ, {"GITHUB_RUN_ID": "123"}), patch.object(
+            recorder, "api", side_effect=[pr, [[deployment]], [old_status], {}, [[]], {}]
+        ) as api:
+            recorder.reconcile({"9": SHA})
+            self.assertEqual(api.call_args_list[3].args[0], "deployments/7/statuses")
+            self.assertEqual(api.call_args_list[3].args[1]["environment_url"], PREVIEW_URL)
+            self.assertFalse(any(call.args[0] == "deployments" for call in api.call_args_list))
 
     def test_existing_comment_is_updated_in_place(self):
         comment = {"id": 8, "body": ACTIVE_COMMENT, "user": BOT}

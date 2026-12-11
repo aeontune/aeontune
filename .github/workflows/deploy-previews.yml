@@ -1,0 +1,88 @@
+name: Publish isolated PR previews
+on:
+  workflow_run:
+    workflows: [CI, PR closed signal]
+    types: [completed]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+concurrency:
+  group: isolated-previews
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (vars.PAGES_PREVIEWS_ENABLED == 'true' && github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: preview-publication
+    outputs:
+      previews: ${{ steps.assemble.outputs.previews }}
+      sha: ${{ steps.source.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Record trusted source revision
+        id: source
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Assemble verified static previews
+        id: assemble
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PAGES_PREVIEWS_ENABLED: ${{ vars.PAGES_PREVIEWS_ENABLED }}
+        run: python3 tools/assemble-pages.py
+      - uses: actions/checkout@v4
+        with:
+          repository: aeontune/aeontune-previews
+          ref: main
+          path: preview-repository
+          token: ${{ secrets.PREVIEW_PUBLISH_TOKEN }}
+      - name: Publish the preview snapshot
+        run: |
+          cd preview-repository
+          [[ "$(cat CNAME)" == previews.aeontune.com ]]
+          git rm -rq --ignore-unmatch -- 'pr-*'
+          cp -a ../pages-site/. .
+          git add -- .nojekyll index.html previews.html preview-set.json
+          if compgen -G 'pr-*' >/dev/null; then
+            git add -- pr-*/
+          fi
+          if ! git diff --cached --quiet; then
+            git -c user.name='AeonTune preview automation' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m 'chore: publish verified PR previews'
+            git push origin HEAD:main
+          fi
+      - name: Verify the preview set served over HTTPS
+        run: |
+          base=https://previews.aeontune.com
+          for attempt in {1..30}; do
+            if curl -fsS --max-time 10 "$base/preview-set.json?publish=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$attempt" -o "$RUNNER_TEMP/preview-set.json" &&
+              cmp -s pages-site/preview-set.json "$RUNNER_TEMP/preview-set.json"; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Pages did not publish the expected preview set."
+          exit 1
+
+  record-previews:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      deployments: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.publish.outputs.sha }}
+          persist-credentials: false
+      - name: Record published preview deployments and update PR comments
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISHED_PREVIEWS: ${{ needs.publish.outputs.previews }}
+        run: python3 tools/record-preview-deployments.py
