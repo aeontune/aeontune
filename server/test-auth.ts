@@ -1,10 +1,10 @@
-import { existsSync } from 'node:fs';
 import { Pool } from 'pg';
 import { PostgresAccessStore } from './access.js';
 import { createGoogleIdentityProvider } from './google-oidc.js';
 import { PostgresSessionStore } from './postgres-session-store.js';
 
-export const TEST_FRONTEND = 'https://api-test.aeontune.com';
+const TEST_FRONTEND = 'https://www.aeontune.com';
+const TEST_API = 'https://api-test.aeontune.com';
 const TEST_SERVICE_ID = 'srv-dcbergq9lscs73eh9rjg';
 const TEST_DATABASE = 'aeontune_testing';
 
@@ -14,11 +14,14 @@ export function readTestAuthSettings(env: NodeJS.ProcessEnv) {
     throw new Error('Hosted test authentication requires the AeonTune Render test service.');
   }
   if (
-    env.AUTH_TEST_REVIEWED_SHA &&
-    (!/^[0-9a-f]{40}$/.test(env.AUTH_TEST_REVIEWED_SHA) ||
-      env.AUTH_TEST_REVIEWED_SHA !== env.RENDER_GIT_COMMIT)
+    !/^[0-9a-f]{40}$/.test(env.AUTH_TEST_REVIEWED_SHA ?? '') ||
+    env.AUTH_TEST_REVIEWED_SHA !== env.RENDER_GIT_COMMIT
   ) {
     throw new Error('The running test commit does not match AUTH_TEST_REVIEWED_SHA.');
+  }
+  const preview = env.AUTH_TEST_PREVIEW_PR;
+  if (!preview || !/^[1-9][0-9]*$/.test(preview)) {
+    throw new Error('Hosted test authentication requires a reviewed PR number.');
   }
   const allowedEmails = new Set(
     (env.ALLOWED_EMAILS ?? '')
@@ -53,13 +56,12 @@ export function readTestAuthSettings(env: NodeJS.ProcessEnv) {
   ) {
     throw new Error('DATABASE_URL must target the Render test database without URL options.');
   }
-  return { allowedEmails, clientId, clientSecret, url };
+  return { allowedEmails, clientId, clientSecret, url, frontendPath: `/pr-${preview}/` };
 }
 
 export async function createTestAuth(env: NodeJS.ProcessEnv) {
   const settings = readTestAuthSettings(env);
   if (!settings) return undefined;
-  if (!existsSync('dist/index.html')) throw new Error('Build the test frontend before starting.');
 
   const { allowedEmails, clientId, clientSecret, url } = settings;
   const pool = new Pool({
@@ -101,10 +103,11 @@ export async function createTestAuth(env: NodeJS.ProcessEnv) {
         'Test authentication could not delete expired login transactions and sessions.',
       );
     });
-    const callbackUrl = TEST_FRONTEND + '/auth/google/callback';
+    const callbackUrl = TEST_API + '/auth/google/callback';
     const provider = await createGoogleIdentityProvider({ clientId, clientSecret, callbackUrl });
     return {
       frontendOrigin: TEST_FRONTEND,
+      frontendPath: settings.frontendPath,
       callbackUrl,
       provider,
       store,

@@ -17,7 +17,7 @@ An AI-assisted composition workstation for electronic music, not a finished-audi
 
 ## Mandatory security milestone
 
-Google sign-in is required for the hosted workspace. Non-AI features are available to all authenticated users. During beta, only explicitly approved testers may use AI functions. Complete the security gate in [SECURITY.md](SECURITY.md) before any live OpenAI request or public beta deployment; use mock providers until then.
+Google sign-in is required for the hosted workspace. Non-AI features are available to all authenticated users. During beta, only explicitly approved users may use the service OpenAI key. Signed-in users may use their own key once the user-funded mode and shared AI security gate are ready. Complete the security gate in [SECURITY.md](SECURITY.md) before any live OpenAI request or public beta deployment; use mock providers until then.
 
 ## Later
 

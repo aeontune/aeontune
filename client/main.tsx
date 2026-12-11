@@ -83,7 +83,7 @@ function App({ account }: { account?: React.ReactNode }) {
       <header>
         <div>
           <h1>AeonTune</h1>
-          <p>Composition studio</p>
+          <p>{__PR_PREVIEW__ ? 'Test studio' : 'Composition studio'}</p>
         </div>
         <span className="tag" title={__BUILD_SHA__ || undefined}>
           {__BUILD_VERSION__}
@@ -234,18 +234,20 @@ function App({ account }: { account?: React.ReactNode }) {
   );
 }
 
-type Session =
+type Session = { previewPath?: string } & (
   | { authenticated: false; loginAvailable: boolean }
-  | { authenticated: true; loginAvailable: true; user: { email: string } };
+  | { authenticated: true; loginAvailable: true; user: { email: string; subject: string } }
+);
+
+function usesCurrentPreview(session: Session) {
+  return !__PR_PREVIEW__ || session.previewPath === window.location.pathname;
+}
 
 function SessionGate() {
-  const [status, setStatus] = useState(
-    __PR_PREVIEW__ ? 'After signing in, you will open the test studio.' : 'Checking session…',
-  );
+  const [status, setStatus] = useState('Checking session…');
   const [session, setSession] = useState<Session>();
 
   useEffect(() => {
-    if (__PR_PREVIEW__) return;
     const controller = new AbortController();
     async function check() {
       try {
@@ -256,9 +258,17 @@ function SessionGate() {
           if (!signal.aborted) setStatus('Google sign-in is unavailable.');
           return;
         }
+        if (!usesCurrentPreview(availability)) {
+          if (!signal.aborted) setStatus('This PR is not the active test preview.');
+          return;
+        }
         const signedInResponse = await accountRequest('/api/v1/session', { signal });
         const value = (await signedInResponse.json()) as Session;
         if (signal.aborted) return;
+        if (!usesCurrentPreview(value)) {
+          setStatus('This PR is not the active test preview.');
+          return;
+        }
         setSession(value);
         setStatus(
           value.loginAvailable ? 'Sign in to open the studio.' : 'Google sign-in is unavailable.',
@@ -277,6 +287,7 @@ function SessionGate() {
         account={
           <AccountPanel
             email={session.user.email}
+            subject={session.user.subject}
             signOut={() => {
               setSession({ authenticated: false, loginAvailable: true });
               setStatus('Sign in to open the studio.');
@@ -292,7 +303,7 @@ function SessionGate() {
       <header>
         <div>
           <h1>AeonTune</h1>
-          <p>Electronic music composition and arrangement.</p>
+          <p>{__PR_PREVIEW__ ? 'Test studio' : 'Electronic music composition and arrangement.'}</p>
         </div>
         <span className="tag" title={__BUILD_SHA__ || undefined}>
           {__BUILD_VERSION__}
@@ -301,22 +312,12 @@ function SessionGate() {
       <section>
         <h2>Sign-in required</h2>
         <p role="status">{status}</p>
-        {__PR_PREVIEW__ ? (
-          <a
-            className="button-link"
-            href={(__API_URL__ || 'https://api-test.aeontune.com') + '/auth/google/start'}
-            referrerPolicy="no-referrer"
-          >
-            Sign in with Google
-          </a>
-        ) : (
-          <button
-            disabled={!session?.loginAvailable}
-            onClick={() => window.location.assign(__API_URL__ + '/auth/google/start')}
-          >
-            Sign in with Google
-          </button>
-        )}
+        <button
+          disabled={!session?.loginAvailable}
+          onClick={() => window.location.assign(__API_URL__ + '/auth/google/start')}
+        >
+          Sign in with Google
+        </button>
         <p className="muted">AI is disabled. Local development remains available.</p>
         <p>
           <a href="/previews.html">Development previews</a>

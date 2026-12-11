@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.19 – 2026-12-10
+
+### Added
+
+- Return test Google sign-in to the reviewed Pages preview and serve the test backend as an API only.
+- Add an administrator console to browse accounts, manage administrator and service OpenAI key access, and block or restore sign-in. Blocking revokes active sessions.
+
 ## 0.1.18 – 2026-12-10
 
 ### Added

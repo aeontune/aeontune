@@ -1,6 +1,6 @@
 {
   "name": "aeontune",
-  "version": "0.1.18",
+  "version": "0.1.19",
   "private": true,
   "type": "module",
   "engines": {
@@ -14,7 +14,6 @@
     "build": "npm run build:client && npm run build:server",
     "build:client": "vite build",
     "build:server": "tsc -p tsconfig.server.json",
-    "postbuild:server": "node tools/build-test-frontend.mjs",
     "start": "node dist-server/server/index.js",
     "auth:db": "node tools/auth-database.mjs",
     "start:app": "npm run build && node dist-server/server/index.js --serve-frontend",

@@ -13,7 +13,7 @@ body {
 main {
   max-width: 1200px;
   margin: auto;
-  padding: 24px;
+  padding: clamp(12px, 4vw, 24px);
 }
 header,
 .arrangement-title,
@@ -45,7 +45,7 @@ section {
   border: 1px solid #333a50;
   background: #1a2030;
   border-radius: 12px;
-  padding: 20px;
+  padding: clamp(12px, 4vw, 20px);
 }
 .tag {
   color: #b6c8ed;
@@ -63,6 +63,7 @@ section {
 label {
   display: grid;
   gap: 5px;
+  min-width: 0;
   font-size: 13px;
 }
 input,
@@ -81,13 +82,23 @@ textarea {
   min-height: 80px;
   resize: vertical;
 }
+input,
+select,
+textarea {
+  width: 100%;
+  min-width: 0;
+  font-size: 16px;
+}
 button,
 .button-link {
   cursor: pointer;
   background: #344c82;
+  min-height: 44px;
+  max-width: 100%;
 }
 .button-link {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
   text-decoration: none;
 }
 button:disabled {
@@ -166,4 +177,29 @@ textarea:focus-visible {
 
 a {
   color: #b6c8ed;
+}
+
+.account-search {
+  display: grid;
+  gap: 12px;
+}
+.admin-accounts {
+  display: grid;
+  gap: 12px;
+  padding: 0;
+  list-style: none;
+}
+.admin-accounts li {
+  border: 1px solid #48536e;
+  border-radius: 6px;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.account-email,
+.arrangement-title > div:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.admin-accounts .actions {
+  flex-wrap: wrap;
 }
