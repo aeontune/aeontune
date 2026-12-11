@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.25 – 2026-12-11
+
+### Changed
+
+- Organize the hosted workspace into Home, Account and User administration views and keep the prototype composer available in local development.
+
 ## 0.1.24 – 2026-12-11
 
 ### Added

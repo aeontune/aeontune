@@ -1,5 +1,10 @@
 # User interface
 
+## Current hosted workspace
+
+After signing in, use **Home** for the workspace landing page and **Account** for your email, role and sign-out. Administrators also have **Administration** for account search, grants and sign-in controls. The prototype composer remains available in local development.
+
+
 Desktop-first DAW-like workspace; tablet editing and mobile audition/prompting are secondary. English UI.
 
 - Transport: play/pause/stop, loop, BPM, key, meter, time/bar position and connection state.

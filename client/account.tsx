@@ -23,27 +23,17 @@ function post(path: string, body: object, signal?: AbortSignal) {
 
 export function AccountPanel({
   email,
-  subject,
+  access,
+  accessFailed,
   signOut,
 }: {
   email: string;
-  subject: string;
+  access?: UserAccess;
+  accessFailed: boolean;
   signOut: () => void;
 }) {
-  const [access, setAccess] = useState<UserAccess>();
   const [signingOut, setSigningOut] = useState(false);
   const [notice, setNotice] = useState('');
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void accountRequest('/api/v1/access', { signal: controller.signal })
-      .then((response) => response.json() as Promise<UserAccess>)
-      .then(setAccess)
-      .catch(() => {
-        if (!controller.signal.aborted) setNotice('Account access information is unavailable.');
-      });
-    return () => controller.abort();
-  }, []);
 
   async function logout() {
     setSigningOut(true);
@@ -59,12 +49,23 @@ export function AccountPanel({
   return (
     <section>
       <h2>Account</h2>
-      <p className="account-email">{email}</p>
+      <dl className="account-details">
+        <div>
+          <dt>Email</dt>
+          <dd className="account-email">{email}</dd>
+        </div>
+        {access && (
+          <div>
+            <dt>Role</dt>
+            <dd>{access.administrator ? 'Administrator' : 'Member'}</dd>
+          </div>
+        )}
+      </dl>
+      {accessFailed && <p role="status">Account access information is unavailable.</p>}
       <button disabled={signingOut} onClick={() => void logout()}>
         Sign out
       </button>
       {notice && <p role="status">{notice}</p>}
-      {access?.administrator && <AccessManagement subject={subject} />}
     </section>
   );
 }
@@ -94,7 +95,7 @@ async function accountPage(after?: string, signal?: AbortSignal) {
   return (await response.json()) as AccountPage;
 }
 
-function AccessManagement({ subject }: { subject: string }) {
+export function AdministrationPanel({ subject }: { subject: string }) {
   const [email, setEmail] = useState('');
   const [accounts, setAccounts] = useState<AccessAccount[]>([]);
   const [next, setNext] = useState<string | null>(null);
@@ -175,8 +176,8 @@ function AccessManagement({ subject }: { subject: string }) {
   }
 
   return (
-    <div>
-      <h3>User administration</h3>
+    <section>
+      <h2>User administration</h2>
       <form className="account-search" onSubmit={(event) => void search(event)}>
         <label>
           Account email
@@ -235,6 +236,6 @@ function AccessManagement({ subject }: { subject: string }) {
         </button>
       )}
       {notice && <p role="status">{notice}</p>}
-    </div>
+    </section>
   );
 }
