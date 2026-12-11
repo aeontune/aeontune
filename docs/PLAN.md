@@ -19,6 +19,13 @@ An AI-assisted composition workstation for electronic music, not a finished-audi
 
 Google sign-in is required for the hosted workspace. Non-AI features are available to all authenticated users. During beta, only explicitly approved users may use the service OpenAI key. Signed-in users may use their own key once the user-funded mode and shared AI security gate are ready. Complete the security gate in [SECURITY.md](SECURITY.md) before any live OpenAI request or public beta deployment; use mock providers until then.
 
+## Implementation order
+
+1. Establish the production landing page. Prepare invite-only production Google sign-in and agree on preview origin isolation before activation ([#41](https://github.com/aeontune/aeontune/issues/41)).
+2. Verify Foundation MIDI exports in the target DAWs ([#2](https://github.com/aeontune/aeontune/issues/2)), evaluate musical quality and playback ([#4](https://github.com/aeontune/aeontune/issues/4)), and implement the versioned project model ([#3](https://github.com/aeontune/aeontune/issues/3)).
+3. Use that model for native project files and persistence ([#40](https://github.com/aeontune/aeontune/issues/40)), manual editors ([#42](https://github.com/aeontune/aeontune/issues/42)), and browser playback with approved drum kits ([#43](https://github.com/aeontune/aeontune/issues/43)).
+4. Build scoped AI composition against a mock provider ([#39](https://github.com/aeontune/aeontune/issues/39)). Complete quota and cost controls ([#44](https://github.com/aeontune/aeontune/issues/44)) and obtain owner approval before any live calls. Track user-funded access separately ([#27](https://github.com/aeontune/aeontune/issues/27)).
+
 ## Later
 
 Investigate SoulX-Singer for sung vocals, speech synthesis, robotic voice and vocoder; export aligned WAV stems. Cloud project sync, collaboration, subscriptions and commercial deployment are separate decisions. No MIDI import is planned.

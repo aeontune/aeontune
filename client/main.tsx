@@ -330,5 +330,23 @@ function SessionGate() {
   );
 }
 
+function PublicLanding() {
+  return (
+    <main>
+      <header>
+        <h1>AeonTune</h1>
+        <span className="tag">{__BUILD_VERSION__}</span>
+      </header>
+      <section aria-label="About AeonTune">
+        <p>AeonTune is an electronic music composition and arrangement studio in development.</p>
+        <p>The studio is currently available to invited testers.</p>
+        <a href="https://github.com/aeontune/aeontune">Source code</a>
+      </section>
+    </main>
+  );
+}
+
 const root = createRoot(document.getElementById('root')!);
-root.render(import.meta.env.DEV ? <App /> : <SessionGate />);
+root.render(
+  __PUBLIC_LANDING__ ? <PublicLanding /> : import.meta.env.DEV ? <App /> : <SessionGate />,
+);

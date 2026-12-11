@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.20 – 2026-12-11
+
+### Changed
+
+- Publish a production landing page while sign-in and the studio are available only in the reviewed test environment.
+
 ## 0.1.19 – 2026-12-10
 
 ### Added
