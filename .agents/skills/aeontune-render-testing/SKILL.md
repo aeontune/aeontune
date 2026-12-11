@@ -53,4 +53,4 @@ If the test service rejects its database role, manually dispatch `prepare-test-r
 
 ## Grant the first test administrator
 
-The intended administrator must have signed in previously. Set their verified address as the protected `render-management` secret `TEST_ADMIN_BOOTSTRAP_EMAIL`. Dispatch `prepare-test-runtime.yml` from `main` with `operation=bootstrap-administrator`. On success, the administrator can refresh the test studio. This operation is limited to the test database and will not replace an existing administrator.
+The intended administrator must have signed in previously. Set their verified address as the protected `render-management` secret `ADMIN_EMAIL`. Dispatch `prepare-test-runtime.yml` from `main` with `operation=bootstrap-administrator`. On success, the administrator can refresh the test studio. This operation is limited to the test database and will not replace an existing administrator.

@@ -254,7 +254,7 @@ describe('test authentication database command', () => {
           ('admin', 'admin@example.com'), ('tester', 'tester@example.com')
       `);
       const bootstrap = (email: string) =>
-        run('bootstrap-test-administrator', { ...migration, TEST_ADMIN_BOOTSTRAP_EMAIL: email });
+        run('bootstrap-test-administrator', { ...migration, ADMIN_EMAIL: email });
       await expect(bootstrap('absent@example.com')).rejects.toMatchObject({
         stderr: 'No unique, unblocked test account matches the configured email.\n',
       });

@@ -266,12 +266,7 @@ async function main() {
     database,
     checkProduction && renderService === expectedRenderService,
   );
-  const adminEmail = (
-    process.env.ADMIN_EMAIL ??
-    (productionBootstrap ? undefined : process.env.TEST_ADMIN_BOOTSTRAP_EMAIL)
-  )
-    ?.trim()
-    .toLowerCase();
+  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
   if (
     bootstrap &&
     (!adminEmail || adminEmail.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(adminEmail))
