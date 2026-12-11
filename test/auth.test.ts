@@ -4,7 +4,7 @@ import { createApp } from '../server/app.js';
 import type { AccessStore } from '../server/access.js';
 import type { AuthConfig, Identity, LoginTransaction, SessionStore } from '../server/auth.js';
 
-const FRONTEND = 'https://isolated-test.example';
+const FRONTEND = 'https://previews.aeontune.com';
 const CALLBACK = 'https://api-test.example/auth/google/callback';
 const identity: Identity = {
   subject: 'verified-subject',
@@ -111,6 +111,10 @@ describe('reviewed preview sign-in', () => {
     });
     const availability = await fetch(base + '/api/v1/session', { headers: { Origin: FRONTEND } });
     expect(availability.headers.get('access-control-allow-credentials')).toBe('true');
+    const production = await fetch(base + '/api/v1/session', {
+      headers: { Origin: 'https://www.aeontune.com' },
+    });
+    expect(production.headers.has('access-control-allow-origin')).toBe(false);
     expect(await availability.json()).toMatchObject({
       loginAvailable: true,
       previewPath: '/pr-35/',

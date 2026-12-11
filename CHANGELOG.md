@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.21 – 2026-12-11
+
+### Changed
+
+- Publish PR previews separately from production at `previews.aeontune.com` and return test Google sign-ins to the isolated preview.
+
 ## 0.1.20 – 2026-12-11
 
 ### Changed

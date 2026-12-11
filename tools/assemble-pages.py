@@ -1,14 +1,9 @@
-"""Build the Pages site using the trusted production build and static CI artifacts.
-
-Do not execute PR code in this privileged workflow. Same-origin previews are
-pre-authentication development only; never publish them alongside live sessions.
-"""
+"""Assemble the isolated preview site from validated static CI artifacts."""
 
 import io
 import json
 import os
 import re
-import shutil
 import stat
 import subprocess
 import zipfile
@@ -102,10 +97,7 @@ def assemble():
     site = Path("pages-site")
     if site.exists():
         raise RuntimeError("Output directory already exists")
-    production = Path("dist")
-    if not (production / "index.html").is_file() or not (production / "assets").is_dir():
-        raise RuntimeError("Production React build is missing")
-    shutil.copytree(production, site)
+    site.mkdir()
     links = []
     published = {}
     if os.environ.get("PAGES_PREVIEWS_ENABLED") == "true":
@@ -134,17 +126,21 @@ def assemble():
                     f'<a href="https://github.com/{REPO}/tree/{sha}">Source</a></li>'
                 )
     (site / ".nojekyll").write_text("", encoding="utf-8")
-    (site / "previews.html").write_text(
+    index = (
         '<!doctype html><html lang="en"><meta charset="utf-8">'
         '<meta name="robots" content="noindex"><meta name="viewport" content="width=device-width">'
         '<title>AeonTune previews</title><h1>AeonTune development previews</h1>'
-        '<p><a href="/">Back to AeonTune</a></p>'
-        '<p>Same-repository PR builds. Authentication and AI are not available yet.</p>'
-        '<ul>' + "".join(links) + '</ul></html>\n', encoding="utf-8"
+        '<p><a href="https://www.aeontune.com/">Back to AeonTune</a></p>'
+        '<p>Same-repository PR builds for development and testing.</p>'
+        '<ul>' + "".join(links) + '</ul></html>\n'
     )
+    for filename in ("index.html", "previews.html"):
+        (site / filename).write_text(index, encoding="utf-8")
+    published_json = json.dumps(published, sort_keys=True, separators=(",", ":"))
+    (site / "preview-set.json").write_text(published_json + "\n", encoding="utf-8")
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-            output.write("previews=" + json.dumps(published, separators=(",", ":")) + "\n")
+            output.write("previews=" + published_json + "\n")
     print(f"Assembled {len(links)} preview(s).")
     return published
 

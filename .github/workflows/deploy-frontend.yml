@@ -1,26 +1,24 @@
-name: Deploy frontend and PR previews
+name: Deploy production frontend
 on:
   workflow_run:
-    workflows: [CI, PR closed signal]
+    workflows: [CI]
     types: [completed]
   workflow_dispatch:
 permissions:
   contents: read
   actions: read
-  pull-requests: read
 concurrency:
   group: pages
   cancel-in-progress: false
 jobs:
   build:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.head_repository.full_name == github.repository && (vars.PAGES_PREVIEWS_ENABLED == 'true' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main'))))
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main'))
     runs-on: ubuntu-latest
     outputs:
       ready: ${{ steps.target.outputs.ready }}
       sha: ${{ steps.target.outputs.sha }}
-      previews: ${{ steps.assemble.outputs.previews }}
     steps:
-      # Trusted main code only; PR artifacts are static untrusted bytes, never executed.
+      # Build the production site from trusted main.
       - uses: actions/checkout@v4
         with:
           ref: main
@@ -57,22 +55,17 @@ jobs:
         run: |
           [[ "$API_URL" == https://api.aeontune.com ]]
           npm run build:client
-      - name: Assemble Pages site
-        id: assemble
+      - name: Write production build metadata
         if: steps.target.outputs.ready == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
-          PAGES_PREVIEWS_ENABLED: ${{ vars.PAGES_PREVIEWS_ENABLED }}
           MAIN_SHA: ${{ steps.target.outputs.sha }}
-        run: |
-          python3 tools/assemble-pages.py
-          printf '{"commitSha":"%s"}\n' "$MAIN_SHA" > pages-site/build-meta.json
+        run: printf '{"commitSha":"%s"}\n' "$MAIN_SHA" > dist/build-meta.json
       - uses: actions/configure-pages@v5
         if: steps.target.outputs.ready == 'true'
       - uses: actions/upload-pages-artifact@v3
         if: steps.target.outputs.ready == 'true'
         with:
-          path: pages-site
+          path: dist
   deploy:
     needs: build
     if: github.ref == 'refs/heads/main' && needs.build.outputs.ready == 'true'
@@ -106,6 +99,8 @@ jobs:
               script="$(sed -nE 's|.*src="(/assets/[^"]+\.js)".*|\1|p' <<< "$html")"
               [[ "$script" =~ ^/assets/[a-zA-Z0-9._-]+\.js$ ]]
               curl -fsS --max-time 10 "$base$script" -o /dev/null
+              preview_status="$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/previews.html?commit=$MAIN_SHA")"
+              [[ "$preview_status" == 404 ]]
               echo "Verified production frontend commit $MAIN_SHA and its browser bundle."
               exit 0
             fi
@@ -113,23 +108,3 @@ jobs:
           done
           echo "The production frontend did not publish the expected commit."
           exit 1
-
-  record-previews:
-    needs: [build, deploy]
-    if: github.ref == 'refs/heads/main' && needs.deploy.result == 'success'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      deployments: write
-      pull-requests: write
-    steps:
-      # Only the exact trusted main commit that assembled the deployed site.
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.build.outputs.sha }}
-          persist-credentials: false
-      - name: Record published preview deployments and update PR comments
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PUBLISHED_PREVIEWS: ${{ needs.build.outputs.previews }}
-        run: python3 tools/record-preview-deployments.py

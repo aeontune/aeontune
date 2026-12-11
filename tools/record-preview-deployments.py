@@ -57,7 +57,7 @@ def status(deployment_id, state, number):
 
 
 def preview_url(number):
-    return f"https://www.aeontune.com/pr-{number}/"
+    return f"https://previews.aeontune.com/pr-{number}/"
 
 
 def backend_package_settings(path, revision):
@@ -171,6 +171,8 @@ def reconcile(published):
             latest = statuses[0]["state"] if statuses else None
             if keep is None and sha and deployment["sha"] == sha and latest == "success":
                 keep = deployment_id
+                if statuses[0].get("environment_url") != preview_url(number):
+                    status(deployment_id, "success", number)
             elif latest != "inactive":
                 if not sha:
                     reconcile_comment(number, None)

@@ -3,7 +3,7 @@ import { PostgresAccessStore } from './access.js';
 import { createGoogleIdentityProvider } from './google-oidc.js';
 import { PostgresSessionStore } from './postgres-session-store.js';
 
-const TEST_FRONTEND = 'https://www.aeontune.com';
+const TEST_FRONTEND = 'https://previews.aeontune.com';
 const TEST_API = 'https://api-test.aeontune.com';
 const TEST_SERVICE_ID = 'srv-dcbergq9lscs73eh9rjg';
 const TEST_DATABASE = 'aeontune_testing';
