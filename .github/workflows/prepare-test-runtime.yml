@@ -37,5 +37,5 @@ jobs:
         if: inputs.operation == 'bootstrap-administrator'
         env:
           AUTH_MIGRATION_DATABASE_URL: ${{ secrets.DATABASE_URL_TESTING }}
-          TEST_ADMIN_BOOTSTRAP_EMAIL: ${{ secrets.TEST_ADMIN_BOOTSTRAP_EMAIL }}
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
         run: npm run auth:db -- bootstrap-test-administrator

@@ -1,13 +1,13 @@
 import 'dotenv/config';
 import { createApp } from './app.js';
-import { createTestAuth } from './test-auth.js';
+import { createHostedAuth } from './hosted-auth.js';
 
 let auth;
 try {
-  auth = await createTestAuth(process.env);
+  auth = await createHostedAuth(process.env);
 } catch (error) {
   console.error(
-    error instanceof Error ? error.message : 'Could not initialize test authentication.',
+    error instanceof Error ? error.message : 'Could not initialize hosted authentication.',
   );
   process.exit(1);
 }
