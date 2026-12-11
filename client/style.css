@@ -179,6 +179,52 @@ a {
   color: #b6c8ed;
 }
 
+.workspace-header h1 {
+  margin: 0;
+}
+.workspace-nav {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+.workspace-nav a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  text-decoration: none;
+}
+.workspace-nav a[aria-current='page'] {
+  color: #e6e9f2;
+  background: #252e43;
+  border-color: #586789;
+}
+.workspace-nav a:hover {
+  text-decoration: underline;
+}
+.workspace-nav a:focus-visible {
+  outline: 2px solid #b6c8ed;
+  outline-offset: 2px;
+}
+.workspace section > :last-child {
+  margin-bottom: 0;
+}
+.account-details {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 16px;
+}
+.account-details dt {
+  color: #aab4ca;
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+.account-details dd {
+  margin: 0;
+}
 .account-search {
   display: grid;
   gap: 12px;

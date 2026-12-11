@@ -4,12 +4,13 @@ import { compose, DEFAULT_BRIEF, GENRES, BAR } from '../shared/music.js';
 import type { Brief, Song } from '../shared/music.js';
 import { exportMidi } from '../shared/midi.js';
 import { playExcerpt } from './preview.js';
-import { accountRequest, AccountPanel } from './account.js';
+import { accountRequest } from './account.js';
+import { Workspace } from './workspace.js';
 import './style.css';
 
 const KEYS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
-function App({ account }: { account?: React.ReactNode }) {
+function LocalStudio() {
   const [brief, setBrief] = useState<Brief>(DEFAULT_BRIEF);
   const [song, setSong] = useState<Song>(() => compose(DEFAULT_BRIEF));
   const [status, setStatus] = useState('Offline composition ready.');
@@ -83,13 +84,12 @@ function App({ account }: { account?: React.ReactNode }) {
       <header>
         <div>
           <h1>AeonTune</h1>
-          <p>{__PR_PREVIEW__ ? 'Test studio' : 'Composition studio'}</p>
+          <p>Composition studio</p>
         </div>
         <span className="tag" title={__BUILD_SHA__ || undefined}>
           {__BUILD_VERSION__}
         </span>
       </header>
-      {account}
       <section>
         <h2>Compose</h2>
         <div className="fields">
@@ -283,17 +283,13 @@ function SessionGate() {
 
   if (session?.authenticated) {
     return (
-      <App
-        account={
-          <AccountPanel
-            email={session.user.email}
-            subject={session.user.subject}
-            signOut={() => {
-              setSession({ authenticated: false, loginAvailable: true });
-              setStatus('Sign in to open the studio.');
-            }}
-          />
-        }
+      <Workspace
+        user={session.user}
+        signOut={() => {
+          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+          setSession({ authenticated: false, loginAvailable: true });
+          setStatus('Sign in to open the studio.');
+        }}
       />
     );
   }
@@ -322,7 +318,6 @@ function SessionGate() {
         >
           Sign in with Google
         </button>
-        <p className="muted">AI is disabled. Local development remains available.</p>
         <p>
           <a href="https://previews.aeontune.com/">Development previews</a>
         </p>
@@ -359,4 +354,4 @@ function PublicLanding({ loginAvailable }: { loginAvailable: boolean }) {
 }
 
 const root = createRoot(document.getElementById('root')!);
-root.render(import.meta.env.DEV ? <App /> : <SessionGate />);
+root.render(import.meta.env.DEV ? <LocalStudio /> : <SessionGate />);
