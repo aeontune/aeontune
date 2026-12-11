@@ -177,7 +177,7 @@ function AccessManagement({ subject }: { subject: string }) {
   return (
     <div>
       <h3>User administration</h3>
-      <form onSubmit={(event) => void search(event)}>
+      <form className="account-search" onSubmit={(event) => void search(event)}>
         <label>
           Account email
           <input

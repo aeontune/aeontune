@@ -179,6 +179,10 @@ a {
   color: #b6c8ed;
 }
 
+.account-search {
+  display: grid;
+  gap: 12px;
+}
 .admin-accounts {
   display: grid;
   gap: 12px;
