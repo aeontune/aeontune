@@ -1,16 +1,18 @@
 # Project data model
 
-Draft contract. Define runtime schemas and migration tests before implementation.
+Schema version 1 stores the realized arrangement in a portable JSON document. The project includes a stable ID, title, revision, duration, key, and tempo and meter maps. Musical time uses integer ticks at 480 or 960 pulses per quarter note (PPQ). Version 1 accepts a constant tempo and 4/4 meter.
 
-A project contains schemaVersion, projectId, title, revisionId, tempo map, meter map, key/scale metadata, PPQ (proposed 480 or 960), sections, tracks, patterns, clips, harmony and optional assets. Start with constant BPM and 4/4; reserve tempo/meter maps for future support. All IDs are stable and unique; musical time uses integer ticks.
+- Tracks store a MIDI channel (zero-based), instrument role, preset reference, mixer settings and a lock.
+- Patterns contain notes with pattern-relative timing, MIDI pitch and velocity, user or generator provenance, and a lock.
+- Clips place patterns on tracks with an absolute start, duration, optional repetition and semitone transposition. A repeating clip starts a new instance at each pattern boundary. The compiler omits notes that start beyond the clip and trims notes that cross its end.
+- Sections carry timing, an arrangement role, an energy target and references to chord events. Harmony stores chord roots, qualities, extensions and inversions. Chromatic notes are valid.
 
-- Section: ID, label, role (intro, A/B/C, breakdown, build, drop, outro), startTick, durationTicks, energy target and chord references.
-- Track: ID, name, kind (initially MIDI), instrument role, preset ID, MIDI channel policy, mute/solo, gain/pan and lock state.
-- Pattern: ID, lengthTicks and note events, reusable across clips.
-- Note: ID, pitch 0–127, velocity 1–127, startTick, durationTicks > 0, optional articulation and user lock.
-- Clip: ID, trackId, patternId, startTick, durationTicks, repetition and optional transpose. Edit shared pattern vs. unique copy explicitly; default to unique copy for scoped AI edits.
-- Harmony: time-bounded chord events with root, quality, extensions, inversion and voicing hints.
-- Drum preset: stable instrument IDs mapped to MIDI note and sample asset.
-- Future vocal/audio: separate clip type, lyrics/phonemes, source notes, render provider metadata and asset reference; do not store base64 audio in project JSON.
+IDs are stable and unique across entities. The runtime validates schema version, IDs, references, timing, MIDI ranges and transposed pitches. Validation limits both stored and expanded note counts to 200,000. Use `parseProjectJson` to validate project JSON and `serializeProject` to write the current schema. Future schema versions will need explicit migrations.
 
-Validate references, boundaries, event ranges and revision. Allow intentional chromatic notes; harmony checks are warnings, not forced correction. Transaction history stores operations/inverses or snapshots. Seed random generation; retain realized notes as canonical, not just prompts. Export native JSON with schema version and a ZIP with referenced exportable assets where permitted.
+## Editing and compilation
+
+`applyProjectEdit` applies a note transaction or a track lock change against an expected revision. Changes either produce a validated revision or leave the original project intact. Clip-scoped note edits copy shared patterns by default. An explicit shared edit updates every clip that refers to the pattern and checks all affected track locks. Generator edits preserve user-authored and locked notes as well as locked tracks. Undo and redo restore snapshots and advance the revision so stale commands are still rejected.
+
+The offline composer creates patterns and clips directly from the realized arrangement. `compileProject` expands clips to absolute notes for browser playback and MIDI export. Mixer metadata is stored for future playback controls. The MIDI exporter preserves the existing full-song output. Regression tests compare the exported bytes across every Foundation genre and multiple section lengths.
+
+Project file controls and persistence are tracked in [#40](https://github.com/aeontune/aeontune/issues/40). Manual editors are tracked in [#42](https://github.com/aeontune/aeontune/issues/42). Sample assets and audio or vocal clips remain future schema work.

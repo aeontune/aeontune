@@ -1,8 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { compose, DEFAULT_BRIEF, GENRES, BAR } from '../shared/music.js';
-import type { Brief, Song } from '../shared/music.js';
+import { composeProject, DEFAULT_BRIEF, GENRES } from '../shared/music.js';
+import type { Brief } from '../shared/music.js';
 import { exportMidi } from '../shared/midi.js';
+import { compileProject } from '../shared/project.js';
 import { playExcerpt } from './preview.js';
 import { accountRequest } from './account.js';
 import { Workspace } from './workspace.js';
@@ -10,9 +11,16 @@ import './style.css';
 
 const KEYS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
+function newComposition(brief: Brief) {
+  const projectId = `project-${crypto.getRandomValues(new Uint32Array(4)).join('-')}`;
+  return { project: composeProject(brief, projectId), genre: brief.genre };
+}
+
 function LocalStudio() {
   const [brief, setBrief] = useState<Brief>(DEFAULT_BRIEF);
-  const [song, setSong] = useState<Song>(() => compose(DEFAULT_BRIEF));
+  const [{ project, genre }, setComposition] = useState(() => newComposition(DEFAULT_BRIEF));
+  const song = useMemo(() => compileProject(project), [project]);
+  const bar = song.ppq * 4;
   const [status, setStatus] = useState('Offline composition ready.');
   const [playing, setPlaying] = useState(false);
   const stop = useRef<(() => void) | null>(null);
@@ -51,7 +59,7 @@ function LocalStudio() {
             setPlaying(false);
           }
         },
-        ((((4 * BAR) / song.ppq) * 60) / song.brief.bpm) * 1000 + 350,
+        (16 * 60 * 1000) / song.bpm + 350,
       );
       stop.current = () => {
         window.clearTimeout(timer);
@@ -66,15 +74,14 @@ function LocalStudio() {
   }
 
   function download() {
-    const bytes = exportMidi(song);
+    const bytes = exportMidi(project);
     const url = URL.createObjectURL(
       new Blob([new Uint8Array(bytes).buffer], { type: 'audio/midi' }),
     );
     const anchor = document.createElement('a');
     anchor.href = url;
     anchor.download =
-      (song.brief.title.replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '') || 'aeontune') +
-      '.mid';
+      (project.title.replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '') || 'aeontune') + '.mid';
     anchor.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
@@ -159,9 +166,9 @@ function LocalStudio() {
         <button
           onClick={() => {
             try {
-              const next = compose(brief);
+              const next = newComposition(brief);
               stopPreview();
-              setSong(next);
+              setComposition(next);
               setStatus('Deterministic arrangement created.');
             } catch {
               setStatus('Check the composition fields.');
@@ -178,10 +185,10 @@ function LocalStudio() {
       <section>
         <div className="arrangement-title">
           <div>
-            <h2>{song.brief.title}</h2>
+            <h2>{project.title}</h2>
             <p>
-              {song.brief.genre} · {song.brief.bpm} BPM · {KEYS[song.brief.root]} {song.brief.mode}{' '}
-              · {song.duration / BAR} bars
+              {genre} · {song.bpm} BPM · {KEYS[project.key.root]} {project.key.mode} ·{' '}
+              {song.duration / bar} bars
             </p>
           </div>
           <div className="actions">
@@ -202,9 +209,9 @@ function LocalStudio() {
         >
           <div className="cell heading">Track</div>
           {song.sections.map((s) => (
-            <div className="cell heading" key={s.tick}>
+            <div className="cell heading" key={s.id}>
               {s.name}
-              <small>Bar {s.tick / BAR + 1}</small>
+              <small>Bar {s.tick / bar + 1}</small>
             </div>
           ))}
           {song.tracks.map((t, i) => (
@@ -215,7 +222,7 @@ function LocalStudio() {
                   (n) => n.tick >= s.tick && n.tick < s.tick + s.duration,
                 ).length;
                 return (
-                  <div key={s.tick} className="cell">
+                  <div key={s.id} className="cell">
                     <div className={count ? 'clip color-' + i : 'empty'}>
                       {count ? count + ' notes' : '—'}
                     </div>

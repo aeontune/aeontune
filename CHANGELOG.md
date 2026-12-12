@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.27 – 2026-12-12
+
+### Added
+
+- Define a versioned project model with patterns, clips, harmony and validated native JSON.
+- Add revision-checked note editing, locks, copy-on-edit of shared patterns, and undo and redo.
+
+### Changed
+
+- Generate local arrangements as projects and compile them for browser playback and MIDI export.
+
 ## 0.1.26 – 2026-12-11
 
 ### Changed
