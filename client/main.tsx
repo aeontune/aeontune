@@ -4,6 +4,8 @@ import { BrandHeading } from './brand-heading.js';
 import { Studio } from './studio.js';
 import { accountRequest } from './account.js';
 import { Workspace } from './workspace.js';
+import arrangementImage from './teaser/arrangement.png';
+import studioPhoto from './teaser/studio-photo.webp';
 import './style.css';
 
 type Session = { previewPath?: string } & (
@@ -96,13 +98,6 @@ function SessionGate() {
   return <Landing loginAvailable={session?.loginAvailable === true} status={status} />;
 }
 
-const examplePattern = [
-  [0, 4, 8, 12],
-  [2, 6, 10, 14],
-  [1, 4, 7, 9, 12, 15],
-  [0, 2, 5, 8, 10, 13],
-];
-
 function Landing({ loginAvailable, status }: { loginAvailable: boolean; status: string }) {
   return (
     <main className="landing">
@@ -114,9 +109,10 @@ function Landing({ loginAvailable, status }: { loginAvailable: boolean; status: 
       </header>
       <section className="landing-hero" aria-labelledby="landing-heading">
         <div className="landing-intro">
-          <h2 id="landing-heading">Compose in patterns.</h2>
+          <h2 id="landing-heading">From first loop to full arrangement.</h2>
           <p>
-            Build electronic music arrangements, edit the details and export your tracks to a DAW.
+            Compose electronic music with patterns, clips and hands-on MIDI editing. Take your
+            tracks into your DAW when you’re ready.
           </p>
           {__PR_PREVIEW__ && <h3>Sign-in required</h3>}
           {(__PR_PREVIEW__ || !loginAvailable) && (
@@ -131,41 +127,57 @@ function Landing({ loginAvailable, status }: { loginAvailable: boolean; status: 
           >
             Sign in with Google
           </button>
-          <div className="landing-links">
-            {!__PUBLIC_LANDING__ && (
-              <a href="https://previews.aeontune.com/">Development previews</a>
-            )}
-            <a href="https://github.com/aeontune/aeontune">Source code</a>
+        </div>
+        <figure className="landing-teaser">
+          <div className="landing-teaser-frame">
+            <div className="landing-teaser-shot">
+              <img
+                className="landing-teaser-photo"
+                src={studioPhoto}
+                alt="DJ controller with lavender and teal pads beside a laptop running AeonTune."
+                width={1536}
+                height={1024}
+                fetchPriority="high"
+              />
+              <img
+                className="landing-teaser-screen"
+                src={arrangementImage}
+                alt=""
+                width={1366}
+                height={920}
+              />
+            </div>
+          </div>
+          <figcaption>
+            <a href={arrangementImage}>View the AeonTune arrangement</a>
+          </figcaption>
+        </figure>
+      </section>
+      <section className="landing-studio" aria-labelledby="landing-studio-heading">
+        <h2 id="landing-studio-heading">In the studio today</h2>
+        <div className="landing-features">
+          <div>
+            <h3>Arrange</h3>
+            <p>Build tracks with reusable patterns and clips.</p>
+          </div>
+          <div>
+            <h3>Edit</h3>
+            <p>Shape melodies in the piano roll and program drums in the step sequencer.</p>
+          </div>
+          <div>
+            <h3>Export</h3>
+            <p>Take your arrangement into a DAW as a MIDI file.</p>
           </div>
         </div>
-        <div className="landing-pattern" aria-hidden="true">
-          <div className="landing-pattern-header">
-            <strong>Afterglow</strong>
-            <span>124 BPM · Fm</span>
-          </div>
-          <div className="landing-steps">
-            {examplePattern.flatMap((steps, row) =>
-              Array.from({ length: 16 }, (_, step) => (
-                <span key={row * 16 + step} data-step={steps.includes(step) ? row : undefined} />
-              )),
-            )}
-          </div>
+        <div className="landing-planned">
+          <h3>Planned</h3>
+          <p>AI-assisted MIDI composition and regeneration for selected tracks or sections.</p>
         </div>
       </section>
-      <div className="landing-features">
-        <section>
-          <h2>Arrange</h2>
-          <p>Build tracks with reusable patterns and clips.</p>
-        </section>
-        <section>
-          <h2>Edit</h2>
-          <p>Shape melodies and drums in dedicated editors.</p>
-        </section>
-        <section>
-          <h2>Export</h2>
-          <p>Take your MIDI arrangement into a DAW.</p>
-        </section>
-      </div>
+      <footer className="landing-links">
+        {!__PUBLIC_LANDING__ && <a href="https://previews.aeontune.com/">Development previews</a>}
+        <a href="https://github.com/aeontune/aeontune">Source code</a>
+      </footer>
     </main>
   );
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.33 – 2026-12-12
+
+### Changed
+
+- Introduce the light homepage teaser with an AeonTune arrangement on the laptop display, and distinguish current studio tools from planned AI-assisted editing.
+
 ## 0.1.32 – 2026-12-12
 
 ### Added
