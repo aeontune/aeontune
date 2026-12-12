@@ -50,23 +50,23 @@ export function Workspace({
 
   return (
     <main className="workspace">
-      <header className="workspace-header">
+      <header className="workspace-header workspace-topbar">
         <h1>AeonTune</h1>
-        <span className="tag" title={__BUILD_SHA__ || undefined}>
+        <nav className="workspace-nav" aria-label="Workspace">
+          {items.map((item) => (
+            <a
+              key={item.page}
+              href={`#${item.page}`}
+              aria-current={page === item.page ? 'page' : undefined}
+            >
+              {item.label}
+            </a>
+          ))}
+        </nav>
+        <span className="workspace-version" title={__BUILD_SHA__ || undefined}>
           {__BUILD_VERSION__}
         </span>
       </header>
-      <nav className="workspace-nav" aria-label="Workspace">
-        {items.map((item) => (
-          <a
-            key={item.page}
-            href={`#${item.page}`}
-            aria-current={page === item.page ? 'page' : undefined}
-          >
-            {item.label}
-          </a>
-        ))}
-      </nav>
       <div hidden={page !== 'home'}>
         <Studio subject={user.subject} />
       </div>
