@@ -1,4 +1,6 @@
 import type { Song } from './music.js';
+import { compileProject } from './project.js';
+import type { Project } from './project.js';
 
 const ascii = (text: string) => Array.from(new TextEncoder().encode(text));
 const u16 = (n: number) => [(n >>> 8) & 255, n & 255];
@@ -35,10 +37,14 @@ function chunk(events: Event[], end: number) {
   return [...ascii('MTrk'), ...u32(data.length), ...data];
 }
 
-export function exportMidi(song: Song): Uint8Array {
-  const tempo = Math.round(60000000 / song.brief.bpm);
+export function exportMidi(input: Song | Project): Uint8Array {
+  const song =
+    'brief' in input
+      ? { ...input, title: input.brief.title, bpm: input.brief.bpm }
+      : compileProject(input);
+  const tempo = Math.round(60000000 / song.bpm);
   const conductor: Event[] = [
-    { tick: 0, order: 0, bytes: meta(3, ascii(song.brief.title)) },
+    { tick: 0, order: 0, bytes: meta(3, ascii(song.title)) },
     {
       tick: 0,
       order: 1,

@@ -1,13 +1,12 @@
-import type { Song } from '../shared/music.js';
-import { BAR } from '../shared/music.js';
+import type { CompiledArrangement } from '../shared/project.js';
 
-export async function playExcerpt(song: Song): Promise<() => void> {
+export async function playExcerpt(song: CompiledArrangement): Promise<() => void> {
   const context = new AudioContext();
   try {
     await context.resume();
-    const secondsPerTick = 60 / song.brief.bpm / song.ppq;
-    const from = song.sections[1].tick;
-    const to = Math.min(from + 4 * BAR, song.duration);
+    const secondsPerTick = 60 / song.bpm / song.ppq;
+    const from = song.sections[1]?.tick ?? song.sections[0]?.tick ?? 0;
+    const to = Math.min(from + 16 * song.ppq, song.duration);
     const start = context.currentTime + 0.1;
     const master = context.createGain();
     master.gain.value = 0.17;

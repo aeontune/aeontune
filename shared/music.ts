@@ -1,3 +1,13 @@
+import { PROJECT_SCHEMA_VERSION, validateProject } from './project.js';
+import type {
+  Clip,
+  HarmonyEvent,
+  Pattern,
+  Project,
+  ProjectSection,
+  ProjectTrack,
+} from './project.js';
+
 export const PPQ = 480;
 export const BAR = PPQ * 4;
 export const GENRES = ['Progressive House', 'Melodic House & Techno', 'Trance'] as const;
@@ -102,11 +112,19 @@ function randomGenerator(seed: number) {
   };
 }
 
+const SCALES = {
+  major: [0, 2, 4, 5, 7, 9, 11],
+  minor: [0, 2, 3, 5, 7, 8, 10],
+};
+
+function degreeInScale(mode: Brief['mode'], degree: number): number {
+  return SCALES[mode][degree % 7] + 12 * Math.floor(degree / 7);
+}
+
 export function compose(input: Brief): Song {
   const brief = validateBrief(input);
   const random = randomGenerator(brief.seed);
-  const scale = brief.mode === 'minor' ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11];
-  const degree = (n: number) => scale[n % 7] + 12 * Math.floor(n / 7);
+  const degree = (n: number) => degreeInScale(brief.mode, n);
   const sections: Section[] = ['Intro', 'A', 'Breakdown', 'B / Outro'].map((name, i) => ({
     name,
     tick: i * brief.barsPerSection * BAR,
@@ -175,4 +193,108 @@ export function compose(input: Brief): Song {
     }
   }
   return { schemaVersion: 1, brief, ppq: PPQ, sections, tracks, duration: totalBars * BAR };
+}
+
+/** Create a versioned project from the realized Foundation arrangement. */
+export function composeProject(input: Brief, projectId: string): Project {
+  const song = compose(input);
+  const { brief } = song;
+  const roles = ['intro', 'a', 'breakdown', 'b'] as const;
+  const energy = [0.35, 0.8, 0.3, 0.9];
+  const sections: ProjectSection[] = [];
+  const harmony: HarmonyEvent[] = [];
+  for (const [index, section] of song.sections.entries()) {
+    const chordIds: string[] = [];
+    const firstBar = section.tick / BAR;
+    for (let bar = firstBar; bar < firstBar + brief.barsPerSection; bar++) {
+      const degree = brief.chordDegrees[bar % brief.chordDegrees.length];
+      const root = degreeInScale(brief.mode, degree);
+      const third = degreeInScale(brief.mode, degree + 2) - root;
+      const fifth = degreeInScale(brief.mode, degree + 4) - root;
+      const id = `chord-${bar + 1}`;
+      harmony.push({
+        id,
+        startTick: bar * BAR,
+        durationTicks: BAR,
+        root: (brief.root + root) % 12,
+        quality: fifth === 6 ? 'diminished' : third === 3 ? 'minor' : 'major',
+        extensions: [],
+        inversion: 0,
+      });
+      chordIds.push(id);
+    }
+    sections.push({
+      id: `section-${index + 1}`,
+      label: section.name,
+      role: roles[index],
+      startTick: section.tick,
+      durationTicks: section.duration,
+      energy: energy[index],
+      chordIds,
+    });
+  }
+
+  const patterns: Pattern[] = [];
+  const clips: Clip[] = [];
+  const tracks: ProjectTrack[] = song.tracks.map(({ id, name, channel, notes }) => {
+    for (const section of sections) {
+      const sectionEnd = section.startTick + section.durationTicks;
+      const sectionNotes = notes.filter(
+        ({ tick }) => tick >= section.startTick && tick < sectionEnd,
+      );
+      if (!sectionNotes.length) continue;
+      const patternId = `pattern-${id}-${section.id}`;
+      patterns.push({
+        id: patternId,
+        lengthTicks: section.durationTicks,
+        notes: sectionNotes.map((note, index) => ({
+          id: `note-${id}-${section.id}-${index + 1}`,
+          startTick: note.tick - section.startTick,
+          durationTicks: note.duration,
+          pitch: note.pitch,
+          velocity: note.velocity,
+          origin: 'generated',
+          locked: false,
+        })),
+      });
+      clips.push({
+        id: `clip-${id}-${section.id}`,
+        trackId: id,
+        patternId,
+        startTick: section.startTick,
+        durationTicks: section.durationTicks,
+        repeat: false,
+        transpose: 0,
+      });
+    }
+    return {
+      id,
+      name,
+      kind: 'midi',
+      role: id,
+      presetId: null,
+      channel,
+      muted: false,
+      solo: false,
+      gain: 1,
+      pan: 0,
+      locked: false,
+    };
+  });
+  return validateProject({
+    schemaVersion: PROJECT_SCHEMA_VERSION,
+    projectId,
+    title: brief.title,
+    revisionId: 0,
+    ppq: PPQ,
+    durationTicks: song.duration,
+    tempoMap: [{ startTick: 0, bpm: brief.bpm }],
+    meterMap: [{ startTick: 0, numerator: 4, denominator: 4 }],
+    key: { root: brief.root, mode: brief.mode },
+    sections,
+    tracks,
+    patterns,
+    clips,
+    harmony,
+  });
 }
