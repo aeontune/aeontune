@@ -54,7 +54,12 @@ function Timeline({
     (tracksPage + 1) * TRACKS_PER_PAGE,
   );
   const lanes = new Map(tracks.map(({ id }) => [id, [] as Clip[]]));
-  const patternIndexes = new Map(project.patterns.map(({ id }, index) => [id, index + 1]));
+  const patternIndexes = new Map(
+    project.patterns.map(({ id, notes }, index) => [
+      id,
+      { number: index + 1, notes: notes.length },
+    ]),
+  );
   const inWindow = ({ startTick, durationTicks }: { startTick: number; durationTicks: number }) =>
     startTick < from + windowSize && startTick + durationTicks > from;
   const sections = layout(project.sections.filter(inWindow), from, windowSize);
@@ -124,7 +129,8 @@ function Timeline({
                           aria-label={`Select ${track.name} clip at ${barPosition(item.startTick, project.ppq)}`}
                           onClick={() => select(item.id)}
                         >
-                          Pattern {patternIndexes.get(item.patternId)}
+                          Pattern {patternIndexes.get(item.patternId)?.number} ·{' '}
+                          {patternIndexes.get(item.patternId)?.notes} notes
                         </button>
                       ))}
                     </div>
@@ -256,7 +262,7 @@ function ClipForm({
           </label>
           {!clip && (
             <label>
-              Pattern
+              Pattern to place
               <select
                 value={patternId}
                 onChange={(event) => {
@@ -360,6 +366,10 @@ export function ArrangementEditor({
 }) {
   return (
     <div className="editor-stack">
+      <p>
+        Select a clip on the timeline, then open its note editor. Chords shows the song’s
+        progression.
+      </p>
       {clip && (
         <button type="button" onClick={openNotes}>
           {editLabel}

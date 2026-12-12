@@ -220,10 +220,14 @@ function NoteForm({
 }
 
 export function PianoRoll({ clip, track, pattern, ppq, edit }: PatternEditorProps) {
-  const [bar, setBar] = useState(0);
-  const [octave, setOctave] = useState(Math.floor((pattern.notes[0]?.pitch ?? 60) / 12));
-  const [selectedId, setSelectedId] = useState<string>();
+  const firstNote = pattern.notes.reduce<ProjectNote | undefined>(
+    (first, item) => (!first || item.startTick < first.startTick ? item : first),
+    undefined,
+  );
   const barLength = ppq * 4;
+  const [bar, setBar] = useState(() => Math.floor((firstNote?.startTick ?? 0) / barLength));
+  const [octave, setOctave] = useState(() => Math.floor((firstNote?.pitch ?? 60) / 12));
+  const [selectedId, setSelectedId] = useState<string>();
   const bars = Math.ceil(pattern.lengthTicks / barLength);
   const page = Math.min(bar, bars - 1);
   const from = page * barLength;
@@ -306,6 +310,23 @@ export function PianoRoll({ clip, track, pattern, ppq, edit }: PatternEditorProp
           Clear note selection
         </button>
       </div>
+      {pattern.notes.length === 0 && (
+        <p>This pattern is empty. Tap or click a step to add its first note.</p>
+      )}
+      {firstNote && starts.size === 0 && held.size === 0 && (
+        <div className="editor-actions">
+          <p>There are no notes in this bar and octave.</p>
+          <button
+            type="button"
+            onClick={() => {
+              setBar(Math.floor(firstNote.startTick / barLength));
+              setOctave(Math.floor(firstNote.pitch / 12));
+            }}
+          >
+            Go to first note
+          </button>
+        </div>
+      )}
       {note && (
         <div
           className="editor-actions"

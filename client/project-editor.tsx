@@ -43,10 +43,10 @@ export function ProjectEditor({
     project.tracks.find(({ channel, locked }) => channel === 9 && !locked) ??
     project.tracks.find(({ channel }) => channel === 9);
   const trackEditor = track?.channel === 9 ? 'Drum sequencer' : 'Piano roll';
-  const noteHeading = useRef<HTMLHeadingElement>(null);
+  const editorHeading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    if (view === 'Piano roll' || view === 'Drum sequencer') noteHeading.current?.focus();
+    if (view !== 'Arrangement') editorHeading.current?.focus();
   }, [view]);
 
   function selectTrack(id: string) {
@@ -62,7 +62,7 @@ export function ProjectEditor({
 
   function openOrCreateClip() {
     if (clips[0]) {
-      noteHeading.current?.focus();
+      editorHeading.current?.focus();
       selectClip(clips[0].id);
       return;
     }
@@ -79,7 +79,7 @@ export function ProjectEditor({
       transpose: 0,
     };
     if (edit({ type: 'add-clip', clip: next, pattern })) {
-      noteHeading.current?.focus();
+      editorHeading.current?.focus();
       selectClip(next.id, next.trackId);
     }
   }
@@ -237,21 +237,26 @@ export function ProjectEditor({
       )}
       {noteView && (
         <div className="editor-stack">
-          <h3 ref={noteHeading} tabIndex={-1} className="editor-heading">
+          <h3 ref={editorHeading} tabIndex={-1} className="editor-heading">
             {view}
           </h3>
           {renderNoteEditor()}
         </div>
       )}
       {view === 'Chords' && (
-        <ChordEditor
-          project={project}
-          clip={clip}
-          track={track}
-          pattern={pattern}
-          edit={edit}
-          previewAt={previewAt}
-        />
+        <div className="editor-stack">
+          <h3 ref={editorHeading} tabIndex={-1} className="editor-heading">
+            Chords
+          </h3>
+          <ChordEditor
+            project={project}
+            clip={clip}
+            track={track}
+            pattern={pattern}
+            edit={edit}
+            previewAt={previewAt}
+          />
+        </div>
       )}
     </fieldset>
   );

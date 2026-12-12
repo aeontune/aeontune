@@ -7,6 +7,7 @@
 - Keep the active studio editor, track and clip visible, with shortcuts to create or open a clip from either note editor.
 - Edit clip and note timing in bars and beats with an exact ticks option, and nudge selected notes in sixteenth-note steps.
 - Jump between beats in the mobile piano and drum grids while keeping keyboard grid navigation available.
+- Open Piano roll at the pattern’s first note and show the chord progression for the selected clip.
 
 ## 0.1.29 – 2026-12-12
 

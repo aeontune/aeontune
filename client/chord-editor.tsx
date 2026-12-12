@@ -149,10 +149,26 @@ export function ChordEditor({
   edit: EditProject;
   previewAt: (tick: number) => void;
 }) {
-  const [chordId, setChordId] = useState('');
+  const [chordId, setChordId] = useState<string>();
   const [status, setStatus] = useState('');
-  const chord = project.harmony.find(({ id }) => id === chordId);
   const progression = [...project.harmony].sort((a, b) => a.startTick - b.startTick);
+  const clipChords = clip
+    ? progression.filter(
+        (item) =>
+          item.startTick < clip.startTick + clip.durationTicks &&
+          item.startTick + item.durationTicks > clip.startTick,
+      )
+    : [];
+  const visibleChords = clipChords.length ? clipChords : progression;
+  const chord =
+    chordId === undefined ? visibleChords[0] : progression.find(({ id }) => id === chordId);
+  const chordLabel = (event: HarmonyEvent) =>
+    `${barPosition(event.startTick, project.ppq)} · ${PITCH_NAMES[event.root]} ${event.quality}`;
+
+  function selectChord(id: string) {
+    setChordId(id);
+    setStatus('');
+  }
   const intervals = chord && TRIADS.get(chord.quality);
   const startTick = chord && clip ? chord.startTick - clip.startTick : -1;
   const fits = !!(
@@ -203,24 +219,52 @@ export function ChordEditor({
 
   return (
     <div className="editor-stack">
-      <label>
-        Chord progression
-        <select
-          value={chord?.id ?? ''}
-          onChange={(event) => {
-            setChordId(event.target.value);
-            setStatus('');
-          }}
-        >
-          <option value="">New chord</option>
-          {progression.map((event) => (
-            <option key={event.id} value={event.id}>
-              {barPosition(event.startTick, project.ppq)} · {PITCH_NAMES[event.root]}{' '}
-              {event.quality}
-            </option>
-          ))}
-        </select>
-      </label>
+      <p>
+        Chord events describe the song’s progression. Piano roll and Drum sequencer edit the notes
+        in a clip.
+      </p>
+      {progression.length > 0 ? (
+        <>
+          {clip && !clipChords.length && (
+            <p>No chord events overlap this clip. Showing the project progression.</p>
+          )}
+          <div
+            className="editor-actions"
+            role="group"
+            aria-label={clipChords.length ? 'Chords in the selected clip' : 'Chords in the project'}
+          >
+            {visibleChords.slice(0, 8).map((item) => (
+              <button
+                type="button"
+                key={item.id}
+                className="editor-secondary"
+                aria-pressed={chord?.id === item.id}
+                onClick={() => selectChord(item.id)}
+              >
+                {chordLabel(item)}
+              </button>
+            ))}
+          </div>
+          <div className="editor-actions">
+            <label>
+              Chord progression
+              <select value={chord?.id ?? ''} onChange={(event) => selectChord(event.target.value)}>
+                <option value="">New chord</option>
+                {progression.map((event) => (
+                  <option key={event.id} value={event.id}>
+                    {chordLabel(event)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="button" onClick={() => selectChord('')}>
+              New chord
+            </button>
+          </div>
+        </>
+      ) : (
+        <p>This project has no chords yet. Add the first chord below.</p>
+      )}
       <div className="editor-panel">
         <ChordForm
           key={`${chord?.id ?? 'new'}-${project.revisionId}-${clip?.id ?? ''}`}
@@ -228,14 +272,14 @@ export function ChordEditor({
           chord={chord}
           start={clip?.startTick ?? 0}
           edit={edit}
-          select={setChordId}
+          select={selectChord}
         />
       </div>
       {chord && (
         <div className="editor-stack">
           <p>
-            Chord events describe the progression. Add the selected triad to the chosen clip to hear
-            it and include it in MIDI export.
+            Write the selected triad to a melodic clip to include those notes in playback and MIDI
+            export.
           </p>
           <button
             type="button"
@@ -255,7 +299,11 @@ export function ChordEditor({
           <button type="button" onClick={() => previewAt(chord.startTick)}>
             Preview from chord
           </button>
-          {!fits && <p>Select a non-repeating clip covering this chord from start to finish.</p>}
+          {track?.channel === 9 ? (
+            <p>Choose a melodic track to write chord notes.</p>
+          ) : (
+            !fits && <p>Select a non-repeating clip covering this chord from start to finish.</p>
+          )}
           <p role="status">{status}</p>
         </div>
       )}
