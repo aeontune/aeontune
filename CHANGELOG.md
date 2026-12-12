@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.29 – 2026-12-12
+
+### Added
+
+- Arrange reusable clips and start blank projects in the signed-in studio.
+- Edit notes with a piano roll, program MIDI drums, and write selected chords to clips manually.
+- Undo and redo editor transactions while preserving locked tracks and notes.
+
 ## 0.1.28 – 2026-12-12
 
 ### Added

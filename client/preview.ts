@@ -1,11 +1,13 @@
 import type { CompiledArrangement } from '../shared/project.js';
 
-export async function playExcerpt(song: CompiledArrangement): Promise<() => void> {
+export async function playExcerpt(
+  song: CompiledArrangement,
+  from = song.sections[1]?.tick ?? song.sections[0]?.tick ?? 0,
+): Promise<() => void> {
   const context = new AudioContext();
   try {
     await context.resume();
     const secondsPerTick = 60 / song.bpm / song.ppq;
-    const from = song.sections[1]?.tick ?? song.sections[0]?.tick ?? 0;
     const to = Math.min(from + 16 * song.ppq, song.duration);
     const start = context.currentTime + 0.1;
     const master = context.createGain();
@@ -24,9 +26,9 @@ export async function playExcerpt(song: CompiledArrangement): Promise<() => void
         oscillator.type = track.channel === 9 ? 'sine' : track.id === 'bass' ? 'triangle' : 'sine';
         oscillator.frequency.value =
           track.channel === 9
-            ? track.id === 'kick'
+            ? note.pitch === 35 || note.pitch === 36
               ? 65
-              : track.id === 'clap'
+              : [38, 39, 40].includes(note.pitch)
                 ? 210
                 : 2500
             : 440 * 2 ** ((note.pitch - 69) / 12);

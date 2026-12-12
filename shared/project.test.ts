@@ -303,3 +303,153 @@ describe('project transactions', () => {
     expect(() => redoProjectEdit(newEdit, 3)).toThrow(/No project edit/);
   });
 });
+
+describe('arrangement and harmony transactions', () => {
+  it('places a new pattern, reuses it on a second track and preserves its data when removing a clip', () => {
+    const original = projectFixture();
+    const pattern = { id: 'new-pattern', lengthTicks: 480, notes: [] };
+    const clip = {
+      id: 'new-clip',
+      patternId: pattern.id,
+      trackId: 'track-a',
+      startTick: 0,
+      durationTicks: 480,
+      repeat: false,
+      transpose: 0,
+    };
+    const history = createProjectHistory(original);
+    const placed = commitProjectEdit(history, {
+      type: 'add-clip',
+      clip,
+      pattern,
+      expectedRevision: 0,
+    });
+    const copied = commitProjectEdit(placed, {
+      type: 'add-clip',
+      clip: { ...clip, id: 'second-placement', trackId: 'track-b' },
+      expectedRevision: 1,
+    });
+    const moved = commitProjectEdit(copied, {
+      type: 'update-clip',
+      clipId: clip.id,
+      expectedRevision: 2,
+      placement: {
+        trackId: 'track-b',
+        startTick: 480,
+        durationTicks: 120,
+        repeat: true,
+        transpose: 0,
+      },
+    });
+    expect(moved.current.clips.find(({ id }) => id === clip.id)).toMatchObject({
+      startTick: 480,
+      durationTicks: 120,
+      trackId: 'track-b',
+      patternId: pattern.id,
+    });
+    const removed = commitProjectEdit(moved, {
+      type: 'delete-clip',
+      clipId: clip.id,
+      expectedRevision: 3,
+    });
+    expect(removed.current.patterns).toEqual(placed.current.patterns);
+    expect(removed.current.clips.find(({ id }) => id === 'second-placement')).toBeDefined();
+    const undone = undoProjectEdit(removed, 4);
+    expect(undone.current.clips).toEqual(moved.current.clips);
+    expect(redoProjectEdit(undone, 5).current.clips).toEqual(removed.current.clips);
+  });
+
+  it('rejects unknown placements, out-of-bounds movement and edits affecting locked music', () => {
+    const original = projectFixture();
+    expect(() =>
+      applyProjectEdit(original, {
+        type: 'delete-clip',
+        expectedRevision: 0,
+        clipId: 'clip-a',
+      }),
+    ).toThrow(/locked notes/);
+    const unlocked = {
+      ...original,
+      patterns: original.patterns.map((pattern) => ({
+        ...pattern,
+        notes: pattern.notes.map((note) => ({ ...note, locked: false })),
+      })),
+    };
+    const placement = {
+      trackId: 'track-a',
+      startTick: 1800,
+      durationTicks: 480,
+      repeat: false,
+      transpose: 0,
+    };
+    expect(() =>
+      applyProjectEdit(unlocked, {
+        type: 'update-clip',
+        expectedRevision: 0,
+        clipId: 'clip-a',
+        placement,
+      }),
+    ).toThrow(/clip duration/);
+    const locked = applyProjectEdit(unlocked, {
+      type: 'set-track-lock',
+      expectedRevision: 0,
+      trackId: 'track-b',
+      locked: true,
+    });
+    expect(() =>
+      applyProjectEdit(locked, {
+        type: 'update-clip',
+        expectedRevision: 1,
+        clipId: 'clip-a',
+        placement: { ...placement, trackId: 'track-b' },
+      }),
+    ).toThrow(/locked track/);
+    expect(() =>
+      applyProjectEdit(locked, {
+        type: 'add-clip',
+        expectedRevision: 1,
+        clip: { ...original.clips[1], id: 'blocked-clip' },
+      }),
+    ).toThrow(/locked track/);
+    expect(() =>
+      applyProjectEdit(unlocked, {
+        type: 'add-clip',
+        expectedRevision: 0,
+        clip: { ...original.clips[1], id: 'missing-pattern', patternId: 'unknown' },
+      }),
+    ).toThrow(/clip reference/);
+    expect(original.clips[0].startTick).toBe(240);
+  });
+
+  it('updates and removes section chord references without modifying existing notes', () => {
+    const fixture = projectFixture();
+    const original = {
+      ...fixture,
+      sections: [
+        ...fixture.sections,
+        { ...fixture.sections[0], id: 'section-b', startTick: 960, chordIds: [] },
+      ],
+    };
+    const chord = { ...original.harmony[0], id: 'second-chord', startTick: 480 };
+    const added = applyProjectEdit(original, {
+      type: 'add-chord',
+      expectedRevision: 0,
+      chord,
+      sectionId: 'section-a',
+    });
+    expect(added.sections[0].chordIds).toEqual(['chord-a', chord.id]);
+    const moved = applyProjectEdit(added, {
+      type: 'update-chord',
+      expectedRevision: 1,
+      chord: { ...chord, startTick: 960, quality: 'major', inversion: 1 },
+    });
+    expect(moved.sections.map(({ chordIds }) => chordIds)).toEqual([['chord-a'], [chord.id]]);
+    const removed = applyProjectEdit(moved, {
+      type: 'delete-chord',
+      expectedRevision: 2,
+      chordId: chord.id,
+    });
+    expect(removed.sections.map(({ chordIds }) => chordIds)).toEqual([['chord-a'], []]);
+    expect(exportMidi(removed)).toEqual(exportMidi(original));
+  });
+});
