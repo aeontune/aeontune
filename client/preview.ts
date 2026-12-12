@@ -11,9 +11,12 @@ export async function playExcerpt(song: CompiledArrangement): Promise<() => void
     const master = context.createGain();
     master.gain.value = 0.17;
     master.connect(context.destination);
+    let scheduledNotes = 0;
     for (const track of song.tracks) {
       for (const note of track.notes) {
         if (note.tick < from || note.tick >= to) continue;
+        scheduledNotes++;
+        if (scheduledNotes > 2048) throw new Error('Too many notes for browser audition.');
         const oscillator = context.createOscillator();
         const gain = context.createGain();
         const when = start + (note.tick - from) * secondsPerTick;

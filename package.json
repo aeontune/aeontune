@@ -1,6 +1,6 @@
 {
   "name": "aeontune",
-  "version": "0.1.27",
+  "version": "0.1.28",
   "private": true,
   "type": "module",
   "engines": {
@@ -45,6 +45,7 @@
     "@vitejs/plugin-react": "6.3.0",
     "concurrently": "10.0.7",
     "eslint": "9.39.5",
+    "fake-indexeddb": "6.2.9",
     "globals": "17.14.0",
     "prettier": "3.10.1",
     "tsx": "^4.20.6",

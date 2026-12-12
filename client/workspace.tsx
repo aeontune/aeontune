@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { UserAccess } from '../server/access.js';
 import { accountRequest, AccountPanel, AdministrationPanel } from './account.js';
+import { Studio } from './studio.js';
 
 type WorkspacePage = 'home' | 'account' | 'administration';
 
@@ -66,12 +67,9 @@ export function Workspace({
           </a>
         ))}
       </nav>
-      {page === 'home' && (
-        <section>
-          <h2>Home</h2>
-          <p>The composition workspace is in development.</p>
-        </section>
-      )}
+      <div hidden={page !== 'home'}>
+        <Studio subject={user.subject} />
+      </div>
       {page === 'account' && (
         <AccountPanel
           email={user.email}
