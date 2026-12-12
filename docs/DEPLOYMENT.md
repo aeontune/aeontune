@@ -130,3 +130,5 @@ References: https://render.com/docs/deploys , https://render.com/docs/environmen
 
 
 The post-deploy API smoke checks verify health, version, the signed-out session and the disabled AI gate at the service's verified custom domain. If Google sign-in is enabled on the test workspace, they verify the expected preview route, the API-only root and the initial Google redirect without following it. Hosted Google sessions and administrator grants require the invited-user acceptance test. The Pages workflow verifies the production commit marker, HTML and browser bundle after publishing.
+
+<!-- Temporary comment-only preview smoke test. -->
