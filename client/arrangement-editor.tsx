@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import type { Clip, Pattern, Project, ProjectTrack } from '../shared/project.js';
 import { barPosition, editorId, PageButtons, readNumber } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
+import { TimingFields, useEditorTiming } from './editor-timing.js';
 
 const BARS_PER_PAGE = 8;
 const TRACKS_PER_PAGE = 8;
@@ -38,7 +39,7 @@ function Timeline({
 }: {
   project: Project;
   clipId: string | undefined;
-  select: (clipId: string) => void;
+  select: (clipId: string, trackId?: string) => void;
 }) {
   const [barPage, setBarPage] = useState(0);
   const [trackPage, setTrackPage] = useState(0);
@@ -196,11 +197,13 @@ function ClipForm({
   clip?: Clip;
   trackId: string;
   edit: EditProject;
-  select: (clipId: string) => void;
+  select: (clipId: string, trackId?: string) => void;
 }) {
   const [patternId, setPatternId] = useState(clip?.patternId ?? '');
-  const [duration, setDuration] = useState(
+  const timing = useEditorTiming(
+    clip?.startTick ?? 0,
     clip?.durationTicks ?? Math.min(project.ppq * 4, project.durationTicks),
+    project.ppq,
   );
   const selectedPattern = project.patterns.find(({ id }) => id === patternId);
   const protectedClip =
@@ -213,8 +216,8 @@ function ClipForm({
     const data = new FormData(event.currentTarget);
     const placement = {
       trackId: String(data.get('track')),
-      startTick: readNumber(data, 'start'),
-      durationTicks: readNumber(data, 'duration'),
+      startTick: timing.startTick,
+      durationTicks: timing.durationTicks,
       transpose: readNumber(data, 'transpose'),
       repeat: data.has('repeat'),
     };
@@ -230,7 +233,7 @@ function ClipForm({
           notes: [],
         };
     const next = { ...placement, id: editorId('clip'), patternId: pattern?.id ?? patternId };
-    if (edit({ type: 'add-clip', clip: next, pattern })) select(next.id);
+    if (edit({ type: 'add-clip', clip: next, pattern })) select(next.id, next.trackId);
   }
 
   return (
@@ -260,7 +263,8 @@ function ClipForm({
                   const next = event.target.value;
                   setPatternId(next);
                   const pattern = project.patterns.find(({ id }) => id === next);
-                  if (pattern) setDuration(Math.min(pattern.lengthTicks, project.durationTicks));
+                  if (pattern)
+                    timing.setDurationTicks(Math.min(pattern.lengthTicks, project.durationTicks));
                 }}
               >
                 <option value="">New empty pattern</option>
@@ -272,29 +276,6 @@ function ClipForm({
               </select>
             </label>
           )}
-          <label>
-            Start tick
-            <input
-              name="start"
-              type="number"
-              required
-              min={0}
-              max={project.durationTicks - 1}
-              defaultValue={clip?.startTick ?? 0}
-            />
-          </label>
-          <label>
-            Duration (ticks)
-            <input
-              name="duration"
-              type="number"
-              required
-              min={1}
-              max={project.durationTicks}
-              value={Number.isNaN(duration) ? '' : duration}
-              onChange={(event) => setDuration(event.target.valueAsNumber)}
-            />
-          </label>
           <label>
             Transpose (semitones)
             <input
@@ -310,6 +291,29 @@ function ClipForm({
             <input type="checkbox" name="repeat" defaultChecked={clip?.repeat} /> Repeat pattern
           </label>
         </div>
+        <TimingFields timing={timing} limit={project.durationTicks} />
+        {clip && (
+          <div
+            className="editor-actions editor-nudges"
+            role="group"
+            aria-label="Move clip by one bar"
+          >
+            {[-1, 1].map((direction) => {
+              const start = timing.startTick + direction * project.ppq * 4;
+              return (
+                <button
+                  key={direction}
+                  type="button"
+                  className="editor-secondary"
+                  disabled={!(start >= 0 && start + timing.durationTicks <= project.durationTicks)}
+                  onClick={() => timing.setStartTicks(start)}
+                >
+                  {direction < 0 ? 'Earlier by one bar' : 'Later by one bar'}
+                </button>
+              );
+            })}
+          </div>
+        )}
         <div className="editor-actions">
           <button type="submit">{clip ? 'Update clip' : 'Place clip'}</button>
           {clip && (
@@ -343,23 +347,28 @@ export function ArrangementEditor({
   trackId,
   edit,
   select,
-  openPiano,
+  openNotes,
+  editLabel,
 }: {
   project: Project;
   clip?: Clip;
   trackId: string;
   edit: EditProject;
-  select: (clipId: string) => void;
-  openPiano: () => void;
+  select: (clipId: string, trackId?: string) => void;
+  openNotes: () => void;
+  editLabel: string;
 }) {
   return (
     <div className="editor-stack">
+      {clip && (
+        <button type="button" onClick={openNotes}>
+          {editLabel}
+        </button>
+      )}
       <Timeline project={project} clipId={clip?.id} select={select} />
       {project.tracks.length > 0 && (
         <>
-          <p>
-            One bar is {project.ppq * 4} ticks. Placing an existing pattern creates a shared clip.
-          </p>
+          <p>Placing an existing pattern creates a shared clip.</p>
           <div className="editor-panel">
             <ClipForm
               key={`new-${trackId}`}
@@ -379,9 +388,6 @@ export function ArrangementEditor({
                 edit={edit}
                 select={select}
               />
-              <button type="button" onClick={openPiano}>
-                Open in piano roll
-              </button>
             </div>
           )}
         </>
