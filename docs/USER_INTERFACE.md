@@ -10,6 +10,10 @@ The public site and studio use Vector ([#64](https://github.com/aeontune/aeontun
 
 On wide screens, project files and composition controls sit alongside the arrangement. On narrow screens, the same controls stack, and the arrangement and note grids scroll inside the editor.
 
+## Homepage teaser
+
+The public page pairs a generated light product photograph of a DJ controller and laptop with an actual AeonTune screenshot. The screenshot shows the offline Afterglow demo arrangement. It contains no account or private project data and opens at full size from the teaser. The layout preserves both devices on mobile and distinguishes current MIDI tools from planned AI assistance.
+
 ## Steps logo
 
 Steps is a five-square mark based on a tracker pattern. Use the lavender-and-teal version for the site and studio headers and small icons. The near-black version suits single-color use, and the near-white reversed version suits dark backgrounds. All versions have transparent backgrounds. The outlined wordmark uses Space Grotesk.
