@@ -439,3 +439,8 @@ a {
 .editor-scroll {
   scroll-padding-inline: 132px 8px;
 }
+
+.editor-heading {
+  margin: 0;
+  scroll-margin-block: 12px;
+}

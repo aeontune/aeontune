@@ -343,12 +343,14 @@ export function ArrangementEditor({
   trackId,
   edit,
   select,
+  openPiano,
 }: {
   project: Project;
   clip?: Clip;
   trackId: string;
   edit: EditProject;
   select: (clipId: string) => void;
+  openPiano: () => void;
 }) {
   return (
     <div className="editor-stack">
@@ -368,7 +370,7 @@ export function ArrangementEditor({
             />
           </div>
           {clip && (
-            <div className="editor-panel">
+            <div className="editor-panel editor-stack">
               <ClipForm
                 key={`${clip.id}-${project.revisionId}`}
                 project={project}
@@ -377,6 +379,9 @@ export function ArrangementEditor({
                 edit={edit}
                 select={select}
               />
+              <button type="button" onClick={openPiano}>
+                Open in piano roll
+              </button>
             </div>
           )}
         </>
