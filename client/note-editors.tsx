@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { NoteChange, NoteFields } from '../shared/project-edits.js';
 import type { Clip, Pattern, ProjectNote, ProjectTrack } from '../shared/project.js';
 import { editorId, navigateGrid, PageButtons, pitchName, readNumber } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
+import { TimingFields, useEditorTiming } from './editor-timing.js';
 
 const STEPS = 16;
 const DRUMS = new Map([
@@ -56,48 +57,80 @@ function StepGrid({
   disabled?: boolean;
 }) {
   const [focus, setFocus] = useState({ row: 0, step: 0 });
+  const scrollRegion = useRef<HTMLDivElement>(null);
+
+  function showBeat(beat: number) {
+    const region = scrollRegion.current;
+    const first = region?.querySelector('[data-row="0"][data-step="0"]');
+    const target = region?.querySelector(`[data-row="0"][data-step="${beat * 4}"]`);
+    if (region && first && target) {
+      region.scrollLeft = target.getBoundingClientRect().left - first.getBoundingClientRect().left;
+    }
+  }
+
   return (
-    <div className="editor-scroll" role="region" aria-label={label} onKeyDown={navigateGrid}>
-      <div className="step-grid" role="group" aria-label={label}>
-        <div className="step-row" aria-hidden="true">
-          <span>Pitch</span>
-          {Array.from({ length: STEPS }, (_, i) => (
-            <span key={i}>{i % 4 === 0 ? i + 1 : '·'}</span>
+    <div className="editor-stack">
+      <div className="editor-actions beat-jump" role="group" aria-label="Show a beat in the grid">
+        {[0, 1, 2, 3].map((beat) => (
+          <button
+            key={beat}
+            type="button"
+            className="editor-secondary"
+            disabled={from + beat * 4 * stepSize >= length}
+            onClick={() => showBeat(beat)}
+          >
+            Beat {beat + 1}
+          </button>
+        ))}
+      </div>
+      <div
+        ref={scrollRegion}
+        className="editor-scroll step-scroll"
+        role="region"
+        aria-label={label}
+        onKeyDown={navigateGrid}
+      >
+        <div className="step-grid" role="group" aria-label={label}>
+          <div className="step-row" aria-hidden="true">
+            <span>Pitch</span>
+            {Array.from({ length: STEPS }, (_, i) => (
+              <span key={i}>{i % 4 === 0 ? i / 4 + 1 : '·'}</span>
+            ))}
+          </div>
+          {rows.map(({ pitch, name }, row) => (
+            <div className="step-row" key={pitch}>
+              <span className="step-name">{name}</span>
+              {Array.from({ length: STEPS }, (_, step) => {
+                const { active, sustained, locked, selected } = cell(pitch, step);
+                const outside = from + step * stepSize >= length;
+                return (
+                  <button
+                    key={step}
+                    type="button"
+                    className={step % 4 === 0 ? 'beat-start' : undefined}
+                    aria-label={`${name}, step ${step + 1}${locked ? ', locked' : ''}`}
+                    aria-pressed={active}
+                    aria-disabled={disabled || outside || undefined}
+                    data-row={row}
+                    data-step={step}
+                    data-sustained={sustained || undefined}
+                    data-selected={selected || undefined}
+                    data-locked={locked || undefined}
+                    tabIndex={
+                      Math.min(focus.row, rows.length - 1) === row && focus.step === step ? 0 : -1
+                    }
+                    onFocus={() => setFocus({ row, step })}
+                    onClick={() => {
+                      if (!disabled && !outside) onStep(pitch, step);
+                    }}
+                  >
+                    {active ? (locked ? '◆' : '●') : sustained ? '─' : ''}
+                  </button>
+                );
+              })}
+            </div>
           ))}
         </div>
-        {rows.map(({ pitch, name }, row) => (
-          <div className="step-row" key={pitch}>
-            <span className="step-name">{name}</span>
-            {Array.from({ length: STEPS }, (_, step) => {
-              const { active, sustained, locked, selected } = cell(pitch, step);
-              const outside = from + step * stepSize >= length;
-              return (
-                <button
-                  key={step}
-                  type="button"
-                  className={step % 4 === 0 ? 'beat-start' : undefined}
-                  aria-label={`${name}, step ${step + 1}${locked ? ', locked' : ''}`}
-                  aria-pressed={active}
-                  aria-disabled={disabled || outside || undefined}
-                  data-row={row}
-                  data-step={step}
-                  data-sustained={sustained || undefined}
-                  data-selected={selected || undefined}
-                  data-locked={locked || undefined}
-                  tabIndex={
-                    Math.min(focus.row, rows.length - 1) === row && focus.step === step ? 0 : -1
-                  }
-                  onFocus={() => setFocus({ row, step })}
-                  onClick={() => {
-                    if (!disabled && !outside) onStep(pitch, step);
-                  }}
-                >
-                  {active ? (locked ? '◆' : '●') : sustained ? '─' : ''}
-                </button>
-              );
-            })}
-          </div>
-        ))}
       </div>
     </div>
   );
@@ -106,6 +139,7 @@ function StepGrid({
 function NoteForm({
   note,
   length,
+  ppq,
   defaults,
   disabled,
   onSave,
@@ -114,6 +148,7 @@ function NoteForm({
 }: {
   note?: ProjectNote;
   length: number;
+  ppq: number;
   defaults: NoteFields;
   disabled: boolean;
   onSave: (fields: NoteFields) => void;
@@ -121,13 +156,14 @@ function NoteForm({
   onLock: () => void;
 }) {
   const values = note ?? defaults;
+  const timing = useEditorTiming(values.startTick, values.durationTicks, ppq);
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     onSave({
       pitch: readNumber(data, 'pitch'),
-      startTick: readNumber(data, 'start'),
-      durationTicks: readNumber(data, 'duration'),
+      startTick: timing.startTick,
+      durationTicks: timing.durationTicks,
       velocity: readNumber(data, 'velocity'),
     });
   }
@@ -150,30 +186,6 @@ function NoteForm({
             />
           </label>
           <label>
-            Note start tick
-            <input
-              name="start"
-              type="number"
-              min={0}
-              max={length - 1}
-              required
-              defaultValue={values.startTick}
-              disabled={note?.locked}
-            />
-          </label>
-          <label>
-            Note duration (ticks)
-            <input
-              name="duration"
-              type="number"
-              min={1}
-              max={length}
-              required
-              defaultValue={values.durationTicks}
-              disabled={note?.locked}
-            />
-          </label>
-          <label>
             Velocity
             <input
               name="velocity"
@@ -186,6 +198,7 @@ function NoteForm({
             />
           </label>
         </div>
+        <TimingFields timing={timing} limit={length} note disabled={note?.locked} />
         <div className="editor-actions">
           <button type="submit" disabled={note?.locked}>
             {note ? 'Update note' : 'Add note'}
@@ -207,10 +220,14 @@ function NoteForm({
 }
 
 export function PianoRoll({ clip, track, pattern, ppq, edit }: PatternEditorProps) {
-  const [bar, setBar] = useState(0);
-  const [octave, setOctave] = useState(Math.floor((pattern.notes[0]?.pitch ?? 60) / 12));
-  const [selectedId, setSelectedId] = useState<string>();
+  const firstNote = pattern.notes.reduce<ProjectNote | undefined>(
+    (first, item) => (!first || item.startTick < first.startTick ? item : first),
+    undefined,
+  );
   const barLength = ppq * 4;
+  const [bar, setBar] = useState(() => Math.floor((firstNote?.startTick ?? 0) / barLength));
+  const [octave, setOctave] = useState(() => Math.floor((firstNote?.pitch ?? 60) / 12));
+  const [selectedId, setSelectedId] = useState<string>();
   const bars = Math.ceil(pattern.lengthTicks / barLength);
   const page = Math.min(bar, bars - 1);
   const from = page * barLength;
@@ -246,7 +263,13 @@ export function PianoRoll({ clip, track, pattern, ppq, edit }: PatternEditorProp
   function modify(change: NoteChange) {
     const index = pattern.notes.findIndex(({ id }) => id === selectedId);
     const next = applyNotes(edit, clip, [change]);
-    if (next) setSelectedId(change.type === 'delete' ? undefined : next.notes[index]?.id);
+    if (!next) return;
+    const updated = change.type === 'delete' ? undefined : next.notes[index];
+    setSelectedId(updated?.id);
+    if (change.type === 'update' && updated) {
+      setBar(Math.floor(updated.startTick / barLength));
+      setOctave(Math.floor(updated.pitch / 12));
+    }
   }
 
   function pick(pitch: number, column: number) {
@@ -287,6 +310,71 @@ export function PianoRoll({ clip, track, pattern, ppq, edit }: PatternEditorProp
           Clear note selection
         </button>
       </div>
+      {pattern.notes.length === 0 && (
+        <p>This pattern is empty. Tap or click a step to add its first note.</p>
+      )}
+      {firstNote && starts.size === 0 && held.size === 0 && (
+        <div className="editor-actions">
+          <p>There are no notes in this bar and octave.</p>
+          <button
+            type="button"
+            onClick={() => {
+              setBar(Math.floor(firstNote.startTick / barLength));
+              setOctave(Math.floor(firstNote.pitch / 12));
+            }}
+          >
+            Go to first note
+          </button>
+        </div>
+      )}
+      {note && (
+        <div
+          className="editor-actions"
+          role="group"
+          aria-label="Nudge selected note by a sixteenth"
+        >
+          {[
+            {
+              label: 'Move earlier',
+              startTick: note.startTick - step,
+              durationTicks: note.durationTicks,
+            },
+            {
+              label: 'Move later',
+              startTick: note.startTick + step,
+              durationTicks: note.durationTicks,
+            },
+            {
+              label: 'Shorten',
+              startTick: note.startTick,
+              durationTicks: note.durationTicks - step,
+            },
+            {
+              label: 'Lengthen',
+              startTick: note.startTick,
+              durationTicks: note.durationTicks + step,
+            },
+          ].map(({ label, startTick, durationTicks }) => (
+            <button
+              key={label}
+              type="button"
+              className="editor-secondary"
+              disabled={
+                track.locked ||
+                note.locked ||
+                startTick < 0 ||
+                durationTicks < 1 ||
+                startTick + durationTicks > pattern.lengthTicks
+              }
+              onClick={() =>
+                modify({ type: 'update', noteId: note.id, fields: { startTick, durationTicks } })
+              }
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       <StepGrid
         label="Piano roll grid"
         rows={pitches.map((pitch) => ({ pitch, name: pitchName(pitch) }))}
@@ -315,6 +403,7 @@ export function PianoRoll({ clip, track, pattern, ppq, edit }: PatternEditorProp
           note={note}
           disabled={track.locked}
           length={pattern.lengthTicks}
+          ppq={ppq}
           defaults={{
             pitch: firstPitch,
             startTick: from,

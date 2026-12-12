@@ -111,6 +111,7 @@ function SessionGate() {
         <h2>Sign-in required</h2>
         <p role="status">{status}</p>
         <button
+          className="google-sign-in"
           disabled={!session?.loginAvailable}
           onClick={() => window.location.assign(__API_URL__ + '/auth/google/start')}
         >
@@ -137,7 +138,10 @@ function PublicLanding({ loginAvailable }: { loginAvailable: boolean }) {
       <section aria-label="About AeonTune">
         <p>AeonTune is an electronic music composition and arrangement studio in development.</p>
         {loginAvailable ? (
-          <button onClick={() => window.location.assign(__API_URL__ + '/auth/google/start')}>
+          <button
+            className="google-sign-in"
+            onClick={() => window.location.assign(__API_URL__ + '/auth/google/start')}
+          >
             Sign in with Google
           </button>
         ) : (

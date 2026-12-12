@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Project } from '../shared/project.js';
 import { ArrangementEditor } from './arrangement-editor.js';
 import { ChordEditor } from './chord-editor.js';
 import { barPosition, editorId } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
 import { DrumSequencer, PianoRoll } from './note-editors.js';
+import type { Project } from '../shared/project.js';
 
 const VIEWS = ['Arrangement', 'Piano roll', 'Drum sequencer', 'Chords'] as const;
 
@@ -27,32 +27,42 @@ export function ProjectEditor({
 }) {
   const [view, setView] = useState<(typeof VIEWS)[number]>('Arrangement');
   const [trackId, setTrackId] = useState('');
-  const [clipId, setClipId] = useState('');
+  const [clipId, setClipId] = useState<string | null>();
   const chosenClip = project.clips.find(({ id }) => id === clipId);
   const track =
     project.tracks.find(({ id }) => id === (chosenClip?.trackId ?? trackId)) ?? project.tracks[0];
   const clips = project.clips
     .filter((clip) => clip.trackId === track?.id)
     .sort((a, b) => a.startTick - b.startTick);
-  const clip = chosenClip ?? (clipId === '' ? clips[0] : undefined);
+  const clip = chosenClip ?? (clipId === null ? undefined : clips[0]);
   const pattern = project.patterns.find(({ id }) => id === clip?.patternId);
   const shared =
     clip && project.clips.some((item) => item.id !== clip.id && item.patternId === clip.patternId);
+  const noteView = view === 'Piano roll' || view === 'Drum sequencer';
+  const drumTrack =
+    project.tracks.find(({ channel, locked }) => channel === 9 && !locked) ??
+    project.tracks.find(({ channel }) => channel === 9);
+  const trackEditor = track?.channel === 9 ? 'Drum sequencer' : 'Piano roll';
+  const editorHeading = useRef<HTMLHeadingElement>(null);
 
-  function selectClip(id: string) {
-    const next = project.clips.find((item) => item.id === id);
-    if (next) setTrackId(next.trackId);
+  useEffect(() => {
+    if (view !== 'Arrangement') editorHeading.current?.focus();
+  }, [view]);
+
+  function selectTrack(id: string) {
+    setTrackId(id);
+    setClipId(undefined);
+  }
+
+  function selectClip(id: string | null, destination?: string) {
+    const nextTrackId = destination ?? project.clips.find((item) => item.id === id)?.trackId;
+    if (nextTrackId) setTrackId(nextTrackId);
     setClipId(id);
   }
 
-  const pianoHeading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    if (view === 'Piano roll') pianoHeading.current?.focus();
-  }, [view]);
-
-  function openOrCreatePianoClip() {
+  function openOrCreateClip() {
     if (clips[0]) {
-      pianoHeading.current?.focus();
+      editorHeading.current?.focus();
       selectClip(clips[0].id);
       return;
     }
@@ -69,16 +79,73 @@ export function ProjectEditor({
       transpose: 0,
     };
     if (edit({ type: 'add-clip', clip: next, pattern })) {
-      pianoHeading.current?.focus();
-      setClipId(next.id);
+      editorHeading.current?.focus();
+      selectClip(next.id, next.trackId);
     }
+  }
+
+  function renderNoteEditor() {
+    if (view === 'Drum sequencer' && track?.channel !== 9) {
+      return (
+        <>
+          <p>Choose a track on MIDI channel 10 to program drum steps.</p>
+          <button
+            type="button"
+            onClick={() => {
+              if (drumTrack) selectTrack(drumTrack.id);
+              else setView('Arrangement');
+            }}
+          >
+            {drumTrack ? `Select ${drumTrack.name}` : 'Go to Arrangement to add a drum track'}
+          </button>
+        </>
+      );
+    }
+    if (clip && track && pattern) {
+      const Editor = view === 'Drum sequencer' ? DrumSequencer : PianoRoll;
+      return (
+        <Editor
+          key={clip.id}
+          clip={clip}
+          track={track}
+          pattern={pattern}
+          ppq={project.ppq}
+          edit={edit}
+        />
+      );
+    }
+    if (!track || (!clips.length && track.locked)) {
+      return (
+        <p>
+          {track
+            ? 'Unlock this track or choose an unlocked track to create a clip.'
+            : 'Add a track in Arrangement to create a clip.'}
+        </p>
+      );
+    }
+    return (
+      <>
+        <p>
+          {clips.length > 0
+            ? 'Select a clip above to edit its notes.'
+            : `No clip on ${track.name} yet. Create a one-bar clip to start editing.`}
+        </p>
+        <button type="button" onClick={openOrCreateClip}>
+          {clips.length > 0
+            ? 'Open first clip'
+            : view === 'Drum sequencer'
+              ? 'Create clip and open drum sequencer'
+              : 'Create clip and open piano roll'}
+        </button>
+      </>
+    );
   }
 
   return (
     <fieldset className="project-editor" disabled={busy}>
       <legend>Project editor</legend>
-      <div className="editor-actions editor-toolbar">
-        <div className="editor-actions" role="group" aria-label="Editor views">
+      <div className="editor-context">
+        <div className="editor-views" role="group" aria-label="Editor views">
           {VIEWS.map((item) => (
             <button
               key={item}
@@ -90,6 +157,41 @@ export function ProjectEditor({
             </button>
           ))}
         </div>
+        <div className="editor-selection">
+          <label>
+            Track
+            <select
+              value={track?.id ?? ''}
+              disabled={!project.tracks.length}
+              onChange={(event) => selectTrack(event.target.value)}
+            >
+              {!project.tracks.length && <option value="">No tracks</option>}
+              {project.tracks.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Clip
+            <select
+              value={clip?.id ?? ''}
+              disabled={!clips.length}
+              onChange={(event) => selectClip(event.target.value || null)}
+            >
+              <option value="">No clip selected</option>
+              {clips.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {barPosition(item.startTick, project.ppq)} ·{' '}
+                  {Number((item.durationTicks / project.ppq).toFixed(2))} beats
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </div>
+      <div className="editor-actions editor-tools">
         <div className="editor-actions" role="group" aria-label="Project history">
           <button type="button" disabled={!undo} onClick={undo}>
             Undo
@@ -98,38 +200,6 @@ export function ProjectEditor({
             Redo
           </button>
         </div>
-      </div>
-      <div className="fields editor-selection">
-        <label>
-          Track
-          <select
-            value={track?.id ?? ''}
-            onChange={(event) => {
-              setTrackId(event.target.value);
-              setClipId('');
-            }}
-          >
-            {project.tracks.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Clip
-          <select
-            value={clip?.id ?? ''}
-            onChange={(event) => selectClip(event.target.value || 'none')}
-          >
-            <option value="">No clip selected</option>
-            {clips.map((item) => (
-              <option key={item.id} value={item.id}>
-                {barPosition(item.startTick, project.ppq)} · {item.durationTicks} ticks
-              </option>
-            ))}
-          </select>
-        </label>
         {track && (
           <button
             type="button"
@@ -144,12 +214,12 @@ export function ProjectEditor({
             {track.locked ? 'Unlock track' : 'Lock track'}
           </button>
         )}
+        {clip && view !== 'Chords' && (
+          <button type="button" onClick={() => previewAt(clip.startTick)}>
+            Preview from clip
+          </button>
+        )}
       </div>
-      {clip && view !== 'Chords' && (
-        <button className="editor-preview" type="button" onClick={() => previewAt(clip.startTick)}>
-          Preview from clip
-        </button>
-      )}
       {shared && <p>This clip shares a pattern. Note edits affect only this clip.</p>}
       <p className="editor-status" role="status">
         {status}
@@ -161,65 +231,32 @@ export function ProjectEditor({
           trackId={track?.locked ? '' : (track?.id ?? '')}
           edit={edit}
           select={selectClip}
-          openPiano={() => setView('Piano roll')}
+          openNotes={() => setView(trackEditor)}
+          editLabel={trackEditor === 'Piano roll' ? 'Open in piano roll' : 'Open in drum sequencer'}
         />
       )}
-      {view === 'Piano roll' && (
+      {noteView && (
         <div className="editor-stack">
-          <h3 ref={pianoHeading} tabIndex={-1} className="editor-heading">
-            Piano roll
+          <h3 ref={editorHeading} tabIndex={-1} className="editor-heading">
+            {view}
           </h3>
-          {clip && track && pattern ? (
-            <PianoRoll
-              key={clip.id}
-              clip={clip}
-              track={track}
-              pattern={pattern}
-              ppq={project.ppq}
-              edit={edit}
-            />
-          ) : track && (clips.length > 0 || !track.locked) ? (
-            <>
-              <p>
-                {clips.length > 0
-                  ? 'Select a clip above to edit its notes.'
-                  : `No clip on ${track.name} yet. Create a one-bar clip to start drawing notes.`}
-              </p>
-              <button type="button" onClick={openOrCreatePianoClip}>
-                {clips.length > 0 ? 'Open first clip' : 'Create clip and open piano roll'}
-              </button>
-            </>
-          ) : (
-            <p>
-              {track
-                ? 'Unlock this track or select an unlocked track to create a clip.'
-                : 'Add a track in Arrangement to create a clip.'}
-            </p>
-          )}
+          {renderNoteEditor()}
         </div>
       )}
-      {view === 'Drum sequencer' &&
-        (clip && track && pattern ? (
-          <DrumSequencer
-            key={clip.id}
+      {view === 'Chords' && (
+        <div className="editor-stack">
+          <h3 ref={editorHeading} tabIndex={-1} className="editor-heading">
+            Chords
+          </h3>
+          <ChordEditor
+            project={project}
             clip={clip}
             track={track}
             pattern={pattern}
-            ppq={project.ppq}
             edit={edit}
+            previewAt={previewAt}
           />
-        ) : (
-          <p>Place or select a clip in Arrangement to start editing notes.</p>
-        ))}
-      {view === 'Chords' && (
-        <ChordEditor
-          project={project}
-          clip={clip}
-          track={track}
-          pattern={pattern}
-          edit={edit}
-          previewAt={previewAt}
-        />
+        </div>
       )}
     </fieldset>
   );

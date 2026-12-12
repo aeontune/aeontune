@@ -47,6 +47,9 @@ section {
   border-radius: 12px;
   padding: clamp(12px, 4vw, 20px);
 }
+.google-sign-in {
+  margin-block-end: 12px;
+}
 .tag {
   color: #b6c8ed;
   border: 1px solid #586789;
@@ -242,24 +245,6 @@ a {
   flex-wrap: wrap;
   gap: 8px;
 }
-.editor-toolbar {
-  justify-content: space-between;
-  padding: 14px 0;
-  border-block: 1px solid #394157;
-  margin-bottom: 14px;
-}
-.editor-actions button[aria-pressed='true'] {
-  color: #101624;
-  background: #b6c8ed;
-  border-color: #b6c8ed;
-}
-.editor-selection {
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  align-items: end;
-}
-.editor-selection button {
-  justify-self: start;
-}
 .editor-stack {
   display: grid;
   gap: 12px;
@@ -433,14 +418,114 @@ a {
   text-overflow: ellipsis;
   overflow: hidden;
 }
-.editor-preview {
-  margin-bottom: 12px;
-}
 .editor-scroll {
   scroll-padding-inline: 132px 8px;
 }
 
 .editor-heading {
   margin: 0;
-  scroll-margin-block: 12px;
+  scroll-margin-block: 156px 12px;
+}
+
+.editor-context {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: grid;
+  gap: 8px;
+  padding: 8px 0 10px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid #48536e;
+  background: #1a2030;
+}
+.editor-views {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.editor-views button {
+  min-width: 0;
+}
+.editor-views button[aria-pressed='true'] {
+  color: #101624;
+  background: #b6c8ed;
+  border-color: #b6c8ed;
+}
+.editor-selection {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.project-editor :is(button, input, select):focus {
+  scroll-margin-block-start: 145px;
+}
+.editor-context :is(button, select):focus {
+  scroll-margin-block-start: 6px;
+}
+.editor-tools {
+  margin-bottom: 12px;
+}
+.editor-timing {
+  margin-bottom: 12px;
+}
+.editor-timing .fields {
+  margin-bottom: 8px;
+}
+.editor-secondary {
+  background: #20283a;
+}
+.editor-nudges {
+  margin-bottom: 12px;
+}
+.beat-jump {
+  display: none;
+}
+.step-scroll {
+  max-height: 55vh;
+  scroll-padding-inline-start: 128px;
+  scroll-padding-block-start: 35px;
+}
+.step-row:first-child {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #20283a;
+}
+@media (max-width: 700px) {
+  .editor-views {
+    grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 0.78fr);
+  }
+  .editor-views button {
+    font-size: 13px;
+    padding: 5px 3px;
+  }
+  .beat-jump {
+    display: flex;
+  }
+  .step-grid {
+    min-width: max-content;
+  }
+  .step-row {
+    grid-template-columns: 80px repeat(16, 44px);
+  }
+  .step-scroll {
+    scroll-padding-inline-start: 84px;
+  }
+  .step-name {
+    padding: 5px;
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 350px) {
+  .editor-views {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .editor-heading,
+  .project-editor :is(button, input, select):focus {
+    scroll-margin-block-start: 195px;
+  }
+  .editor-context :is(button, select):focus {
+    scroll-margin-block-start: 6px;
+  }
 }

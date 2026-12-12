@@ -161,7 +161,7 @@ export function Studio({ subject }: { subject?: string }) {
       setHistory(next);
       setDirty(true);
       setFileStatus('');
-      setEditStatus('Project edited.');
+      setEditStatus('');
       return next.current;
     } catch (error) {
       setEditStatus(error instanceof Error ? error.message : 'Project edit failed.');
