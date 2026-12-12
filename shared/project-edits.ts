@@ -1,15 +1,27 @@
 import { validateProject } from './project.js';
-import type { Project, ProjectNote } from './project.js';
+import type { Clip, HarmonyEvent, Pattern, Project, ProjectNote, ProjectTrack } from './project.js';
 
-type NoteFields = Pick<ProjectNote, 'pitch' | 'velocity' | 'startTick' | 'durationTicks'>;
+export type NoteFields = Pick<ProjectNote, 'pitch' | 'velocity' | 'startTick' | 'durationTicks'>;
 
-type NoteChange =
+export type NoteChange =
   | { type: 'add'; id: string; fields: NoteFields }
   | { type: 'update'; noteId: string; fields: Partial<NoteFields> }
   | { type: 'delete'; noteId: string }
   | { type: 'set-note-lock'; noteId: string; locked: boolean };
 
-export type ProjectEdit = { expectedRevision: number } & (
+export type ClipPlacement = Pick<
+  Clip,
+  'trackId' | 'startTick' | 'durationTicks' | 'repeat' | 'transpose'
+>;
+
+export type ProjectChange =
+  | { type: 'add-track'; track: ProjectTrack }
+  | { type: 'add-clip'; clip: Clip; pattern?: Pattern }
+  | { type: 'update-clip'; clipId: string; placement: ClipPlacement }
+  | { type: 'delete-clip'; clipId: string }
+  | { type: 'add-chord'; chord: HarmonyEvent; sectionId?: string }
+  | { type: 'update-chord'; chord: HarmonyEvent }
+  | { type: 'delete-chord'; chordId: string }
   | { type: 'set-track-lock'; trackId: string; locked: boolean }
   | {
       type: 'edit-notes';
@@ -17,8 +29,9 @@ export type ProjectEdit = { expectedRevision: number } & (
       source: 'user' | 'generator';
       patternMode?: 'unique' | 'shared';
       changes: readonly NoteChange[];
-    }
-);
+    };
+
+export type ProjectEdit = { expectedRevision: number } & ProjectChange;
 
 function nextRevision(project: Project, expected: number): number {
   if (project.revisionId !== expected) throw new Error('Project revision conflict');
@@ -49,22 +62,132 @@ function idAllocator(prefix: string, used: Set<string>): () => string {
   };
 }
 
+function requireEditableTrack(project: Project, trackId: string) {
+  const track = project.tracks.find(({ id }) => id === trackId);
+  if (!track) throw new Error('Unknown track');
+  if (track.locked) throw new Error('Edit would affect a locked track');
+}
+
+function editPlacement(
+  project: Project,
+  edit: Extract<ProjectChange, { type: 'update-clip' | 'delete-clip' }>,
+) {
+  const clip = project.clips.find(({ id }) => id === edit.clipId);
+  if (!clip) throw new Error('Unknown clip');
+  requireEditableTrack(project, clip.trackId);
+  const pattern = project.patterns.find(({ id }) => id === clip.patternId)!;
+  if (pattern.notes.some(({ locked }) => locked)) throw new Error('The clip contains locked notes');
+  if (edit.type === 'delete-clip') {
+    return project.clips.filter(({ id }) => id !== clip.id);
+  }
+  const { trackId, startTick, durationTicks, repeat, transpose } = edit.placement;
+  requireEditableTrack(project, trackId);
+  return project.clips.map((item) =>
+    item.id === clip.id ? { ...clip, trackId, startTick, durationTicks, repeat, transpose } : item,
+  );
+}
+
+function editHarmony(
+  project: Project,
+  edit: Extract<ProjectChange, { type: 'add-chord' | 'update-chord' | 'delete-chord' }>,
+) {
+  if (edit.type === 'add-chord') {
+    if (edit.sectionId !== undefined && !project.sections.some(({ id }) => id === edit.sectionId)) {
+      throw new Error('Unknown section');
+    }
+    return {
+      harmony: [...project.harmony, edit.chord],
+      sections: project.sections.map((section) =>
+        section.id === edit.sectionId
+          ? { ...section, chordIds: [...section.chordIds, edit.chord.id] }
+          : section,
+      ),
+    };
+  }
+  const chordId = edit.type === 'delete-chord' ? edit.chordId : edit.chord.id;
+  if (!project.harmony.some(({ id }) => id === chordId)) throw new Error('Unknown chord');
+  if (edit.type === 'update-chord') {
+    const original = project.harmony.find(({ id }) => id === chordId)!;
+    const harmony = project.harmony.map((chord) => (chord.id === chordId ? edit.chord : chord));
+    if (
+      original.startTick === edit.chord.startTick &&
+      original.durationTicks === edit.chord.durationTicks
+    ) {
+      return { harmony };
+    }
+    const containing = project.sections.filter(
+      ({ startTick, durationTicks }) =>
+        edit.chord.startTick >= startTick &&
+        edit.chord.startTick + edit.chord.durationTicks <= startTick + durationTicks,
+    );
+    const kept = containing.filter(({ chordIds }) => chordIds.includes(chordId));
+    const sectionIds = new Set((kept.length ? kept : containing.slice(0, 1)).map(({ id }) => id));
+    return {
+      harmony,
+      sections: project.sections.map((section) => {
+        const referenced = section.chordIds.includes(chordId);
+        if (sectionIds.has(section.id)) {
+          return referenced ? section : { ...section, chordIds: [...section.chordIds, chordId] };
+        }
+        return referenced
+          ? { ...section, chordIds: section.chordIds.filter((id) => id !== chordId) }
+          : section;
+      }),
+    };
+  }
+  return {
+    harmony: project.harmony.filter(({ id }) => id !== chordId),
+    sections: project.sections.map((section) =>
+      section.chordIds.includes(chordId)
+        ? { ...section, chordIds: section.chordIds.filter((id) => id !== chordId) }
+        : section,
+    ),
+  };
+}
+
 /** Apply an edit atomically to the expected revision. A shared pattern forks by default. */
 export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
   const revisionId = nextRevision(project, edit.expectedRevision);
   const source = validateProject(project);
-  if (edit.type === 'set-track-lock') {
-    if (!source.tracks.some(({ id }) => id === edit.trackId)) throw new Error('Unknown track');
-    return validateProject({
-      ...source,
-      revisionId,
-      tracks: source.tracks.map((track) =>
-        track.id === edit.trackId ? { ...track, locked: edit.locked } : track,
-      ),
-    });
+  const revised = { ...source, revisionId };
+  switch (edit.type) {
+    case 'add-track':
+      return validateProject({ ...revised, tracks: [...source.tracks, edit.track] });
+    case 'add-clip':
+      requireEditableTrack(source, edit.clip.trackId);
+      if (edit.pattern && edit.clip.patternId !== edit.pattern.id) {
+        throw new Error('New clip must refer to the new pattern');
+      }
+      return validateProject({
+        ...revised,
+        clips: [...source.clips, edit.clip],
+        patterns: edit.pattern ? [...source.patterns, edit.pattern] : source.patterns,
+      });
+    case 'update-clip':
+    case 'delete-clip':
+      return validateProject({ ...revised, clips: editPlacement(source, edit) });
+    case 'add-chord':
+    case 'update-chord':
+    case 'delete-chord':
+      return validateProject({ ...revised, ...editHarmony(source, edit) });
+    case 'set-track-lock':
+      if (!source.tracks.some(({ id }) => id === edit.trackId)) throw new Error('Unknown track');
+      return validateProject({
+        ...revised,
+        tracks: source.tracks.map((track) =>
+          track.id === edit.trackId ? { ...track, locked: edit.locked } : track,
+        ),
+      });
+    case 'edit-notes':
+      return editNotes(revised, edit);
+    default:
+      throw new Error('Invalid project edit');
   }
+}
+
+function editNotes(source: Project, edit: Extract<ProjectChange, { type: 'edit-notes' }>): Project {
+  const { revisionId } = source;
   if (
-    edit.type !== 'edit-notes' ||
     (edit.source !== 'user' && edit.source !== 'generator') ||
     (edit.patternMode !== undefined &&
       edit.patternMode !== 'unique' &&

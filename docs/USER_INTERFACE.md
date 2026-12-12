@@ -2,8 +2,17 @@
 
 ## Current hosted workspace
 
-After signing in, use **Home** for the workspace landing page and **Account** for your email, role and sign-out. Administrators also have **Administration** for account search, grants and sign-in controls. The prototype composer remains available in local development.
+After signing in, use **Home** to open or create projects, **Account** for your email, role and sign-out, and **Administration** for authorized account management. The same studio runs offline in local development.
 
+## Manual editing
+
+- Choose **Start blank project** to write from scratch or **Generate offline** to start with an arrangement.
+- In **Arrangement**, select a track and clip in the timeline or selectors. Place a new pattern or reuse an existing one, and adjust its tick position, length, repeat and transposition. Removing a clip keeps its pattern available. Use **Add a track** for a new MIDI lane.
+- In **Piano roll**, select the pattern bar and octave. Click or tap an empty step to draw a note and a filled step to select it. Arrow keys move between steps and Enter or Space activates a step. Use the note form for exact pitch, start, duration and velocity. Click a filled step again to cycle through notes starting at the same pitch and step.
+- In **Drum sequencer**, select a MIDI channel 10 clip and toggle 16th-note hits. Use Piano roll to edit off-grid hits. **Chords** edits the progression separately from the notes. **Write chord to clip** adds a supported triad to the chosen melodic clip. Use **Preview from chord** to hear the result in context.
+- **Undo** and **Redo** cover edits to the open project. Editing notes in a shared pattern copies that pattern for the selected clip. Locks protect material against placement and note edits. Save the project in this browser or export the edited notes as MIDI.
+
+## Planned studio features
 
 Desktop-first DAW-like workspace; tablet editing and mobile audition/prompting are secondary. English UI.
 

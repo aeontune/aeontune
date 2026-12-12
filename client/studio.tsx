@@ -1,9 +1,19 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { composeProject, DEFAULT_BRIEF, GENRES } from '../shared/music.js';
 import type { Brief } from '../shared/music.js';
 import { exportMidi } from '../shared/midi.js';
 import { compileProject } from '../shared/project.js';
 import type { Project } from '../shared/project.js';
+import {
+  commitProjectEdit,
+  createProjectHistory,
+  redoProjectEdit,
+  undoProjectEdit,
+} from '../shared/project-edits.js';
+import type { ProjectHistory } from '../shared/project-edits.js';
+import { ProjectEditor } from './project-editor.js';
+import type { EditProject } from './editor-controls.js';
+import { editorId } from './editor-controls.js';
 import { playExcerpt } from './preview.js';
 import {
   createProjectLibrary,
@@ -16,8 +26,7 @@ import type { ProjectScope, SavedProject } from './project-library.js';
 const KEYS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
 function newProject(brief: Brief) {
-  const projectId = `project-${crypto.getRandomValues(new Uint32Array(4)).join('-')}`;
-  return composeProject(brief, projectId);
+  return composeProject(brief, editorId('project'));
 }
 
 function downloadFile(project: Project, extension: string, blob: Blob) {
@@ -34,9 +43,12 @@ const savedDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', time
 
 export function Studio({ subject }: { subject?: string }) {
   const [brief, setBrief] = useState<Brief>(DEFAULT_BRIEF);
-  const [project, setProject] = useState<Project | null>(() =>
-    subject === undefined ? newProject(DEFAULT_BRIEF) : null,
+  const [history, setHistory] = useState<ProjectHistory | null>(() =>
+    subject === undefined ? createProjectHistory(newProject(DEFAULT_BRIEF)) : null,
   );
+  const project = history?.current;
+  const [opened, setOpened] = useState(0);
+  const [editStatus, setEditStatus] = useState('');
   const [savedJson, setSavedJson] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saved, setSaved] = useState<SavedProject[]>([]);
@@ -95,13 +107,13 @@ export function Studio({ subject }: { subject?: string }) {
   const change = <K extends keyof Brief>(key: K, value: Brief[K]) =>
     setBrief((old) => ({ ...old, [key]: value }));
 
-  async function preview() {
+  async function preview(from?: number) {
     if (!song) return;
     stopPreview();
     const generation = playGeneration.current;
     try {
       setPlaying(true);
-      const cancel = await playExcerpt(song);
+      const cancel = await playExcerpt(song, from);
       if (playGeneration.current !== generation) {
         cancel();
         return;
@@ -133,10 +145,57 @@ export function Studio({ subject }: { subject?: string }) {
 
   function showProject(next: Project, json: string | null) {
     stopPreview();
-    setProject(next);
+    setHistory(createProjectHistory(next));
+    setOpened((value) => value + 1);
+    setEditStatus('');
     setSavedJson(json);
     setDirty(json === null);
     setStatus('');
+  }
+
+  function changeArrangement(commit: (previous: ProjectHistory) => ProjectHistory) {
+    if (!history || busy) return;
+    try {
+      const next = commit(history);
+      stopPreview();
+      setHistory(next);
+      setDirty(true);
+      setFileStatus('');
+      setEditStatus('Project edited.');
+      return next.current;
+    } catch (error) {
+      setEditStatus(error instanceof Error ? error.message : 'Project edit failed.');
+    }
+  }
+
+  const edit: EditProject = (change) =>
+    changeArrangement((previous) =>
+      commitProjectEdit(previous, { ...change, expectedRevision: previous.current.revisionId }),
+    );
+
+  function generate(blank: boolean) {
+    try {
+      const next = newProject(brief);
+      if (!confirmDiscard()) return;
+      showProject(
+        blank
+          ? {
+              ...next,
+              patterns: [],
+              clips: [],
+              harmony: [],
+              sections: next.sections.map((section) => ({ ...section, chordIds: [] })),
+            }
+          : next,
+        null,
+      );
+      setFileStatus('');
+      setStatus(
+        blank ? 'Blank arrangement created.' : 'Arrangement created. Save the project to keep it.',
+      );
+    } catch {
+      setStatus('Check the composition fields.');
+    }
   }
 
   async function fileAction(action: (signal: AbortSignal) => Promise<void>, failure: string) {
@@ -216,8 +275,6 @@ export function Studio({ subject }: { subject?: string }) {
     ? selectedId
     : (saved[0]?.projectId ?? '');
   const bar = song ? song.ppq * 4 : 0;
-  const sections = song?.sections.slice(0, 12) ?? [];
-  const tracks = song?.tracks.slice(0, 24) ?? [];
 
   return (
     <>
@@ -367,23 +424,14 @@ export function Studio({ subject }: { subject?: string }) {
             </select>
           </label>
         </div>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => {
-            try {
-              const next = newProject(brief);
-              if (!confirmDiscard()) return;
-              showProject(next, null);
-              setFileStatus('');
-              setStatus('Arrangement created. Save the project to keep it.');
-            } catch {
-              setStatus('Check the composition fields.');
-            }
-          }}
-        >
-          Generate offline
-        </button>
+        <div className="editor-actions">
+          <button type="button" disabled={busy} onClick={() => generate(false)}>
+            Generate offline
+          </button>
+          <button type="button" disabled={busy} onClick={() => generate(true)}>
+            Start blank project
+          </button>
+        </div>
         <p role="status">{status}</p>
       </section>
       {project && song && (
@@ -413,46 +461,26 @@ export function Studio({ subject }: { subject?: string }) {
               </button>
             </div>
           </div>
-          <div
-            className="timeline"
-            role="table"
-            aria-label="Arrangement"
-            style={{
-              gridTemplateColumns: sections.length
-                ? `minmax(100px, 1fr) repeat(${sections.length}, minmax(90px, 2fr))`
-                : 'minmax(100px, 1fr)',
-            }}
-          >
-            <div className="cell heading">Track</div>
-            {sections.map((s) => (
-              <div className="cell heading" key={s.id}>
-                {s.name}
-                <small>Bar {s.tick / bar + 1}</small>
-              </div>
-            ))}
-            {tracks.map((t, i) => (
-              <React.Fragment key={t.id}>
-                <div className="cell track">{t.name}</div>
-                {sections.map((s) => {
-                  const count = t.notes.filter(
-                    (n) => n.tick >= s.tick && n.tick < s.tick + s.duration,
-                  ).length;
-                  return (
-                    <div key={s.id} className="cell">
-                      <div className={count ? 'clip color-' + (i % 6) : 'empty'}>
-                        {count ? count + ' notes' : '—'}
-                      </div>
-                    </div>
-                  );
-                })}
-              </React.Fragment>
-            ))}
-          </div>
-          {(tracks.length < song.tracks.length || sections.length < song.sections.length) && (
-            <p className="muted">
-              Showing the first {tracks.length} tracks and {sections.length} sections.
-            </p>
-          )}
+          <ProjectEditor
+            key={opened}
+            project={project}
+            edit={edit}
+            previewAt={(tick) => void preview(tick)}
+            undo={
+              history?.past.length
+                ? () =>
+                    changeArrangement((value) => undoProjectEdit(value, value.current.revisionId))
+                : undefined
+            }
+            redo={
+              history?.future.length
+                ? () =>
+                    changeArrangement((value) => redoProjectEdit(value, value.current.revisionId))
+                : undefined
+            }
+            status={editStatus}
+            busy={busy}
+          />
         </section>
       )}
     </>
