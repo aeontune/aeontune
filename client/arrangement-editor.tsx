@@ -124,6 +124,7 @@ function Timeline({
                           key={item.id}
                           type="button"
                           className="lane-clip"
+                          data-track-kind={track.channel === 9 ? 'drums' : 'melody'}
                           style={style}
                           aria-pressed={clipId === item.id}
                           aria-label={`Select ${track.name} clip at ${barPosition(item.startTick, project.ppq)}`}
