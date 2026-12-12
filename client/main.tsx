@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { BrandHeading } from './brand-heading.js';
 import { Studio } from './studio.js';
 import { accountRequest } from './account.js';
 import { Workspace } from './workspace.js';
@@ -106,7 +107,7 @@ function Landing({ loginAvailable, status }: { loginAvailable: boolean; status: 
   return (
     <main className="landing">
       <header className="workspace-header">
-        <h1>AeonTune</h1>
+        <BrandHeading />
         <span className="tag" title={__BUILD_SHA__ || undefined}>
           {__BUILD_VERSION__}
         </span>
@@ -174,7 +175,7 @@ root.render(
   import.meta.env.DEV ? (
     <main>
       <header className="workspace-header">
-        <h1>AeonTune</h1>
+        <BrandHeading />
         <span className="tag" title={__BUILD_SHA__ || undefined}>
           {__BUILD_VERSION__}
         </span>

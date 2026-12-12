@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.32 – 2026-12-12
+
+### Added
+
+- Use the approved Steps mark in lavender and teal in the site and studio headers and as the favicon.
+- Include outlined SVG masters for the Steps mark, AeonTune wordmark and combined logo, with monochrome and reversed versions.
+
 ## 0.1.31 – 2026-12-12
 
 ### Changed

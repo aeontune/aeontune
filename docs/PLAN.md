@@ -28,7 +28,7 @@ Google sign-in is required for the hosted workspace. Non-AI features are availab
 
 ## Visual identity
 
-Apply the selected Vector direction across the public site and studio ([#64](https://github.com/aeontune/aeontune/issues/64)). Explore homepage teaser photography and graphics separately ([#65](https://github.com/aeontune/aeontune/issues/65)), followed by the mark and wordmark ([#66](https://github.com/aeontune/aeontune/issues/66)).
+Apply the selected Vector direction across the public site and studio ([#64](https://github.com/aeontune/aeontune/issues/64)). Explore homepage teaser photography and graphics separately ([#65](https://github.com/aeontune/aeontune/issues/65)), using the approved Steps mark and wordmark ([#66](https://github.com/aeontune/aeontune/issues/66)).
 
 ## Later
 
