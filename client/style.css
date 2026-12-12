@@ -47,6 +47,9 @@ section {
   border-radius: 12px;
   padding: clamp(12px, 4vw, 20px);
 }
+.google-sign-in {
+  margin-block-end: 12px;
+}
 .tag {
   color: #b6c8ed;
   border: 1px solid #586789;
