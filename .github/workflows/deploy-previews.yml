@@ -69,20 +69,19 @@ jobs:
           echo "Pages did not publish the expected preview set."
           exit 1
 
-  record-previews:
+  update-preview-comments:
     needs: publish
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      deployments: write
       pull-requests: write
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.publish.outputs.sha }}
           persist-credentials: false
-      - name: Record published preview deployments and update PR comments
+      - name: Update PR preview comments
         env:
           GH_TOKEN: ${{ github.token }}
           PUBLISHED_PREVIEWS: ${{ needs.publish.outputs.previews }}
-        run: python3 tools/record-preview-deployments.py
+        run: python3 tools/reconcile-preview-comments.py

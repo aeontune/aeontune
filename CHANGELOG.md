@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.26 – 2026-12-11
+
+### Changed
+
+- Publish PR preview links and test requirements through managed comments without creating per-PR GitHub Deployments or environments.
+
 ## 0.1.25 – 2026-12-11
 
 ### Changed
