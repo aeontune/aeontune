@@ -15,4 +15,4 @@ IDs are stable and unique across entities. The runtime validates schema version,
 
 The offline composer creates patterns and clips directly from the realized arrangement. `compileProject` expands clips to absolute notes for browser playback and MIDI export. Mixer metadata is stored for future playback controls. The MIDI exporter preserves the existing full-song output. Regression tests compare the exported bytes across every Foundation genre and multiple section lengths.
 
-Project file controls and persistence are tracked in [#40](https://github.com/aeontune/aeontune/issues/40). Manual editors are tracked in [#42](https://github.com/aeontune/aeontune/issues/42). Sample assets and audio or vocal clips remain future schema work.
+See [Save and exchange projects](FOUNDATION.md#save-and-exchange-projects) for the browser library and file workflow. Manual editors are tracked in [#42](https://github.com/aeontune/aeontune/issues/42). Sample assets and audio or vocal clips remain future schema work.

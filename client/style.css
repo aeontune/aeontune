@@ -113,13 +113,6 @@ textarea:focus-visible {
   outline: 2px solid #b6c8ed;
   outline-offset: 2px;
 }
-.ai {
-  display: grid;
-  gap: 10px;
-  margin-top: 18px;
-  border-top: 1px solid #333a50;
-  padding-top: 15px;
-}
 .timeline {
   display: grid;
   gap: 4px;
@@ -248,4 +241,31 @@ a {
 }
 .admin-accounts .actions {
   flex-wrap: wrap;
+}
+
+.project-file-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.project-open {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+  margin-top: 16px;
+}
+.project-file-status {
+  margin: 12px 0 0;
+}
+.project-file-status:empty {
+  margin: 0;
+}
+@media (max-width: 480px) {
+  .project-open {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .project-open button {
+    justify-self: start;
+  }
 }

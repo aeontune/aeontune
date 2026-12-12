@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.28 – 2026-12-12
+
+### Added
+
+- Open the offline composer in the signed-in workspace. Save and reopen projects in browser storage scoped to each account.
+- Import and export validated native project JSON, preserving project identity, revisions and locks.
+
 ## 0.1.27 – 2026-12-12
 
 ### Added

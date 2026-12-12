@@ -2,7 +2,7 @@
 
 AI-assisted composition and arrangement for electronic music. Create a song from a prompt, edit individual notes and patterns, refine the arrangement with AI, audition it in the browser, and export MIDI to a DAW.
 
-**Status:** The production website is a public landing page. Invited testers can sign in to a reviewed development preview. Production sign-in and live AI are disabled. AeonTune is a working name pending trademark clearance.
+**Status:** Production supports Google sign-in. Invited testers can sign in to the active development preview. The signed-in workspace offers deterministic composition, browser project storage and MIDI export. Live AI is disabled. AeonTune is a working name pending trademark clearance.
 
 ## Scope
 
@@ -27,7 +27,7 @@ Use Node 22 and npm 10. See [Foundation setup and limitations](docs/FOUNDATION.m
 
 ## Beta access and security
 
-The hosted workspace will require Google sign-in. All authenticated users may use non-AI features; AI operations are restricted to owner-approved beta testers. Live AI is disabled until the security release gate in [SECURITY.md](docs/SECURITY.md) is met. The current offline prototype is for local development, not a public beta.
+The hosted workspace requires Google sign-in. All authenticated users may use non-AI features; AI operations are restricted to owner-approved beta testers. Live AI is disabled until the security release gate in [SECURITY.md](docs/SECURITY.md) is met.
 
 ## Documentation
 
