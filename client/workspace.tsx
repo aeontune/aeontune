@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { UserAccess } from '../server/access.js';
 import { accountRequest, AccountPanel, AdministrationPanel } from './account.js';
+import { BrandHeading } from './brand-heading.js';
 import { Studio } from './studio.js';
 
 type WorkspacePage = 'home' | 'account' | 'administration';
@@ -51,7 +52,7 @@ export function Workspace({
   return (
     <main className="workspace">
       <header className="workspace-header workspace-topbar">
-        <h1>AeonTune</h1>
+        <BrandHeading />
         <nav className="workspace-nav" aria-label="Workspace">
           {items.map((item) => (
             <a

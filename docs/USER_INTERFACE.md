@@ -10,6 +10,16 @@ The public site and studio use Vector ([#64](https://github.com/aeontune/aeontun
 
 On wide screens, project files and composition controls sit alongside the arrangement. On narrow screens, the same controls stack, and the arrangement and note grids scroll inside the editor.
 
+## Steps logo
+
+Steps is a five-square mark based on a tracker pattern. Use the lavender-and-teal version for the site and studio headers and small icons. The near-black version suits single-color use, and the near-white reversed version suits dark backgrounds. All versions have transparent backgrounds. The outlined wordmark uses Space Grotesk.
+
+| Asset | Vector colors | Monochrome | Reversed |
+| --- | --- | --- | --- |
+| Combined logo | [SVG](../client/brand/aeontune.svg) | [SVG](../client/brand/aeontune-monochrome.svg) | [SVG](../client/brand/aeontune-reversed.svg) |
+| Mark and favicon | [SVG](../client/brand/steps.svg) | [SVG](../client/brand/steps-monochrome.svg) | [SVG](../client/brand/steps-reversed.svg) |
+| Wordmark | — | [SVG](../client/brand/wordmark.svg) | [SVG](../client/brand/wordmark-reversed.svg) |
+
 ## Manual editing
 
 - Choose **Start blank project** to write from scratch or **Generate offline** to start with an arrangement.
