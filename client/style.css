@@ -1,8 +1,134 @@
+/*!
+Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"
+Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+*/
+@font-face {
+  font-family: 'Space Grotesk';
+  src: url('./fonts/space-grotesk.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('./fonts/ibm-plex-sans.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+}
 :root {
-  font-family: system-ui, sans-serif;
-  color: #e6e9f2;
-  background: #10131d;
-  color-scheme: dark;
+  --ink: #151721;
+  --quiet: #505462;
+  --page: #e1e5ed;
+  --surface: #f5f6fa;
+  --field: #fff;
+  --inset: #eceff5;
+  --ruler: #e4e8f0;
+  --line: #a4acbd;
+  --grid: #cad0dd;
+  --control: #747988;
+  --lavender: #c5b7ed;
+  --teal: #a8d7ce;
+  --focus: #5335ad;
+  --link: #45308b;
+  --heading: 'Space Grotesk', system-ui, sans-serif;
+  --body: 'IBM Plex Sans', system-ui, sans-serif;
+  font-family: var(--body);
+  color: var(--ink);
+  background: var(--page);
+  color-scheme: light;
 }
 * {
   box-sizing: border-box;
@@ -11,7 +137,7 @@ body {
   margin: 0;
 }
 main {
-  max-width: 1200px;
+  max-width: 1440px;
   margin: auto;
   padding: clamp(12px, 4vw, 24px);
 }
@@ -29,33 +155,46 @@ h2,
 p {
   margin: 0 0 12px;
 }
+h1,
+h2,
+h3 {
+  font-family: var(--heading);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
 h1 {
-  font-size: 32px;
-  letter-spacing: 0.04em;
+  font-size: 30px;
 }
 h2 {
-  font-size: 19px;
+  font-size: 22px;
+}
+h3 {
+  font-size: 17px;
 }
 p {
-  color: #aab4ca;
+  color: var(--quiet);
   font-size: 14px;
+  line-height: 1.5;
 }
 section {
   margin-top: 20px;
-  border: 1px solid #333a50;
-  background: #1a2030;
-  border-radius: 12px;
-  padding: clamp(12px, 4vw, 20px);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 18px;
+  padding: clamp(12px, 3vw, 20px);
 }
 .google-sign-in {
   margin-block-end: 12px;
 }
 .tag {
-  color: #b6c8ed;
-  border: 1px solid #586789;
+  color: var(--quiet);
+  background: var(--inset);
+  border: 1px solid var(--control);
   border-radius: 16px;
   padding: 5px 12px;
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 .fields {
   display: grid;
@@ -75,11 +214,11 @@ textarea,
 button,
 .button-link {
   font: inherit;
-  border: 1px solid #48536e;
+  border: 1px solid var(--control);
   border-radius: 6px;
   padding: 9px;
   color: inherit;
-  background: #101624;
+  background: var(--field);
 }
 textarea {
   min-height: 80px;
@@ -95,7 +234,7 @@ textarea {
 button,
 .button-link {
   cursor: pointer;
-  background: #344c82;
+  background: var(--inset);
   min-height: 44px;
   max-width: 100%;
 }
@@ -105,51 +244,111 @@ button,
   text-decoration: none;
 }
 button:disabled {
-  opacity: 0.55;
+  color: var(--quiet);
+  border-color: var(--grid);
+  background: var(--ruler);
   cursor: default;
+}
+button:hover:not(:disabled) {
+  border-color: var(--focus);
+}
+.button-primary:not(:disabled) {
+  background: var(--lavender);
+  color: var(--ink);
+  font-weight: 650;
 }
 button:focus-visible,
 .button-link:focus-visible,
 input:focus-visible,
 select:focus-visible,
-textarea:focus-visible {
-  outline: 2px solid #b6c8ed;
+textarea:focus-visible,
+a:focus-visible,
+summary:focus-visible,
+.editor-scroll:focus-visible {
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
 a {
-  color: #b6c8ed;
+  color: var(--link);
 }
 
+.workspace-header {
+  padding: 10px clamp(12px, 3vw, 24px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 17px 17px 8px 8px;
+}
 .workspace-header h1 {
   margin: 0;
 }
+.workspace-topbar {
+  display: grid;
+  grid-template-areas: 'brand navigation version';
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 12px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.workspace-topbar h1 {
+  grid-area: brand;
+  font-size: 24px;
+}
 .workspace-nav {
+  grid-area: navigation;
   display: flex;
-  gap: 8px;
   flex-wrap: wrap;
-  margin-top: 16px;
+  gap: 4px clamp(8px, 2vw, 26px);
 }
 .workspace-nav a {
-  min-height: 44px;
+  min-height: 48px;
   display: inline-flex;
   align-items: center;
-  padding: 8px 12px;
-  border: 1px solid transparent;
-  border-radius: 6px;
+  padding: 3px 4px 0;
+  border-block-end: 3px solid transparent;
+  color: var(--quiet);
+  font-size: 14px;
+  font-weight: 600;
   text-decoration: none;
 }
 .workspace-nav a[aria-current='page'] {
-  color: #e6e9f2;
-  background: #252e43;
-  border-color: #586789;
+  color: var(--ink);
+  border-block-end-color: var(--focus);
+  font-weight: 700;
 }
 .workspace-nav a:hover {
+  color: var(--ink);
   text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .workspace-nav a:focus-visible {
-  outline: 2px solid #b6c8ed;
-  outline-offset: 2px;
+  outline-offset: -2px;
+}
+.workspace-version {
+  grid-area: version;
+  justify-self: end;
+  color: var(--quiet);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 580px) {
+  .workspace-topbar {
+    grid-template-areas:
+      'brand version'
+      'navigation navigation';
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 8px;
+  }
+  .workspace-topbar h1,
+  .workspace-version {
+    padding-block: 4px;
+  }
+  .workspace-nav a {
+    min-height: 44px;
+  }
 }
 .workspace section > :last-child {
   margin-bottom: 0;
@@ -160,7 +359,7 @@ a {
   margin: 0 0 16px;
 }
 .account-details dt {
-  color: #aab4ca;
+  color: var(--quiet);
   font-size: 13px;
   margin-bottom: 4px;
 }
@@ -178,7 +377,7 @@ a {
   list-style: none;
 }
 .admin-accounts li {
-  border: 1px solid #48536e;
+  border: 1px solid var(--control);
   border-radius: 6px;
   padding: 12px;
   overflow-wrap: anywhere;
@@ -258,8 +457,8 @@ a {
   justify-self: start;
 }
 .editor-panel {
-  background: #141a29;
-  border: 1px solid #394157;
+  background: var(--inset);
+  border: 1px solid var(--grid);
   border-radius: 8px;
   padding: 12px;
   min-width: 0;
@@ -290,11 +489,11 @@ a {
   align-self: end;
   padding: 0 0 12px;
   font-size: 13px;
-  color: #aab4ca;
+  color: var(--quiet);
 }
 .editor-scroll {
   overflow: auto;
-  border: 1px solid #48536e;
+  border: 1px solid var(--control);
   border-radius: 8px;
   max-width: 100%;
 }
@@ -304,7 +503,7 @@ a {
 .lane-row {
   display: grid;
   grid-template-columns: 132px minmax(0, 1fr);
-  border-bottom: 1px solid #394157;
+  border-bottom: 1px solid var(--grid);
 }
 .lane-row:last-child {
   border-bottom: 0;
@@ -314,8 +513,8 @@ a {
   position: sticky;
   left: 0;
   z-index: 1;
-  background: #20283a;
-  border-inline-end: 1px solid #48536e;
+  background: var(--ruler);
+  border-inline-end: 1px solid var(--control);
   padding: 8px;
   overflow-wrap: anywhere;
 }
@@ -325,13 +524,13 @@ a {
 }
 .lane-ruler span {
   padding: 8px;
-  border-right: 1px solid #394157;
+  border-right: 1px solid var(--grid);
 }
 .lane-clips {
   background: repeating-linear-gradient(
     to right,
-    #141a29 0 calc(12.5% - 1px),
-    #394157 calc(12.5% - 1px) 12.5%
+    var(--inset) 0 calc(12.5% - 1px),
+    var(--grid) calc(12.5% - 1px) 12.5%
   );
   min-height: 48px;
 }
@@ -349,8 +548,12 @@ a {
   overflow: hidden;
 }
 .lane-clip[aria-pressed='true'] {
-  background: #c3dece;
-  color: #122a20;
+  background: var(--teal);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.lane-clip[data-track-kind='drums']:not([aria-pressed='true']) {
+  background: #e5dff2;
 }
 .lane-overflow {
   display: block;
@@ -370,34 +573,36 @@ a {
 .step-row > span:not(.step-name) {
   padding: 5px;
   font-size: 13px;
-  color: #b6c8ed;
+  color: var(--focus);
 }
 .step-row button {
   width: 100%;
   min-width: 0;
   height: 44px;
   border-radius: 3px;
-  background: #141a29;
+  background: var(--inset);
+  border-color: var(--grid);
   padding: 0;
 }
 .step-row button.beat-start {
-  border-inline-start: 2px solid #8192b6;
+  border-inline-start: 2px solid var(--control);
 }
 .step-row button[aria-pressed='true'] {
-  color: #c3dece;
-  background: #284739;
+  color: var(--ink);
+  background: var(--teal);
 }
 .step-row button[data-sustained='true'] {
-  color: #c3dece;
-  background: #223b35;
+  color: var(--quiet);
+  background: #dceae6;
 }
 .step-row button[data-selected='true'] {
-  background: #c3dece;
-  color: #122a20;
+  background: var(--teal);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--focus);
 }
 .step-row button[data-locked='true'] {
-  color: #f0c992;
-  background: #51432d;
+  color: #563817;
+  background: #ead4af;
 }
 .step-row button[aria-disabled='true'] {
   opacity: 0.6;
@@ -412,8 +617,8 @@ a {
   top: 8px;
   min-width: 16px;
   padding: 6px 8px;
-  background: #273148;
-  border-inline-start: 2px solid #8da1c9;
+  background: var(--ruler);
+  border-inline-start: 2px solid var(--control);
   white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;
@@ -435,8 +640,8 @@ a {
   gap: 8px;
   padding: 8px 0 10px;
   margin-bottom: 12px;
-  border-bottom: 1px solid #48536e;
-  background: #1a2030;
+  border-bottom: 1px solid var(--control);
+  background: var(--surface);
 }
 .editor-views {
   display: grid;
@@ -447,9 +652,10 @@ a {
   min-width: 0;
 }
 .editor-views button[aria-pressed='true'] {
-  color: #101624;
-  background: #b6c8ed;
-  border-color: #b6c8ed;
+  color: var(--ink);
+  background: var(--teal);
+  border-color: var(--control);
+  font-weight: 700;
 }
 .editor-selection {
   display: grid;
@@ -472,7 +678,7 @@ a {
   margin-bottom: 8px;
 }
 .editor-secondary {
-  background: #20283a;
+  background: var(--ruler);
 }
 .editor-nudges {
   margin-bottom: 12px;
@@ -489,7 +695,7 @@ a {
   position: sticky;
   top: 0;
   z-index: 2;
-  background: #20283a;
+  background: var(--ruler);
 }
 @media (max-width: 700px) {
   .editor-views {
@@ -527,5 +733,193 @@ a {
   }
   .editor-context :is(button, select):focus {
     scroll-margin-block-start: 6px;
+  }
+}
+
+.landing {
+  max-width: 1340px;
+}
+.landing-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(24px, 5vw, 70px);
+  padding: clamp(24px, 5vw, 68px);
+  border-inline-start: clamp(8px, 2vw, 26px) solid var(--lavender);
+  border-radius: 48px 9px 48px 9px;
+}
+.landing-intro {
+  min-width: 0;
+}
+.landing-intro h2 {
+  max-width: 10ch;
+  font-size: clamp(42px, 6vw, 84px);
+  line-height: 0.98;
+}
+.landing-intro > p:not(.landing-status) {
+  max-width: 38ch;
+  margin: 18px 0 22px;
+  font-size: clamp(16px, 1.5vw, 19px);
+}
+.landing-intro h3 {
+  margin: 0 0 5px;
+}
+.landing-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: 14px;
+}
+.landing-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+}
+.landing-pattern {
+  padding: clamp(12px, 2vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: 25px 6px;
+  background: var(--page);
+  box-shadow: 0 0 0 6px var(--teal);
+}
+.landing-pattern-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+  margin-bottom: 12px;
+}
+.landing-pattern-header strong {
+  font: 700 clamp(18px, 2vw, 24px) var(--heading);
+}
+.landing-pattern-header span {
+  color: var(--quiet);
+  font:
+    13px ui-monospace,
+    monospace;
+}
+.landing-steps {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  gap: clamp(2px, 0.4vw, 5px);
+  background: var(--surface);
+  border-radius: 12px 4px;
+  padding: clamp(5px, 1.2vw, 12px);
+}
+.landing-steps span {
+  min-width: 0;
+  height: clamp(11px, 1.8vw, 25px);
+  border: 1px solid var(--grid);
+  border-radius: 2px;
+  background: var(--inset);
+}
+.landing-steps span:nth-child(4n + 1) {
+  border-inline-start-color: var(--control);
+}
+.landing-steps span[data-step] {
+  border-color: var(--control);
+  background: var(--lavender);
+}
+.landing-steps span[data-step='1'],
+.landing-steps span[data-step='3'] {
+  background: var(--teal);
+}
+.landing-features {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.landing-features section {
+  border-block-start: 5px solid var(--teal);
+}
+.landing-features section:nth-child(2) {
+  border-block-start-color: var(--lavender);
+}
+.landing-features p,
+.studio-empty p {
+  margin-bottom: 0;
+}
+
+.studio-layout {
+  display: grid;
+  align-items: start;
+  gap: 12px;
+  margin-top: 16px;
+  min-width: 0;
+}
+.studio-layout section {
+  margin: 0;
+  min-width: 0;
+}
+.studio-tools {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.studio-tools .fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.studio-tools .fields label:first-child,
+.studio-tools .fields label:nth-child(2) {
+  grid-column: 1 / -1;
+}
+.studio-tools .project-files {
+  border-block-start: 5px solid var(--teal);
+}
+.studio-tools .project-open {
+  grid-template-columns: minmax(0, 1fr);
+}
+.studio-tools .project-open button {
+  justify-self: start;
+}
+.studio-arrangement .arrangement-title {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  background: var(--ruler);
+  border-inline-start: 9px solid var(--lavender);
+  border-radius: 25px 8px 8px 25px;
+}
+.arrangement-title h2 {
+  margin-bottom: 4px;
+  overflow-wrap: anywhere;
+}
+.arrangement-title p {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.studio-empty {
+  border-inline-start: 8px solid var(--lavender);
+}
+.editor-views button:first-child {
+  border-radius: 22px 6px 6px 22px;
+}
+.editor-views button:last-child {
+  border-radius: 6px 22px 22px 6px;
+}
+.lane-ruler,
+.editor-pages,
+.editor-timing input {
+  font-variant-numeric: tabular-nums;
+}
+@media (min-width: 1000px) {
+  .studio-layout {
+    grid-template-columns: minmax(245px, 282px) minmax(0, 1fr);
+  }
+}
+@media (max-width: 690px) {
+  .landing-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    margin-top: 14px;
+    border-radius: 28px 6px;
+  }
+  .landing-features {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .landing-features section {
+    margin-top: 0;
   }
 }

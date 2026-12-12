@@ -276,176 +276,195 @@ export function Studio({ subject }: { subject?: string }) {
     : (saved[0]?.projectId ?? '');
   const bar = song ? song.ppq * 4 : 0;
 
+  const projectHeading = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (opened) projectHeading.current?.focus();
+  }, [opened]);
+
   return (
-    <>
-      <section aria-labelledby="project-files-heading">
-        <h2 id="project-files-heading">Project files</h2>
-        <p>
-          Projects are saved on this browser. Export JSON to keep a copy or move it to another
-          device.
-        </p>
-        <div className="project-file-actions">
-          <button
-            type="button"
-            disabled={busy || !project}
-            onClick={() =>
-              project &&
-              void fileAction(
-                (signal) => save(signal, project),
-                'Could not save this project in the browser.',
-              )
-            }
-          >
-            Save project
-          </button>
-          <button
-            type="button"
-            disabled={busy || !project}
-            onClick={() => project && exportProject(project)}
-          >
-            Export project JSON
-          </button>
-          <button type="button" disabled={busy} onClick={() => inputRef.current?.click()}>
-            Import project JSON
-          </button>
-          <input
-            ref={inputRef}
-            type="file"
-            hidden
-            accept=".json,application/json"
-            onChange={(event) => {
-              const file = event.currentTarget.files?.[0];
-              event.currentTarget.value = '';
-              if (file)
+    <div className="studio-layout">
+      <div className="studio-tools">
+        <section className="project-files" aria-labelledby="project-files-heading">
+          <h2 id="project-files-heading">Project files</h2>
+          <p>
+            Projects are saved on this browser. Export JSON to keep a copy or move it to another
+            device.
+          </p>
+          <div className="project-file-actions">
+            <button
+              type="button"
+              className="button-primary"
+              disabled={busy || !project}
+              onClick={() =>
+                project &&
                 void fileAction(
-                  (signal) => importProject(signal, file),
-                  'Could not import a valid AeonTune project. The open project was kept.',
-                );
-            }}
-          />
-        </div>
-        {saved.length > 0 && (
-          <div className="project-open">
-            <label>
-              Saved projects
-              <select
-                disabled={busy}
-                value={openId}
-                onChange={(event) => setSelectedId(event.target.value)}
+                  (signal) => save(signal, project),
+                  'Could not save this project in the browser.',
+                )
+              }
+            >
+              Save project
+            </button>
+            <button
+              type="button"
+              disabled={busy || !project}
+              onClick={() => project && exportProject(project)}
+            >
+              Export project JSON
+            </button>
+            <button type="button" disabled={busy} onClick={() => inputRef.current?.click()}>
+              Import project JSON
+            </button>
+            <input
+              ref={inputRef}
+              type="file"
+              hidden
+              accept=".json,application/json"
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = '';
+                if (file)
+                  void fileAction(
+                    (signal) => importProject(signal, file),
+                    'Could not import a valid AeonTune project. The open project was kept.',
+                  );
+              }}
+            />
+          </div>
+          {saved.length > 0 && (
+            <div className="project-open">
+              <label>
+                Saved projects
+                <select
+                  disabled={busy}
+                  value={openId}
+                  onChange={(event) => setSelectedId(event.target.value)}
+                >
+                  {saved.map((item) => (
+                    <option key={item.projectId} value={item.projectId}>
+                      {item.title} · {savedDate.format(item.savedAt)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                disabled={busy || !openId}
+                onClick={() =>
+                  void fileAction(
+                    (signal) => open(signal, openId),
+                    'Could not open this saved project.',
+                  )
+                }
               >
-                {saved.map((item) => (
-                  <option key={item.projectId} value={item.projectId}>
-                    {item.title} · {savedDate.format(item.savedAt)}
+                Open project
+              </button>
+            </div>
+          )}
+          <p className="project-file-status" role="status">
+            {fileStatus}
+          </p>
+        </section>
+        <section>
+          <h2>Compose</h2>
+          <div className="fields">
+            <label>
+              Title
+              <input
+                maxLength={100}
+                value={brief.title}
+                onChange={(e) => change('title', e.target.value)}
+              />
+            </label>
+            <label>
+              Genre
+              <select
+                value={brief.genre}
+                onChange={(e) => change('genre', e.target.value as Brief['genre'])}
+              >
+                {GENRES.map((g) => (
+                  <option key={g}>{g}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              BPM
+              <input
+                type="number"
+                min={100}
+                max={160}
+                value={brief.bpm}
+                onChange={(e) => change('bpm', Number(e.target.value))}
+              />
+            </label>
+            <label>
+              Key
+              <select value={brief.root} onChange={(e) => change('root', Number(e.target.value))}>
+                {KEYS.map((k, i) => (
+                  <option key={k} value={i}>
+                    {k}
                   </option>
                 ))}
               </select>
             </label>
+            <label>
+              Mode
+              <select
+                value={brief.mode}
+                onChange={(e) => change('mode', e.target.value as Brief['mode'])}
+              >
+                <option>minor</option>
+                <option>major</option>
+              </select>
+            </label>
+            <label>
+              Bars per section
+              <select
+                value={brief.barsPerSection}
+                onChange={(e) =>
+                  change('barsPerSection', Number(e.target.value) as Brief['barsPerSection'])
+                }
+              >
+                {[8, 16, 32].map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="editor-actions">
             <button
               type="button"
-              disabled={busy || !openId}
-              onClick={() =>
-                void fileAction(
-                  (signal) => open(signal, openId),
-                  'Could not open this saved project.',
-                )
-              }
+              className="button-primary"
+              disabled={busy}
+              onClick={() => generate(false)}
             >
-              Open project
+              Generate offline
+            </button>
+            <button type="button" disabled={busy} onClick={() => generate(true)}>
+              Start blank project
             </button>
           </div>
-        )}
-        <p className="project-file-status" role="status">
-          {fileStatus}
-        </p>
-      </section>
-      <section>
-        <h2>Compose</h2>
-        <div className="fields">
-          <label>
-            Title
-            <input
-              maxLength={100}
-              value={brief.title}
-              onChange={(e) => change('title', e.target.value)}
-            />
-          </label>
-          <label>
-            Genre
-            <select
-              value={brief.genre}
-              onChange={(e) => change('genre', e.target.value as Brief['genre'])}
-            >
-              {GENRES.map((g) => (
-                <option key={g}>{g}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            BPM
-            <input
-              type="number"
-              min={100}
-              max={160}
-              value={brief.bpm}
-              onChange={(e) => change('bpm', Number(e.target.value))}
-            />
-          </label>
-          <label>
-            Key
-            <select value={brief.root} onChange={(e) => change('root', Number(e.target.value))}>
-              {KEYS.map((k, i) => (
-                <option key={k} value={i}>
-                  {k}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Mode
-            <select
-              value={brief.mode}
-              onChange={(e) => change('mode', e.target.value as Brief['mode'])}
-            >
-              <option>minor</option>
-              <option>major</option>
-            </select>
-          </label>
-          <label>
-            Bars per section
-            <select
-              value={brief.barsPerSection}
-              onChange={(e) =>
-                change('barsPerSection', Number(e.target.value) as Brief['barsPerSection'])
-              }
-            >
-              {[8, 16, 32].map((n) => (
-                <option key={n}>{n}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <div className="editor-actions">
-          <button type="button" disabled={busy} onClick={() => generate(false)}>
-            Generate offline
-          </button>
-          <button type="button" disabled={busy} onClick={() => generate(true)}>
-            Start blank project
-          </button>
-        </div>
-        <p role="status">{status}</p>
-      </section>
-      {project && song && (
-        <section>
+          <p role="status">{status}</p>
+        </section>
+      </div>
+      {project && song ? (
+        <section className="studio-arrangement" aria-labelledby="project-heading">
           <div className="arrangement-title">
             <div>
-              <h2>{project.title}</h2>
+              <h2 id="project-heading" ref={projectHeading} tabIndex={-1}>
+                {project.title}
+              </h2>
               <p>
                 {song.bpm} BPM · {KEYS[project.key.root]} {project.key.mode} ·{' '}
                 {Number((song.duration / bar).toFixed(2))} bars{dirty && ' · Unsaved'}
               </p>
             </div>
             <div className="actions">
-              <button onClick={playing ? stopPreview : () => void preview()}>
+              <button
+                className="button-primary"
+                onClick={playing ? stopPreview : () => void preview()}
+              >
                 {playing ? 'Stop' : 'Preview 4 bars'}
               </button>
               <button
@@ -482,7 +501,12 @@ export function Studio({ subject }: { subject?: string }) {
             busy={busy}
           />
         </section>
+      ) : (
+        <section className="studio-empty">
+          <h2>Create or open a project</h2>
+          <p>Generate an arrangement, start from a blank project or open one from Project files.</p>
+        </section>
       )}
-    </>
+    </div>
   );
 }

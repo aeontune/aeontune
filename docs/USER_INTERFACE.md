@@ -4,6 +4,12 @@
 
 After signing in, use **Home** to open or create projects, **Account** for your email, role and sign-out, and **Administration** for authorized account management. The same studio runs offline in local development.
 
+## Visual direction
+
+The public site and studio use Vector ([#64](https://github.com/aeontune/aeontune/issues/64)). Layered cool grays and near-black text keep dense grids readable. Lavender marks primary actions, and teal identifies selected editor controls and notes. Rounded ends and accent bands frame navigation and transport. Space Grotesk heads the interface, IBM Plex Sans is used for controls and body copy, and musical positions use tabular figures. Both fonts are self-hosted under the SIL Open Font License.
+
+On wide screens, project files and composition controls sit alongside the arrangement. On narrow screens, the same controls stack, and the arrangement and note grids scroll inside the editor.
+
 ## Manual editing
 
 - Choose **Start blank project** to write from scratch or **Generate offline** to start with an arrangement.

@@ -26,6 +26,10 @@ Google sign-in is required for the hosted workspace. Non-AI features are availab
 3. Save and exchange native project files in the signed-in workspace ([#40](https://github.com/aeontune/aeontune/issues/40)). Support manual arrangement, note, drum and chord editing ([#42](https://github.com/aeontune/aeontune/issues/42)). Continue with browser playback using approved drum kits ([#43](https://github.com/aeontune/aeontune/issues/43)).
 4. Build scoped AI composition against a mock provider ([#39](https://github.com/aeontune/aeontune/issues/39)). Complete quota and cost controls ([#44](https://github.com/aeontune/aeontune/issues/44)) and obtain owner approval before any live calls. Track user-funded access separately ([#27](https://github.com/aeontune/aeontune/issues/27)).
 
+## Visual identity
+
+Apply the selected Vector direction across the public site and studio ([#64](https://github.com/aeontune/aeontune/issues/64)). Explore homepage teaser photography and graphics separately ([#65](https://github.com/aeontune/aeontune/issues/65)), followed by the mark and wordmark ([#66](https://github.com/aeontune/aeontune/issues/66)).
+
 ## Later
 
 Investigate SoulX-Singer for sung vocals, speech synthesis, robotic voice and vocoder; export aligned WAV stems. Cloud project sync, collaboration, subscriptions and commercial deployment are separate decisions. No MIDI import is planned.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.31 – 2026-12-12
+
+### Changed
+
+- Apply the Vector visual direction across the landing page and studio with light gray surfaces, Space Grotesk headings, and lavender and teal controls.
+- Place project files and composition controls alongside the editor on wide screens. Bring the arrangement into focus when a project is created or opened.
+
 ## 0.1.30 – 2026-12-12
 
 ### Changed

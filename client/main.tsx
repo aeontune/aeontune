@@ -92,65 +92,79 @@ function SessionGate() {
     );
   }
 
-  if (__PUBLIC_LANDING__) {
-    return <PublicLanding loginAvailable={session?.loginAvailable === true} />;
-  }
+  return <Landing loginAvailable={session?.loginAvailable === true} status={status} />;
+}
 
+const examplePattern = [
+  [0, 4, 8, 12],
+  [2, 6, 10, 14],
+  [1, 4, 7, 9, 12, 15],
+  [0, 2, 5, 8, 10, 13],
+];
+
+function Landing({ loginAvailable, status }: { loginAvailable: boolean; status: string }) {
   return (
-    <main>
-      <header>
-        <div>
-          <h1>AeonTune</h1>
-          <p>{__PR_PREVIEW__ ? 'Test studio' : 'Electronic music composition and arrangement.'}</p>
-        </div>
+    <main className="landing">
+      <header className="workspace-header">
+        <h1>AeonTune</h1>
         <span className="tag" title={__BUILD_SHA__ || undefined}>
           {__BUILD_VERSION__}
         </span>
       </header>
-      <section>
-        <h2>Sign-in required</h2>
-        <p role="status">{status}</p>
-        <button
-          className="google-sign-in"
-          disabled={!session?.loginAvailable}
-          onClick={() => window.location.assign(__API_URL__ + '/auth/google/start')}
-        >
-          Sign in with Google
-        </button>
-        <p>
-          <a href="https://previews.aeontune.com/">Development previews</a>
-        </p>
-        <p>
-          <a href="https://github.com/aeontune/aeontune">Source code</a>
-        </p>
-      </section>
-    </main>
-  );
-}
-
-function PublicLanding({ loginAvailable }: { loginAvailable: boolean }) {
-  return (
-    <main>
-      <header>
-        <h1>AeonTune</h1>
-        <span className="tag">{__BUILD_VERSION__}</span>
-      </header>
-      <section aria-label="About AeonTune">
-        <p>AeonTune is an electronic music composition and arrangement studio in development.</p>
-        {loginAvailable ? (
+      <section className="landing-hero" aria-labelledby="landing-heading">
+        <div className="landing-intro">
+          <h2 id="landing-heading">Compose in patterns.</h2>
+          <p>
+            Build electronic music arrangements, edit the details and export your tracks to a DAW.
+          </p>
+          {__PR_PREVIEW__ && <h3>Sign-in required</h3>}
+          {(__PR_PREVIEW__ || !loginAvailable) && (
+            <p className="landing-status" role="status">
+              {status}
+            </p>
+          )}
           <button
-            className="google-sign-in"
+            className="button-primary google-sign-in"
+            disabled={!loginAvailable}
             onClick={() => window.location.assign(__API_URL__ + '/auth/google/start')}
           >
             Sign in with Google
           </button>
-        ) : (
-          <p>The studio is currently available in development previews.</p>
-        )}
-        <p>
-          <a href="https://github.com/aeontune/aeontune">Source code</a>
-        </p>
+          <div className="landing-links">
+            {!__PUBLIC_LANDING__ && (
+              <a href="https://previews.aeontune.com/">Development previews</a>
+            )}
+            <a href="https://github.com/aeontune/aeontune">Source code</a>
+          </div>
+        </div>
+        <div className="landing-pattern" aria-hidden="true">
+          <div className="landing-pattern-header">
+            <strong>Afterglow</strong>
+            <span>124 BPM · Fm</span>
+          </div>
+          <div className="landing-steps">
+            {examplePattern.flatMap((steps, row) =>
+              Array.from({ length: 16 }, (_, step) => (
+                <span key={row * 16 + step} data-step={steps.includes(step) ? row : undefined} />
+              )),
+            )}
+          </div>
+        </div>
       </section>
+      <div className="landing-features">
+        <section>
+          <h2>Arrange</h2>
+          <p>Build tracks with reusable patterns and clips.</p>
+        </section>
+        <section>
+          <h2>Edit</h2>
+          <p>Shape melodies and drums in dedicated editors.</p>
+        </section>
+        <section>
+          <h2>Export</h2>
+          <p>Take your MIDI arrangement into a DAW.</p>
+        </section>
+      </div>
     </main>
   );
 }
