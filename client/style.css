@@ -1035,6 +1035,31 @@ a {
   border-bottom: 1px solid var(--grid);
   padding-block-end: 10px;
 }
+.sound-controls {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr));
+  align-items: start;
+  gap: 10px;
+  padding: 10px 12px;
+  margin: 0;
+  background: var(--ruler);
+  border: 1px solid var(--grid);
+  border-radius: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.sound-controls legend {
+  border-radius: 12px;
+  background: var(--teal);
+  padding: 2px 10px;
+  font-weight: 650;
+}
+.sound-controls p {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 14px;
+}
 .mixer-strip strong {
   overflow-wrap: anywhere;
 }

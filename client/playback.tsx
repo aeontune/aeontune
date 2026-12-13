@@ -3,7 +3,9 @@ import type { Ref } from 'react';
 import type { CompiledArrangement, ProjectTrack } from '../shared/project.js';
 import { decodeKit } from './drum-kit.js';
 import type { Kit, Samples } from './drum-kit.js';
-import { defaultPreset, presets } from './instruments.js';
+import { defaultArpeggio } from '../shared/articulation.js';
+import type { Arpeggio } from '../shared/articulation.js';
+import { defaultAcid, defaultPreset, presets } from './instruments.js';
 import type { Preset } from './instruments.js';
 import { Transport } from './preview.js';
 import type { Channel, Mix } from './preview.js';
@@ -16,6 +18,102 @@ export interface PlaybackControls {
 function initialChannel(track: ProjectTrack): Channel {
   const { muted, solo, gain, pan, role, presetId } = track;
   return { muted, solo, gain, pan, preset: defaultPreset(role, presetId) };
+}
+
+const acidControls = [
+  ['cutoff', 'Cutoff', 80, 2400, 10, ' Hz'],
+  ['resonance', 'Resonance', 0, 18, 1, ' dB'],
+  ['decay', 'Decay', 30, 800, 10, ' ms'],
+  ['accent', 'Accent', 0, 100, 1, '%'],
+  ['slide', 'Slide', 0, 200, 5, ' ms'],
+] as const;
+
+function SoundControls({
+  channel,
+  locked,
+  change,
+}: {
+  channel: Channel;
+  locked: boolean;
+  change: (patch: Partial<Channel>) => void;
+}) {
+  const { preset, acid = defaultAcid, arp = defaultArpeggio } = channel;
+  if (preset !== 'acid' && preset !== 'arp') return null;
+  return (
+    <fieldset className="sound-controls" disabled={locked}>
+      <legend>{presets[preset].label}</legend>
+      {preset === 'acid' ? (
+        <>
+          {acidControls.map(([key, label, min, max, step, unit]) => (
+            <label key={key}>
+              {label} · {acid[key]}
+              {unit}
+              <input
+                type="range"
+                min={min}
+                max={max}
+                step={step}
+                value={acid[key]}
+                onChange={(e) => change({ acid: { ...acid, [key]: e.target.valueAsNumber } })}
+              />
+            </label>
+          ))}
+          <p>Overlap bass notes for slides. Velocity above 80 adds accent.</p>
+        </>
+      ) : (
+        <>
+          <label>
+            Direction
+            <select
+              value={arp.direction}
+              onChange={(e) =>
+                change({ arp: { ...arp, direction: e.target.value as Arpeggio['direction'] } })
+              }
+            >
+              <option value="up">Up</option>
+              <option value="down">Down</option>
+              <option value="up-down">Up / down</option>
+            </select>
+          </label>
+          <label>
+            Rate
+            <select
+              value={arp.division}
+              onChange={(e) =>
+                change({ arp: { ...arp, division: e.target.value === '8' ? 8 : 16 } })
+              }
+            >
+              <option value="8">1/8</option>
+              <option value="16">1/16</option>
+            </select>
+          </label>
+          <label>
+            Octaves
+            <select
+              value={arp.octaves}
+              onChange={(e) => change({ arp: { ...arp, octaves: Number(e.target.value) } })}
+            >
+              {[1, 2, 3].map((n) => (
+                <option key={n}>{n}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Gate · {arp.gate}%
+            <input
+              type="range"
+              min="10"
+              max="100"
+              step="5"
+              value={arp.gate}
+              onChange={(e) => change({ arp: { ...arp, gate: e.target.valueAsNumber } })}
+            />
+          </label>
+          <p>Hold notes or chords to arpeggiate them. MIDI exports the original notes.</p>
+        </>
+      )}
+    </fieldset>
+  );
 }
 
 function Mixer({
@@ -78,8 +176,9 @@ function Mixer({
             </label>
             {track.channel !== 9 && (
               <label>
-                Sound
+                {track.locked ? 'Sound · Locked' : 'Sound'}
                 <select
+                  disabled={track.locked}
                   value={channel.preset}
                   onChange={(e) => change(index, { preset: e.target.value as Preset })}
                 >
@@ -91,10 +190,17 @@ function Mixer({
                 </select>
               </label>
             )}
+            {track.channel !== 9 && (
+              <SoundControls
+                channel={channel}
+                locked={track.locked}
+                change={(patch) => change(index, patch)}
+              />
+            )}
           </div>
         );
       })}
-      <p>Mixer changes apply to this listening session.</p>
+      <p>Mixer changes apply to this listening session. MIDI exports the original notes.</p>
     </details>
   );
 }
@@ -241,6 +347,7 @@ export function Playback({
   useImperativeHandle(controls, () => ({ stop, preview: (tick) => void play(tick, 4) }));
 
   function change(index: number, patch: Partial<Channel>) {
+    if (tracks[index].locked && (patch.preset || patch.acid || patch.arp)) return;
     const channel = { ...channels[index], ...patch };
     setOverrides(new Map(overrides).set(tracks[index].id, channel));
   }

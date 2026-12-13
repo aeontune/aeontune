@@ -87,6 +87,7 @@ describe('Web Audio playback', () => {
     function node() {
       const stopTimes: number[] = [];
       const parameter = {
+        cancelScheduledValues: vi.fn(),
         setTargetAtTime: vi.fn(),
         setValueAtTime: (level: number) => peaks.push(level),
         linearRampToValueAtTime: vi.fn(),
@@ -95,6 +96,8 @@ describe('Web Audio playback', () => {
       return {
         gain: parameter,
         pan: parameter,
+        frequency: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+        Q: {},
         threshold: {},
         knee: {},
         ratio: {},
@@ -113,6 +116,8 @@ describe('Web Audio playback', () => {
       currentTime: 3,
       sampleRate: 100,
       createGain: node,
+      createOscillator: node,
+      createBiquadFilter: node,
       createBufferSource: node,
       createStereoPanner: node,
       createDynamicsCompressor: node,
@@ -146,6 +151,33 @@ describe('Web Audio playback', () => {
     );
     return { player, clock, song, mix, finished, starts, stops, peaks };
   }
+
+  it('fades held voices on sound changes and starts arps on the next grid step', () => {
+    const { player, song, clock, starts, stops, mix } = fixture();
+    const tracks = [
+      {
+        id: 'bass',
+        name: 'Bass',
+        channel: 0,
+        notes: [{ pitch: 36, tick: 0, duration: song.ppq, velocity: 100 }],
+      },
+    ];
+    player.start();
+    player.update({ ...mix, channels: [channel] }, { ...song, tracks });
+    clock.currentTime = 3.1;
+    player.update({ ...mix, channels: [{ ...channel, preset: 'acid' }] });
+    expect(starts.at(-1)).toBeCloseTo(3.1);
+    expect(stops.at(-2)?.at(-1)).toBeCloseTo(3.11);
+    player.update({ ...mix, channels: [{ ...channel, preset: 'arp' }] });
+    expect(starts.at(-1)).toBeCloseTo(3.175);
+    expect(stops.at(-2)?.at(-1)).toBeCloseTo(3.11);
+    expect(stops.at(-1)?.[0]).toBeCloseTo(3.175 + 0.125 * 0.65);
+    clock.currentTime = 3.49;
+    vi.advanceTimersByTime(30);
+    expect(starts.at(-1)).toBeCloseTo(3.55);
+    player.stop();
+    expect(stops.at(-1)?.at(-1)).toBeUndefined();
+  });
 
   it('replaces upcoming hits across a loop boundary without resetting the playhead', () => {
     const { player, clock, song, mix, starts, stops, finished } = fixture();
