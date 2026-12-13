@@ -2,7 +2,9 @@
 
 ## Browser playback
 
-The studio plays compiled project ticks with Web Audio. Play or preview resumes an AudioContext directly from a gesture. A 30 ms timer queues the next 120 ms of notes against the audio clock. Loop boundaries are derived from the initial clock position. Stale events are skipped after a scheduling stall. Pause suspends the clock and stop cancels scheduled sources. Playback stops on project edits and navigation.
+The studio plays compiled project ticks with Web Audio. Play or preview resumes an AudioContext directly from a gesture. A 30 ms timer queues the next 120 ms of notes against the audio clock. Loop boundaries are derived from the initial clock position. Stale events are skipped after a scheduling stall. Pause suspends the clock and stop cancels scheduled sources. An edit replaces queued onsets while preserving sounding notes, tempo and the original time reference. Notes already playing end by the range boundary. Seek starts a new range. Replacing the project, leaving the studio or signing out stops playback.
+
+When the document is hidden the queue extends to 1.5 seconds to tolerate throttled timers. Browser or OS suspension can still interrupt playback. Resume from a gesture if necessary. A suspended clock retains its position and an advancing clock skips missed cycles.
 
 Native Web Audio provides buffer playback, oscillator envelopes, panning and dynamics for this scope. Tone.js offers additional time and instrument abstractions, but the project already compiles tempo and note events to a single tick timeline. Revisit that choice for tempo automation or more complex signal processing. Current safeguards limit playback to 128 tracks and 256 active or scheduled voices.
 

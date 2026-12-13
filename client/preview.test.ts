@@ -78,7 +78,7 @@ describe('Web Audio playback', () => {
     ]);
   });
 
-  it('uses the audio clock across loops, chokes open hats across tracks and scales velocity', () => {
+  function fixture() {
     vi.useFakeTimers();
     vi.stubGlobal('window', globalThis);
     const starts: number[] = [];
@@ -134,14 +134,69 @@ describe('Web Audio playback', () => {
       [42, { buffer, level: 0.6 }],
       [46, { buffer, level: 0.6 }],
     ]);
+    const mix = { master: 1, channels: [channel, channel], samples };
+    const finished = vi.fn();
     const player = new Transport(
       clock as unknown as AudioContext,
       song,
       { start: 0, end: song.ppq, loop: true },
-      { master: 1, channels: [channel, channel], samples },
+      mix,
       vi.fn(),
-      vi.fn(),
+      finished,
     );
+    return { player, clock, song, mix, finished, starts, stops, peaks };
+  }
+
+  it('replaces upcoming hits across a loop boundary without resetting the playhead', () => {
+    const { player, clock, song, mix, starts, stops, finished } = fixture();
+    player.start();
+    clock.currentTime = 3.47;
+    vi.advanceTimersByTime(30);
+    expect(starts[1]).toBeCloseTo(3.55);
+    const before = player.position();
+    const empty = { ...song, tracks: [] };
+    player.update({ ...mix, channels: [] }, empty);
+    expect(stops[1]).toHaveLength(2);
+    expect(stops[1].at(-1)).toBeUndefined();
+    expect(player.position()).toBe(before);
+    player.update(mix, song);
+    expect(starts[2]).toBeCloseTo(3.55);
+    clock.currentTime = 3.59;
+    player.update(mix, { ...song });
+    expect(starts).toHaveLength(3);
+    clock.currentTime = 3.74;
+    vi.advanceTimersByTime(30);
+    expect(starts[3]).toBeCloseTo(3.8);
+    player.setLoop(false);
+    clock.currentTime = 4.06;
+    vi.advanceTimersByTime(30);
+    expect(finished).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('buffers hidden tabs and skips missed beats after a stall', () => {
+    const tab = Object.assign(new EventTarget(), { hidden: false });
+    vi.stubGlobal('document', tab);
+    const { player, clock, starts } = fixture();
+    player.start();
+    tab.hidden = true;
+    tab.dispatchEvent(new Event('visibilitychange'));
+    expect(starts).toHaveLength(6);
+    vi.advanceTimersByTime(1000);
+    expect(starts).toHaveLength(6);
+    clock.currentTime = 31.98;
+    tab.hidden = false;
+    tab.dispatchEvent(new Event('visibilitychange'));
+    expect(starts).toHaveLength(7);
+    expect(starts[6]).toBeCloseTo(32.05);
+    player.stop();
+    clock.currentTime = 32.23;
+    tab.dispatchEvent(new Event('visibilitychange'));
+    expect(starts).toHaveLength(7);
+  });
+
+  it('uses the audio clock across loops, chokes open hats across tracks and scales velocity', () => {
+    const { player, clock, starts, stops, peaks } = fixture();
     player.start();
     vi.advanceTimersByTime(2000);
     expect(starts).toEqual([3.05]);

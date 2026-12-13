@@ -117,6 +117,8 @@ export function Playback({
   const generation = useRef(0);
   const [mode, setMode] = useState<'stopped' | 'playing' | 'paused'>('stopped');
   const [loop, setLoop] = useState(false);
+  const [bars, setBars] = useState(4);
+  const [range, setRange] = useState({ start: 0, end: 0 });
   const [position, setPosition] = useState(0);
   const [cue, setCue] = useState<number>();
   const [error, setError] = useState('');
@@ -138,22 +140,22 @@ export function Playback({
   );
 
   useEffect(() => {
-    transport.current?.update(mix);
-  }, [mix, mode]);
+    transport.current?.update(mix, song);
+  }, [mix, song, loading]);
 
   function audio() {
     context.current ??= new AudioContext();
     return context.current;
   }
 
-  function stop(tick = 0) {
+  function stop(tick = cue ?? 0) {
     generation.current++;
     transport.current?.stop();
     transport.current = null;
     setLoading(false);
     setMode('stopped');
     setPosition(tick);
-    setCue(undefined);
+    setLoop(false);
   }
 
   useEffect(() => {
@@ -165,13 +167,21 @@ export function Playback({
       window.removeEventListener('pagehide', leave);
       generation.current++;
       transport.current?.stop();
+      if (context.current) context.current.onstatechange = null;
       void context.current?.close();
     };
   }, []);
 
-  async function play(start: number, excerpt: boolean) {
+  function rangeEnd(start: number, length: number) {
+    return length ? Math.min(start + length * bar, song.duration) : song.duration;
+  }
+
+  async function play(start: number, length: number, repeat = false) {
     if (loading) return;
     stop(start);
+    const end = rangeEnd(start, length);
+    setLoop(repeat);
+    setRange({ start, end });
     setError('');
     const request = generation.current;
     try {
@@ -181,18 +191,22 @@ export function Playback({
       await clock.resume();
       if (request !== generation.current) return;
       let buffers = mix.samples;
-      if (!samples && song.tracks.some((track) => track.channel === 9 && track.notes.length)) {
+      if (!samples && song.tracks.some((track) => track.channel === 9)) {
         const decoded = await decodeKit(selected, clock);
         if (request !== generation.current) return;
         banks.current.set(selected, decoded);
         buffers = decoded;
       }
       setLoading(false);
-      const end = excerpt ? Math.min(start + 4 * bar, song.duration) : song.duration;
+      clock.onstatechange = () => {
+        if (request === generation.current && transport.current) {
+          setMode(clock.state === 'running' ? 'playing' : 'paused');
+        }
+      };
       const player = new Transport(
         clock,
         song,
-        { start, end, loop },
+        { start, end, loop: repeat },
         { ...mix, samples: buffers },
         (tick) => setPosition(Math.floor(tick / song.ppq) * song.ppq),
         (message) => {
@@ -224,7 +238,7 @@ export function Playback({
     }
   }
 
-  useImperativeHandle(controls, () => ({ stop, preview: (tick) => void play(tick, true) }));
+  useImperativeHandle(controls, () => ({ stop, preview: (tick) => void play(tick, 4) }));
 
   function change(index: number, patch: Partial<Channel>) {
     const channel = { ...channels[index], ...patch };
@@ -252,23 +266,33 @@ export function Playback({
     }
   }
 
+  const first = cue ?? 0;
+  const active = mode !== 'stopped';
+  const start = active ? range.start : first;
+  const end = active ? range.end : rangeEnd(first, bars);
+  const barNumber = (tick: number) => Math.floor(tick / bar) + 1;
+  const canLoop = end - start >= song.ppq / 4;
+
   return (
     <div className="playback" role="group" aria-label="Playback">
-      <div className="transport">
-        {mode === 'stopped' ? (
+      <div className={active ? 'transport live-transport' : 'transport'}>
+        {!active ? (
           <>
             <button
               type="button"
               className="button-primary"
-              disabled={loading}
-              onClick={() => void play(position, false)}
+              disabled={loading || !canLoop}
+              onClick={() => void play(first, bars, true)}
             >
+              Play loop
+            </button>
+            <button type="button" disabled={loading} onClick={() => void play(first, 0)}>
               Play
             </button>
             <button
               type="button"
               disabled={loading}
-              onClick={() => void play(cue ?? song.sections[1]?.tick ?? 0, true)}
+              onClick={() => void play(cue ?? song.sections[1]?.tick ?? 0, 4)}
             >
               Preview 4 bars
             </button>
@@ -283,37 +307,62 @@ export function Playback({
             >
               {mode === 'paused' ? 'Resume' : 'Pause'}
             </button>
-            <button type="button" onClick={() => stop()}>
+            <button type="button" onClick={() => stop(first)}>
               Stop
+            </button>
+            <button
+              type="button"
+              disabled={loading || !canLoop}
+              aria-pressed={loop}
+              onClick={() => {
+                transport.current?.setLoop(!loop);
+                setLoop(!loop);
+              }}
+            >
+              Loop
             </button>
           </>
         )}
-        <button
-          type="button"
-          disabled={loading || mode !== 'stopped'}
-          aria-pressed={loop}
-          onClick={() => setLoop(!loop)}
-        >
-          Loop
-        </button>
+        <div className="transport-range">
+          <strong>
+            Bars {barNumber(start)}–{Math.ceil(end / bar)}
+          </strong>
+          {active && (
+            <span>
+              {barNumber(position)} · {(Math.floor(position / song.ppq) % 4) + 1}
+            </span>
+          )}
+        </div>
+      </div>
+      <div className="transport transport-settings">
         <label>
-          Bar {Math.floor(position / bar) + 1} · Beat {(Math.floor(position / song.ppq) % 4) + 1}
+          {active ? 'Bar' : 'Start bar'} {barNumber(position)}
           <input
             aria-label="Playback bar"
             disabled={loading}
             type="range"
             min="1"
             max={Math.ceil(song.duration / bar)}
-            value={Math.floor(position / bar) + 1}
+            value={barNumber(position)}
             onChange={(event) => {
               const tick = (event.target.valueAsNumber - 1) * bar;
-              if (mode === 'playing') void play(tick, false);
-              else {
-                stop(tick);
-                setCue(tick);
-              }
+              setCue(tick);
+              if (mode === 'playing')
+                void play(tick, loop ? bars : 0, loop && song.duration - tick >= song.ppq / 4);
+              else stop(tick);
             }}
           />
+        </label>
+        <label>
+          Loop length
+          <select disabled={active} value={bars} onChange={(e) => setBars(Number(e.target.value))}>
+            {[1, 2, 4, 8, 16].map((n) => (
+              <option key={n} value={n}>
+                {n} {n === 1 ? 'bar' : 'bars'}
+              </option>
+            ))}
+            <option value="0">To end</option>
+          </select>
         </label>
         <label>
           Master · {Math.round(master * 100)}%
