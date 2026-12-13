@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.36 – 2026-12-13
+
+### Added
+
+- Audition Acid bass with accent, slide and a resonant filter, or switch to Deep sub.
+- Play held notes through Bright arp with direction, rate, octave and gate controls. Keep source notes intact for MIDI export.
+
 ## 0.1.35 – 2026-12-13
 
 ### Added

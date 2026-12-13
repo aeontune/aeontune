@@ -8,7 +8,11 @@ When the document is hidden the queue extends to 1.5 seconds to tolerate throttl
 
 Native Web Audio provides buffer playback, oscillator envelopes, panning and dynamics for this scope. Tone.js offers additional time and instrument abstractions, but the project already compiles tempo and note events to a single tick timeline. Revisit that choice for tempo automation or more complex signal processing. Current safeguards limit playback to 128 tracks and 256 active or scheduled voices.
 
-The owner-approved [compact kits](../client/samples/README.md) contain 16 TR-808 sounds and 11 TR-909 sounds. The [manifest](../client/drum-kit.ts) maps channel 10 pitches to one-shots. The selected kit loads on demand, with decoded buffers reused within the open project. MIDI note velocity scales amplitude. A new closed, pedal or open hat cuts the previous hat across tracks. Unsupported drum pitches use electronic percussion. The synth presets are Sub bass, Warm pad and Glass pluck.
+The owner-approved [compact kits](../client/samples/README.md) contain 16 TR-808 sounds and 11 TR-909 sounds. The [manifest](../client/drum-kit.ts) maps channel 10 pitches to one-shots. The selected kit loads on demand, with decoded buffers reused within the open project. MIDI note velocity scales amplitude. A new closed, pedal or open hat cuts the previous hat across tracks. Unsupported drum pitches use electronic percussion. The original Sub bass (triangle), Warm pad and Glass pluck presets retain their IDs. Deep sub uses a sine wave with a softer attack.
+
+Acid bass gives the highest simultaneous pitch priority. A new onset ends the previous note. Overlapping notes glide from the preceding pitch for up to the selected slide time. Velocity above 80 opens the resonant filter further and raises the level according to Accent. Filter decay and slide times are in milliseconds.
+
+Bright arp plays held notes on the project eighth- or sixteenth-note grid. Up / down avoids repeating the endpoints. Octave expansion deduplicates pitches and stays within MIDI bounds. A new phrase resets the pattern. Seeking into a held chord retains the original phase. Gate length never extends beyond the source note or loop boundary. The playback queue is limited to 200,000 events after expansion.
 
 Track gain, pan, mute and solo use the saved project settings as their starting point. Mixer changes, master gain and kit selection are audition settings. MIDI export uses the original notes.
 
@@ -18,7 +22,7 @@ Use the default Afterglow settings (seed 42, F minor, 124 BPM, eight bars per se
 
 ## Further instrument work
 
-- Sub, analog mono bass, acid-style accent/slide, virtual analog poly/supersaw, FM-style plucks/leads, atmospheric pads and chords/stabs.
+- Analog mono bass, virtual analog poly/supersaw, FM-style plucks/leads, atmospheric pads and chords/stabs.
 - Curated preset library first; editable key parameters (filter, resonance, envelope, unison, modulation) are proposed, not a full synth editor.
 
 Mixer: channel gain/pan, mute/solo, master gain, basic EQ, compression, reverb, delay and ducking; avoid clipping. Preview presets are independent of exported MIDI instrument selection. Stable instrument IDs keep projects portable.

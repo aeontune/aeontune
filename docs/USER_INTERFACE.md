@@ -52,3 +52,9 @@ Desktop-first DAW-like workspace; tablet editing and mobile audition/prompting a
 - Project management: new/open native project, autosave, explicit export/import of JSON project files, undo/redo and revision history. No MIDI import.
 
 Use hash routing or a single workspace path compatible with static Pages. Avoid exposing provider secrets. Include keyboard navigation, accessible labels, high-contrast selection states and controls outside canvas.
+
+## Audition bass and arpeggios
+
+In the default arrangement, start at bar 9 and press **Play loop**. Open **Mixer** and change **Sound** on the Bass track to compare **Sub bass**, **Deep sub** and **Acid bass** with either drum kit. Overlap notes in the piano roll to hear Slide. Increase velocity above 80 to hear Accent. Adjust Cutoff, Resonance and Decay while listening.
+
+Try **Bright arp** on Chords / Pad. Choose a direction, rate, octave range and gate length. The arpeggiator follows notes in the clip. Use **Write chord to clip** for harmony events. Locked tracks keep their current sound. These settings are temporary. Saving the project and exporting MIDI preserve the original notes.

@@ -1,10 +1,12 @@
+import { arpeggiate, defaultArpeggio, monophonic } from '../shared/articulation.js';
+import type { PlayedNote } from '../shared/articulation.js';
 import type { CompiledArrangement, ProjectTrack } from '../shared/project.js';
 import { isHat } from './drum-kit.js';
 import type { Samples } from './drum-kit.js';
 import { drumVoice, makeNoise, presets, synthVoice } from './instruments.js';
-import type { Preset } from './instruments.js';
+import type { Instrument } from './instruments.js';
 
-export type Channel = Pick<ProjectTrack, 'muted' | 'solo' | 'gain' | 'pan'> & { preset: Preset };
+export type Channel = Pick<ProjectTrack, 'muted' | 'solo' | 'gain' | 'pan'> & Instrument;
 export type Mix = { channels: Channel[]; master: number; samples: Samples };
 export type Range = { start: number; end: number; loop: boolean };
 
@@ -12,16 +14,24 @@ export function channelLevel(channel: Channel, anySolo: boolean) {
   return channel.muted || (anySolo && !channel.solo) ? 0 : channel.gain;
 }
 
-type Note = CompiledArrangement['tracks'][number]['notes'][number];
-type Event = { track: number; note: Note; tick: number };
+type Event = { track: number; note: PlayedNote; tick: number };
 
-export function playbackEvents(song: CompiledArrangement, range: Range) {
+export function playbackEvents(song: CompiledArrangement, range: Range, channels?: Channel[]) {
   const events: Event[] = [];
   song.tracks.forEach(({ notes, channel }, track) => {
-    for (const note of notes) {
+    const sound = channel === 9 ? undefined : channels?.[track];
+    const played =
+      sound?.preset === 'arp'
+        ? arpeggiate(notes, song.ppq, range, sound.arp ?? defaultArpeggio)
+        : sound?.preset === 'acid'
+          ? monophonic(notes, range.end)
+          : notes;
+    for (const note of played) {
       if (note.tick >= range.end) break;
       if (note.tick < range.start && (channel === 9 || note.tick + note.duration <= range.start))
         continue;
+      if (events.length >= 200_000)
+        throw new RangeError('Too many notes. Select a shorter playback range.');
       events.push({ track, note, tick: Math.max(range.start, note.tick) });
     }
   });
@@ -35,7 +45,7 @@ export class Transport {
   private readonly buses: { level: GainNode; pan: StereoPannerNode }[];
   private readonly sources = new Map<
     AudioScheduledSourceNode,
-    { when: number; end: number; hat: boolean; track: number }
+    { when: number; end: number; hat: boolean; track: number; gain: AudioParam }
   >();
   private lastCycle: number;
   private from = 0;
@@ -59,7 +69,7 @@ export class Transport {
     if (song.tracks.length > 128 || (range.loop && range.end - range.start < song.ppq / 4)) {
       throw new Error('Unsupported playback range');
     }
-    this.events = playbackEvents(song, range);
+    this.events = playbackEvents(song, range, mix.channels);
     this.lastCycle = range.loop ? Infinity : 0;
     this.secondsPerTick = 60 / song.bpm / song.ppq;
     this.length = (range.end - range.start) * this.secondsPerTick;
@@ -84,10 +94,14 @@ export class Transport {
       this.finished('Playback supports up to 128 tracks.');
       return;
     }
+    const previous = this.mix.channels;
     const changed =
       song !== this.song ||
       mix.samples !== this.mix.samples ||
-      mix.channels.some((ch, index) => ch.preset !== this.mix.channels[index]?.preset);
+      mix.channels.some((ch, index) => {
+        const old = previous[index];
+        return ch.preset !== old?.preset || ch.arp !== old.arp || ch.acid !== old.acid;
+      });
     this.song = song;
     this.mix = mix;
     // The editor appends tracks and undo can remove them from the end.
@@ -107,8 +121,14 @@ export class Transport {
       pan.pan.setTargetAtTime(channel.pan, now, 0.006);
     });
     if (changed) {
-      this.events = playbackEvents(song, this.range);
-      this.refill();
+      try {
+        this.events = playbackEvents(song, this.range, mix.channels);
+      } catch {
+        this.stop();
+        this.finished('Too many notes. Select a shorter playback range.');
+        return;
+      }
+      this.refill(previous);
     }
   }
 
@@ -122,13 +142,23 @@ export class Transport {
   }
 
   // Keep the audio clock and sounding notes. Replace only the unplayed queue.
-  private refill() {
+  private refill(previous = this.mix.channels) {
+    const switched = this.mix.channels.map(
+      (channel, index) =>
+        previous[index] &&
+        previous[index].preset !== channel.preset &&
+        this.song.tracks[index].channel !== 9,
+    );
     this.from = this.context.currentTime;
     this.hat = undefined;
     for (const [source, voice] of this.sources) {
       if (voice.when > this.from || voice.track >= this.buses.length) {
         source.stop();
         this.sources.delete(source);
+      } else if (switched[voice.track] && voice.end > this.from) {
+        voice.gain.cancelScheduledValues(this.from);
+        voice.gain.setTargetAtTime(0, this.from, 0.002);
+        source.stop(Math.min(voice.end, this.from + 0.01));
       } else if (voice.hat && voice.end > this.from) {
         this.hat = source;
       }
@@ -140,6 +170,21 @@ export class Transport {
     }
     this.cursor = 0;
     this.cycle = this.currentCycle();
+    // Audition a new sound immediately on held notes, keeping arps on the grid.
+    if (this.from >= this.anchor && switched.some(Boolean)) {
+      const tick = this.position();
+      for (const event of this.events) {
+        if (event.tick > tick) break;
+        if (
+          switched[event.track] &&
+          this.mix.channels[event.track].preset !== 'arp' &&
+          event.note.tick + event.note.duration > tick &&
+          this.sources.size < 256
+        ) {
+          this.schedule({ ...event, tick }, this.from);
+        }
+      }
+    }
     this.pump();
   }
 
@@ -151,8 +196,8 @@ export class Transport {
       ? drumVoice(this.context, this.mix.samples, this.noise, note.pitch, when)
       : synthVoice(
           this.context,
-          preset,
-          note.pitch,
+          this.mix.channels[track],
+          tick === note.tick ? note : { ...note, slideFrom: undefined },
           when,
           (note.tick + note.duration - tick) * this.secondsPerTick,
         );
@@ -164,7 +209,7 @@ export class Transport {
     const attack = Math.min(duration / 4, drum ? 0.001 : presets[preset].attack);
     envelope.gain.setValueAtTime(sampled ? peak : 0, when);
     envelope.gain.linearRampToValueAtTime(peak, when + attack);
-    if (sampled || (!drum && preset !== 'pluck')) {
+    if (sampled || (!drum && preset !== 'pluck' && preset !== 'arp')) {
       envelope.gain.setValueAtTime(peak, when + duration - Math.min(duration / 3, 0.025));
     }
     envelope.gain.exponentialRampToValueAtTime(0.0001, when + duration);
@@ -174,7 +219,13 @@ export class Transport {
       if (previous && previous.end > when) this.hat?.stop(when);
       this.hat = source;
     }
-    this.sources.set(source, { when, end: when + duration, hat: drum && isHat(note.pitch), track });
+    this.sources.set(source, {
+      when,
+      end: when + duration,
+      hat: drum && isHat(note.pitch),
+      track,
+      gain: envelope.gain,
+    });
     source.onended = () => {
       this.sources.delete(source);
       if (source === this.hat) this.hat = undefined;
