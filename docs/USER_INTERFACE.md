@@ -24,6 +24,12 @@ Steps is a five-square mark based on a tracker pattern. Use the lavender-and-tea
 | Mark and favicon | [SVG](../client/brand/steps.svg) | [SVG](../client/brand/steps-monochrome.svg) | [SVG](../client/brand/steps-reversed.svg) |
 | Wordmark | — | [SVG](../client/brand/wordmark.svg) | [SVG](../client/brand/wordmark-reversed.svg) |
 
+## Playback and mixer
+
+Select **TR-808** or **TR-909** and press **Play** to hear the arrangement. Use **Pause**, **Resume** or **Stop** and the bar slider to move around. **Preview 4 bars** starts at the selected bar or the second section by default. **Preview from clip** and **Preview from chord** start at the corresponding event. Enable **Loop** before starting playback to repeat the selected range.
+
+Switch kits during playback to compare them. The drum grid shows the selected kit's voices and any other notes already in the pattern. Open **Mixer** for track gain, pan, mute, solo and melodic sound selection. Mute takes precedence over solo. Mixer adjustments are temporary and reset when opening a project.
+
 ## Manual editing
 
 - Choose **Start blank project** to write from scratch or **Generate offline** to start with an arrangement.

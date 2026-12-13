@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.34 – 2026-12-13
+
+### Added
+
+- Play, pause, seek and loop arrangements or excerpts with the Web Audio clock.
+- Switch between two compact owner-supplied drum kits with velocity-sensitive playback and shared hi-hat choke.
+- Audition three melodic presets and adjust track gain, pan, mute, solo and master level in the mixer.
+
 ## 0.1.33 – 2026-12-12
 
 ### Changed

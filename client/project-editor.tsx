@@ -4,11 +4,13 @@ import { ChordEditor } from './chord-editor.js';
 import { barPosition, editorId } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
 import { DrumSequencer, PianoRoll } from './note-editors.js';
+import type { Kit } from './drum-kit.js';
 import type { Project } from '../shared/project.js';
 
 const VIEWS = ['Arrangement', 'Piano roll', 'Drum sequencer', 'Chords'] as const;
 
 export function ProjectEditor({
+  kit,
   project,
   edit,
   previewAt,
@@ -17,6 +19,7 @@ export function ProjectEditor({
   status,
   busy,
 }: {
+  kit: Kit;
   project: Project;
   edit: EditProject;
   previewAt: (tick: number) => void;
@@ -105,6 +108,7 @@ export function ProjectEditor({
       const Editor = view === 'Drum sequencer' ? DrumSequencer : PianoRoll;
       return (
         <Editor
+          kit={kit}
           key={clip.id}
           clip={clip}
           track={track}

@@ -6,15 +6,10 @@ import { editorId, navigateGrid, PageButtons, pitchName, readNumber } from './ed
 import type { EditProject } from './editor-controls.js';
 import { TimingFields, useEditorTiming } from './editor-timing.js';
 
+import { voices as drumVoices, drumNames } from './drum-kit.js';
+import type { Kit } from './drum-kit.js';
+
 const STEPS = 16;
-const DRUMS = new Map([
-  [36, 'Kick'],
-  [38, 'Snare'],
-  [39, 'Clap'],
-  [42, 'Closed hi-hat'],
-  [46, 'Open hi-hat'],
-  [49, 'Crash'],
-]);
 
 interface PatternEditorProps {
   clip: Clip;
@@ -423,7 +418,14 @@ export function PianoRoll({ clip, track, pattern, ppq, edit }: PatternEditorProp
   );
 }
 
-export function DrumSequencer({ clip, track, pattern, ppq, edit }: PatternEditorProps) {
+export function DrumSequencer({
+  clip,
+  track,
+  pattern,
+  ppq,
+  edit,
+  kit,
+}: PatternEditorProps & { kit: Kit }) {
   const [bar, setBar] = useState(0);
   const [velocity, setVelocity] = useState(100);
   if (track.channel !== 9) return <p>Select a clip on MIDI channel 10 to program drum steps.</p>;
@@ -431,7 +433,10 @@ export function DrumSequencer({ clip, track, pattern, ppq, edit }: PatternEditor
   const page = Math.min(bar, bars - 1);
   const from = page * ppq * 4;
   const step = ppq / 4;
-  const voices = [...new Set([...DRUMS.keys(), ...pattern.notes.map(({ pitch }) => pitch)])].sort(
+  const rows = drumVoices
+    .filter((voice) => voice.levels[kit] !== undefined)
+    .map((voice) => voice.pitches[0]);
+  const voices = [...new Set([...rows, ...pattern.notes.map(({ pitch }) => pitch)])].sort(
     (a, b) => a - b,
   );
   const hits = new Map<number, ProjectNote[]>();
@@ -494,7 +499,7 @@ export function DrumSequencer({ clip, track, pattern, ppq, edit }: PatternEditor
       {offGrid && <p>Use the piano roll to edit hits between grid steps.</p>}
       <StepGrid
         label="Drum step grid"
-        rows={voices.map((pitch) => ({ pitch, name: DRUMS.get(pitch) ?? pitchName(pitch) }))}
+        rows={voices.map((pitch) => ({ pitch, name: drumNames.get(pitch) ?? pitchName(pitch) }))}
         from={from}
         stepSize={step}
         length={pattern.lengthTicks}
