@@ -4,6 +4,8 @@
 
 After signing in, use **Home** to open or create projects, **Account** for your email, role and sign-out, and **Administration** for authorized account management. The same studio runs offline in local development.
 
+If the sign-in service is slow, the page shows a startup message after four seconds. If the check fails or reaches its 20-second limit, choose **Retry** to check the session again.
+
 ## Visual direction
 
 The public site and studio use Vector ([#64](https://github.com/aeontune/aeontune/issues/64)). Layered cool grays and near-black text keep dense grids readable. Lavender marks primary actions, and teal identifies selected editor controls and notes. Rounded ends and accent bands frame navigation and transport. Space Grotesk heads the interface, IBM Plex Sans is used for controls and body copy, and musical positions use tabular figures. Both fonts are self-hosted under the SIL Open Font License.
