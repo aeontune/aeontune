@@ -14,7 +14,9 @@ import type { ProjectHistory } from '../shared/project-edits.js';
 import { ProjectEditor } from './project-editor.js';
 import type { EditProject } from './editor-controls.js';
 import { editorId } from './editor-controls.js';
-import { playExcerpt } from './preview.js';
+import type { Kit } from './drum-kit.js';
+import { Playback } from './playback.js';
+import type { PlaybackControls } from './playback.js';
 import {
   createProjectLibrary,
   projectFileJson,
@@ -63,9 +65,8 @@ export function Studio({ subject }: { subject?: string }) {
   }, [subject]);
   const song = useMemo(() => project && compileProject(project), [project]);
   const [status, setStatus] = useState('');
-  const [playing, setPlaying] = useState(false);
-  const stop = useRef<(() => void) | null>(null);
-  const playGeneration = useRef(0);
+  const [kit, setKit] = useState<Kit>('TR-808');
+  const playback = useRef<PlaybackControls>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -91,60 +92,15 @@ export function Studio({ subject }: { subject?: string }) {
     return () => window.removeEventListener('beforeunload', beforeUnload);
   }, [dirty]);
 
-  const stopPreview = () => {
-    playGeneration.current++;
-    stop.current?.();
-    stop.current = null;
-    setPlaying(false);
-  };
-  useEffect(
-    () => () => {
-      playGeneration.current++;
-      stop.current?.();
-    },
-    [],
-  );
   const change = <K extends keyof Brief>(key: K, value: Brief[K]) =>
     setBrief((old) => ({ ...old, [key]: value }));
-
-  async function preview(from?: number) {
-    if (!song) return;
-    stopPreview();
-    const generation = playGeneration.current;
-    try {
-      setPlaying(true);
-      const cancel = await playExcerpt(song, from);
-      if (playGeneration.current !== generation) {
-        cancel();
-        return;
-      }
-      const timer = window.setTimeout(
-        () => {
-          if (playGeneration.current === generation) {
-            stop.current = null;
-            setPlaying(false);
-          }
-        },
-        (16 * 60 * 1000) / song.bpm + 350,
-      );
-      stop.current = () => {
-        window.clearTimeout(timer);
-        cancel();
-      };
-    } catch {
-      if (playGeneration.current === generation) {
-        setPlaying(false);
-        setStatus('Audio playback unavailable.');
-      }
-    }
-  }
 
   function confirmDiscard() {
     return !dirty || window.confirm('Replace the open project and discard its unsaved changes?');
   }
 
   function showProject(next: Project, json: string | null) {
-    stopPreview();
+    playback.current?.stop();
     setHistory(createProjectHistory(next));
     setOpened((value) => value + 1);
     setEditStatus('');
@@ -157,7 +113,7 @@ export function Studio({ subject }: { subject?: string }) {
     if (!history || busy) return;
     try {
       const next = commit(history);
-      stopPreview();
+      playback.current?.stop();
       setHistory(next);
       setDirty(true);
       setFileStatus('');
@@ -462,12 +418,6 @@ export function Studio({ subject }: { subject?: string }) {
             </div>
             <div className="actions">
               <button
-                className="button-primary"
-                onClick={playing ? stopPreview : () => void preview()}
-              >
-                {playing ? 'Stop' : 'Preview 4 bars'}
-              </button>
-              <button
                 onClick={() =>
                   downloadFile(
                     project,
@@ -480,11 +430,20 @@ export function Studio({ subject }: { subject?: string }) {
               </button>
             </div>
           </div>
+          <Playback
+            selected={kit}
+            setSelected={setKit}
+            key={opened}
+            controls={playback}
+            song={song}
+            tracks={project.tracks}
+          />
           <ProjectEditor
+            kit={kit}
             key={opened}
             project={project}
             edit={edit}
-            previewAt={(tick) => void preview(tick)}
+            previewAt={(tick) => playback.current?.preview(tick)}
             undo={
               history?.past.length
                 ? () =>

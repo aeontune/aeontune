@@ -1,0 +1,158 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { composeProject, DEFAULT_BRIEF, GENRES } from '../shared/music.js';
+import { compileProject } from '../shared/project.js';
+import { defaultPreset } from './instruments.js';
+import { voices } from './drum-kit.js';
+import { channelLevel, playbackEvents, Transport } from './preview.js';
+
+describe('compact drum kits', () => {
+  it.each([
+    ['TR-808', 16],
+    ['TR-909', 11],
+  ] as const)('maps %s drum notes to distinct PCM samples', (kit, count) => {
+    const pitches = new Set<number>();
+    const kitVoices = voices.filter((voice) => voice.levels[kit] !== undefined);
+    expect(kitVoices).toHaveLength(count);
+    for (const voice of kitVoices) {
+      expect(voice.levels[kit]).toBeGreaterThan(0);
+      for (const pitch of voice.pitches) {
+        expect(pitches.has(pitch)).toBe(false);
+        pitches.add(pitch);
+      }
+      const wav = readFileSync('client/samples/' + kit.slice(3) + '/' + voice.id + '.wav');
+      expect(wav.toString('ascii', 0, 4)).toBe('RIFF');
+      expect(wav.toString('ascii', 8, 12)).toBe('WAVE');
+      expect(wav.readUInt16LE(20)).toBe(1);
+      expect(wav.readUInt16LE(22)).toBe(1);
+      expect(wav.readUInt32LE(24)).toBe(44100);
+      expect(wav.readUInt16LE(34)).toBe(16);
+      expect(wav.readUInt32LE(40)).toBe(wav.length - 44);
+    }
+    for (const pitch of [35, 36, 37, 38, 39, 42, 44, 46, 49]) expect(pitches.has(pitch)).toBe(true);
+  });
+});
+
+const channel = { gain: 0.6, pan: 0, solo: false, muted: false, preset: 'sub' as const };
+
+describe('Web Audio playback', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+  it('respects mixer levels, mute priority and saved preset IDs', () => {
+    expect(channelLevel(channel, false)).toBe(0.6);
+    expect(channelLevel(channel, true)).toBe(0);
+    expect(channelLevel({ ...channel, solo: true }, true)).toBe(0.6);
+    expect(channelLevel({ ...channel, solo: true, muted: true }, true)).toBe(0);
+    expect(defaultPreset('bass', null)).toBe('sub');
+    expect(defaultPreset('chords', 'unknown')).toBe('pad');
+    expect(defaultPreset('bass', 'pluck')).toBe('pluck');
+  });
+
+  it.each(GENRES)('schedules the four-bar %s fixture chronologically', (genre) => {
+    const song = compileProject(composeProject({ ...DEFAULT_BRIEF, genre }, 'fixture'));
+    const start = song.sections[1].tick;
+    const end = start + 16 * song.ppq;
+    const events = playbackEvents(song, { start, end, loop: false });
+    expect(events.filter((event) => event.track === 0).map((event) => event.tick)).toEqual(
+      Array.from({ length: 16 }, (_, i) => start + i * song.ppq),
+    );
+    expect(
+      events.every(
+        (event, i) =>
+          event.tick >= start && event.tick < end && (!i || events[i - 1].tick <= event.tick),
+      ),
+    ).toBe(true);
+  });
+
+  it('resumes sustaining synth notes on seek without retriggering old drum hits', () => {
+    const song = compileProject(composeProject(DEFAULT_BRIEF, 'fixture'));
+    const note = { pitch: 36, velocity: 100, tick: 0, duration: 480 };
+    song.tracks = [
+      { id: 'a', name: 'A', channel: 9, notes: [note] },
+      { id: 'b', name: 'B', channel: 0, notes: [note] },
+    ];
+    expect(playbackEvents(song, { start: 240, end: 480, loop: false })).toEqual([
+      { track: 1, tick: 240, note },
+    ]);
+  });
+
+  it('uses the audio clock across loops, chokes open hats across tracks and scales velocity', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('window', globalThis);
+    const starts: number[] = [];
+    const stops: number[][] = [];
+    const peaks: number[] = [];
+    function node() {
+      const stopTimes: number[] = [];
+      const parameter = {
+        setTargetAtTime: vi.fn(),
+        setValueAtTime: (level: number) => peaks.push(level),
+        linearRampToValueAtTime: vi.fn(),
+        exponentialRampToValueAtTime: vi.fn(),
+      };
+      return {
+        gain: parameter,
+        pan: parameter,
+        threshold: {},
+        knee: {},
+        ratio: {},
+        attack: {},
+        release: {},
+        connect: (destination: unknown) => destination,
+        disconnect: vi.fn(),
+        start: (when: number) => {
+          starts.push(when);
+          stops.push(stopTimes);
+        },
+        stop: (when: number) => stopTimes.push(when),
+      };
+    }
+    const clock = {
+      currentTime: 3,
+      sampleRate: 100,
+      createGain: node,
+      createBufferSource: node,
+      createStereoPanner: node,
+      createDynamicsCompressor: node,
+      createBuffer: () => ({ getChannelData: () => new Float32Array(100) }),
+    };
+    const song = compileProject(composeProject({ ...DEFAULT_BRIEF, bpm: 120 }, 'fixture'));
+    const note = { pitch: 46, velocity: 100, tick: 0, duration: 100 };
+    song.tracks = [
+      { id: 'a', name: 'A', channel: 9, notes: [note] },
+      {
+        id: 'b',
+        name: 'B',
+        channel: 9,
+        notes: [{ ...note, pitch: 42, tick: song.ppq / 2, velocity: 50 }],
+      },
+    ];
+    const buffer = { duration: 1 } as AudioBuffer;
+    const samples = new Map([
+      [42, { buffer, level: 0.6 }],
+      [46, { buffer, level: 0.6 }],
+    ]);
+    const player = new Transport(
+      clock as unknown as AudioContext,
+      song,
+      { start: 0, end: song.ppq, loop: true },
+      { master: 1, channels: [channel, channel], samples },
+      vi.fn(),
+      vi.fn(),
+    );
+    player.start();
+    vi.advanceTimersByTime(2000);
+    expect(starts).toEqual([3.05]);
+    clock.currentTime = 3.21;
+    vi.advanceTimersByTime(30);
+    expect(stops[0].at(-1)).toBeCloseTo(3.3);
+    expect(peaks[0]).toBeCloseTo(2 * peaks[2]);
+    clock.currentTime = 3.47;
+    vi.advanceTimersByTime(30);
+    expect(starts[2]).toBeCloseTo(3.55);
+    player.stop();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});

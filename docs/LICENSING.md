@@ -18,7 +18,7 @@ External code contributions are not accepted or merged until an approved contrib
 
 The project intends that users may use, modify, release and monetize their generated MIDI and audio without AeonTune-imposed royalties or a requirement to license their music under AGPL merely because they used the software. AGPL section 0 governs output: a work is covered only if its content constitutes a covered work. This is not a guarantee of copyright ownership, originality or clearance. Third-party material, model/provider terms and asset-specific licenses may apply.
 
-Owner-provided 808/909 kits, other samples, presets, voices and branding are not automatically licensed under AGPL. Clearly identify separately licensed files and their applicable terms before redistribution; keep unapproved assets private. Verify sample redistribution rights separately from music-production rights. Do not publish third-party marks or voice clones without authorization.
+The owner authorized public distribution of the [selected 808 and 909 recordings](../client/samples/README.md) with AeonTune. These recordings, other samples, presets, voices and branding are not automatically licensed under AGPL. Clearly identify separately licensed files and their applicable terms before redistribution; keep unapproved assets private. Verify sample redistribution rights separately from music-production rights. Do not publish third-party marks or voice clones without authorization.
 
 ## Commercial and publication readiness
 

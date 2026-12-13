@@ -1,6 +1,6 @@
 # Foundation 0.1.0
 
-This is a prototype, not the finished workstation. The current generator compiles four sections into six MIDI tracks using deterministic rules. The planned AI adapter proposes the title, genre, BPM, key, chord degrees and motif; the engine realizes that brief. Live AI is disabled pending the security release gate. The offline composer produces a versioned pattern and clip project. The shared model supports revision-checked note edits and locks. The studio includes a basic arrangement editor, piano roll, drum step sequencer and chord editor. Sample kits and vocal synthesis are future work. The simple Web Audio preview is a placeholder for later quality work.
+This is a prototype, not the finished workstation. The current generator compiles four sections into six MIDI tracks using deterministic rules. The planned AI adapter proposes the title, genre, BPM, key, chord degrees and motif; the engine realizes that brief. Live AI is disabled pending the security release gate. The offline composer produces a versioned pattern and clip project. The shared model supports revision-checked note edits and locks. The studio includes a basic arrangement editor, piano roll, drum step sequencer and chord editor. Browser playback includes the compact TR-808 and TR-909 kits, three melodic presets and a basic mixer. See [Audio engine](AUDIO_ENGINE.md) for listening checks.
 
 ## Save and exchange projects
 
