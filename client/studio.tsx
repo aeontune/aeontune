@@ -113,7 +113,6 @@ export function Studio({ subject }: { subject?: string }) {
     if (!history || busy) return;
     try {
       const next = commit(history);
-      playback.current?.stop();
       setHistory(next);
       setDirty(true);
       setFileStatus('');

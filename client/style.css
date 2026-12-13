@@ -950,7 +950,46 @@ a {
 }
 
 .playback {
+  display: contents;
+}
+.live-transport {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--surface);
+  padding-block: 8px;
+  border-bottom: 1px solid var(--control);
+}
+.studio-arrangement:has(.live-transport) .editor-context {
+  top: 61px;
+}
+.transport-range {
+  margin-left: auto;
+  display: grid;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.transport-settings {
+  margin-top: 8px;
+}
+.mixer {
   margin-bottom: 14px;
+}
+@media (max-width: 480px) {
+  .live-transport button,
+  .live-transport > button:first-child {
+    padding-inline: 8px;
+    font-size: 14px;
+  }
+  .transport-range {
+    font-size: 12px;
+  }
+}
+@media (max-height: 540px) {
+  .studio-arrangement:has(.live-transport) .editor-context {
+    position: static;
+  }
 }
 .transport,
 .kit-controls,

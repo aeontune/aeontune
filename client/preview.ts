@@ -33,10 +33,15 @@ export class Transport {
   private readonly master: GainNode;
   private readonly limiter: DynamicsCompressorNode;
   private readonly buses: { level: GainNode; pan: StereoPannerNode }[];
-  private readonly sources = new Set<AudioScheduledSourceNode>();
+  private readonly sources = new Map<
+    AudioScheduledSourceNode,
+    { when: number; end: number; hat: boolean; track: number }
+  >();
+  private lastCycle: number;
+  private from = 0;
   private hat?: AudioScheduledSourceNode;
   private readonly noise: AudioBuffer;
-  private readonly events: Event[];
+  private events: Event[];
   private readonly secondsPerTick: number;
   private readonly length: number;
   private readonly anchor: number;
@@ -45,7 +50,7 @@ export class Transport {
 
   constructor(
     private readonly context: AudioContext,
-    private readonly song: CompiledArrangement,
+    private song: CompiledArrangement,
     private readonly range: Range,
     private mix: Mix,
     private readonly progress: (tick: number) => void,
@@ -55,6 +60,7 @@ export class Transport {
       throw new Error('Unsupported playback range');
     }
     this.events = playbackEvents(song, range);
+    this.lastCycle = range.loop ? Infinity : 0;
     this.secondsPerTick = 60 / song.bpm / song.ppq;
     this.length = (range.end - range.start) * this.secondsPerTick;
     this.noise = makeNoise(context);
@@ -67,18 +73,31 @@ export class Transport {
     limiter.attack.value = 0.003;
     limiter.release.value = 0.12;
     this.master.connect(limiter).connect(context.destination);
-    this.buses = song.tracks.map(() => {
-      const level = context.createGain();
-      const pan = context.createStereoPanner();
-      level.connect(pan).connect(this.master);
-      return { level, pan };
-    });
+    this.buses = [];
     this.update(mix);
     this.anchor = context.currentTime + 0.05;
   }
 
-  update(mix: Mix) {
+  update(mix: Mix, song = this.song) {
+    if (song.tracks.length > 128) {
+      this.stop();
+      this.finished('Playback supports up to 128 tracks.');
+      return;
+    }
+    const changed =
+      song !== this.song ||
+      mix.samples !== this.mix.samples ||
+      mix.channels.some((ch, index) => ch.preset !== this.mix.channels[index]?.preset);
+    this.song = song;
     this.mix = mix;
+    // The editor appends tracks and undo can remove them from the end.
+    while (this.buses.length < song.tracks.length) {
+      const level = this.context.createGain();
+      const pan = this.context.createStereoPanner();
+      level.connect(pan).connect(this.master);
+      this.buses.push({ level, pan });
+    }
+    for (const bus of this.buses.splice(song.tracks.length)) bus.pan.disconnect();
     const solo = mix.channels.some((channel) => channel.solo);
     const now = this.context.currentTime;
     this.master.gain.setTargetAtTime(mix.master, now, 0.006);
@@ -87,6 +106,41 @@ export class Transport {
       level.gain.setTargetAtTime(channelLevel(channel, solo), now, 0.006);
       pan.pan.setTargetAtTime(channel.pan, now, 0.006);
     });
+    if (changed) {
+      this.events = playbackEvents(song, this.range);
+      this.refill();
+    }
+  }
+
+  setLoop(enabled: boolean) {
+    this.lastCycle = enabled ? Infinity : this.currentCycle();
+    this.refill();
+  }
+
+  private currentCycle() {
+    return Math.max(0, Math.floor((this.context.currentTime - this.anchor) / this.length));
+  }
+
+  // Keep the audio clock and sounding notes. Replace only the unplayed queue.
+  private refill() {
+    this.from = this.context.currentTime;
+    this.hat = undefined;
+    for (const [source, voice] of this.sources) {
+      if (voice.when > this.from || voice.track >= this.buses.length) {
+        source.stop();
+        this.sources.delete(source);
+      } else if (voice.hat && voice.end > this.from) {
+        this.hat = source;
+      }
+    }
+    // A cancelled future hat may have scheduled an early stop on the current one.
+    if (this.hat) {
+      const current = this.sources.get(this.hat);
+      if (current) this.hat.stop(current.end);
+    }
+    this.cursor = 0;
+    this.cycle = this.currentCycle();
+    this.pump();
   }
 
   private schedule({ track, tick, note }: Event, when: number) {
@@ -116,10 +170,11 @@ export class Transport {
     envelope.gain.exponentialRampToValueAtTime(0.0001, when + duration);
     output.connect(envelope).connect(this.buses[track].level);
     if (drum && isHat(note.pitch)) {
-      this.hat?.stop(when);
+      const previous = this.hat && this.sources.get(this.hat);
+      if (previous && previous.end > when) this.hat?.stop(when);
       this.hat = source;
     }
-    this.sources.add(source);
+    this.sources.set(source, { when, end: when + duration, hat: drum && isHat(note.pitch), track });
     source.onended = () => {
       this.sources.delete(source);
       if (source === this.hat) this.hat = undefined;
@@ -130,57 +185,60 @@ export class Transport {
 
   position() {
     const elapsed = Math.max(0, this.context.currentTime - this.anchor);
-    const offset = this.range.loop ? elapsed % this.length : Math.min(this.length, elapsed);
+    const offset = elapsed % this.length;
     return this.range.start + Math.floor(offset / this.secondsPerTick);
   }
 
   // Timers refill a short queue. Every onset and loop is anchored to the audio clock.
-  start() {
-    const pump = () => {
-      const now = this.context.currentTime;
-      if (!this.range.loop && now >= this.anchor + this.length) {
+  private pump = () => {
+    const now = this.context.currentTime;
+    if (now >= this.anchor + (this.lastCycle + 1) * this.length) {
+      this.stop();
+      this.finished();
+      return;
+    }
+    this.progress(this.position());
+    if (!this.events.length) return;
+    const horizon = now + (typeof document !== 'undefined' && document.hidden ? 1.5 : 0.12);
+    if (this.cycle < this.currentCycle()) {
+      this.cycle = this.currentCycle();
+      this.cursor = 0;
+    }
+    while (true) {
+      if (this.cursor === this.events.length) {
+        if (this.cycle >= this.lastCycle) return;
+        this.cursor = 0;
+        this.cycle++;
+      }
+      const event = this.events[this.cursor];
+      const when =
+        this.anchor +
+        this.cycle * this.length +
+        (event.tick - this.range.start) * this.secondsPerTick;
+      if (when >= horizon) return;
+      this.cursor++;
+      if (when <= this.from || when < now - 0.015) continue;
+      if (this.sources.size >= 256) {
         this.stop();
-        this.finished();
+        this.finished('Too many simultaneous notes. Reduce the number of overlapping clips.');
         return;
       }
-      this.progress(this.position());
-      if (!this.events.length) return;
-      const horizon = now + 0.12;
-      if (this.range.loop && now > this.anchor + (this.cycle + 1) * this.length) {
-        this.cycle = Math.floor((now - this.anchor) / this.length);
-        this.cursor = 0;
-      }
-      while (true) {
-        if (this.cursor === this.events.length) {
-          if (!this.range.loop) return;
-          this.cursor = 0;
-          this.cycle++;
-        }
-        const event = this.events[this.cursor];
-        const when =
-          this.anchor +
-          this.cycle * this.length +
-          (event.tick - this.range.start) * this.secondsPerTick;
-        if (when >= horizon) return;
-        this.cursor++;
-        if (when < now - 0.015) continue;
-        if (this.sources.size >= 256) {
-          this.stop();
-          this.finished('Too many simultaneous notes. Reduce the number of overlapping clips.');
-          return;
-        }
-        this.schedule(event, when);
-      }
-    };
-    this.timer = window.setInterval(pump, 30);
-    pump();
+      this.schedule(event, when);
+    }
+  };
+  start() {
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.pump);
+    this.timer = window.setInterval(this.pump, 30);
+    this.pump();
   }
 
   stop() {
     window.clearInterval(this.timer);
+    if (typeof document !== 'undefined')
+      document.removeEventListener('visibilitychange', this.pump);
     this.master.disconnect();
     this.limiter.disconnect();
-    for (const source of this.sources) source.stop();
+    for (const source of this.sources.keys()) source.stop();
     this.sources.clear();
   }
 }

@@ -26,7 +26,7 @@ Steps is a five-square mark based on a tracker pattern. Use the lavender-and-tea
 
 ## Playback and mixer
 
-Select **TR-808** or **TR-909** and press **Play** to hear the arrangement. Use **Pause**, **Resume** or **Stop** and the bar slider to move around. **Preview 4 bars** starts at the selected bar or the second section by default. **Preview from clip** and **Preview from chord** start at the corresponding event. Enable **Loop** before starting playback to repeat the selected range.
+Select **TR-808** or **TR-909** and press **Play** to hear the arrangement. Use **Pause**, **Resume** or **Stop** and the bar slider to move around. **Preview 4 bars** starts at the selected bar or the second section by default. **Preview from clip** and **Preview from chord** start at the corresponding event. Set the start bar and loop length, then press **Play loop** to repeat those bars while editing. The transport stays visible above the editor with the playing range and current bar · beat. Switching clips or views leaves the loop in place. Edits, undo and redo affect upcoming notes. Use **Write chord to clip** to hear chord changes. Turn **Loop** off to finish the current pass, or press **Stop** to return to the start bar immediately.
 
 Switch kits during playback to compare them. The drum grid shows the selected kit's voices and any other notes already in the pattern. Open **Mixer** for track gain, pan, mute, solo and melodic sound selection. Mute takes precedence over solo. Mixer adjustments are temporary and reset when opening a project.
 
