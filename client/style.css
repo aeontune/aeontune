@@ -184,7 +184,10 @@ section {
   border-radius: 18px;
   padding: clamp(12px, 3vw, 20px);
 }
-.google-sign-in {
+.sign-in-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-block-end: 12px;
 }
 .tag {

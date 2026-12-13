@@ -1,65 +1,47 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrandHeading } from './brand-heading.js';
 import { Studio } from './studio.js';
-import { accountRequest } from './account.js';
+import { startSessionCheck } from './session-check.js';
+import type { SessionCheck } from './session-check.js';
 import { Workspace } from './workspace.js';
 import arrangementImage from './teaser/arrangement.png';
 import studioPhoto from './teaser/studio-photo.webp';
 import './style.css';
 
-type Session = { previewPath?: string } & (
-  | { authenticated: false; loginAvailable: boolean }
-  | { authenticated: true; loginAvailable: true; user: { email: string; subject: string } }
-);
-
-function usesCurrentPreview(session: Session) {
-  return !__PR_PREVIEW__ || session.previewPath === window.location.pathname;
-}
+const sessionMessage = {
+  checking: 'Checking session…',
+  slow: 'Still checking. The sign-in service may be starting up.',
+  timeout: 'The session check took too long. Try again.',
+  unavailable: 'Could not reach the sign-in service. Try again.',
+  disabled: 'Google sign-in is unavailable.',
+  inactive: 'This PR is not the active test preview.',
+  ready: 'Sign in to open the studio.',
+};
 
 function SessionGate() {
-  const [status, setStatus] = useState('Checking session…');
-  const [session, setSession] = useState<Session>();
-  const pendingCheck = useRef<AbortController>(null);
+  const [check, setCheck] = useState<SessionCheck>({ state: 'checking' });
+  const pendingCheck = useRef<(() => void) | null>(null);
   const channel = useRef<BroadcastChannel>(null);
 
+  const cancelCheck = useCallback(() => {
+    pendingCheck.current?.();
+    pendingCheck.current = null;
+  }, []);
+
+  const recheck = useCallback(() => {
+    cancelCheck();
+    setCheck({ state: 'checking' });
+    pendingCheck.current = startSessionCheck(
+      __PR_PREVIEW__ ? window.location.pathname : undefined,
+      (result) => {
+        if (result.state !== 'slow') pendingCheck.current = null;
+        setCheck(result);
+      },
+    );
+  }, [cancelCheck]);
+
   useEffect(() => {
-    async function check() {
-      pendingCheck.current?.abort();
-      const controller = new AbortController();
-      pendingCheck.current = controller;
-      try {
-        const signal = controller.signal;
-        const response = await accountRequest('/api/v1/session', { signal, credentials: 'omit' });
-        const availability = (await response.json()) as Session;
-        if (!availability.loginAvailable) {
-          if (!signal.aborted) setStatus('Google sign-in is unavailable.');
-          return;
-        }
-        if (!usesCurrentPreview(availability)) {
-          if (!signal.aborted) setStatus('This PR is not the active test preview.');
-          return;
-        }
-        const signedInResponse = await accountRequest('/api/v1/session', { signal });
-        const value = (await signedInResponse.json()) as Session;
-        if (signal.aborted) return;
-        if (!usesCurrentPreview(value)) {
-          setStatus('This PR is not the active test preview.');
-          return;
-        }
-        setSession(value);
-        setStatus(
-          value.loginAvailable ? 'Sign in to open the studio.' : 'Google sign-in is unavailable.',
-        );
-      } catch {
-        if (!controller.signal.aborted) setStatus('Sign-in service unavailable.');
-      }
-    }
-    const recheck = () => {
-      setSession(undefined);
-      setStatus('Checking session…');
-      void check();
-    };
     const restored = (event: PageTransitionEvent) => {
       if (event.persisted) recheck();
     };
@@ -70,14 +52,18 @@ function SessionGate() {
       };
     }
     window.addEventListener('pageshow', restored);
-    void check();
+    window.addEventListener('pagehide', cancelCheck);
+    recheck();
     return () => {
-      pendingCheck.current?.abort();
+      cancelCheck();
       channel.current?.close();
       channel.current = null;
       window.removeEventListener('pageshow', restored);
+      window.removeEventListener('pagehide', cancelCheck);
     };
-  }, []);
+  }, [recheck, cancelCheck]);
+
+  const session = check.state === 'ready' ? check.session : undefined;
 
   if (session?.authenticated) {
     return (
@@ -85,20 +71,40 @@ function SessionGate() {
         key={session.user.subject}
         user={session.user}
         signOut={() => {
-          pendingCheck.current?.abort();
+          cancelCheck();
           channel.current?.postMessage('signed-out');
           window.history.replaceState(null, '', window.location.pathname + window.location.search);
-          setSession({ authenticated: false, loginAvailable: true });
-          setStatus('Sign in to open the studio.');
+          setCheck({ state: 'ready', session: { authenticated: false, loginAvailable: true } });
         }}
       />
     );
   }
 
-  return <Landing loginAvailable={session?.loginAvailable === true} status={status} />;
+  const canRetry = check.state === 'timeout' || check.state === 'unavailable';
+  return (
+    <Landing
+      loginAvailable={session?.loginAvailable === true}
+      status={sessionMessage[check.state]}
+      retry={
+        canRetry
+          ? () => {
+              if (!pendingCheck.current) recheck();
+            }
+          : undefined
+      }
+    />
+  );
 }
 
-function Landing({ loginAvailable, status }: { loginAvailable: boolean; status: string }) {
+function Landing({
+  loginAvailable,
+  status,
+  retry,
+}: {
+  loginAvailable: boolean;
+  status: string;
+  retry?: () => void;
+}) {
   return (
     <main className="landing">
       <header className="workspace-header">
@@ -120,13 +126,21 @@ function Landing({ loginAvailable, status }: { loginAvailable: boolean; status: 
               {status}
             </p>
           )}
-          <button
-            className="button-primary google-sign-in"
-            disabled={!loginAvailable}
-            onClick={() => window.location.assign(__API_URL__ + '/auth/google/start')}
-          >
-            Sign in with Google
-          </button>
+          <div className="sign-in-actions">
+            <button
+              type="button"
+              className="button-primary"
+              disabled={!loginAvailable}
+              onClick={() => window.location.assign(__API_URL__ + '/auth/google/start')}
+            >
+              Sign in with Google
+            </button>
+            {retry && (
+              <button type="button" onClick={retry}>
+                Retry
+              </button>
+            )}
+          </div>
         </div>
         <figure className="landing-teaser">
           <div className="landing-teaser-frame">

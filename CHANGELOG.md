@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.37 – 2026-12-13
+
+### Fixed
+
+- Show a startup message during slow sign-in checks and offer Retry after a timeout or connection failure.
+
 ## 0.1.36 – 2026-12-13
 
 ### Added
