@@ -2,13 +2,13 @@
 
 ## Current hosted workspace
 
-After signing in, use **Home** to open or create projects, **Account** for your email, role and sign-out, and **Administration** for authorized account management. The same studio runs offline in local development.
+After signing in, use **Home** for recent projects, **Projects** to create, import and open projects saved on this browser, **Studio** to return to the open arrangement, **Account** for your email, role and sign-out, and **Administration** for authorized account management. The same studio runs offline in local development.
 
 If the sign-in service is slow, the page shows a startup message after four seconds. If the check fails or reaches its 20-second limit, choose **Retry** to check the session again.
 
 ## Start an arrangement
 
-Choose **New blank project** and set the name, tempo and length, or open **Generate local arrangement** and pick a genre and key. **Add a track** selects a drum kit or melodic instrument. Change the sound in the track header. Select **+** on an empty bar to create a drum, mono or piano pattern or place an existing one. Selecting a clip opens its note editor. Drag a clip to a bar on a compatible track, or use **Clip settings** to set its destination and timing on touch or with the keyboard. Existing patterns can be placed more than once. Editing one placement creates an independent copy when the pattern is shared.
+From **Projects**, choose **New project** and select **Blank project** or **Local generator**. The blank project starts with a name, tempo and length. The local generator also offers genre and key choices. Import .aeon and older JSON files using **Import project**. In Studio, use **Save project** for local storage, **Export .aeon** for an editable copy, or **Export MIDI** for a DAW. **Add a track** selects a drum kit or melodic instrument. Change the sound in the track header. Select **+** on an empty bar to create a drum, mono or piano pattern or place an existing one. Selecting a clip opens its note editor. Drag a clip to a bar on a compatible track, or use **Clip settings** to set its destination and timing on touch or with the keyboard. Existing patterns can be placed more than once. Editing one placement creates an independent copy when the pattern is shared.
 
 Use **Play**, **Pause**, **Resume** and **Stop** in the transport. Enable **Loop** to repeat the selected bars. Drag the handles on the timeline ruler or use the **Loop start** and **Loop end** sliders. The ruler highlights the loop and the current bar.
 
@@ -16,7 +16,7 @@ Open **Track automation**, choose a track and parameter, then press **Record aut
 
 ## Visual direction
 
-The public site and studio use Vector ([#64](https://github.com/aeontune/aeontune/issues/64)). Layered cool grays and near-black text keep dense grids readable. Lavender marks primary actions, and teal identifies selected editor controls and notes. Rounded ends and accent bands frame navigation and transport. Space Grotesk heads the interface, IBM Plex Sans is used for controls and body copy, and musical positions use tabular figures. Both fonts are self-hosted under the SIL Open Font License.
+The full-width studio uses compact controls, aligned track headers and a bar ruler. The public site and studio use Vector ([#64](https://github.com/aeontune/aeontune/issues/64)). Layered cool grays and near-black text keep dense grids readable. Lavender marks primary actions, and teal identifies selected editor controls and notes. Rounded ends and accent bands frame navigation and transport. Space Grotesk heads the interface, IBM Plex Sans is used for controls and body copy, and musical positions use tabular figures. Both fonts are self-hosted under the SIL Open Font License.
 
 On wide screens, project files and composition controls sit alongside the arrangement. On narrow screens, the same controls stack, and the arrangement and note grids scroll inside the editor.
 

@@ -4,6 +4,7 @@
 
 ### Added
 
+- Open recently saved projects from Home, browse the local project library in Projects, and export JSON-based .aeon files from Studio.
 - Start from an empty timeline or generate a local arrangement. Add tracks, choose sounds, place new or existing patterns and drag clips between compatible tracks.
 - Edit drum, mono and piano patterns. Record cutoff, resonance and velocity automation into project tracks.
 - Use Play, Pause, Resume and Stop with a loop range adjustable on the timeline.

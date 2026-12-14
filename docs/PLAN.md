@@ -33,7 +33,7 @@ Apply the selected Vector direction across the public site and studio ([#64](htt
 
 ## Later
 
-Investigate SoulX-Singer for sung vocals, speech synthesis, robotic voice and vocoder; export aligned WAV stems. Cloud project sync, collaboration, subscriptions and commercial deployment are separate decisions. No MIDI import is planned.
+Investigate SoulX-Singer for sung vocals, speech synthesis, robotic voice and vocoder; export aligned WAV stems. [Optional cloud project storage](https://github.com/aeontune/aeontune/issues/79), collaboration, subscriptions and commercial deployment are separate decisions. No MIDI import is planned.
 
 ## Milestones
 

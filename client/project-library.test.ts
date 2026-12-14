@@ -6,6 +6,7 @@ import {
   createProjectLibrary,
   MAX_PROJECT_FILE_BYTES,
   ProjectConflict,
+  PROJECT_FILE_EXTENSION,
   projectFileJson,
   readProjectFile,
 } from './project-library.js';
@@ -27,11 +28,14 @@ function lockedProject() {
 }
 
 describe('native project files', () => {
-  it('round-trips the exact identity, revision and locks', async () => {
-    const source = lockedProject();
-    const file = new File([projectFileJson(source)], 'afterglow.aeontune.json');
-    await expect(readProjectFile(file)).resolves.toEqual(source);
-  });
+  it.each([PROJECT_FILE_EXTENSION, '.aeontune.json', '.json'])(
+    'round-trips the exact identity, revision and locks through %s',
+    async (extension) => {
+      const source = lockedProject();
+      const file = new File([projectFileJson(source)], 'afterglow' + extension);
+      await expect(readProjectFile(file)).resolves.toEqual(source);
+    },
+  );
 
   it('rejects malformed, unsupported and oversized files', async () => {
     await expect(readProjectFile(new File(['{'], 'malformed.json'))).rejects.toThrow(SyntaxError);

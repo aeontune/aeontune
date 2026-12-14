@@ -264,9 +264,11 @@ function Timeline({
             const visible = lanes.get(track.id)!;
             return (
               <div className="lane-row" key={track.id}>
-                <div className="lane-label">
-                  <strong>{track.name}</strong>
-                  {track.locked && <small> · Locked</small>}
+                <div className="lane-label track-heading">
+                  <span>
+                    <strong>{track.name}</strong>
+                    {track.locked && <small> · Locked</small>}
+                  </span>
                   <select
                     aria-label={track.name + ' sound'}
                     disabled={track.locked}
@@ -289,7 +291,7 @@ function Timeline({
                   >
                     {track.channel === 9 ? (
                       <>
-                        <option value="kit">Project drum kit</option>
+                        <option value="kit">Project kit</option>
                         <option value="tr-808">TR-808</option>
                         <option value="tr-909">TR-909</option>
                       </>

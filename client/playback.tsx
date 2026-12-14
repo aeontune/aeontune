@@ -543,126 +543,135 @@ export function Playback({
         </label>
       </div>
       {error && <p role="alert">{error}</p>}
-      <div className="kit-controls" role="group" aria-label="Drum kit">
-        <strong>Drum kit</strong>
-        {(['TR-808', 'TR-909'] as const).map((kit) => (
-          <button
-            type="button"
-            key={kit}
-            aria-pressed={selected === kit}
-            disabled={loading}
-            onClick={() => void selectKit(kit)}
-          >
-            {kit}
-          </button>
-        ))}
-        {loading && <span role="status">Loading audio…</span>}
-      </div>
-      <Mixer tracks={tracks} channels={channels} change={change} />
-      {armed && (
-        <details className="editor-panel automation-controls">
-          <summary>Track automation</summary>
-          <div className="fields">
-            <label>
-              Automation track
-              <select
-                disabled={!!recording}
-                value={armed.id}
-                onChange={(event) => setAutomationTarget(event.target.value)}
+      {loading && <p role="status">Loading audio…</p>}
+      <div className="studio-audio-tools">
+        <details className="editor-panel">
+          <summary>Drum kit</summary>
+          <div className="kit-controls" role="group" aria-label="Drum kit">
+            {(['TR-808', 'TR-909'] as const).map((kit) => (
+              <button
+                type="button"
+                key={kit}
+                aria-pressed={selected === kit}
+                disabled={loading}
+                onClick={() => void selectKit(kit)}
               >
-                {tracks.map((track) => (
-                  <option key={track.id} value={track.id}>
-                    {track.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Parameter
-              <select
-                disabled={!!recording}
-                value={parameter}
-                onChange={(event) => setParameter(event.target.value as AutomationParameter)}
-              >
-                {AUTOMATION_PARAMETERS.map((name) => (
-                  <option key={name} value={name}>
-                    {name === 'cutoff'
-                      ? 'Filter cutoff'
-                      : name === 'resonance'
-                        ? 'Filter resonance'
-                        : 'Velocity scale'}
-                  </option>
-                ))}
-              </select>
-            </label>
+                {kit}
+              </button>
+            ))}
           </div>
-          {recording ? (
-            <>
-              <label>
-                Record {parameter} · {Math.round(recording.value * 100)}%
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.01}
-                  disabled={
-                    mode !== 'playing' || loading || armed.locked || armed.id !== recording.trackId
-                  }
-                  value={recording.value}
-                  onChange={(event) => recordValue(event.target.valueAsNumber)}
-                />
-              </label>
-              <div className="editor-actions">
-                <button
-                  type="button"
-                  disabled={armed.locked || armed.id !== recording.trackId}
-                  onClick={saveRecording}
-                >
-                  Save recording
-                </button>
-                <button type="button" onClick={() => setRecording(undefined)}>
-                  Discard recording
-                </button>
-              </div>
-              <p role="status">{recording.points.size} points recorded</p>
-            </>
-          ) : (
-            <>
-              <div className="editor-actions">
-                <button
-                  type="button"
-                  disabled={mode !== 'playing' || loading || armed.locked}
-                  onClick={() => {
-                    const points = armed.automation?.[parameter] ?? [];
-                    const value = automationValue(
-                      points,
-                      transport.current?.position() ?? 0,
-                      parameter === 'cutoff' ? 1 : parameter === 'velocity' ? 0.5 : 0,
-                    );
-                    setRecording({ trackId: armed.id, parameter, points: new Map(), value });
-                  }}
-                >
-                  Record automation
-                </button>
-                <button
-                  type="button"
-                  disabled={armed.locked || !armed.automation?.[parameter]?.length}
-                  onClick={() =>
-                    edit({
-                      type: 'set-track-automation',
-                      trackId: armed.id,
-                      automation: { ...armed.automation, [parameter]: undefined },
-                    })
-                  }
-                >
-                  Clear lane
-                </button>
-              </div>
-              <p>{armed.automation?.[parameter]?.length ?? 0} points. Start playback to record.</p>
-            </>
-          )}
         </details>
-      )}
+        <Mixer tracks={tracks} channels={channels} change={change} />
+        {armed && (
+          <details className="editor-panel automation-controls">
+            <summary>Track automation</summary>
+            <div className="fields">
+              <label>
+                Automation track
+                <select
+                  disabled={!!recording}
+                  value={armed.id}
+                  onChange={(event) => setAutomationTarget(event.target.value)}
+                >
+                  {tracks.map((track) => (
+                    <option key={track.id} value={track.id}>
+                      {track.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Parameter
+                <select
+                  disabled={!!recording}
+                  value={parameter}
+                  onChange={(event) => setParameter(event.target.value as AutomationParameter)}
+                >
+                  {AUTOMATION_PARAMETERS.map((name) => (
+                    <option key={name} value={name}>
+                      {name === 'cutoff'
+                        ? 'Filter cutoff'
+                        : name === 'resonance'
+                          ? 'Filter resonance'
+                          : 'Velocity scale'}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {recording ? (
+              <>
+                <label>
+                  Record {parameter} · {Math.round(recording.value * 100)}%
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    disabled={
+                      mode !== 'playing' ||
+                      loading ||
+                      armed.locked ||
+                      armed.id !== recording.trackId
+                    }
+                    value={recording.value}
+                    onChange={(event) => recordValue(event.target.valueAsNumber)}
+                  />
+                </label>
+                <div className="editor-actions">
+                  <button
+                    type="button"
+                    disabled={armed.locked || armed.id !== recording.trackId}
+                    onClick={saveRecording}
+                  >
+                    Save recording
+                  </button>
+                  <button type="button" onClick={() => setRecording(undefined)}>
+                    Discard recording
+                  </button>
+                </div>
+                <p role="status">{recording.points.size} points recorded</p>
+              </>
+            ) : (
+              <>
+                <div className="editor-actions">
+                  <button
+                    type="button"
+                    disabled={mode !== 'playing' || loading || armed.locked}
+                    onClick={() => {
+                      const points = armed.automation?.[parameter] ?? [];
+                      const value = automationValue(
+                        points,
+                        transport.current?.position() ?? 0,
+                        parameter === 'cutoff' ? 1 : parameter === 'velocity' ? 0.5 : 0,
+                      );
+                      setRecording({ trackId: armed.id, parameter, points: new Map(), value });
+                    }}
+                  >
+                    Record automation
+                  </button>
+                  <button
+                    type="button"
+                    disabled={armed.locked || !armed.automation?.[parameter]?.length}
+                    onClick={() =>
+                      edit({
+                        type: 'set-track-automation',
+                        trackId: armed.id,
+                        automation: { ...armed.automation, [parameter]: undefined },
+                      })
+                    }
+                  >
+                    Clear lane
+                  </button>
+                </div>
+                <p>
+                  {armed.automation?.[parameter]?.length ?? 0} points. Start playback to record.
+                </p>
+              </>
+            )}
+          </details>
+        )}
+      </div>
     </div>
   );
 }
