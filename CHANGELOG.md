@@ -2,6 +2,11 @@
 
 ## 0.1.38 – 2026-12-14
 
+### Studio
+
+- Play the song or loop from separate controls. Move the end and loop markers on the timeline and add or edit section markers above the ruler.
+- Show notes inside colored clips, resize and duplicate clips on the timeline, and choose a note editor per track. Generate one drum-machine track and audition pitches on the piano keys.
+
 ### Changed
 
 - Group drums and instruments in a horizontally scrolling timeline. Rename and arm tracks from their headers and open automation on the track. Use channel faders and pan controls in the mixer below the timeline.

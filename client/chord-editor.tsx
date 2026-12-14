@@ -140,14 +140,12 @@ export function ChordEditor({
   track,
   pattern,
   edit,
-  previewAt,
 }: {
   project: Project;
   clip?: Clip;
   track?: ProjectTrack;
   pattern?: Pattern;
   edit: EditProject;
-  previewAt: (tick: number) => void;
 }) {
   const [chordId, setChordId] = useState<string>();
   const [status, setStatus] = useState('');
@@ -295,9 +293,6 @@ export function ChordEditor({
             onClick={writeChord}
           >
             Write chord to clip
-          </button>
-          <button type="button" onClick={() => previewAt(chord.startTick)}>
-            Preview from chord
           </button>
           {track?.channel === 9 ? (
             <p>Choose a melodic track to write chord notes.</p>

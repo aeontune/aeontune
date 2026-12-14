@@ -6,8 +6,7 @@ import { editorId, navigateGrid, PageButtons, pitchName, readNumber } from './ed
 import type { EditProject } from './editor-controls.js';
 import { TimingFields, useEditorTiming } from './editor-timing.js';
 
-import { voices as drumVoices, drumNames } from './drum-kit.js';
-import type { Kit } from './drum-kit.js';
+import { drumNames } from './drum-kit.js';
 
 const STEPS = 16;
 
@@ -40,6 +39,7 @@ function StepGrid({
   label,
   cell,
   onStep,
+  audition,
   disabled,
 }: {
   rows: { pitch: number; name: string }[];
@@ -49,6 +49,7 @@ function StepGrid({
   label: string;
   cell: (pitch: number, step: number) => GridCell;
   onStep: (pitch: number, step: number) => void;
+  audition?: (pitch: number) => void;
   disabled?: boolean;
 }) {
   const [focus, setFocus] = useState({ row: 0, step: 0 });
@@ -94,7 +95,19 @@ function StepGrid({
           </div>
           {rows.map(({ pitch, name }, row) => (
             <div className="step-row" key={pitch}>
-              <span className="step-name">{name}</span>
+              {audition ? (
+                <button
+                  type="button"
+                  className="step-name piano-key"
+                  data-black={[1, 3, 6, 8, 10].includes(pitch % 12)}
+                  aria-label={`Play note ${name}`}
+                  onClick={() => audition(pitch)}
+                >
+                  {name}
+                </button>
+              ) : (
+                <span className="step-name">{name}</span>
+              )}
               {Array.from({ length: STEPS }, (_, step) => {
                 const { active, sustained, locked, selected } = cell(pitch, step);
                 const outside = from + step * stepSize >= length;
@@ -214,7 +227,14 @@ function NoteForm({
   );
 }
 
-export function PianoRoll({ clip, track, pattern, ppq, edit }: PatternEditorProps) {
+export function PianoRoll({
+  clip,
+  track,
+  pattern,
+  ppq,
+  edit,
+  audition,
+}: PatternEditorProps & { audition: (pitch: number) => void }) {
   const firstNote = pattern.notes.reduce<ProjectNote | undefined>(
     (first, item) => (!first || item.startTick < first.startTick ? item : first),
     undefined,
@@ -372,6 +392,7 @@ export function PianoRoll({ clip, track, pattern, ppq, edit }: PatternEditorProp
       )}
       <StepGrid
         label="Piano roll grid"
+        audition={audition}
         rows={pitches.map((pitch) => ({ pitch, name: pitchName(pitch) }))}
         from={from}
         stepSize={step}
@@ -418,14 +439,7 @@ export function PianoRoll({ clip, track, pattern, ppq, edit }: PatternEditorProp
   );
 }
 
-export function DrumSequencer({
-  clip,
-  track,
-  pattern,
-  ppq,
-  edit,
-  kit,
-}: PatternEditorProps & { kit: Kit }) {
+export function DrumSequencer({ clip, track, pattern, ppq, edit }: PatternEditorProps) {
   const [bar, setBar] = useState(0);
   const [velocity, setVelocity] = useState(100);
   if (track.channel !== 9) return <p>Select a clip on MIDI channel 10 to program drum steps.</p>;
@@ -433,9 +447,7 @@ export function DrumSequencer({
   const page = Math.min(bar, bars - 1);
   const from = page * ppq * 4;
   const step = ppq / 4;
-  const rows = drumVoices
-    .filter((voice) => voice.levels[kit] !== undefined)
-    .map((voice) => voice.pitches[0]);
+  const rows = [...drumNames.keys()];
   const voices = [...new Set([...rows, ...pattern.notes.map(({ pitch }) => pitch)])].sort(
     (a, b) => a - b,
   );

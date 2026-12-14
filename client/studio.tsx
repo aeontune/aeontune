@@ -30,7 +30,42 @@ import type { ProjectScope, SavedProject } from './project-library.js';
 const KEYS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
 function newProject(brief: Brief) {
-  return composeProject(brief, editorId('project'));
+  const project = composeProject(brief, editorId('project'));
+  const [drums, ...instruments] = project.tracks.filter(
+    (track, index) => track.channel !== 9 || index === 0,
+  );
+  const drumTracks = new Set(
+    project.tracks.filter((track) => track.channel === 9).map((track) => track.id),
+  );
+  const merged = new Map<
+    number,
+    { clip: Project['clips'][number]; pattern: Project['patterns'][number] }
+  >();
+  const patterns = new Map(project.patterns.map((pattern) => [pattern.id, pattern]));
+  for (const clip of project.clips) {
+    if (!drumTracks.has(clip.trackId)) continue;
+    const pattern = patterns.get(clip.patternId)!;
+    patterns.delete(pattern.id);
+    const previous = merged.get(clip.startTick);
+    if (previous)
+      previous.pattern = {
+        ...previous.pattern,
+        notes: [...previous.pattern.notes, ...pattern.notes],
+      };
+    else
+      merged.set(clip.startTick, {
+        clip: { ...clip, trackId: drums.id },
+        pattern: { ...pattern, type: 'drums' },
+      });
+  }
+  return {
+    ...project,
+    tracks: [{ ...drums, name: 'Drum machine', editor: 'drums' as const }, ...instruments],
+    clips: [...merged.values()]
+      .map((item) => item.clip)
+      .concat(project.clips.filter((clip) => !drumTracks.has(clip.trackId))),
+    patterns: [...patterns.values(), ...[...merged.values()].map((item) => item.pattern)],
+  };
 }
 
 function downloadFile(project: Project, extension: string, blob: Blob) {
@@ -76,7 +111,12 @@ export function Studio({
   }, [subject]);
   const song = useMemo(() => project && compileProject(project), [project]);
   const [status, setStatus] = useState('');
-  const [loopBars, setLoopBars] = useState({ start: 1, end: 4 });
+  const [loopSelection, setLoopBars] = useState({ start: 1, end: 4 });
+  const endBar = song ? Math.ceil(song.duration / (song.ppq * 4)) : 1;
+  const loopBars = {
+    start: Math.min(loopSelection.start, endBar),
+    end: Math.min(loopSelection.end, endBar),
+  };
   const [playhead, setPlayhead] = useState(1);
   const [kit, setKit] = useState<Kit>('TR-808');
   const playback = useRef<PlaybackControls>(null);
@@ -559,14 +599,12 @@ export function Studio({
               {(audio) => (
                 <ProjectEditor
                   audio={audio}
-                  kit={kit}
                   key={`editor-${opened}`}
                   project={project}
                   edit={edit}
                   loopBars={loopBars}
                   setLoopBars={setLoopBars}
                   playhead={playhead}
-                  previewAt={(tick) => playback.current?.preview(tick)}
                   undo={
                     history?.past.length
                       ? () =>

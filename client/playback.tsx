@@ -9,13 +9,12 @@ import { decodeKit } from './drum-kit.js';
 import type { Kit, Samples } from './drum-kit.js';
 import { defaultArpeggio } from '../shared/articulation.js';
 import type { Arpeggio } from '../shared/articulation.js';
-import { defaultAcid, defaultPreset, presets } from './instruments.js';
+import { defaultAcid, defaultPreset, presets, synthVoice } from './instruments.js';
 import { Transport } from './preview.js';
 import type { Channel, Mix } from './preview.js';
 
 export interface PlaybackControls {
   stop: () => void;
-  preview: (tick: number) => void;
 }
 
 function initialChannel(track: ProjectTrack): Channel {
@@ -246,6 +245,7 @@ interface AutomationTake {
 }
 
 export interface TimelineAudio {
+  audition: (track: ProjectTrack, pitch: number) => void;
   drumKit: ReactNode;
   mixer: ReactNode;
   armed: (trackId: string) => boolean;
@@ -281,7 +281,8 @@ export function Playback({
   const [loop, setLoop] = useState(false);
   const [range, setRange] = useState({ start: 0, end: 0 });
   const [position, setPosition] = useState(0);
-  const [cue, setCue] = useState<number>();
+  const auditionContext = useRef<AudioContext | null>(null);
+  const auditionSources = useRef(new Set<OscillatorNode>());
   const [error, setError] = useState('');
   const [overrides, setOverrides] = useState(new Map<string, Partial<Channel>>());
   const [parameters, setParameters] = useState(new Map<string, AutomationParameter>());
@@ -319,14 +320,18 @@ export function Playback({
   }, [mix, song, loading]);
 
   useEffect(() => {
-    if (!loop || mode === 'stopped' || loading || !transport.current) return;
-    const start = (loopBars.start - 1) * bar;
-    const end = Math.min(loopBars.end * bar, song.duration);
+    if (mode === 'stopped' || loading || !transport.current) return;
+    const start = loop ? (loopBars.start - 1) * bar : 0;
+    const end = loop ? Math.min(loopBars.end * bar, song.duration) : song.duration;
+    if (!loop && transport.current.position() >= end) {
+      stop();
+      return;
+    }
     try {
-      transport.current.changeLoopRange(start, end);
+      transport.current.changeLoopRange(start, end, loop);
       setRange({ start, end });
     } catch {
-      setError('Too many notes in this loop. Choose a shorter range.');
+      setError('Too many notes in this playback range.');
     }
   }, [bar, loop, loopBars.start, loopBars.end, mode, loading, song.duration]);
 
@@ -335,10 +340,12 @@ export function Playback({
     return context.current;
   }
 
-  function stop(tick = cue ?? 0) {
+  function stop(tick = 0) {
     generation.current++;
     transport.current?.stop();
     transport.current = null;
+    for (const source of auditionSources.current) source.stop();
+    auditionSources.current.clear();
     setLoading(false);
     setMode('stopped');
     setPosition(tick);
@@ -356,17 +363,16 @@ export function Playback({
       transport.current?.stop();
       if (context.current) context.current.onstatechange = null;
       void context.current?.close();
+      void auditionContext.current?.close();
     };
   }, []);
 
-  function rangeEnd(start: number, length: number) {
-    return length ? Math.min(start + length * bar, song.duration) : song.duration;
-  }
-
-  async function play(start: number, length: number, repeat = false) {
+  async function play(repeat: boolean) {
     if (loading) return;
+    const start = repeat ? (loopBars.start - 1) * bar : 0;
+    const end = repeat ? Math.min(loopBars.end * bar, song.duration) : song.duration;
     stop(start);
-    const end = rangeEnd(start, length);
+    setLoop(repeat);
     setRange({ start, end });
     setError('');
     const request = generation.current;
@@ -427,13 +433,42 @@ export function Playback({
     }
   }
 
-  useImperativeHandle(controls, () => ({
-    stop,
-    preview: (tick) => {
-      setLoop(false);
-      void play(tick, 4);
-    },
-  }));
+  useImperativeHandle(controls, () => ({ stop }));
+
+  async function audition(track: ProjectTrack, pitch: number) {
+    auditionContext.current ??= new AudioContext();
+    const clock = auditionContext.current;
+    const request = generation.current;
+    try {
+      await clock.resume();
+      if (request !== generation.current || clock.state !== 'running') return;
+      const channel = channels[tracks.findIndex((item) => item.id === track.id)];
+      if (!channel || master === 0 || auditionSources.current.size >= 24) return;
+      const when = clock.currentTime;
+      const voice = synthVoice(
+        clock,
+        channel,
+        { pitch, velocity: 96, tick: 0, duration: 1 },
+        when,
+        0.28,
+      );
+      const envelope = clock.createGain();
+      envelope.gain.setValueAtTime(0.0001, when);
+      envelope.gain.linearRampToValueAtTime(voice.level * master * 0.6, when + 0.008);
+      envelope.gain.exponentialRampToValueAtTime(0.0001, when + 0.28);
+      voice.output.connect(envelope).connect(clock.destination);
+      auditionSources.current.add(voice.source);
+      voice.source.onended = () => {
+        auditionSources.current.delete(voice.source);
+        voice.output.disconnect();
+        envelope.disconnect();
+      };
+      voice.source.start(when);
+      voice.source.stop(when + 0.28);
+    } catch {
+      if (request === generation.current) setError('Could not audition this note.');
+    }
+  }
 
   function change(index: number, patch: Partial<Channel>) {
     if (tracks[index].locked && (patch.preset || patch.acid || patch.arp)) return;
@@ -604,12 +639,7 @@ export function Playback({
     );
   }
 
-  const first = cue ?? 0;
   const active = mode !== 'stopped';
-  const start = active ? range.start : first;
-  const loopStart = (loopBars.start - 1) * bar;
-  const loopLength = loopBars.end - loopBars.start + 1;
-  const end = active ? range.end : loop ? rangeEnd(loopStart, loopLength) : song.duration;
   const barNumber = (tick: number) => Math.floor(tick / bar) + 1;
 
   return (
@@ -619,74 +649,36 @@ export function Playback({
           type="button"
           className="button-primary"
           disabled={loading || !tracks.length}
-          onClick={() =>
-            active
-              ? void pauseOrResume()
-              : void play(loop ? loopStart : first, loop ? loopLength : 0, loop)
-          }
+          onClick={() => void play(false)}
         >
-          {mode === 'stopped' ? 'Play' : mode === 'paused' ? 'Resume' : 'Pause'}
+          Play song
         </button>
-        <button type="button" disabled={!active} onClick={() => stop(loop ? loopStart : first)}>
-          Stop
+        <button type="button" disabled={loading || !tracks.length} onClick={() => void play(true)}>
+          Play loop
         </button>
-        <button
-          type="button"
-          disabled={loading}
-          aria-pressed={loop}
-          onClick={() => {
-            if (active) transport.current?.setLoop(!loop);
-            setLoop(!loop);
-          }}
-        >
-          Loop
-        </button>
-        {!active && tracks.length > 0 && (
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => {
-              setLoop(false);
-              void play(cue ?? song.sections[1]?.tick ?? 0, 4);
-            }}
-          >
-            Preview 4 bars
+        {active && (
+          <button type="button" disabled={loading} onClick={() => void pauseOrResume()}>
+            {mode === 'paused' ? 'Resume' : 'Pause'}
           </button>
         )}
-        <div className="transport-range">
-          <strong>
-            Bars {barNumber(!active && loop ? loopStart : start)}–{Math.ceil(end / bar)}
-          </strong>
-          {active && (
+        <button type="button" disabled={!active} onClick={() => stop()}>
+          Stop
+        </button>
+        {active && (
+          <div className="transport-range">
+            <strong>
+              {loop ? 'Loop' : 'Song'} · {barNumber(range.start)}–{Math.ceil(range.end / bar)}
+            </strong>
             <span>
               {barNumber(position)} · {(Math.floor(position / song.ppq) % 4) + 1}
             </span>
-          )}
-        </div>
-      </div>
-      <div className="transport transport-settings">
-        <label>
-          {active ? 'Bar' : 'Start bar'} {barNumber(position)}
-          <input
-            aria-label="Playback bar"
-            disabled={loading}
-            type="range"
-            min="1"
-            max={Math.ceil(song.duration / bar)}
-            value={barNumber(position)}
-            onChange={(event) => {
-              const tick = (event.target.valueAsNumber - 1) * bar;
-              setCue(tick);
-              setLoop(false);
-              if (mode === 'playing') void play(tick, 0);
-              else stop(tick);
-            }}
-          />
-        </label>
+          </div>
+        )}
       </div>
       {error && <p role="alert">{error}</p>}
       {loading && <p role="status">Loading audio…</p>}
       {children({
+        audition: (track, pitch) => void audition(track, pitch),
         drumKit: (
           <label className="project-drum-kit">
             Project kit

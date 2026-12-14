@@ -9,6 +9,8 @@ Schema version 1 stores the realized arrangement in a portable JSON document. Th
 
 Patterns can specify a drum, mono or piano editor. Typed drum patterns belong on drum tracks and typed melodic patterns belong on melodic tracks. Legacy projects can omit the type. Mono patterns compile to one active note per placement, with the highest simultaneous pitch taking priority. Source notes are preserved. Tracks can also store optional automation lanes with up to 4,096 sorted points per parameter. Points use integer project ticks and normalized values. Existing files without these fields retain their original behavior. MIDI export excludes instrument settings and browser automation.
 
+The optional song-end marker bounds playback and MIDI export. The arrangement can extend past that marker, and moving it leaves patterns and clips intact. Section markers partition the arrangement and use the same section metadata as generated projects.
+
 IDs are stable and unique across entities. The runtime validates schema version, IDs, references, timing, MIDI ranges and transposed pitches. Validation limits both stored and expanded note counts to 200,000. Use `parseProjectJson` to validate project JSON and `serializeProject` to write the current schema. Future schema versions will need explicit migrations.
 
 ## Editing and compilation

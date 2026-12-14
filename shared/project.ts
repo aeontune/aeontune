@@ -16,6 +16,8 @@ export interface ProjectNote {
 
 export const PATTERN_TYPES = ['drums', 'mono', 'piano'] as const;
 export type PatternType = (typeof PATTERN_TYPES)[number];
+export const TRACK_EDITORS = ['drums', 'piano', 'mono', 'chords'] as const;
+export type TrackEditor = (typeof TRACK_EDITORS)[number];
 export const AUTOMATION_PARAMETERS = ['cutoff', 'resonance', 'velocity'] as const;
 export type AutomationParameter = (typeof AUTOMATION_PARAMETERS)[number];
 export interface AutomationPoint {
@@ -46,6 +48,7 @@ export interface ProjectTrack {
   readonly name: string;
   readonly kind: 'midi';
   readonly role: string;
+  readonly editor?: TrackEditor;
   readonly automation?: TrackAutomation;
   readonly presetId: string | null;
   readonly channel: number;
@@ -85,6 +88,7 @@ export interface Project {
   readonly revisionId: number;
   readonly ppq: 480 | 960;
   readonly durationTicks: number;
+  readonly songEndTick?: number;
   readonly tempoMap: readonly [{ startTick: 0; bpm: number }];
   readonly meterMap: readonly [{ startTick: 0; numerator: 4; denominator: 4 }];
   readonly key: { readonly root: number; readonly mode: 'major' | 'minor' };
@@ -218,6 +222,9 @@ export function validateProject(value: unknown): Project {
       name: text(track.name, 'track name'),
       kind: option(track.kind, ['midi'] as const, 'track kind'),
       role: text(track.role, 'track role'),
+      ...(track.editor === undefined
+        ? {}
+        : { editor: option(track.editor, TRACK_EDITORS, 'track editor') }),
       presetId: track.presetId === null ? null : id(track.presetId),
       channel: int(track.channel, 0, 15, 'MIDI channel'),
       muted: boolean(track.muted, 'track mute'),
@@ -323,6 +330,9 @@ export function validateProject(value: unknown): Project {
     revisionId: int(input.revisionId, 0, Number.MAX_SAFE_INTEGER, 'revision'),
     ppq: option(input.ppq, [480, 960] as const, 'PPQ'),
     durationTicks,
+    ...(input.songEndTick === undefined
+      ? {}
+      : { songEndTick: int(input.songEndTick, 1, durationTicks, 'song end') }),
     tempoMap: [{ startTick: 0, bpm: number(tempo.bpm, 20, 300, 'tempo BPM') }],
     meterMap: [{ startTick: 0, numerator: 4, denominator: 4 }],
     key: {
@@ -352,38 +362,42 @@ export function parseProjectJson(json: string): Project {
 /** Expand clips into chronological notes. Mixer metadata is independent of MIDI export. */
 export function compileProject(project: Project): CompiledArrangement {
   const source = validateProject(project);
+  const end = source.songEndTick ?? source.durationTicks;
   const tracks: CompiledArrangement['tracks'] = source.tracks.map(({ id, name, channel }) => ({
     id,
     name,
     channel,
     notes: [],
   }));
+  const trackTypes = new Map(source.tracks.map(({ id, editor }) => [id, editor]));
   const trackIndex = new Map(tracks.map((track) => [track.id, track]));
   const patternIndex = new Map(source.patterns.map((pattern) => [pattern.id, pattern]));
   for (const clip of source.clips) {
+    if (clip.startTick >= end) continue;
+    const clipEnd = Math.min(end, clip.startTick + clip.durationTicks);
     const track = trackIndex.get(clip.trackId)!;
     const pattern = patternIndex.get(clip.patternId)!;
     if (!pattern.notes.length) continue;
     const notes: CompiledArrangement['tracks'][number]['notes'] = [];
     for (
       let repetition = 0;
-      repetition < repetitions(clip.durationTicks, clip.repeat, pattern);
+      repetition < repetitions(clipEnd - clip.startTick, clip.repeat, pattern);
       repetition++
     ) {
       const offset = repetition * pattern.lengthTicks;
       for (const note of pattern.notes) {
         const relative = offset + note.startTick;
-        if (relative >= clip.durationTicks) continue;
+        if (clip.startTick + relative >= clipEnd) continue;
         notes.push({
           tick: clip.startTick + relative,
-          duration: Math.min(note.durationTicks, clip.durationTicks - relative),
+          duration: Math.min(note.durationTicks, clipEnd - clip.startTick - relative),
           pitch: note.pitch + clip.transpose,
           velocity: note.velocity,
         });
       }
     }
     const rendered =
-      pattern.type === 'mono'
+      (trackTypes.get(track.id) ?? pattern.type) === 'mono'
         ? monophonic(
             notes.sort((a, b) => a.tick - b.tick),
             clip.startTick + clip.durationTicks,
@@ -396,13 +410,15 @@ export function compileProject(project: Project): CompiledArrangement {
     title: source.title,
     bpm: source.tempoMap[0].bpm,
     ppq: source.ppq,
-    duration: source.durationTicks,
+    duration: end,
     tracks,
-    sections: timeOrder(source.sections).map(({ id, label, startTick, durationTicks }) => ({
-      id,
-      name: label,
-      tick: startTick,
-      duration: durationTicks,
-    })),
+    sections: timeOrder(source.sections.filter((section) => section.startTick < end)).map(
+      ({ id, label, startTick, durationTicks }) => ({
+        id,
+        name: label,
+        tick: startTick,
+        duration: Math.min(durationTicks, end - startTick),
+      }),
+    ),
   };
 }

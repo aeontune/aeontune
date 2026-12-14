@@ -148,16 +148,16 @@ export class Transport {
     }
   }
 
-  changeLoopRange(start: number, end: number) {
-    if (start === this.range.start && end === this.range.end) return;
-    if (end - start < this.song.ppq / 4) return;
+  changeLoopRange(start: number, end: number, loop = true) {
+    if (start === this.range.start && end === this.range.end && loop === this.range.loop) return;
+    if (end <= start || (loop && end - start < this.song.ppq / 4)) return;
     const position = this.position();
     const now = this.context.currentTime;
-    const range = { start, end, loop: true };
+    const range = { start, end, loop };
     this.events = playbackEvents(this.song, range, this.mix.channels);
     this.range = range;
     this.length = (end - start) * this.secondsPerTick;
-    this.lastCycle = Infinity;
+    this.lastCycle = loop ? Infinity : 0;
     // Keep the playhead inside the new range. Fade voices scheduled for the old range.
     const next = position >= start && position < end ? position : start;
     this.anchor = now + 0.025 - (next - start) * this.secondsPerTick;
