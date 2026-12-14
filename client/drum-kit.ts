@@ -36,6 +36,43 @@ export const voices: Voice[] = [
 ];
 
 export const drumNames = new Map(voices.map(({ pitches, name }) => [pitches[0], name]));
+for (const [pitch, name] of [
+  [35, 'Acoustic bass drum'],
+  [40, 'Electric snare'],
+  [41, 'Low floor tom'],
+  [43, 'High floor tom'],
+  [44, 'Pedal hi-hat'],
+  [45, 'Low tom'],
+  [47, 'Low-mid tom'],
+  [48, 'High-mid tom'],
+  [50, 'High tom'],
+  [52, 'Chinese cymbal'],
+  [53, 'Ride bell'],
+  [54, 'Tambourine'],
+  [55, 'Splash cymbal'],
+  [57, 'Crash cymbal 2'],
+  [58, 'Vibraslap'],
+  [59, 'Ride cymbal 2'],
+  [60, 'High bongo'],
+  [61, 'Low bongo'],
+  [63, 'Open high conga'],
+  [65, 'High timbale'],
+  [66, 'Low timbale'],
+  [67, 'High agogo'],
+  [68, 'Low agogo'],
+  [69, 'Cabasa'],
+  [71, 'Short whistle'],
+  [72, 'Long whistle'],
+  [73, 'Short güiro'],
+  [74, 'Long güiro'],
+  [76, 'High wood block'],
+  [77, 'Low wood block'],
+  [78, 'Mute cuíca'],
+  [79, 'Open cuíca'],
+  [80, 'Mute triangle'],
+  [81, 'Open triangle'],
+] as const)
+  drumNames.set(pitch, name);
 export const isHat = (pitch: number) => [42, 44, 46].includes(pitch);
 
 // Keep the samples out of the landing bundle and load each as a lazy Vite

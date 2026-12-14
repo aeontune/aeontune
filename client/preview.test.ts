@@ -152,6 +152,19 @@ describe('Web Audio playback', () => {
     return { player, clock, song, mix, finished, starts, stops, peaks };
   }
 
+  it('moves a live loop boundary and replaces queued notes from the old range', () => {
+    const { player, song, clock, starts, stops } = fixture();
+    player.start();
+    player.changeLoopRange(song.ppq / 2, song.ppq);
+    expect(stops[0].at(-1)).toBeUndefined();
+    expect(starts[1]).toBeCloseTo(3.025);
+    expect(player.position()).toBe(song.ppq / 2);
+    clock.currentTime = 3.2;
+    vi.advanceTimersByTime(30);
+    expect(starts[2]).toBeCloseTo(3.275);
+    player.stop();
+  });
+
   it('fades held voices on sound changes and starts arps on the next grid step', () => {
     const { player, song, clock, starts, stops, mix } = fixture();
     const tracks = [

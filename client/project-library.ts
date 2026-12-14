@@ -1,6 +1,7 @@
 import { parseProjectJson, serializeProject } from '../shared/project.js';
 import type { Project } from '../shared/project.js';
 
+export const PROJECT_FILE_EXTENSION = '.aeon';
 export const MAX_PROJECT_FILE_BYTES = 64 * 1024 * 1024;
 const databaseName = 'aeontune-projects';
 const storeName = 'projects';

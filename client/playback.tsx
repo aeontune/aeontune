@@ -1,23 +1,34 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import type { Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import type { CompiledArrangement, ProjectTrack } from '../shared/project.js';
+import { AUTOMATION_PARAMETERS } from '../shared/project.js';
+import type { AutomationParameter } from '../shared/project.js';
+import { automationValue, mergeAutomation } from '../shared/automation.js';
+import type { EditProject } from './editor-controls.js';
 import { decodeKit } from './drum-kit.js';
 import type { Kit, Samples } from './drum-kit.js';
 import { defaultArpeggio } from '../shared/articulation.js';
 import type { Arpeggio } from '../shared/articulation.js';
-import { defaultAcid, defaultPreset, presets } from './instruments.js';
-import type { Preset } from './instruments.js';
+import { defaultAcid, defaultPreset, presets, synthVoice } from './instruments.js';
 import { Transport } from './preview.js';
 import type { Channel, Mix } from './preview.js';
 
 export interface PlaybackControls {
   stop: () => void;
-  preview: (tick: number) => void;
 }
 
 function initialChannel(track: ProjectTrack): Channel {
   const { muted, solo, gain, pan, role, presetId } = track;
-  return { muted, solo, gain, pan, preset: defaultPreset(role, presetId) };
+  const kit = presetId === 'tr-808' ? 'TR-808' : presetId === 'tr-909' ? 'TR-909' : undefined;
+  return {
+    muted,
+    solo,
+    gain,
+    pan,
+    preset: defaultPreset(role, presetId),
+    kit,
+    automation: track.automation,
+  };
 }
 
 const acidControls = [
@@ -120,89 +131,126 @@ function Mixer({
   tracks,
   channels,
   change,
+  master,
+  setMaster,
 }: {
   tracks: readonly ProjectTrack[];
   channels: Channel[];
   change: (index: number, patch: Partial<Channel>) => void;
+  master: number;
+  setMaster: (value: number) => void;
 }) {
+  if (!tracks.length) return null;
+  const order = tracks
+    .map((track, index) => ({ track, index }))
+    .sort((a, b) => Number(b.track.channel === 9) - Number(a.track.channel === 9));
   return (
-    <details className="mixer">
+    <details className="mixer channel-mixer">
       <summary>Mixer</summary>
-      {tracks.map((track, index) => {
-        const channel = channels[index];
-        return (
-          <div key={track.id} className="mixer-strip" role="group" aria-label={track.name}>
-            <strong>{track.name}</strong>
-            <div className="mix-switches">
-              <button
-                type="button"
-                aria-pressed={channel.muted}
-                onClick={() => change(index, { muted: !channel.muted })}
-              >
-                Mute
-              </button>
-              <button
-                type="button"
-                aria-pressed={channel.solo}
-                onClick={() => change(index, { solo: !channel.solo })}
-              >
-                Solo
-              </button>
-            </div>
-            <label>
-              Volume · {Math.round(channel.gain * 100)}%
-              <input
-                type="range"
-                min="0"
-                max="1"
-                step="0.01"
-                value={channel.gain}
-                onChange={(e) => change(index, { gain: e.target.valueAsNumber })}
-              />
-            </label>
-            <label>
-              Pan ·{' '}
-              {channel.pan === 0
-                ? 'Center'
-                : (channel.pan < 0 ? 'L' : 'R') + Math.round(Math.abs(channel.pan) * 100)}
-              <input
-                type="range"
-                min="-1"
-                max="1"
-                step="0.01"
-                value={channel.pan}
-                onChange={(e) => change(index, { pan: e.target.valueAsNumber })}
-              />
-            </label>
-            {track.channel !== 9 && (
-              <label>
-                {track.locked ? 'Sound · Locked' : 'Sound'}
-                <select
-                  disabled={track.locked}
-                  value={channel.preset}
-                  onChange={(e) => change(index, { preset: e.target.value as Preset })}
-                >
-                  {Object.entries(presets).map(([id, sound]) => (
-                    <option key={id} value={id}>
-                      {sound.label}
-                    </option>
-                  ))}
-                </select>
+      <div className="mixer-channels" role="region" aria-label="Mixer channels" tabIndex={0}>
+        {order.map(({ track, index }) => {
+          const channel = channels[index];
+          return (
+            <div key={track.id} className="mixer-strip" role="group" aria-label={track.name}>
+              <strong>{track.name}</strong>
+              <label className="mixer-pan">
+                Pan ·{' '}
+                {channel.pan === 0
+                  ? 'Center'
+                  : (channel.pan < 0 ? 'L' : 'R') + Math.round(Math.abs(channel.pan) * 100)}
+                <input
+                  type="range"
+                  min={-1}
+                  max={1}
+                  step={0.01}
+                  value={channel.pan}
+                  onChange={(event) => change(index, { pan: event.target.valueAsNumber })}
+                />
               </label>
-            )}
-            {track.channel !== 9 && (
-              <SoundControls
-                channel={channel}
-                locked={track.locked}
-                change={(patch) => change(index, patch)}
+              <Fader
+                label="Volume"
+                value={channel.gain}
+                change={(gain) => change(index, { gain })}
               />
-            )}
-          </div>
-        );
-      })}
-      <p>Mixer changes apply to this listening session. MIDI exports the original notes.</p>
+              <div className="mix-switches">
+                <button
+                  type="button"
+                  aria-pressed={channel.muted}
+                  onClick={() => change(index, { muted: !channel.muted })}
+                >
+                  Mute
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={channel.solo}
+                  onClick={() => change(index, { solo: !channel.solo })}
+                >
+                  Solo
+                </button>
+              </div>
+              {track.channel !== 9 && (channel.preset === 'acid' || channel.preset === 'arp') && (
+                <details>
+                  <summary>Sound settings</summary>
+                  <SoundControls
+                    channel={channel}
+                    locked={track.locked}
+                    change={(patch) => change(index, patch)}
+                  />
+                </details>
+              )}
+            </div>
+          );
+        })}
+        <div className="mixer-strip mixer-master" role="group" aria-label="Master">
+          <strong>Master</strong>
+          <Fader label="Master volume" value={master} change={setMaster} />
+        </div>
+      </div>
+      <p>Mixer changes apply to this listening session.</p>
     </details>
   );
+}
+
+function Fader({
+  label,
+  value,
+  change,
+}: {
+  label: string;
+  value: number;
+  change: (n: number) => void;
+}) {
+  return (
+    <label className="mixer-fader">
+      <input
+        type="range"
+        min={0}
+        max={1}
+        step={0.01}
+        value={value}
+        aria-label={label}
+        aria-valuetext={Math.round(value * 100) + '%'}
+        onChange={(event) => change(event.target.valueAsNumber)}
+      />
+      <span>{Math.round(value * 100)}%</span>
+    </label>
+  );
+}
+
+interface AutomationTake {
+  armed: boolean;
+  parameter: AutomationParameter;
+  points: ReadonlyMap<number, number>;
+  value: number;
+}
+
+export interface TimelineAudio {
+  audition: (track: ProjectTrack, pitch: number) => void;
+  drumKit: ReactNode;
+  mixer: ReactNode;
+  armed: (trackId: string) => boolean;
+  toggleRecord: (track: ProjectTrack) => void;
+  automation: (track: ProjectTrack) => ReactNode;
 }
 
 export function Playback({
@@ -211,57 +259,97 @@ export function Playback({
   song,
   tracks,
   controls,
+  edit,
+  loopBars,
+  playhead,
+  children,
 }: {
   selected: Kit;
   setSelected: (kit: Kit) => void;
   song: CompiledArrangement;
   tracks: readonly ProjectTrack[];
   controls: Ref<PlaybackControls>;
+  edit: EditProject;
+  loopBars: { start: number; end: number };
+  playhead: (bar: number) => void;
+  children: (audio: TimelineAudio) => ReactNode;
 }) {
   const context = useRef<AudioContext | null>(null);
   const transport = useRef<Transport | null>(null);
   const generation = useRef(0);
   const [mode, setMode] = useState<'stopped' | 'playing' | 'paused'>('stopped');
   const [loop, setLoop] = useState(false);
-  const [bars, setBars] = useState(4);
   const [range, setRange] = useState({ start: 0, end: 0 });
   const [position, setPosition] = useState(0);
-  const [cue, setCue] = useState<number>();
+  const auditionContext = useRef<AudioContext | null>(null);
+  const auditionSources = useRef(new Set<OscillatorNode>());
   const [error, setError] = useState('');
-  const [overrides, setOverrides] = useState(new Map<string, Channel>());
+  const [overrides, setOverrides] = useState(new Map<string, Partial<Channel>>());
+  const [parameters, setParameters] = useState(new Map<string, AutomationParameter>());
+  const [takes, setTakes] = useState(new Map<string, AutomationTake>());
   const [master, setMaster] = useState(0.7);
 
-  const banks = useRef(new Map<Kit, Samples>());
+  const [banks, setBanks] = useState<ReadonlyMap<Kit, Samples>>(new Map());
   const [loading, setLoading] = useState(false);
 
   const bar = song.ppq * 4;
   const channels = useMemo(
-    () => tracks.map((track) => overrides.get(track.id) ?? initialChannel(track)),
-    [tracks, overrides],
+    () =>
+      tracks.map((track) => {
+        const current = { ...initialChannel(track), ...overrides.get(track.id) };
+        const take = takes.get(track.id);
+        if (take?.points.size) {
+          const { parameter, points } = take;
+          current.automation = {
+            ...track.automation,
+            [parameter]: mergeAutomation(track.automation?.[parameter] ?? [], points),
+          };
+        }
+        return current;
+      }),
+    [tracks, overrides, takes],
   );
-  const samples = banks.current.get(selected);
+  const samples = banks.get(selected);
   const mix: Mix = useMemo(
-    () => ({ channels, master, samples: samples ?? new Map() }),
-    [channels, master, samples],
+    () => ({ channels, master, samples: samples ?? new Map(), kits: banks }),
+    [channels, master, samples, banks],
   );
 
   useEffect(() => {
     transport.current?.update(mix, song);
   }, [mix, song, loading]);
 
+  useEffect(() => {
+    if (mode === 'stopped' || loading || !transport.current) return;
+    const start = loop ? (loopBars.start - 1) * bar : 0;
+    const end = loop ? Math.min(loopBars.end * bar, song.duration) : song.duration;
+    if (!loop && transport.current.position() >= end) {
+      stop();
+      return;
+    }
+    try {
+      transport.current.changeLoopRange(start, end, loop);
+      setRange({ start, end });
+    } catch {
+      setError('Too many notes in this playback range.');
+    }
+  }, [bar, loop, loopBars.start, loopBars.end, mode, loading, song.duration]);
+
   function audio() {
     context.current ??= new AudioContext();
     return context.current;
   }
 
-  function stop(tick = cue ?? 0) {
+  function stop(tick = 0) {
     generation.current++;
     transport.current?.stop();
     transport.current = null;
+    for (const source of auditionSources.current) source.stop();
+    auditionSources.current.clear();
     setLoading(false);
     setMode('stopped');
     setPosition(tick);
-    setLoop(false);
+    playhead(Math.floor(tick / bar) + 1);
   }
 
   useEffect(() => {
@@ -275,17 +363,15 @@ export function Playback({
       transport.current?.stop();
       if (context.current) context.current.onstatechange = null;
       void context.current?.close();
+      void auditionContext.current?.close();
     };
   }, []);
 
-  function rangeEnd(start: number, length: number) {
-    return length ? Math.min(start + length * bar, song.duration) : song.duration;
-  }
-
-  async function play(start: number, length: number, repeat = false) {
+  async function play(repeat: boolean) {
     if (loading) return;
+    const start = repeat ? (loopBars.start - 1) * bar : 0;
+    const end = repeat ? Math.min(loopBars.end * bar, song.duration) : song.duration;
     stop(start);
-    const end = rangeEnd(start, length);
     setLoop(repeat);
     setRange({ start, end });
     setError('');
@@ -296,13 +382,13 @@ export function Playback({
       setMode('playing');
       await clock.resume();
       if (request !== generation.current) return;
-      let buffers = mix.samples;
-      if (!samples && song.tracks.some((track) => track.channel === 9)) {
-        const decoded = await decodeKit(selected, clock);
-        if (request !== generation.current) return;
-        banks.current.set(selected, decoded);
-        buffers = decoded;
+      const loaded = new Map(banks);
+      if (repeat || song.tracks.some((track) => track.channel === 9)) {
+        const needed = (['TR-808', 'TR-909'] as const).filter((kit) => !loaded.has(kit));
+        await Promise.all(needed.map(async (kit) => loaded.set(kit, await decodeKit(kit, clock))));
       }
+      if (request !== generation.current) return;
+      if (loaded.size !== banks.size) setBanks(loaded);
       setLoading(false);
       clock.onstatechange = () => {
         if (request === generation.current && transport.current) {
@@ -313,8 +399,11 @@ export function Playback({
         clock,
         song,
         { start, end, loop: repeat },
-        { ...mix, samples: buffers },
-        (tick) => setPosition(Math.floor(tick / song.ppq) * song.ppq),
+        { ...mix, samples: loaded.get(selected) ?? mix.samples, kits: loaded },
+        (tick) => {
+          setPosition(Math.floor(tick / song.ppq) * song.ppq);
+          playhead(Math.floor(tick / bar) + 1);
+        },
         (message) => {
           stop();
           if (message) setError(message);
@@ -344,11 +433,46 @@ export function Playback({
     }
   }
 
-  useImperativeHandle(controls, () => ({ stop, preview: (tick) => void play(tick, 4) }));
+  useImperativeHandle(controls, () => ({ stop }));
+
+  async function audition(track: ProjectTrack, pitch: number) {
+    auditionContext.current ??= new AudioContext();
+    const clock = auditionContext.current;
+    const request = generation.current;
+    try {
+      await clock.resume();
+      if (request !== generation.current || clock.state !== 'running') return;
+      const channel = channels[tracks.findIndex((item) => item.id === track.id)];
+      if (!channel || master === 0 || auditionSources.current.size >= 24) return;
+      const when = clock.currentTime;
+      const voice = synthVoice(
+        clock,
+        channel,
+        { pitch, velocity: 96, tick: 0, duration: 1 },
+        when,
+        0.28,
+      );
+      const envelope = clock.createGain();
+      envelope.gain.setValueAtTime(0.0001, when);
+      envelope.gain.linearRampToValueAtTime(voice.level * master * 0.6, when + 0.008);
+      envelope.gain.exponentialRampToValueAtTime(0.0001, when + 0.28);
+      voice.output.connect(envelope).connect(clock.destination);
+      auditionSources.current.add(voice.source);
+      voice.source.onended = () => {
+        auditionSources.current.delete(voice.source);
+        voice.output.disconnect();
+        envelope.disconnect();
+      };
+      voice.source.start(when);
+      voice.source.stop(when + 0.28);
+    } catch {
+      if (request === generation.current) setError('Could not audition this note.');
+    }
+  }
 
   function change(index: number, patch: Partial<Channel>) {
     if (tracks[index].locked && (patch.preset || patch.acid || patch.arp)) return;
-    const channel = { ...channels[index], ...patch };
+    const channel = { ...overrides.get(tracks[index].id), ...patch };
     setOverrides(new Map(overrides).set(tracks[index].id, channel));
   }
 
@@ -362,9 +486,9 @@ export function Playback({
     const request = generation.current;
     try {
       setLoading(true);
-      const decoded = banks.current.get(kit) ?? (await decodeKit(kit, audio()));
+      const decoded = banks.get(kit) ?? (await decodeKit(kit, audio()));
       if (request !== generation.current) return;
-      banks.current.set(kit, decoded);
+      setBanks(new Map(banks).set(kit, decoded));
       setSelected(kit);
     } catch {
       if (request === generation.current) setError('Could not load ' + kit + '. Try again.');
@@ -373,136 +497,214 @@ export function Playback({
     }
   }
 
-  const first = cue ?? 0;
-  const active = mode !== 'stopped';
-  const start = active ? range.start : first;
-  const end = active ? range.end : rangeEnd(first, bars);
-  const barNumber = (tick: number) => Math.floor(tick / bar) + 1;
-  const canLoop = end - start >= song.ppq / 4;
+  function discardRecording(track: ProjectTrack) {
+    setTakes((previous) => {
+      const next = new Map(previous);
+      next.delete(track.id);
+      return next;
+    });
+  }
 
-  return (
-    <div className="playback" role="group" aria-label="Playback">
-      <div className={active ? 'transport live-transport' : 'transport'}>
-        {!active ? (
+  function toggleRecord(track: ProjectTrack) {
+    if (track.locked) return;
+    const parameter = parameters.get(track.id) ?? 'cutoff';
+    const value = automationValue(
+      track.automation?.[parameter] ?? [],
+      transport.current?.position() ?? 0,
+      parameter === 'cutoff' ? 1 : parameter === 'velocity' ? 0.5 : 0,
+    );
+    setTakes((previous) => {
+      const next = new Map(previous);
+      const take = next.get(track.id);
+      if (take?.armed && take.points.size === 0) next.delete(track.id);
+      else
+        next.set(
+          track.id,
+          take
+            ? { ...take, armed: !take.armed }
+            : { armed: true, parameter, points: new Map(), value },
+        );
+      return next;
+    });
+  }
+
+  function saveRecording(track: ProjectTrack, take: AutomationTake) {
+    if (track.locked) return;
+    if (
+      !take.points.size ||
+      edit({
+        type: 'set-track-automation',
+        trackId: track.id,
+        automation: {
+          ...track.automation,
+          [take.parameter]: mergeAutomation(track.automation?.[take.parameter] ?? [], take.points),
+        },
+      })
+    )
+      discardRecording(track);
+  }
+
+  function recordValue(track: ProjectTrack, value: number) {
+    if (track.locked || mode !== 'playing' || loading || !transport.current) return;
+    const tick = Math.min(song.duration - 1, transport.current.position());
+    setTakes((previous) => {
+      const take = previous.get(track.id);
+      if (!take?.armed || (!take.points.has(tick) && take.points.size >= 4096)) return previous;
+      return new Map(previous).set(track.id, {
+        ...take,
+        value,
+        points: new Map(take.points).set(tick, value),
+      });
+    });
+  }
+
+  function automation(track: ProjectTrack) {
+    const take = takes.get(track.id);
+    const parameter = take?.parameter ?? parameters.get(track.id) ?? 'cutoff';
+    return (
+      <div className="track-automation" role="group" aria-label={track.name + ' automation'}>
+        <label>
+          Parameter
+          <select
+            disabled={!!take || track.locked}
+            value={parameter}
+            onChange={(event) => {
+              const next = event.target.value as AutomationParameter;
+              setParameters((previous) => new Map(previous).set(track.id, next));
+            }}
+          >
+            {AUTOMATION_PARAMETERS.map((name) => (
+              <option key={name} value={name}>
+                {name === 'cutoff'
+                  ? 'Filter cutoff'
+                  : name === 'resonance'
+                    ? 'Filter resonance'
+                    : 'Velocity scale'}
+              </option>
+            ))}
+          </select>
+        </label>
+        {take ? (
           <>
-            <button
-              type="button"
-              className="button-primary"
-              disabled={loading || !canLoop}
-              onClick={() => void play(first, bars, true)}
-            >
-              Play loop
-            </button>
-            <button type="button" disabled={loading} onClick={() => void play(first, 0)}>
-              Play
-            </button>
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => void play(cue ?? song.sections[1]?.tick ?? 0, 4)}
-            >
-              Preview 4 bars
-            </button>
+            <label>
+              Record {parameter} · {Math.round(take.value * 100)}%
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.01}
+                value={take.value}
+                disabled={!take.armed || track.locked || mode !== 'playing' || loading}
+                onChange={(event) => recordValue(track, event.target.valueAsNumber)}
+              />
+            </label>
+            <div className="editor-actions">
+              <button
+                type="button"
+                disabled={track.locked || !take.points.size}
+                onClick={() => saveRecording(track, take)}
+              >
+                Save recording
+              </button>
+              <button type="button" onClick={() => discardRecording(track)}>
+                Discard recording
+              </button>
+            </div>
+            <small role="status">
+              {take.points.size} points recorded
+              {take.armed && mode !== 'playing' && ' · Start playback to record'}
+            </small>
           </>
         ) : (
           <>
             <button
               type="button"
-              className="button-primary"
-              disabled={loading}
-              onClick={() => void pauseOrResume()}
+              disabled={track.locked || !track.automation?.[parameter]?.length}
+              onClick={() =>
+                edit({
+                  type: 'set-track-automation',
+                  trackId: track.id,
+                  automation: { ...track.automation, [parameter]: undefined },
+                })
+              }
             >
-              {mode === 'paused' ? 'Resume' : 'Pause'}
+              Clear lane
             </button>
-            <button type="button" onClick={() => stop(first)}>
-              Stop
-            </button>
-            <button
-              type="button"
-              disabled={loading || !canLoop}
-              aria-pressed={loop}
-              onClick={() => {
-                transport.current?.setLoop(!loop);
-                setLoop(!loop);
-              }}
-            >
-              Loop
-            </button>
+            <small>
+              {track.automation?.[parameter]?.length ?? 0} points · Arm Record to capture changes
+            </small>
           </>
         )}
-        <div className="transport-range">
-          <strong>
-            Bars {barNumber(start)}–{Math.ceil(end / bar)}
-          </strong>
-          {active && (
+      </div>
+    );
+  }
+
+  const active = mode !== 'stopped';
+  const barNumber = (tick: number) => Math.floor(tick / bar) + 1;
+
+  return (
+    <div className="playback" role="group" aria-label="Playback">
+      <div className={active ? 'transport live-transport' : 'transport'}>
+        <button
+          type="button"
+          className="button-primary"
+          disabled={loading || !tracks.length}
+          onClick={() => void play(false)}
+        >
+          Play song
+        </button>
+        <button type="button" disabled={loading || !tracks.length} onClick={() => void play(true)}>
+          Play loop
+        </button>
+        {active && (
+          <button type="button" disabled={loading} onClick={() => void pauseOrResume()}>
+            {mode === 'paused' ? 'Resume' : 'Pause'}
+          </button>
+        )}
+        <button type="button" disabled={!active} onClick={() => stop()}>
+          Stop
+        </button>
+        {active && (
+          <div className="transport-range">
+            <strong>
+              {loop ? 'Loop' : 'Song'} · {barNumber(range.start)}–{Math.ceil(range.end / bar)}
+            </strong>
             <span>
               {barNumber(position)} · {(Math.floor(position / song.ppq) % 4) + 1}
             </span>
-          )}
-        </div>
-      </div>
-      <div className="transport transport-settings">
-        <label>
-          {active ? 'Bar' : 'Start bar'} {barNumber(position)}
-          <input
-            aria-label="Playback bar"
-            disabled={loading}
-            type="range"
-            min="1"
-            max={Math.ceil(song.duration / bar)}
-            value={barNumber(position)}
-            onChange={(event) => {
-              const tick = (event.target.valueAsNumber - 1) * bar;
-              setCue(tick);
-              if (mode === 'playing')
-                void play(tick, loop ? bars : 0, loop && song.duration - tick >= song.ppq / 4);
-              else stop(tick);
-            }}
-          />
-        </label>
-        <label>
-          Loop length
-          <select disabled={active} value={bars} onChange={(e) => setBars(Number(e.target.value))}>
-            {[1, 2, 4, 8, 16].map((n) => (
-              <option key={n} value={n}>
-                {n} {n === 1 ? 'bar' : 'bars'}
-              </option>
-            ))}
-            <option value="0">To end</option>
-          </select>
-        </label>
-        <label>
-          Master · {Math.round(master * 100)}%
-          <input
-            aria-label="Master volume"
-            type="range"
-            min="0"
-            max="1"
-            step="0.01"
-            value={master}
-            onChange={(event) => {
-              setMaster(event.target.valueAsNumber);
-            }}
-          />
-        </label>
+          </div>
+        )}
       </div>
       {error && <p role="alert">{error}</p>}
-      <div className="kit-controls" role="group" aria-label="Drum kit">
-        <strong>Drum kit</strong>
-        {(['TR-808', 'TR-909'] as const).map((kit) => (
-          <button
-            type="button"
-            key={kit}
-            aria-pressed={selected === kit}
-            disabled={loading}
-            onClick={() => void selectKit(kit)}
-          >
-            {kit}
-          </button>
-        ))}
-        {loading && <span role="status">Loading audio…</span>}
-      </div>
-      <Mixer tracks={tracks} channels={channels} change={change} />
+      {loading && <p role="status">Loading audio…</p>}
+      {children({
+        audition: (track, pitch) => void audition(track, pitch),
+        drumKit: (
+          <label className="project-drum-kit">
+            Project kit
+            <select
+              value={selected}
+              disabled={loading}
+              onChange={(event) => void selectKit(event.target.value as Kit)}
+            >
+              <option>TR-808</option>
+              <option>TR-909</option>
+            </select>
+          </label>
+        ),
+        mixer: (
+          <Mixer
+            tracks={tracks}
+            channels={channels}
+            change={change}
+            master={master}
+            setMaster={setMaster}
+          />
+        ),
+        armed: (trackId) => takes.get(trackId)?.armed === true,
+        toggleRecord,
+        automation,
+      })}
     </div>
   );
 }

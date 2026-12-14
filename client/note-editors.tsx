@@ -1,15 +1,16 @@
-import { useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, MouseEvent, PointerEvent } from 'react';
 import type { NoteChange, NoteFields } from '../shared/project-edits.js';
 import type { Clip, Pattern, ProjectNote, ProjectTrack } from '../shared/project.js';
-import { editorId, navigateGrid, PageButtons, pitchName, readNumber } from './editor-controls.js';
+import { editorId, pitchName } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
-import { TimingFields, useEditorTiming } from './editor-timing.js';
+import { drumNames } from './drum-kit.js';
+import { useDragScroll } from './drag-scroll.js';
 
-import { voices as drumVoices, drumNames } from './drum-kit.js';
-import type { Kit } from './drum-kit.js';
-
-const STEPS = 16;
+const ROW_HEIGHT = 28;
+const STEPS_PER_BAR = 16;
+const NORMAL_VELOCITY = 96;
+type Mode = 'piano' | 'mono' | 'drums';
 
 interface PatternEditorProps {
   clip: Clip;
@@ -17,499 +18,415 @@ interface PatternEditorProps {
   pattern: Pattern;
   ppq: number;
   edit: EditProject;
+  audition: (pitch: number) => void;
 }
 
-function applyNotes(edit: EditProject, clip: Clip, changes: readonly NoteChange[]) {
-  const project = edit({ type: 'edit-notes', clipId: clip.id, source: 'user', changes });
-  const result = project?.clips.find(({ id }) => id === clip.id);
-  return project?.patterns.find(({ id }) => id === result?.patternId);
+interface NoteDrag {
+  note: ProjectNote;
+  resize: boolean;
+  x: number;
+  y: number;
+  left: number;
+  top: number;
+  fields?: Partial<NoteFields>;
 }
 
-interface GridCell {
-  active: boolean;
-  sustained?: boolean;
-  locked?: boolean;
-  selected?: boolean;
-}
-
-function StepGrid({
-  rows,
-  from,
-  stepSize,
-  length,
-  label,
-  cell,
-  onStep,
-  disabled,
-}: {
-  rows: { pitch: number; name: string }[];
-  from: number;
-  stepSize: number;
-  length: number;
-  label: string;
-  cell: (pitch: number, step: number) => GridCell;
-  onStep: (pitch: number, step: number) => void;
-  disabled?: boolean;
-}) {
-  const [focus, setFocus] = useState({ row: 0, step: 0 });
-  const scrollRegion = useRef<HTMLDivElement>(null);
-
-  function showBeat(beat: number) {
-    const region = scrollRegion.current;
-    const first = region?.querySelector('[data-row="0"][data-step="0"]');
-    const target = region?.querySelector(`[data-row="0"][data-step="${beat * 4}"]`);
-    if (region && first && target) {
-      region.scrollLeft = target.getBoundingClientRect().left - first.getBoundingClientRect().left;
-    }
-  }
-
-  return (
-    <div className="editor-stack">
-      <div className="editor-actions beat-jump" role="group" aria-label="Show a beat in the grid">
-        {[0, 1, 2, 3].map((beat) => (
-          <button
-            key={beat}
-            type="button"
-            className="editor-secondary"
-            disabled={from + beat * 4 * stepSize >= length}
-            onClick={() => showBeat(beat)}
-          >
-            Beat {beat + 1}
-          </button>
-        ))}
-      </div>
-      <div
-        ref={scrollRegion}
-        className="editor-scroll step-scroll"
-        role="region"
-        aria-label={label}
-        onKeyDown={navigateGrid}
-      >
-        <div className="step-grid" role="group" aria-label={label}>
-          <div className="step-row" aria-hidden="true">
-            <span>Pitch</span>
-            {Array.from({ length: STEPS }, (_, i) => (
-              <span key={i}>{i % 4 === 0 ? i / 4 + 1 : '·'}</span>
-            ))}
-          </div>
-          {rows.map(({ pitch, name }, row) => (
-            <div className="step-row" key={pitch}>
-              <span className="step-name">{name}</span>
-              {Array.from({ length: STEPS }, (_, step) => {
-                const { active, sustained, locked, selected } = cell(pitch, step);
-                const outside = from + step * stepSize >= length;
-                return (
-                  <button
-                    key={step}
-                    type="button"
-                    className={step % 4 === 0 ? 'beat-start' : undefined}
-                    aria-label={`${name}, step ${step + 1}${locked ? ', locked' : ''}`}
-                    aria-pressed={active}
-                    aria-disabled={disabled || outside || undefined}
-                    data-row={row}
-                    data-step={step}
-                    data-sustained={sustained || undefined}
-                    data-selected={selected || undefined}
-                    data-locked={locked || undefined}
-                    tabIndex={
-                      Math.min(focus.row, rows.length - 1) === row && focus.step === step ? 0 : -1
-                    }
-                    onFocus={() => setFocus({ row, step })}
-                    onClick={() => {
-                      if (!disabled && !outside) onStep(pitch, step);
-                    }}
-                  >
-                    {active ? (locked ? '◆' : '●') : sustained ? '─' : ''}
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function NoteForm({
-  note,
-  length,
-  ppq,
-  defaults,
-  disabled,
-  onSave,
-  onDelete,
-  onLock,
-}: {
-  note?: ProjectNote;
-  length: number;
-  ppq: number;
-  defaults: NoteFields;
-  disabled: boolean;
-  onSave: (fields: NoteFields) => void;
-  onDelete: () => void;
-  onLock: () => void;
-}) {
-  const values = note ?? defaults;
-  const timing = useEditorTiming(values.startTick, values.durationTicks, ppq);
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    onSave({
-      pitch: readNumber(data, 'pitch'),
-      startTick: timing.startTick,
-      durationTicks: timing.durationTicks,
-      velocity: readNumber(data, 'velocity'),
-    });
-  }
-
-  return (
-    <form className="editor-form" onSubmit={submit}>
-      <fieldset disabled={disabled}>
-        <legend>{note ? `Selected note · ${pitchName(note.pitch)}` : 'New note'}</legend>
-        <div className="fields">
-          <label>
-            MIDI pitch
-            <input
-              name="pitch"
-              type="number"
-              min={0}
-              max={127}
-              required
-              defaultValue={values.pitch}
-              disabled={note?.locked}
-            />
-          </label>
-          <label>
-            Velocity
-            <input
-              name="velocity"
-              type="number"
-              min={1}
-              max={127}
-              required
-              defaultValue={values.velocity}
-              disabled={note?.locked}
-            />
-          </label>
-        </div>
-        <TimingFields timing={timing} limit={length} note disabled={note?.locked} />
-        <div className="editor-actions">
-          <button type="submit" disabled={note?.locked}>
-            {note ? 'Update note' : 'Add note'}
-          </button>
-          {note && (
-            <>
-              <button type="button" disabled={note.locked} onClick={onDelete}>
-                Remove note
-              </button>
-              <button type="button" onClick={onLock}>
-                {note.locked ? 'Unlock note' : 'Lock note'}
-              </button>
-            </>
-          )}
-        </div>
-      </fieldset>
-    </form>
-  );
-}
-
-export function PianoRoll({ clip, track, pattern, ppq, edit }: PatternEditorProps) {
-  const firstNote = pattern.notes.reduce<ProjectNote | undefined>(
-    (first, item) => (!first || item.startTick < first.startTick ? item : first),
-    undefined,
-  );
-  const barLength = ppq * 4;
-  const [bar, setBar] = useState(() => Math.floor((firstNote?.startTick ?? 0) / barLength));
-  const [octave, setOctave] = useState(() => Math.floor((firstNote?.pitch ?? 60) / 12));
-  const [selectedId, setSelectedId] = useState<string>();
-  const bars = Math.ceil(pattern.lengthTicks / barLength);
-  const page = Math.min(bar, bars - 1);
-  const from = page * barLength;
-  const step = ppq / 4;
-  const firstPitch = octave * 12;
-  const pitches = Array.from(
-    { length: Math.min(12, 128 - firstPitch) },
-    (_, index) => firstPitch + index,
-  ).reverse();
-  const note = pattern.notes.find(({ id }) => id === selectedId);
-  const starts = new Map<number, ProjectNote[]>();
-  const held = new Set<number>();
-  const cellKey = (pitch: number, column: number) => pitch * STEPS + column;
-
-  for (const item of pattern.notes) {
-    if (item.pitch < firstPitch || item.pitch >= firstPitch + 12) continue;
-    const column = Math.floor((item.startTick - from) / step);
-    if (column >= 0 && column < STEPS) {
-      const key = cellKey(item.pitch, column);
-      const notes = starts.get(key);
-      if (notes) notes.push(item);
-      else starts.set(key, [item]);
-    }
-    const last = Math.min(STEPS, Math.ceil((item.startTick + item.durationTicks - from) / step));
-    for (let i = Math.max(0, column + 1); i < last; i++) held.add(cellKey(item.pitch, i));
-  }
-
-  function add(fields: NoteFields) {
-    const id = editorId('note');
-    if (applyNotes(edit, clip, [{ type: 'add', id, fields }])) setSelectedId(id);
-  }
-
-  function modify(change: NoteChange) {
-    const index = pattern.notes.findIndex(({ id }) => id === selectedId);
-    const next = applyNotes(edit, clip, [change]);
-    if (!next) return;
-    const updated = change.type === 'delete' ? undefined : next.notes[index];
-    setSelectedId(updated?.id);
-    if (change.type === 'update' && updated) {
-      setBar(Math.floor(updated.startTick / barLength));
-      setOctave(Math.floor(updated.pitch / 12));
-    }
-  }
-
-  function pick(pitch: number, column: number) {
-    const candidates = starts.get(cellKey(pitch, column));
-    if (candidates?.length) {
-      const index = candidates.findIndex(({ id }) => id === selectedId);
-      setSelectedId(candidates[(index + 1) % candidates.length].id);
-    } else if (!track.locked) {
-      const startTick = from + step * column;
-      add({
-        pitch,
-        startTick,
-        durationTicks: Math.min(step, pattern.lengthTicks - startTick),
-        velocity: 96,
-      });
-    }
-  }
-
-  return (
-    <div className="editor-stack">
-      <p>
-        Click an empty step to draw a note. Click a filled step to select it or cycle through
-        overlapping starts. Use the arrow keys to move around the grid.
-      </p>
-      <div className="editor-actions">
-        <PageButtons index={page} count={bars} label="Pattern bar" onChange={setBar} />
-        <label>
-          Octave
-          <select value={octave} onChange={(event) => setOctave(Number(event.target.value))}>
-            {Array.from({ length: 11 }, (_, i) => (
-              <option value={i} key={i}>
-                {i - 1}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="button" disabled={!note} onClick={() => setSelectedId(undefined)}>
-          Clear note selection
-        </button>
-      </div>
-      {pattern.notes.length === 0 && (
-        <p>This pattern is empty. Tap or click a step to add its first note.</p>
-      )}
-      {firstNote && starts.size === 0 && held.size === 0 && (
-        <div className="editor-actions">
-          <p>There are no notes in this bar and octave.</p>
-          <button
-            type="button"
-            onClick={() => {
-              setBar(Math.floor(firstNote.startTick / barLength));
-              setOctave(Math.floor(firstNote.pitch / 12));
-            }}
-          >
-            Go to first note
-          </button>
-        </div>
-      )}
-      {note && (
-        <div
-          className="editor-actions"
-          role="group"
-          aria-label="Nudge selected note by a sixteenth"
-        >
-          {[
-            {
-              label: 'Move earlier',
-              startTick: note.startTick - step,
-              durationTicks: note.durationTicks,
-            },
-            {
-              label: 'Move later',
-              startTick: note.startTick + step,
-              durationTicks: note.durationTicks,
-            },
-            {
-              label: 'Shorten',
-              startTick: note.startTick,
-              durationTicks: note.durationTicks - step,
-            },
-            {
-              label: 'Lengthen',
-              startTick: note.startTick,
-              durationTicks: note.durationTicks + step,
-            },
-          ].map(({ label, startTick, durationTicks }) => (
-            <button
-              key={label}
-              type="button"
-              className="editor-secondary"
-              disabled={
-                track.locked ||
-                note.locked ||
-                startTick < 0 ||
-                durationTicks < 1 ||
-                startTick + durationTicks > pattern.lengthTicks
-              }
-              onClick={() =>
-                modify({ type: 'update', noteId: note.id, fields: { startTick, durationTicks } })
-              }
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
-      <StepGrid
-        label="Piano roll grid"
-        rows={pitches.map((pitch) => ({ pitch, name: pitchName(pitch) }))}
-        from={from}
-        stepSize={step}
-        length={pattern.lengthTicks}
-        onStep={pick}
-        cell={(pitch, column) => {
-          const key = cellKey(pitch, column);
-          const notes = starts.get(key) ?? [];
-          return {
-            active: notes.length > 0,
-            sustained: held.has(key),
-            locked: notes.some(({ locked }) => locked),
-            selected: notes.some(({ id }) => id === selectedId),
-          };
-        }}
-      />
-      <div className="editor-panel">
-        <NoteForm
-          key={
-            note
-              ? `${note.id}-${note.pitch}-${note.startTick}-${note.durationTicks}-${note.velocity}`
-              : `new-${octave}-${page}`
-          }
-          note={note}
-          disabled={track.locked}
-          length={pattern.lengthTicks}
-          ppq={ppq}
-          defaults={{
-            pitch: firstPitch,
-            startTick: from,
-            durationTicks: Math.min(step, pattern.lengthTicks - from),
-            velocity: 96,
-          }}
-          onSave={(fields) =>
-            note ? modify({ type: 'update', noteId: note.id, fields }) : add(fields)
-          }
-          onDelete={() => note && modify({ type: 'delete', noteId: note.id })}
-          onLock={() =>
-            note && modify({ type: 'set-note-lock', noteId: note.id, locked: !note.locked })
-          }
-        />
-      </div>
-    </div>
-  );
-}
-
-export function DrumSequencer({
+function NoteRoll({
   clip,
   track,
   pattern,
   ppq,
   edit,
-  kit,
-}: PatternEditorProps & { kit: Kit }) {
-  const [bar, setBar] = useState(0);
-  const [velocity, setVelocity] = useState(100);
-  if (track.channel !== 9) return <p>Select a clip on MIDI channel 10 to program drum steps.</p>;
-  const bars = Math.ceil(pattern.lengthTicks / (ppq * 4));
-  const page = Math.min(bar, bars - 1);
-  const from = page * ppq * 4;
+  audition,
+  mode,
+}: PatternEditorProps & { mode: Mode }) {
   const step = ppq / 4;
-  const rows = drumVoices
-    .filter((voice) => voice.levels[kit] !== undefined)
-    .map((voice) => voice.pitches[0]);
-  const voices = [...new Set([...rows, ...pattern.notes.map(({ pitch }) => pitch)])].sort(
-    (a, b) => a - b,
+  const columns = Math.ceil(pattern.lengthTicks / step);
+  const stepWidth = Math.min(28, 16_000_000 / columns);
+  const rollWidth = columns * stepWidth;
+  const rows = useMemo(
+    () =>
+      mode === 'drums'
+        ? [...new Set([...drumNames.keys(), ...pattern.notes.map(({ pitch }) => pitch)])].sort(
+            (a, b) => a - b,
+          )
+        : Array.from({ length: 128 }, (_, index) => 127 - index),
+    [mode, pattern.notes],
   );
-  const hits = new Map<number, ProjectNote[]>();
-  let offGrid = false;
-  const keyOf = (pitch: number, column: number) => pitch * STEPS + column;
-  for (const item of pattern.notes) {
-    const column = (item.startTick - from) / step;
-    if (column < 0 || column >= STEPS) continue;
-    if (!Number.isInteger(column)) {
-      offGrid = true;
-      continue;
-    }
-    const key = keyOf(item.pitch, column);
-    const notes = hits.get(key);
-    if (notes) notes.push(item);
-    else hits.set(key, [item]);
-  }
+  const names = (pitch: number) =>
+    mode === 'drums' ? (drumNames.get(pitch) ?? pitchName(pitch)) : pitchName(pitch);
+  const rowOf = new Map(rows.map((pitch, index) => [pitch, index]));
+  const region = useRef<HTMLDivElement>(null);
+  const drag = useRef<NoteDrag | undefined>(undefined);
+  const skipClick = useRef(-Infinity);
+  const [preview, setPreview] = useState<{ id: string; fields: Partial<NoteFields> }>();
+  const [viewport, setViewport] = useState({ left: 0, top: 0, width: 900, height: 460 });
+  const [cursor, setCursor] = useState({ column: 0, row: 0 });
+  const panning = useDragScroll(
+    (target) => !!target.closest('.roll-surface, .roll-ruler') && !target.closest('.roll-note'),
+    'both',
+  );
+  const label =
+    mode === 'drums'
+      ? 'Drum step grid'
+      : mode === 'mono'
+        ? 'Mono sequencer grid'
+        : 'Piano roll grid';
 
-  function toggle(pitch: number, column: number) {
-    const notes = hits.get(keyOf(pitch, column));
-    if (notes?.some(({ locked }) => locked)) return;
-    if (notes?.length) {
-      applyNotes(
-        edit,
-        clip,
-        notes.map(({ id }) => ({ type: 'delete' as const, noteId: id })),
-      );
-    } else if (Number.isInteger(velocity) && velocity >= 1 && velocity <= 127) {
-      const startTick = from + column * step;
-      applyNotes(edit, clip, [
-        {
-          type: 'add',
-          id: editorId('note'),
-          fields: {
-            pitch,
-            startTick,
-            durationTicks: Math.min(step, pattern.lengthTicks - startTick),
-            velocity,
-          },
-        },
-      ]);
+  useLayoutEffect(() => {
+    const element = region.current;
+    if (!element) return;
+    const pitch = pattern.notes[0]?.pitch ?? (mode === 'mono' ? 45 : 64);
+    const row = mode === 'drums' ? 0 : 127 - pitch;
+    element.scrollTop = Math.max(0, (row - 4) * ROW_HEIGHT);
+    const observer = new ResizeObserver(() => {
+      setViewport((current) => ({
+        ...current,
+        width: element.clientWidth,
+        height: element.clientHeight,
+      }));
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+    // Only the opened pattern or editor should reposition the viewport.
+  }, [clip.id, mode]);
+
+  const firstBar = Math.max(0, Math.floor(viewport.left / (STEPS_PER_BAR * stepWidth)) - 1);
+  const lastBar = Math.min(
+    Math.ceil(columns / STEPS_PER_BAR),
+    Math.ceil((viewport.left + viewport.width) / (STEPS_PER_BAR * stepWidth)) + 1,
+  );
+  const visibleNotes = pattern.notes.filter((note) => {
+    if (note.id === preview?.id) return true;
+    const x = (note.startTick / step) * stepWidth;
+    const y = (rowOf.get(note.pitch) ?? 0) * ROW_HEIGHT;
+    return (
+      x + (note.durationTicks / step) * stepWidth >= viewport.left - 120 &&
+      x < viewport.left + viewport.width + 120 &&
+      y >= viewport.top - 100 &&
+      y < viewport.top + viewport.height + 100
+    );
+  });
+
+  function apply(change: NoteChange) {
+    if (!track.locked)
+      edit({ type: 'edit-notes', clipId: clip.id, source: 'user', changes: [change] });
+  }
+  function update(note: ProjectNote, fields: Partial<NoteFields>) {
+    if (!note.locked) apply({ type: 'update', noteId: note.id, fields });
+  }
+  function clickNote(note: ProjectNote) {
+    if (note.locked || performance.now() - skipClick.current < 350) return;
+    if (mode === 'mono' && !note.slide) update(note, { slide: true });
+    else apply({ type: 'delete', noteId: note.id });
+  }
+  function toggleCell(column: number, row: number) {
+    const pitch = rows[row];
+    const startTick = column * step;
+    if (pitch === undefined || startTick < 0 || startTick >= pattern.lengthTicks) return;
+    const present = pattern.notes.find(
+      (note) => note.pitch === pitch && note.startTick === startTick,
+    );
+    if (present) {
+      clickNote(present);
+      return;
     }
+    const mono = mode === 'mono' && pattern.notes.find((note) => note.startTick === startTick);
+    if (mono) {
+      update(mono, { pitch });
+      return;
+    }
+    apply({
+      type: 'add',
+      id: editorId('note'),
+      fields: {
+        pitch,
+        startTick,
+        durationTicks: Math.min(step, pattern.lengthTicks - startTick),
+        velocity: NORMAL_VELOCITY,
+      },
+    });
+  }
+  function clickGrid(event: MouseEvent<HTMLDivElement>) {
+    if (event.target !== event.currentTarget || event.detail === 0) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const column = Math.floor((event.clientX - bounds.left) / stepWidth);
+    const row = Math.floor((event.clientY - bounds.top) / ROW_HEIGHT);
+    setCursor({ column, row });
+    toggleCell(column, row);
+  }
+  function dragNote(event: PointerEvent<HTMLDivElement>, note: ProjectNote) {
+    if (event.button !== 0 || note.locked || track.locked || !region.current) return;
+    skipClick.current = -Infinity;
+    if (event.target instanceof Element)
+      event.target.closest('button')?.setPointerCapture(event.pointerId);
+    drag.current = {
+      note,
+      resize: event.target instanceof Element && !!event.target.closest('.roll-note-resize'),
+      x: event.clientX,
+      y: event.clientY,
+      left: region.current.scrollLeft,
+      top: region.current.scrollTop,
+    };
+  }
+  function moveNote(event: PointerEvent<HTMLDivElement>) {
+    const state = drag.current;
+    const scroller = region.current;
+    if (
+      !state ||
+      !scroller ||
+      event.buttons !== 1 ||
+      event.currentTarget.dataset.noteId !== state.note.id
+    )
+      return;
+    if (!state.fields && Math.hypot(event.clientX - state.x, event.clientY - state.y) < 5) return;
+    if (!event.currentTarget.hasPointerCapture(event.pointerId))
+      event.currentTarget.setPointerCapture(event.pointerId);
+    const bounds = scroller.getBoundingClientRect();
+    if (event.clientX > bounds.right - 20) scroller.scrollLeft += stepWidth;
+    if (event.clientX < bounds.left + 100) scroller.scrollLeft -= stepWidth;
+    if (!state.resize && event.clientY > bounds.bottom - 20) scroller.scrollTop += ROW_HEIGHT;
+    if (!state.resize && event.clientY < bounds.top + 44) scroller.scrollTop -= ROW_HEIGHT;
+    const dt =
+      Math.round((event.clientX - state.x + scroller.scrollLeft - state.left) / stepWidth) * step;
+    const dy = Math.round((event.clientY - state.y + scroller.scrollTop - state.top) / ROW_HEIGHT);
+    const note = state.note;
+    if (state.resize) {
+      const remaining = pattern.lengthTicks - note.startTick;
+      state.fields = {
+        durationTicks: Math.min(
+          remaining,
+          Math.max(Math.min(step, remaining), note.durationTicks + dt),
+        ),
+      };
+    } else {
+      const row = Math.max(0, Math.min(rows.length - 1, (rowOf.get(note.pitch) ?? 0) + dy));
+      const last = Math.floor((pattern.lengthTicks - note.durationTicks) / step) * step;
+      const startTick =
+        dt === 0
+          ? note.startTick
+          : Math.max(0, Math.min(last, Math.round(note.startTick / step) * step + dt));
+      state.fields = { pitch: rows[row], startTick };
+    }
+    setPreview({ id: note.id, fields: state.fields });
+  }
+  function endDrag(event: PointerEvent<HTMLDivElement>, commit: boolean) {
+    const state = drag.current;
+    if (!state || event.currentTarget.dataset.noteId !== state.note.id) return;
+    drag.current = undefined;
+    setPreview(undefined);
+    if (!state.fields) return;
+    skipClick.current = performance.now();
+    if (!commit) return;
+    const startTick = state.fields.startTick;
+    if (
+      mode === 'mono' &&
+      startTick !== undefined &&
+      pattern.notes.some((note) => note.id !== state.note.id && note.startTick === startTick)
+    )
+      return;
+    update(state.note, state.fields);
+  }
+  function focusCell(row: number, column: number) {
+    setCursor({ row, column });
+    const element = region.current;
+    if (!element) return;
+    const left = column * stepWidth;
+    const top = row * ROW_HEIGHT;
+    if (
+      left < element.scrollLeft ||
+      left + stepWidth > element.scrollLeft + element.clientWidth - 112
+    )
+      element.scrollLeft = Math.max(0, left - (element.clientWidth - 112) / 2);
+    if (top < element.scrollTop || top + ROW_HEIGHT > element.scrollTop + element.clientHeight - 32)
+      element.scrollTop = Math.max(0, top - (element.clientHeight - 32) / 2);
   }
 
   return (
     <div className="editor-stack">
-      <div className="editor-actions">
-        <PageButtons index={page} count={bars} label="Drum bar" onChange={setBar} />
-        <label>
-          New hit velocity
-          <input
-            type="number"
-            min={1}
-            max={127}
-            value={Number.isNaN(velocity) ? '' : velocity}
-            onChange={(event) => setVelocity(event.currentTarget.valueAsNumber)}
-          />
-        </label>
-      </div>
-      {offGrid && <p>Use the piano roll to edit hits between grid steps.</p>}
-      <StepGrid
-        label="Drum step grid"
-        rows={voices.map((pitch) => ({ pitch, name: drumNames.get(pitch) ?? pitchName(pitch) }))}
-        from={from}
-        stepSize={step}
-        length={pattern.lengthTicks}
-        onStep={toggle}
-        disabled={track.locked}
-        cell={(pitch, column) => {
-          const notes = hits.get(keyOf(pitch, column)) ?? [];
-          return { active: notes.length > 0, locked: notes.some(({ locked }) => locked) };
+      <p className="roll-help">
+        Drag the grid to scroll. Click to{' '}
+        {mode === 'mono' ? 'add a note, mark a slide, or remove it' : 'add or remove a note'}. Drag
+        a note to move it or pull its right edge to resize. Right-click a note to toggle accent.
+      </p>
+      <div
+        ref={region}
+        className="editor-scroll note-roll-scroll"
+        role="region"
+        aria-label={label}
+        onScroll={(event) => {
+          const element = event.currentTarget;
+          setViewport({
+            left: element.scrollLeft,
+            top: element.scrollTop,
+            width: element.clientWidth,
+            height: element.clientHeight,
+          });
         }}
-      />
+        {...panning}
+      >
+        <div
+          className="note-roll"
+          style={
+            {
+              '--roll-width': `${rollWidth}px`,
+              '--step-width': `${stepWidth}px`,
+              '--row-size': `${ROW_HEIGHT}px`,
+            } as CSSProperties
+          }
+        >
+          <div className="roll-corner">{mode === 'drums' ? 'Drum' : 'Pitch'}</div>
+          <div className="roll-ruler" aria-hidden="true">
+            {Array.from({ length: Math.max(0, lastBar - firstBar) }, (_, index) => {
+              const bar = index + firstBar;
+              return (
+                <span key={bar} style={{ left: bar * STEPS_PER_BAR * stepWidth }}>
+                  {bar + 1}
+                </span>
+              );
+            })}
+          </div>
+          <div className="roll-keys">
+            {rows.map((pitch) =>
+              mode === 'drums' ? (
+                <span key={pitch}>{names(pitch)}</span>
+              ) : (
+                <button
+                  type="button"
+                  className="piano-key"
+                  key={pitch}
+                  data-black={[1, 3, 6, 8, 10].includes(pitch % 12)}
+                  aria-label={`Play note ${names(pitch)}`}
+                  onClick={() => audition(pitch)}
+                >
+                  {names(pitch)}
+                </button>
+              ),
+            )}
+          </div>
+          <div
+            className="roll-surface"
+            style={{ height: rows.length * ROW_HEIGHT }}
+            tabIndex={0}
+            aria-label={`${label} notes`}
+            onFocus={() => {
+              if (cursor.column === 0 && cursor.row === 0) {
+                setCursor({
+                  column: 0,
+                  row: Math.min(
+                    rows.length - 1,
+                    Math.floor((region.current?.scrollTop ?? 0) / ROW_HEIGHT) + 2,
+                  ),
+                });
+              }
+            }}
+            onClick={clickGrid}
+            onKeyDown={(event) => {
+              if (event.target !== event.currentTarget) return;
+              const { column, row } = cursor;
+              if (event.key === 'Enter' || event.key === ' ') toggleCell(column, row);
+              else if (event.key === 'ArrowLeft') focusCell(row, Math.max(0, column - 1));
+              else if (event.key === 'ArrowRight')
+                focusCell(row, Math.min(columns - 1, column + 1));
+              else if (event.key === 'ArrowUp') focusCell(Math.max(0, row - 1), column);
+              else if (event.key === 'ArrowDown')
+                focusCell(Math.min(rows.length - 1, row + 1), column);
+              else if (event.key.toLowerCase() === 'a') {
+                const note = pattern.notes.find(
+                  (note) => note.pitch === rows[row] && note.startTick === column * step,
+                );
+                if (note) update(note, { accent: !note.accent });
+              } else return;
+              event.preventDefault();
+            }}
+          >
+            <span
+              className="roll-cursor"
+              aria-hidden="true"
+              style={{
+                left: cursor.column * stepWidth,
+                top: cursor.row * ROW_HEIGHT,
+                width: stepWidth,
+              }}
+            />
+            {visibleNotes.map((note) => {
+              const fields = preview?.id === note.id ? { ...note, ...preview.fields } : note;
+              return (
+                <div
+                  key={note.id}
+                  className="roll-note"
+                  data-note-id={note.id}
+                  data-accent={!!note.accent}
+                  data-slide={!!note.slide}
+                  style={{
+                    left: (fields.startTick / step) * stepWidth,
+                    top: (rowOf.get(fields.pitch) ?? 0) * ROW_HEIGHT + 2,
+                    width: (fields.durationTicks / step) * stepWidth,
+                  }}
+                  onPointerDown={(event) => dragNote(event, note)}
+                  onPointerMove={moveNote}
+                  onPointerUp={(event) => endDrag(event, true)}
+                  onPointerCancel={(event) => endDrag(event, false)}
+                  onClick={(event) => event.stopPropagation()}
+                  onContextMenu={(event) => {
+                    event.preventDefault();
+                    skipClick.current = performance.now();
+                    update(note, { accent: !note.accent });
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="roll-note-body"
+                    aria-label={`${names(note.pitch)}, step ${Math.floor(note.startTick / step) + 1}`}
+                    aria-description={note.slide ? 'Slide' : undefined}
+                    disabled={note.locked || track.locked}
+                    onClick={() => clickNote(note)}
+                    onKeyDown={(event) => {
+                      if (event.key.toLowerCase() === 'a') {
+                        event.preventDefault();
+                        update(note, { accent: !note.accent });
+                      }
+                    }}
+                  >
+                    {note.slide && <span aria-hidden="true">↗</span>}
+                    {note.accent && <span aria-hidden="true">!</span>}
+                  </button>
+                  <button
+                    type="button"
+                    className="roll-note-resize"
+                    aria-label={`Resize ${names(note.pitch)} at step ${Math.floor(note.startTick / step) + 1}`}
+                    disabled={note.locked || track.locked}
+                    onKeyDown={(event) => {
+                      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+                      event.preventDefault();
+                      const remaining = pattern.lengthTicks - note.startTick;
+                      update(note, {
+                        durationTicks: Math.min(
+                          remaining,
+                          Math.max(
+                            Math.min(step, remaining),
+                            note.durationTicks + (event.key === 'ArrowRight' ? step : -step),
+                          ),
+                        ),
+                      });
+                    }}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
     </div>
   );
+}
+
+export function PianoRoll(props: PatternEditorProps) {
+  return <NoteRoll {...props} mode="piano" />;
+}
+export function DrumSequencer(props: PatternEditorProps) {
+  return <NoteRoll {...props} mode="drums" />;
+}
+export function MonoSequencer(props: PatternEditorProps) {
+  return <NoteRoll {...props} mode="mono" />;
 }

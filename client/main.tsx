@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrandHeading } from './brand-heading.js';
-import { Studio } from './studio.js';
 import { startSessionCheck } from './session-check.js';
 import type { SessionCheck } from './session-check.js';
 import { Workspace } from './workspace.js';
@@ -197,18 +196,4 @@ function Landing({
 }
 
 const root = createRoot(document.getElementById('root')!);
-root.render(
-  import.meta.env.DEV ? (
-    <main>
-      <header className="workspace-header">
-        <BrandHeading />
-        <span className="tag" title={__BUILD_SHA__ || undefined}>
-          {__BUILD_VERSION__}
-        </span>
-      </header>
-      <Studio />
-    </main>
-  ) : (
-    <SessionGate />
-  ),
-);
+root.render(import.meta.env.DEV ? <Workspace /> : <SessionGate />);

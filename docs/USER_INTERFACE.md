@@ -2,13 +2,21 @@
 
 ## Current hosted workspace
 
-After signing in, use **Home** to open or create projects, **Account** for your email, role and sign-out, and **Administration** for authorized account management. The same studio runs offline in local development.
+After signing in, use **Home** for recent projects, **Projects** to create, import and open projects saved on this browser, **Studio** to return to the open arrangement, **Account** for your email, role and sign-out, and **Administration** for authorized account management. The same studio runs offline in local development.
 
 If the sign-in service is slow, the page shows a startup message after four seconds. If the check fails or reaches its 20-second limit, choose **Retry** to check the session again.
 
+## Start an arrangement
+
+From **Projects**, choose **New project** and select **Blank project** or **Local generator**. The blank project starts with a name, tempo and length. The local generator also offers genre and key choices. Import .aeon and older JSON files using **Import project**. In Studio, use **Save project** for local storage, **Export .aeon** for an editable copy, or **Export MIDI** for a DAW. Use **+** beside the Track heading to add a drum kit or melodic instrument. Click a track name to rename it. Drums and Instruments are grouped in the horizontally scrolling timeline. Change the sound in the track header. Drum tracks set to **Project kit** follow the kit selected in the Drums group. Select **+** on an empty bar to create a drum, mono or piano pattern or place an existing one. Selecting a clip opens its note editor. Drag a clip to a bar on a compatible track, with the touch grip or use Alt+Arrow on a focused clip to move it by bar or compatible track. Existing patterns can be placed more than once. Editing one placement creates an independent copy when the pattern is shared.
+
+Use **Play song** to start from bar 1 or **Play loop** to repeat between the loop markers. Drag a marker or use Left and Right when it has focus. **End** limits playback and MIDI export. Clips beyond it stay editable. Use **+** in the Sections row to add a marker, and select an existing marker to edit or remove it.
+
+Use **Add automation** on a track and choose a parameter. Arm that track with **Rec**, then move the slider during playback. You can arm several tracks independently. **Save recording** adds its points to the project and Undo removes that edit. Filter cutoff and resonance apply a low-pass filter to the selected track. Velocity scales existing note velocities on playback. Save the project to keep the lanes across sessions. MIDI export uses the underlying notes and excludes browser automation.
+
 ## Visual direction
 
-The public site and studio use Vector ([#64](https://github.com/aeontune/aeontune/issues/64)). Layered cool grays and near-black text keep dense grids readable. Lavender marks primary actions, and teal identifies selected editor controls and notes. Rounded ends and accent bands frame navigation and transport. Space Grotesk heads the interface, IBM Plex Sans is used for controls and body copy, and musical positions use tabular figures. Both fonts are self-hosted under the SIL Open Font License.
+The full-width studio uses compact controls, aligned track headers and a bar ruler. The public site and studio use Vector ([#64](https://github.com/aeontune/aeontune/issues/64)). Layered cool grays and near-black text keep dense grids readable. Lavender marks primary actions, and teal identifies selected editor controls and notes. Rounded ends and accent bands frame navigation and transport. Space Grotesk heads the interface, IBM Plex Sans is used for controls and body copy, and musical positions use tabular figures. Both fonts are self-hosted under the SIL Open Font License.
 
 On wide screens, project files and composition controls sit alongside the arrangement. On narrow screens, the same controls stack, and the arrangement and note grids scroll inside the editor.
 
@@ -28,17 +36,17 @@ Steps is a five-square mark based on a tracker pattern. Use the lavender-and-tea
 
 ## Playback and mixer
 
-Select **TR-808** or **TR-909** and press **Play** to hear the arrangement. Use **Pause**, **Resume** or **Stop** and the bar slider to move around. **Preview 4 bars** starts at the selected bar or the second section by default. **Preview from clip** and **Preview from chord** start at the corresponding event. Set the start bar and loop length, then press **Play loop** to repeat those bars while editing. The transport stays visible above the editor with the playing range and current bar · beat. Switching clips or views leaves the loop in place. Edits, undo and redo affect upcoming notes. Use **Write chord to clip** to hear chord changes. Turn **Loop** off to finish the current pass, or press **Stop** to return to the start bar immediately.
+The drum-machine track uses named General MIDI drum rows on channel 10. Assign a kit to the track or let it follow **Project kit** in the Drums header. Choose **Piano roll**, **Mono sequencer** or **Chords** for a melodic track. Click the piano keys to audition its sound.
 
-Switch kits during playback to compare them. The drum grid shows the selected kit's voices and any other notes already in the pattern. Open **Mixer** for track gain, pan, mute, solo and melodic sound selection. Mute takes precedence over solo. Mixer adjustments are temporary and reset when opening a project.
+Open **Mixer** for vertical volume faders, pan, mute and solo. These controls apply to the current listening session.
 
 ## Manual editing
 
-- Choose **Start blank project** to write from scratch or **Generate offline** to start with an arrangement.
-- In **Arrangement**, select a track and clip in the timeline or selectors. Place a new pattern or reuse an existing one, and adjust its position in bars and beats, length, repeat and transposition. Removing a clip keeps its pattern available. Use **Add a track** for a new MIDI lane.
-- In **Piano roll**, choose **Create clip and open piano roll** if the selected track is empty. You can also use **Open in piano roll** on an existing clip in Arrangement. The grid opens at the pattern’s first note. Select a different pattern bar or octave to edit another part. Click or tap an empty step to draw a note and a filled step to select it. Arrow keys move between steps and Enter or Space activates a step. Use the note form for pitch, position, length and velocity. Enter positions as bar.beat, for example `2.3` for the third beat of the second bar. **Use exact ticks** switches to tick values. The nudge buttons move or resize the selected note by a sixteenth. Click a filled step again to cycle through notes starting at the same pitch and step.
-- In **Drum sequencer**, select a MIDI channel 10 track and open or create a clip to toggle sixteenth-note hits. The editor, track and clip selectors stay in view. On a small screen, use **Beat 1** through **Beat 4** to move horizontally in either note grid. Use Piano roll to edit off-grid hits. **Chords** shows the song’s progression. If a clip is selected, the editor highlights chords that overlap the clip. **Write chord to clip** adds a supported triad to the chosen melodic clip. Use **Preview from chord** to hear the result in context.
-- **Undo** and **Redo** cover edits to the open project. Editing notes in a shared pattern copies that pattern for the selected clip. Locks protect material against placement and note edits. Save the project in this browser or export the edited notes as MIDI.
+Drag the timeline to scroll it with the mouse or swipe it on touch. The track and section labels stay pinned. Click a clip to open its pattern. Drag the left grip to move it and the right edge to resize it. Right-click a clip, long-press it on touch, or use Shift+F10 to open **Duplicate pattern** and **Remove clip**. A shortened clip asks for confirmation before removing or shortening notes. Drag the right edge of a section marker to change its duration.
+
+The pattern editor shows the full pattern and pitch range in one scrollable grid. Drag the background horizontally or vertically, or swipe on touch. Click an empty cell to add a note. In the piano and drum editors, clicking a note again removes it. In the mono sequencer, successive clicks add a note, mark a slide to the next connected note, then remove it. Right-click a note to toggle accent or press A on a focused note. Drag a note to move it and pull its right edge to resize. In the grid, use the arrows to move the editing cursor and Enter or Space to edit the current cell. Use the piano keys to audition notes.
+
+Undo and redo apply to changes in the open project. Editing one placement of a shared pattern creates an independent copy.
 
 ## Planned studio features
 
@@ -57,6 +65,6 @@ Use hash routing or a single workspace path compatible with static Pages. Avoid 
 
 ## Audition bass and arpeggios
 
-In the default arrangement, start at bar 9 and press **Play loop**. Open **Mixer** and change **Sound** on the Bass track to compare **Sub bass**, **Deep sub** and **Acid bass** with either drum kit. Overlap notes in the piano roll to hear Slide. Increase velocity above 80 to hear Accent. Adjust Cutoff, Resonance and Decay while listening.
+In the default arrangement, set the loop to bars 9–12 and press **Play loop**. Change **Sound** in the timeline header on the Bass track to compare **Sub bass**, **Deep sub** and **Acid bass** with either drum kit. Overlap notes in the piano roll to hear Slide. Increase velocity above 80 to hear Accent. Adjust Cutoff, Resonance and Decay while listening.
 
-Try **Bright arp** on Chords / Pad. Choose a direction, rate, octave range and gate length. The arpeggiator follows notes in the clip. Use **Write chord to clip** for harmony events. Locked tracks keep their current sound. These settings are temporary. Saving the project and exporting MIDI preserve the original notes.
+Try **Bright arp** on Chords / Pad. Choose a direction, rate, octave range and gate length. The arpeggiator follows notes in the clip. Use **Write chord to clip** for harmony events. Adjust the arpeggiator controls in **Mixer**. Locked tracks keep their current sound. The selected sound is saved with the project. Mixer adjustments and synth controls are for the current listening session. Saving the project and exporting MIDI preserve the original notes.

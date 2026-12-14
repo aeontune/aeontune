@@ -4,7 +4,9 @@ This is a prototype, not the finished workstation. The current generator compile
 
 ## Save and exchange projects
 
-Sign in, open Home and generate an arrangement or import an AeonTune JSON file. Use **Save project** to keep a snapshot in this browser, then select it under **Saved projects** and choose **Open project**. Browser storage is scoped to the signed-in account and website origin. The local development studio uses a separate offline library. Clearing browser data removes saved projects. Export JSON to create a backup or transfer a project. Imports preserve project IDs, revisions and locks and leave the open project intact on failure. Importing opens a draft and saves nothing until explicitly requested. The file limit is 64 MB. A conflicting saved snapshot can be replaced after confirmation.
+Open **Projects** to create a blank project, generate an arrangement locally or import an AeonTune file. **Studio** edits the open project and **Save project** keeps a snapshot in this browser. **Home** shows recently saved projects. Browser storage is scoped to the signed-in account and website origin. Local development uses a separate offline library. Clearing browser data removes saved projects. Export .aeon for backup or transfer and MIDI for a DAW.
+
+The .aeon extension uses the versioned AeonTune JSON document. Existing .json files still import. Import preserves project IDs, revisions and locks, leaves the current project intact on failure and opens a draft for review. The file limit is 64 MB. A conflicting saved snapshot can be replaced after confirmation.
 
 ## Run locally
 

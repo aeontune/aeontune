@@ -1,7 +1,20 @@
 import { validateProject } from './project.js';
-import type { Clip, HarmonyEvent, Pattern, Project, ProjectNote, ProjectTrack } from './project.js';
+import type {
+  TrackAutomation,
+  TrackEditor,
+  ProjectSection,
+  Clip,
+  HarmonyEvent,
+  Pattern,
+  Project,
+  ProjectNote,
+  ProjectTrack,
+} from './project.js';
 
-export type NoteFields = Pick<ProjectNote, 'pitch' | 'velocity' | 'startTick' | 'durationTicks'>;
+export type NoteFields = Pick<
+  ProjectNote,
+  'pitch' | 'velocity' | 'startTick' | 'durationTicks' | 'slide' | 'accent'
+>;
 
 export type NoteChange =
   | { type: 'add'; id: string; fields: NoteFields }
@@ -16,6 +29,16 @@ export type ClipPlacement = Pick<
 
 export type ProjectChange =
   | { type: 'add-track'; track: ProjectTrack }
+  | { type: 'rename-track'; trackId: string; name: string }
+  | { type: 'set-track-editor'; trackId: string; editor: TrackEditor }
+  | { type: 'set-song-end'; tick: number }
+  | { type: 'set-section-marker'; id: string; label: string; tick: number }
+  | { type: 'remove-section-marker'; id: string }
+  | { type: 'resize-section'; id: string; durationTicks: number }
+  | { type: 'resize-clip'; clipId: string; durationTicks: number }
+  | { type: 'duplicate-clip'; clipId: string; startTick: number }
+  | { type: 'set-track-sound'; trackId: string; presetId: string }
+  | { type: 'set-track-automation'; trackId: string; automation: TrackAutomation }
   | { type: 'add-clip'; clip: Clip; pattern?: Pattern }
   | { type: 'update-clip'; clipId: string; placement: ClipPlacement }
   | { type: 'delete-clip'; clipId: string }
@@ -145,6 +168,90 @@ function editHarmony(
   };
 }
 
+function markerSections(project: Project, markers: readonly ProjectSection[], end: number) {
+  const ordered = [...markers].sort((a, b) => a.startTick - b.startTick);
+  return ordered.map((marker, index) => {
+    const boundary = ordered[index + 1]?.startTick ?? end;
+    const next = marker.manualDuration
+      ? Math.min(boundary, marker.startTick + marker.durationTicks)
+      : boundary;
+    return {
+      ...marker,
+      durationTicks: next - marker.startTick,
+      chordIds: project.harmony
+        .filter(
+          (chord) =>
+            chord.startTick >= marker.startTick && chord.startTick + chord.durationTicks <= next,
+        )
+        .map((chord) => chord.id),
+    };
+  });
+}
+
+function resizeOrDuplicate(
+  project: Project,
+  edit: Extract<ProjectChange, { type: 'resize-clip' | 'duplicate-clip' }>,
+) {
+  const clip = project.clips.find(({ id }) => id === edit.clipId);
+  if (!clip) throw new Error('Unknown clip');
+  requireEditableTrack(project, clip.trackId);
+  const pattern = project.patterns.find(({ id }) => id === clip.patternId)!;
+  const ids = collectIds(project);
+  if (edit.type === 'duplicate-clip') {
+    const patternId = idAllocator(`pattern-${project.revisionId}`, ids)();
+    const clipId = idAllocator(`clip-${project.revisionId}`, ids)();
+    const noteId = idAllocator(`note-${project.revisionId}`, ids);
+    return validateProject({
+      ...project,
+      patterns: [
+        ...project.patterns,
+        {
+          ...pattern,
+          id: patternId,
+          notes: pattern.notes.map((note) => ({ ...note, id: noteId() })),
+        },
+      ],
+      clips: [...project.clips, { ...clip, id: clipId, patternId, startTick: edit.startTick }],
+    });
+  }
+  const lengthTicks = edit.durationTicks;
+  if (
+    pattern.notes.some((note) => note.locked && note.startTick + note.durationTicks > lengthTicks)
+  ) {
+    throw new Error('Resizing would cut a locked note.');
+  }
+  const changed = lengthTicks !== pattern.lengthTicks;
+  const shared = project.clips.some((item) => item.id !== clip.id && item.patternId === pattern.id);
+  const patternId =
+    changed && shared ? idAllocator(`pattern-${project.revisionId}`, ids)() : pattern.id;
+  const noteId = idAllocator(`note-${project.revisionId}`, ids);
+  const trimmed: Pattern = {
+    ...pattern,
+    id: patternId,
+    lengthTicks,
+    notes: pattern.notes
+      .filter((note) => note.startTick < lengthTicks)
+      .map((note) => ({
+        ...note,
+        id: patternId === pattern.id ? note.id : noteId(),
+        durationTicks: Math.min(note.durationTicks, lengthTicks - note.startTick),
+      })),
+  };
+  return validateProject({
+    ...project,
+    patterns: !changed
+      ? project.patterns
+      : shared
+        ? [...project.patterns, trimmed]
+        : project.patterns.map((item) => (item.id === pattern.id ? trimmed : item)),
+    clips: project.clips.map((item) =>
+      item.id === clip.id
+        ? { ...item, patternId, durationTicks: lengthTicks, repeat: false }
+        : item,
+    ),
+  });
+}
+
 /** Apply an edit atomically to the expected revision. A shared pattern forks by default. */
 export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
   const revisionId = nextRevision(project, edit.expectedRevision);
@@ -153,6 +260,114 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
   switch (edit.type) {
     case 'add-track':
       return validateProject({ ...revised, tracks: [...source.tracks, edit.track] });
+    case 'set-track-editor':
+      requireEditableTrack(source, edit.trackId);
+      return validateProject({
+        ...revised,
+        tracks: source.tracks.map((track) => {
+          if (track.id !== edit.trackId) return track;
+          const drums = edit.editor === 'drums';
+          const changeFamily = drums !== (track.channel === 9);
+          if (changeFamily && source.clips.some((clip) => clip.trackId === track.id)) {
+            throw new Error(
+              'Move the clips to another track before changing between drums and melodic instruments.',
+            );
+          }
+          const freeChannel =
+            Array.from({ length: 16 }, (_, channel) => channel).find(
+              (channel) => channel !== 9 && !source.tracks.some((item) => item.channel === channel),
+            ) ?? 0;
+          return {
+            ...track,
+            editor: edit.editor,
+            ...(changeFamily
+              ? {
+                  channel: drums ? 9 : freeChannel,
+                  role: drums ? 'drums' : 'instrument',
+                  presetId: null,
+                }
+              : {}),
+          };
+        }),
+      });
+    case 'set-song-end':
+      return validateProject({
+        ...revised,
+        durationTicks: Math.max(source.durationTicks, edit.tick),
+        songEndTick: edit.tick,
+      });
+    case 'set-section-marker': {
+      const current = source.sections.find((marker) => marker.id === edit.id);
+      if (
+        source.sections.some((marker) => marker.id !== edit.id && marker.startTick === edit.tick)
+      ) {
+        throw new Error('A section already starts at that bar.');
+      }
+      const marker: ProjectSection = {
+        role: 'a',
+        energy: 0.5,
+        ...current,
+        id: edit.id,
+        label: edit.label,
+        startTick: edit.tick,
+        durationTicks: current?.durationTicks ?? 1,
+        chordIds: [],
+      };
+      const markers = [...source.sections.filter((item) => item.id !== edit.id), marker];
+      return validateProject({
+        ...revised,
+        sections: markerSections(source, markers, source.durationTicks),
+      });
+    }
+    case 'resize-section': {
+      if (!source.sections.some((section) => section.id === edit.id))
+        throw new Error('Unknown section');
+      const changed = source.sections.map((section) =>
+        section.id === edit.id
+          ? { ...section, manualDuration: true, durationTicks: edit.durationTicks }
+          : section,
+      );
+      return validateProject({
+        ...revised,
+        sections: markerSections(source, changed, source.durationTicks),
+      });
+    }
+    case 'remove-section-marker':
+      return validateProject({
+        ...revised,
+        sections: markerSections(
+          source,
+          source.sections.filter((marker) => marker.id !== edit.id),
+          source.durationTicks,
+        ),
+      });
+    case 'resize-clip':
+    case 'duplicate-clip':
+      return resizeOrDuplicate(revised, edit);
+    case 'rename-track':
+      requireEditableTrack(source, edit.trackId);
+      return validateProject({
+        ...revised,
+        tracks: source.tracks.map((track) =>
+          track.id === edit.trackId ? { ...track, name: edit.name } : track,
+        ),
+      });
+    case 'set-track-sound':
+    case 'set-track-automation':
+      requireEditableTrack(source, edit.trackId);
+      return validateProject({
+        ...revised,
+        tracks: source.tracks.map((track) =>
+          track.id !== edit.trackId
+            ? track
+            : {
+                ...track,
+                ...(edit.type === 'set-track-sound'
+                  ? { presetId: edit.presetId }
+                  : { automation: edit.automation }),
+              },
+        ),
+      });
     case 'add-clip':
       requireEditableTrack(source, edit.clip.trackId);
       if (edit.pattern && edit.clip.patternId !== edit.pattern.id) {
@@ -241,6 +456,8 @@ function editNotes(source: Project, edit: Extract<ProjectChange, { type: 'edit-n
         velocity = note.velocity,
         startTick = note.startTick,
         durationTicks = note.durationTicks,
+        slide = note.slide,
+        accent = note.accent,
       } = change.fields;
       notes.set(note.id, {
         ...note,
@@ -248,6 +465,8 @@ function editNotes(source: Project, edit: Extract<ProjectChange, { type: 'edit-n
         velocity,
         startTick,
         durationTicks,
+        ...(slide === undefined ? {} : { slide }),
+        ...(accent === undefined ? {} : { accent }),
         origin: generator ? 'generated' : 'user',
       });
     } else {

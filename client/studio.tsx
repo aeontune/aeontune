@@ -11,6 +11,7 @@ import {
   undoProjectEdit,
 } from '../shared/project-edits.js';
 import type { ProjectHistory } from '../shared/project-edits.js';
+import { ProjectCards } from './project-cards.js';
 import { ProjectEditor } from './project-editor.js';
 import type { EditProject } from './editor-controls.js';
 import { editorId } from './editor-controls.js';
@@ -19,6 +20,7 @@ import { Playback } from './playback.js';
 import type { PlaybackControls } from './playback.js';
 import {
   createProjectLibrary,
+  PROJECT_FILE_EXTENSION,
   projectFileJson,
   ProjectConflict,
   readProjectFile,
@@ -28,7 +30,42 @@ import type { ProjectScope, SavedProject } from './project-library.js';
 const KEYS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
 function newProject(brief: Brief) {
-  return composeProject(brief, editorId('project'));
+  const project = composeProject(brief, editorId('project'));
+  const [drums, ...instruments] = project.tracks.filter(
+    (track, index) => track.channel !== 9 || index === 0,
+  );
+  const drumTracks = new Set(
+    project.tracks.filter((track) => track.channel === 9).map((track) => track.id),
+  );
+  const merged = new Map<
+    number,
+    { clip: Project['clips'][number]; pattern: Project['patterns'][number] }
+  >();
+  const patterns = new Map(project.patterns.map((pattern) => [pattern.id, pattern]));
+  for (const clip of project.clips) {
+    if (!drumTracks.has(clip.trackId)) continue;
+    const pattern = patterns.get(clip.patternId)!;
+    patterns.delete(pattern.id);
+    const previous = merged.get(clip.startTick);
+    if (previous)
+      previous.pattern = {
+        ...previous.pattern,
+        notes: [...previous.pattern.notes, ...pattern.notes],
+      };
+    else
+      merged.set(clip.startTick, {
+        clip: { ...clip, trackId: drums.id },
+        pattern: { ...pattern, type: 'drums' },
+      });
+  }
+  return {
+    ...project,
+    tracks: [{ ...drums, name: 'Drum machine', editor: 'drums' as const }, ...instruments],
+    clips: [...merged.values()]
+      .map((item) => item.clip)
+      .concat(project.clips.filter((clip) => !drumTracks.has(clip.trackId))),
+    patterns: [...patterns.values(), ...[...merged.values()].map((item) => item.pattern)],
+  };
 }
 
 function downloadFile(project: Project, extension: string, blob: Blob) {
@@ -41,20 +78,29 @@ function downloadFile(project: Project, extension: string, blob: Blob) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-const savedDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-
-export function Studio({ subject }: { subject?: string }) {
+export function Studio({
+  subject,
+  page,
+  onOpen,
+}: {
+  subject?: string;
+  page: 'home' | 'projects' | 'studio' | 'hidden';
+  onOpen: () => void;
+}) {
+  const [creation, setCreation] = useState<'blank' | 'local'>();
   const [brief, setBrief] = useState<Brief>(DEFAULT_BRIEF);
-  const [history, setHistory] = useState<ProjectHistory | null>(() =>
-    subject === undefined ? createProjectHistory(newProject(DEFAULT_BRIEF)) : null,
-  );
+  const [blankTitle, setBlankTitle] = useState('');
+  const [blankBpm, setBlankBpm] = useState(DEFAULT_BRIEF.bpm);
+  const [blankBars, setBlankBars] = useState(8);
+  const [history, setHistory] = useState<ProjectHistory | null>(null);
   const project = history?.current;
   const [opened, setOpened] = useState(0);
   const [editStatus, setEditStatus] = useState('');
   const [savedJson, setSavedJson] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saved, setSaved] = useState<SavedProject[]>([]);
-  const [selectedId, setSelectedId] = useState('');
+  const [loadingLibrary, setLoadingLibrary] = useState(true);
+  const [libraryError, setLibraryError] = useState('');
   const [busy, setBusy] = useState(false);
   const [fileStatus, setFileStatus] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -65,6 +111,13 @@ export function Studio({ subject }: { subject?: string }) {
   }, [subject]);
   const song = useMemo(() => project && compileProject(project), [project]);
   const [status, setStatus] = useState('');
+  const [loopSelection, setLoopBars] = useState({ start: 1, end: 4 });
+  const endBar = song ? Math.ceil(song.duration / (song.ppq * 4)) : 1;
+  const loopBars = {
+    start: Math.min(loopSelection.start, endBar),
+    end: Math.min(loopSelection.end, endBar),
+  };
+  const [playhead, setPlayhead] = useState(1);
   const [kit, setKit] = useState<Kit>('TR-808');
   const playback = useRef<PlaybackControls>(null);
 
@@ -73,10 +126,16 @@ export function Studio({ subject }: { subject?: string }) {
     lifetime.current = controller;
     void library.list().then(
       (items) => {
-        if (!controller.signal.aborted) setSaved(items);
+        if (!controller.signal.aborted) {
+          setSaved(items);
+          setLoadingLibrary(false);
+        }
       },
       () => {
-        if (!controller.signal.aborted) setFileStatus('Could not read projects from this browser.');
+        if (!controller.signal.aborted) {
+          setLibraryError('Could not read projects from this browser.');
+          setLoadingLibrary(false);
+        }
       },
     );
     return () => controller.abort();
@@ -101,12 +160,16 @@ export function Studio({ subject }: { subject?: string }) {
 
   function showProject(next: Project, json: string | null) {
     playback.current?.stop();
+    setLoopBars({ start: 1, end: Math.min(4, Math.ceil(next.durationTicks / (4 * next.ppq))) });
+    setPlayhead(1);
     setHistory(createProjectHistory(next));
     setOpened((value) => value + 1);
     setEditStatus('');
     setSavedJson(json);
     setDirty(json === null);
     setStatus('');
+    setCreation(undefined);
+    onOpen();
   }
 
   function changeArrangement(commit: (previous: ProjectHistory) => ProjectHistory) {
@@ -130,24 +193,27 @@ export function Studio({ subject }: { subject?: string }) {
 
   function generate(blank: boolean) {
     try {
-      const next = newProject(brief);
+      const next = newProject(
+        blank
+          ? { ...DEFAULT_BRIEF, title: blankTitle.trim() || 'Untitled project', bpm: blankBpm }
+          : brief,
+      );
       if (!confirmDiscard()) return;
       showProject(
         blank
           ? {
               ...next,
+              durationTicks: next.ppq * 4 * blankBars,
+              tracks: [],
               patterns: [],
               clips: [],
               harmony: [],
-              sections: next.sections.map((section) => ({ ...section, chordIds: [] })),
+              sections: [],
             }
           : next,
         null,
       );
       setFileStatus('');
-      setStatus(
-        blank ? 'Blank arrangement created.' : 'Arrangement created. Save the project to keep it.',
-      );
     } catch {
       setStatus('Check the composition fields.');
     }
@@ -190,10 +256,12 @@ export function Studio({ subject }: { subject?: string }) {
     setSavedJson(json);
     setDirty(false);
     setFileStatus('Project saved on this browser.');
-    setSelectedId(current.projectId);
     try {
       const items = await library.list();
-      if (!signal.aborted) setSaved(items);
+      if (!signal.aborted) {
+        setSaved(items);
+        setLibraryError('');
+      }
     } catch {
       if (!signal.aborted)
         setFileStatus('Project saved. Reload to refresh the saved project list.');
@@ -218,7 +286,7 @@ export function Studio({ subject }: { subject?: string }) {
     try {
       downloadFile(
         current,
-        '.aeontune.json',
+        PROJECT_FILE_EXTENSION,
         new Blob([projectFileJson(current)], { type: 'application/json' }),
       );
     } catch {
@@ -226,245 +294,348 @@ export function Studio({ subject }: { subject?: string }) {
     }
   }
 
-  const openId = saved.some(({ projectId }) => projectId === selectedId)
-    ? selectedId
-    : (saved[0]?.projectId ?? '');
-  const bar = song ? song.ppq * 4 : 0;
+  function openSaved(id: string) {
+    if (project?.projectId === id) {
+      onOpen();
+      return;
+    }
+    void fileAction((signal) => open(signal, id), 'Could not open this saved project.');
+  }
 
+  const bar = song ? song.ppq * 4 : 0;
   const projectHeading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    if (opened) projectHeading.current?.focus();
-  }, [opened]);
+    if (opened && page === 'studio') projectHeading.current?.focus();
+  }, [opened, page]);
+
+  const composeControls = (
+    <>
+      <div className="fields">
+        <label>
+          Title
+          <input
+            maxLength={100}
+            value={brief.title}
+            onChange={(e) => change('title', e.target.value)}
+          />
+        </label>
+        <label>
+          Genre
+          <select
+            value={brief.genre}
+            onChange={(e) => change('genre', e.target.value as Brief['genre'])}
+          >
+            {GENRES.map((g) => (
+              <option key={g}>{g}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          BPM
+          <input
+            type="number"
+            min={100}
+            max={160}
+            value={brief.bpm}
+            onChange={(e) => change('bpm', Number(e.target.value))}
+          />
+        </label>
+        <label>
+          Key
+          <select value={brief.root} onChange={(e) => change('root', Number(e.target.value))}>
+            {KEYS.map((k, i) => (
+              <option key={k} value={i}>
+                {k}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Mode
+          <select
+            value={brief.mode}
+            onChange={(e) => change('mode', e.target.value as Brief['mode'])}
+          >
+            <option>minor</option>
+            <option>major</option>
+          </select>
+        </label>
+        <label>
+          Bars per section
+          <select
+            value={brief.barsPerSection}
+            onChange={(e) =>
+              change('barsPerSection', Number(e.target.value) as Brief['barsPerSection'])
+            }
+          >
+            {[8, 16, 32].map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+    </>
+  );
+
+  const visibleProjects = page === 'home' ? saved.slice(0, 6) : saved;
 
   return (
-    <div className="studio-layout">
-      <div className="studio-tools">
-        <section className="project-files" aria-labelledby="project-files-heading">
-          <h2 id="project-files-heading">Project files</h2>
-          <p>
-            Projects are saved on this browser. Export JSON to keep a copy or move it to another
-            device.
-          </p>
-          <div className="project-file-actions">
-            <button
-              type="button"
-              className="button-primary"
-              disabled={busy || !project}
-              onClick={() =>
-                project &&
-                void fileAction(
-                  (signal) => save(signal, project),
-                  'Could not save this project in the browser.',
-                )
-              }
-            >
-              Save project
-            </button>
-            <button
-              type="button"
-              disabled={busy || !project}
-              onClick={() => project && exportProject(project)}
-            >
-              Export project JSON
-            </button>
-            <button type="button" disabled={busy} onClick={() => inputRef.current?.click()}>
-              Import project JSON
-            </button>
-            <input
-              ref={inputRef}
-              type="file"
-              hidden
-              accept=".json,application/json"
-              onChange={(event) => {
-                const file = event.currentTarget.files?.[0];
-                event.currentTarget.value = '';
-                if (file)
-                  void fileAction(
-                    (signal) => importProject(signal, file),
-                    'Could not import a valid AeonTune project. The open project was kept.',
-                  );
-              }}
-            />
+    <>
+      {(page === 'home' || page === 'projects') && (
+        <section className="project-library" aria-labelledby="library-heading">
+          <div className="project-library-header">
+            <div>
+              <h2 id="library-heading">{page === 'home' ? 'Recent projects' : 'Projects'}</h2>
+              <p>Saved on this browser.</p>
+            </div>
+            <div className="project-file-actions">
+              {page === 'home' ? (
+                <a className="button-link" href="#projects">
+                  All projects
+                </a>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="button-primary"
+                    aria-expanded={!!creation}
+                    aria-controls="project-creation"
+                    disabled={busy}
+                    onClick={() => {
+                      setCreation(creation ? undefined : 'blank');
+                      setStatus('');
+                      setFileStatus('');
+                    }}
+                  >
+                    New project
+                  </button>
+                  <button type="button" disabled={busy} onClick={() => inputRef.current?.click()}>
+                    Import project
+                  </button>
+                  <input
+                    ref={inputRef}
+                    type="file"
+                    hidden
+                    accept=".aeon,.json,application/json"
+                    onChange={(event) => {
+                      const file = event.currentTarget.files?.[0];
+                      event.currentTarget.value = '';
+                      if (file)
+                        void fileAction(
+                          (signal) => importProject(signal, file),
+                          'Could not import an AeonTune project. Choose an .aeon or JSON file.',
+                        );
+                    }}
+                  />
+                </>
+              )}
+            </div>
           </div>
-          {saved.length > 0 && (
-            <div className="project-open">
-              <label>
-                Saved projects
-                <select
-                  disabled={busy}
-                  value={openId}
-                  onChange={(event) => setSelectedId(event.target.value)}
+          {page === 'projects' && (
+            <div id="project-creation" hidden={!creation}>
+              {creation && (
+                <form
+                  className="editor-panel project-creation"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    generate(creation === 'blank');
+                  }}
                 >
-                  {saved.map((item) => (
-                    <option key={item.projectId} value={item.projectId}>
-                      {item.title} · {savedDate.format(item.savedAt)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button
-                type="button"
-                disabled={busy || !openId}
-                onClick={() =>
-                  void fileAction(
-                    (signal) => open(signal, openId),
-                    'Could not open this saved project.',
-                  )
-                }
-              >
-                Open project
-              </button>
+                  <fieldset>
+                    <legend>Starting point</legend>
+                    <div className="project-start-options">
+                      <label>
+                        <input
+                          type="radio"
+                          name="creation"
+                          checked={creation === 'blank'}
+                          onChange={() => {
+                            setCreation('blank');
+                            setStatus('');
+                          }}
+                        />{' '}
+                        Blank project
+                      </label>
+                      <label>
+                        <input
+                          type="radio"
+                          name="creation"
+                          checked={creation === 'local'}
+                          onChange={() => {
+                            setCreation('local');
+                            setStatus('');
+                          }}
+                        />{' '}
+                        Local generator
+                      </label>
+                    </div>
+                  </fieldset>
+                  {creation === 'blank' ? (
+                    <div className="fields blank-project-fields">
+                      <label>
+                        Project name
+                        <input
+                          value={blankTitle}
+                          maxLength={100}
+                          placeholder="Untitled project"
+                          onChange={(event) => setBlankTitle(event.target.value)}
+                        />
+                      </label>
+                      <label>
+                        Tempo (BPM)
+                        <input
+                          type="number"
+                          value={blankBpm}
+                          min={100}
+                          max={160}
+                          required
+                          onChange={(event) => setBlankBpm(event.target.valueAsNumber)}
+                        />
+                      </label>
+                      <label>
+                        Length
+                        <select
+                          value={blankBars}
+                          onChange={(event) => setBlankBars(Number(event.target.value))}
+                        >
+                          {[8, 16, 32, 64, 128].map((bars) => (
+                            <option key={bars} value={bars}>
+                              {bars} bars
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                  ) : (
+                    composeControls
+                  )}
+                  <div className="editor-actions">
+                    <button type="submit" className="button-primary" disabled={busy}>
+                      {creation === 'blank' ? 'Create project' : 'Generate local'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCreation(undefined);
+                        setStatus('');
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  {status && <p role="status">{status}</p>}
+                </form>
+              )}
             </div>
           )}
-          <p className="project-file-status" role="status">
-            {fileStatus}
-          </p>
-        </section>
-        <section>
-          <h2>Compose</h2>
-          <div className="fields">
-            <label>
-              Title
-              <input
-                maxLength={100}
-                value={brief.title}
-                onChange={(e) => change('title', e.target.value)}
-              />
-            </label>
-            <label>
-              Genre
-              <select
-                value={brief.genre}
-                onChange={(e) => change('genre', e.target.value as Brief['genre'])}
-              >
-                {GENRES.map((g) => (
-                  <option key={g}>{g}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              BPM
-              <input
-                type="number"
-                min={100}
-                max={160}
-                value={brief.bpm}
-                onChange={(e) => change('bpm', Number(e.target.value))}
-              />
-            </label>
-            <label>
-              Key
-              <select value={brief.root} onChange={(e) => change('root', Number(e.target.value))}>
-                {KEYS.map((k, i) => (
-                  <option key={k} value={i}>
-                    {k}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Mode
-              <select
-                value={brief.mode}
-                onChange={(e) => change('mode', e.target.value as Brief['mode'])}
-              >
-                <option>minor</option>
-                <option>major</option>
-              </select>
-            </label>
-            <label>
-              Bars per section
-              <select
-                value={brief.barsPerSection}
-                onChange={(e) =>
-                  change('barsPerSection', Number(e.target.value) as Brief['barsPerSection'])
-                }
-              >
-                {[8, 16, 32].map((n) => (
-                  <option key={n}>{n}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <div className="editor-actions">
-            <button
-              type="button"
-              className="button-primary"
-              disabled={busy}
-              onClick={() => generate(false)}
-            >
-              Generate offline
-            </button>
-            <button type="button" disabled={busy} onClick={() => generate(true)}>
-              Start blank project
-            </button>
-          </div>
-          <p role="status">{status}</p>
-        </section>
-      </div>
-      {project && song ? (
-        <section className="studio-arrangement" aria-labelledby="project-heading">
-          <div className="arrangement-title">
-            <div>
-              <h2 id="project-heading" ref={projectHeading} tabIndex={-1}>
-                {project.title}
-              </h2>
-              <p>
-                {song.bpm} BPM · {KEYS[project.key.root]} {project.key.mode} ·{' '}
-                {Number((song.duration / bar).toFixed(2))} bars{dirty && ' · Unsaved'}
-              </p>
-            </div>
-            <div className="actions">
-              <button
-                onClick={() =>
-                  downloadFile(
-                    project,
-                    '.mid',
-                    new Blob([new Uint8Array(exportMidi(project)).buffer], { type: 'audio/midi' }),
-                  )
-                }
-              >
-                Export MIDI
-              </button>
-            </div>
-          </div>
-          <Playback
-            selected={kit}
-            setSelected={setKit}
-            key={opened}
-            controls={playback}
-            song={song}
-            tracks={project.tracks}
-          />
-          <ProjectEditor
-            kit={kit}
-            key={opened}
-            project={project}
-            edit={edit}
-            previewAt={(tick) => playback.current?.preview(tick)}
-            undo={
-              history?.past.length
-                ? () =>
-                    changeArrangement((value) => undoProjectEdit(value, value.current.revisionId))
-                : undefined
-            }
-            redo={
-              history?.future.length
-                ? () =>
-                    changeArrangement((value) => redoProjectEdit(value, value.current.revisionId))
-                : undefined
-            }
-            status={editStatus}
-            busy={busy}
-          />
-        </section>
-      ) : (
-        <section className="studio-empty">
-          <h2>Create or open a project</h2>
-          <p>Generate an arrangement, start from a blank project or open one from Project files.</p>
+          {loadingLibrary && <p role="status">Loading projects…</p>}
+          {libraryError && <p role="status">{libraryError}</p>}
+          {fileStatus && <p role="status">{fileStatus}</p>}
+          {!loadingLibrary && !libraryError && !visibleProjects.length && (
+            <p>No saved projects yet.</p>
+          )}
+          <ProjectCards projects={visibleProjects} busy={busy} open={openSaved} />
         </section>
       )}
-    </div>
+      <div className="studio-layout" hidden={page !== 'studio'}>
+        {project && song ? (
+          <section className="studio-arrangement" aria-labelledby="project-heading">
+            <div className="arrangement-title">
+              <div>
+                <h2 id="project-heading" ref={projectHeading} tabIndex={-1}>
+                  {project.title}
+                </h2>
+                <p>
+                  {song.bpm} BPM · {KEYS[project.key.root]} {project.key.mode} ·{' '}
+                  {Number((song.duration / bar).toFixed(2))} bars{dirty && ' · Unsaved'}
+                </p>
+              </div>
+              <div className="project-file-actions">
+                <button
+                  type="button"
+                  className="button-primary"
+                  disabled={busy}
+                  onClick={() =>
+                    void fileAction(
+                      (signal) => save(signal, project),
+                      'Could not save this project in the browser.',
+                    )
+                  }
+                >
+                  Save project
+                </button>
+                <button type="button" disabled={busy} onClick={() => exportProject(project)}>
+                  Export .aeon
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadFile(
+                      project,
+                      '.mid',
+                      new Blob([new Uint8Array(exportMidi(project)).buffer], {
+                        type: 'audio/midi',
+                      }),
+                    )
+                  }
+                >
+                  Export MIDI
+                </button>
+              </div>
+            </div>
+            {page === 'studio' && fileStatus && <p role="status">{fileStatus}</p>}
+            <Playback
+              selected={kit}
+              setSelected={setKit}
+              key={`playback-${opened}`}
+              controls={playback}
+              loopBars={loopBars}
+              playhead={setPlayhead}
+              edit={edit}
+              song={song}
+              tracks={project.tracks}
+            >
+              {(audio) => (
+                <ProjectEditor
+                  audio={audio}
+                  key={`editor-${opened}`}
+                  project={project}
+                  edit={edit}
+                  loopBars={loopBars}
+                  setLoopBars={setLoopBars}
+                  playhead={playhead}
+                  undo={
+                    history?.past.length
+                      ? () =>
+                          changeArrangement((value) =>
+                            undoProjectEdit(value, value.current.revisionId),
+                          )
+                      : undefined
+                  }
+                  redo={
+                    history?.future.length
+                      ? () =>
+                          changeArrangement((value) =>
+                            redoProjectEdit(value, value.current.revisionId),
+                          )
+                      : undefined
+                  }
+                  status={editStatus}
+                  busy={busy}
+                />
+              )}
+            </Playback>
+          </section>
+        ) : (
+          <section className="studio-empty">
+            <h2>Create or open a project</h2>
+            <a className="button-link" href="#projects">
+              Go to Projects
+            </a>
+          </section>
+        )}
+      </div>
+    </>
   );
 }
