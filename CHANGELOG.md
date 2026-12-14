@@ -2,6 +2,10 @@
 
 ## 0.1.38 – 2026-12-14
 
+### Changed
+
+- Group drums and instruments in a horizontally scrolling timeline. Rename and arm tracks from their headers and open automation on the track. Use channel faders and pan controls in the mixer below the timeline.
+
 ### Added
 
 - Open recently saved projects from Home, browse the local project library in Projects, and export JSON-based .aeon files from Studio.

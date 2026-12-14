@@ -15,6 +15,34 @@ describe('timeline patterns and track automation', () => {
   const bass = song.tracks[3];
   const clip = song.clips.find((clip) => clip.trackId === bass.id)!;
 
+  it('renames a track without changing clip references and supports undo', () => {
+    const edited = commitProjectEdit(createProjectHistory(song), {
+      type: 'rename-track',
+      trackId: bass.id,
+      name: 'Warehouse bass',
+      expectedRevision: song.revisionId,
+    });
+    expect(edited.current.tracks[3].name).toBe('Warehouse bass');
+    expect(edited.current.clips).toEqual(song.clips);
+    expect(undoProjectEdit(edited, edited.current.revisionId).current.tracks[3].name).toBe(
+      bass.name,
+    );
+    const locked = applyProjectEdit(song, {
+      type: 'set-track-lock',
+      trackId: bass.id,
+      locked: true,
+      expectedRevision: song.revisionId,
+    });
+    expect(() =>
+      applyProjectEdit(locked, {
+        type: 'rename-track',
+        trackId: bass.id,
+        name: 'New',
+        expectedRevision: locked.revisionId,
+      }),
+    ).toThrow(/locked track/);
+  });
+
   it('round-trips saved sounds and automation and undoes a recording', () => {
     const history = createProjectHistory(song);
     const sound = commitProjectEdit(history, {

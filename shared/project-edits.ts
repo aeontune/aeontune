@@ -24,6 +24,7 @@ export type ClipPlacement = Pick<
 
 export type ProjectChange =
   | { type: 'add-track'; track: ProjectTrack }
+  | { type: 'rename-track'; trackId: string; name: string }
   | { type: 'set-track-sound'; trackId: string; presetId: string }
   | { type: 'set-track-automation'; trackId: string; automation: TrackAutomation }
   | { type: 'add-clip'; clip: Clip; pattern?: Pattern }
@@ -163,6 +164,14 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
   switch (edit.type) {
     case 'add-track':
       return validateProject({ ...revised, tracks: [...source.tracks, edit.track] });
+    case 'rename-track':
+      requireEditableTrack(source, edit.trackId);
+      return validateProject({
+        ...revised,
+        tracks: source.tracks.map((track) =>
+          track.id === edit.trackId ? { ...track, name: edit.name } : track,
+        ),
+      });
     case 'set-track-sound':
     case 'set-track-automation':
       requireEditableTrack(source, edit.trackId);

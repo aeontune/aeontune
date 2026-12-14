@@ -555,31 +555,39 @@ export function Studio({
               edit={edit}
               song={song}
               tracks={project.tracks}
-            />
-            <ProjectEditor
-              kit={kit}
-              key={`editor-${opened}`}
-              project={project}
-              edit={edit}
-              loopBars={loopBars}
-              setLoopBars={setLoopBars}
-              playhead={playhead}
-              previewAt={(tick) => playback.current?.preview(tick)}
-              undo={
-                history?.past.length
-                  ? () =>
-                      changeArrangement((value) => undoProjectEdit(value, value.current.revisionId))
-                  : undefined
-              }
-              redo={
-                history?.future.length
-                  ? () =>
-                      changeArrangement((value) => redoProjectEdit(value, value.current.revisionId))
-                  : undefined
-              }
-              status={editStatus}
-              busy={busy}
-            />
+            >
+              {(audio) => (
+                <ProjectEditor
+                  audio={audio}
+                  kit={kit}
+                  key={`editor-${opened}`}
+                  project={project}
+                  edit={edit}
+                  loopBars={loopBars}
+                  setLoopBars={setLoopBars}
+                  playhead={playhead}
+                  previewAt={(tick) => playback.current?.preview(tick)}
+                  undo={
+                    history?.past.length
+                      ? () =>
+                          changeArrangement((value) =>
+                            undoProjectEdit(value, value.current.revisionId),
+                          )
+                      : undefined
+                  }
+                  redo={
+                    history?.future.length
+                      ? () =>
+                          changeArrangement((value) =>
+                            redoProjectEdit(value, value.current.revisionId),
+                          )
+                      : undefined
+                  }
+                  status={editStatus}
+                  busy={busy}
+                />
+              )}
+            </Playback>
           </section>
         ) : (
           <section className="studio-empty">

@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import type { Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import type { CompiledArrangement, ProjectTrack } from '../shared/project.js';
 import { AUTOMATION_PARAMETERS } from '../shared/project.js';
 import type { AutomationParameter } from '../shared/project.js';
@@ -132,73 +132,125 @@ function Mixer({
   tracks,
   channels,
   change,
+  master,
+  setMaster,
 }: {
   tracks: readonly ProjectTrack[];
   channels: Channel[];
   change: (index: number, patch: Partial<Channel>) => void;
+  master: number;
+  setMaster: (value: number) => void;
 }) {
+  if (!tracks.length) return null;
+  const order = tracks
+    .map((track, index) => ({ track, index }))
+    .sort((a, b) => Number(b.track.channel === 9) - Number(a.track.channel === 9));
   return (
-    <details className="mixer">
+    <details className="mixer channel-mixer">
       <summary>Mixer</summary>
-      {tracks.map((track, index) => {
-        const channel = channels[index];
-        return (
-          <div key={track.id} className="mixer-strip" role="group" aria-label={track.name}>
-            <strong>{track.name}</strong>
-            <div className="mix-switches">
-              <button
-                type="button"
-                aria-pressed={channel.muted}
-                onClick={() => change(index, { muted: !channel.muted })}
-              >
-                Mute
-              </button>
-              <button
-                type="button"
-                aria-pressed={channel.solo}
-                onClick={() => change(index, { solo: !channel.solo })}
-              >
-                Solo
-              </button>
-            </div>
-            <label>
-              Volume · {Math.round(channel.gain * 100)}%
-              <input
-                type="range"
-                min="0"
-                max="1"
-                step="0.01"
+      <div className="mixer-channels" role="region" aria-label="Mixer channels" tabIndex={0}>
+        {order.map(({ track, index }) => {
+          const channel = channels[index];
+          return (
+            <div key={track.id} className="mixer-strip" role="group" aria-label={track.name}>
+              <strong>{track.name}</strong>
+              <label className="mixer-pan">
+                Pan ·{' '}
+                {channel.pan === 0
+                  ? 'Center'
+                  : (channel.pan < 0 ? 'L' : 'R') + Math.round(Math.abs(channel.pan) * 100)}
+                <input
+                  type="range"
+                  min={-1}
+                  max={1}
+                  step={0.01}
+                  value={channel.pan}
+                  onChange={(event) => change(index, { pan: event.target.valueAsNumber })}
+                />
+              </label>
+              <Fader
+                label="Volume"
                 value={channel.gain}
-                onChange={(e) => change(index, { gain: e.target.valueAsNumber })}
+                change={(gain) => change(index, { gain })}
               />
-            </label>
-            <label>
-              Pan ·{' '}
-              {channel.pan === 0
-                ? 'Center'
-                : (channel.pan < 0 ? 'L' : 'R') + Math.round(Math.abs(channel.pan) * 100)}
-              <input
-                type="range"
-                min="-1"
-                max="1"
-                step="0.01"
-                value={channel.pan}
-                onChange={(e) => change(index, { pan: e.target.valueAsNumber })}
-              />
-            </label>
-            {track.channel !== 9 && (
-              <SoundControls
-                channel={channel}
-                locked={track.locked}
-                change={(patch) => change(index, patch)}
-              />
-            )}
-          </div>
-        );
-      })}
-      <p>Mixer changes apply to this listening session. MIDI exports the original notes.</p>
+              <div className="mix-switches">
+                <button
+                  type="button"
+                  aria-pressed={channel.muted}
+                  onClick={() => change(index, { muted: !channel.muted })}
+                >
+                  Mute
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={channel.solo}
+                  onClick={() => change(index, { solo: !channel.solo })}
+                >
+                  Solo
+                </button>
+              </div>
+              {track.channel !== 9 && (channel.preset === 'acid' || channel.preset === 'arp') && (
+                <details>
+                  <summary>Sound settings</summary>
+                  <SoundControls
+                    channel={channel}
+                    locked={track.locked}
+                    change={(patch) => change(index, patch)}
+                  />
+                </details>
+              )}
+            </div>
+          );
+        })}
+        <div className="mixer-strip mixer-master" role="group" aria-label="Master">
+          <strong>Master</strong>
+          <Fader label="Master volume" value={master} change={setMaster} />
+        </div>
+      </div>
+      <p>Mixer changes apply to this listening session.</p>
     </details>
   );
+}
+
+function Fader({
+  label,
+  value,
+  change,
+}: {
+  label: string;
+  value: number;
+  change: (n: number) => void;
+}) {
+  return (
+    <label className="mixer-fader">
+      <input
+        type="range"
+        min={0}
+        max={1}
+        step={0.01}
+        value={value}
+        aria-label={label}
+        aria-valuetext={Math.round(value * 100) + '%'}
+        onChange={(event) => change(event.target.valueAsNumber)}
+      />
+      <span>{Math.round(value * 100)}%</span>
+    </label>
+  );
+}
+
+interface AutomationTake {
+  armed: boolean;
+  parameter: AutomationParameter;
+  points: ReadonlyMap<number, number>;
+  value: number;
+}
+
+export interface TimelineAudio {
+  drumKit: ReactNode;
+  mixer: ReactNode;
+  armed: (trackId: string) => boolean;
+  toggleRecord: (track: ProjectTrack) => void;
+  automation: (track: ProjectTrack) => ReactNode;
 }
 
 export function Playback({
@@ -210,6 +262,7 @@ export function Playback({
   edit,
   loopBars,
   playhead,
+  children,
 }: {
   selected: Kit;
   setSelected: (kit: Kit) => void;
@@ -219,6 +272,7 @@ export function Playback({
   edit: EditProject;
   loopBars: { start: number; end: number };
   playhead: (bar: number) => void;
+  children: (audio: TimelineAudio) => ReactNode;
 }) {
   const context = useRef<AudioContext | null>(null);
   const transport = useRef<Transport | null>(null);
@@ -230,16 +284,8 @@ export function Playback({
   const [cue, setCue] = useState<number>();
   const [error, setError] = useState('');
   const [overrides, setOverrides] = useState(new Map<string, Partial<Channel>>());
-  const [automationTarget, setAutomationTarget] = useState('');
-  const [parameter, setParameter] = useState<AutomationParameter>('cutoff');
-  const [recording, setRecording] = useState<{
-    trackId: string;
-    parameter: AutomationParameter;
-    points: ReadonlyMap<number, number>;
-    value: number;
-  }>();
-  const armed =
-    tracks.find((track) => track.id === (recording?.trackId ?? automationTarget)) ?? tracks[0];
+  const [parameters, setParameters] = useState(new Map<string, AutomationParameter>());
+  const [takes, setTakes] = useState(new Map<string, AutomationTake>());
   const [master, setMaster] = useState(0.7);
 
   const [banks, setBanks] = useState<ReadonlyMap<Kit, Samples>>(new Map());
@@ -250,8 +296,9 @@ export function Playback({
     () =>
       tracks.map((track) => {
         const current = { ...initialChannel(track), ...overrides.get(track.id) };
-        if (recording?.trackId === track.id && recording.points.size) {
-          const { parameter, points } = recording;
+        const take = takes.get(track.id);
+        if (take?.points.size) {
+          const { parameter, points } = take;
           current.automation = {
             ...track.automation,
             [parameter]: mergeAutomation(track.automation?.[parameter] ?? [], points),
@@ -259,7 +306,7 @@ export function Playback({
         }
         return current;
       }),
-    [tracks, overrides, recording],
+    [tracks, overrides, takes],
   );
   const samples = banks.get(selected);
   const mix: Mix = useMemo(
@@ -415,37 +462,146 @@ export function Playback({
     }
   }
 
-  function saveRecording() {
-    if (!recording || !armed || armed.id !== recording.trackId || armed.locked) return;
+  function discardRecording(track: ProjectTrack) {
+    setTakes((previous) => {
+      const next = new Map(previous);
+      next.delete(track.id);
+      return next;
+    });
+  }
+
+  function toggleRecord(track: ProjectTrack) {
+    if (track.locked) return;
+    const parameter = parameters.get(track.id) ?? 'cutoff';
+    const value = automationValue(
+      track.automation?.[parameter] ?? [],
+      transport.current?.position() ?? 0,
+      parameter === 'cutoff' ? 1 : parameter === 'velocity' ? 0.5 : 0,
+    );
+    setTakes((previous) => {
+      const next = new Map(previous);
+      const take = next.get(track.id);
+      if (take?.armed && take.points.size === 0) next.delete(track.id);
+      else
+        next.set(
+          track.id,
+          take
+            ? { ...take, armed: !take.armed }
+            : { armed: true, parameter, points: new Map(), value },
+        );
+      return next;
+    });
+  }
+
+  function saveRecording(track: ProjectTrack, take: AutomationTake) {
+    if (track.locked) return;
     if (
-      !recording.points.size ||
+      !take.points.size ||
       edit({
         type: 'set-track-automation',
-        trackId: armed.id,
+        trackId: track.id,
         automation: {
-          ...armed.automation,
-          [recording.parameter]: mergeAutomation(
-            armed.automation?.[recording.parameter] ?? [],
-            recording.points,
-          ),
+          ...track.automation,
+          [take.parameter]: mergeAutomation(track.automation?.[take.parameter] ?? [], take.points),
         },
       })
     )
-      setRecording(undefined);
+      discardRecording(track);
   }
-  function recordValue(value: number) {
-    if (
-      !recording ||
-      !armed ||
-      armed.id !== recording.trackId ||
-      armed.locked ||
-      mode !== 'playing' ||
-      !transport.current
-    )
-      return;
+
+  function recordValue(track: ProjectTrack, value: number) {
+    if (track.locked || mode !== 'playing' || loading || !transport.current) return;
     const tick = Math.min(song.duration - 1, transport.current.position());
-    if (!recording.points.has(tick) && recording.points.size >= 4096) return;
-    setRecording({ ...recording, value, points: new Map(recording.points).set(tick, value) });
+    setTakes((previous) => {
+      const take = previous.get(track.id);
+      if (!take?.armed || (!take.points.has(tick) && take.points.size >= 4096)) return previous;
+      return new Map(previous).set(track.id, {
+        ...take,
+        value,
+        points: new Map(take.points).set(tick, value),
+      });
+    });
+  }
+
+  function automation(track: ProjectTrack) {
+    const take = takes.get(track.id);
+    const parameter = take?.parameter ?? parameters.get(track.id) ?? 'cutoff';
+    return (
+      <div className="track-automation" role="group" aria-label={track.name + ' automation'}>
+        <label>
+          Parameter
+          <select
+            disabled={!!take || track.locked}
+            value={parameter}
+            onChange={(event) => {
+              const next = event.target.value as AutomationParameter;
+              setParameters((previous) => new Map(previous).set(track.id, next));
+            }}
+          >
+            {AUTOMATION_PARAMETERS.map((name) => (
+              <option key={name} value={name}>
+                {name === 'cutoff'
+                  ? 'Filter cutoff'
+                  : name === 'resonance'
+                    ? 'Filter resonance'
+                    : 'Velocity scale'}
+              </option>
+            ))}
+          </select>
+        </label>
+        {take ? (
+          <>
+            <label>
+              Record {parameter} · {Math.round(take.value * 100)}%
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.01}
+                value={take.value}
+                disabled={!take.armed || track.locked || mode !== 'playing' || loading}
+                onChange={(event) => recordValue(track, event.target.valueAsNumber)}
+              />
+            </label>
+            <div className="editor-actions">
+              <button
+                type="button"
+                disabled={track.locked || !take.points.size}
+                onClick={() => saveRecording(track, take)}
+              >
+                Save recording
+              </button>
+              <button type="button" onClick={() => discardRecording(track)}>
+                Discard recording
+              </button>
+            </div>
+            <small role="status">
+              {take.points.size} points recorded
+              {take.armed && mode !== 'playing' && ' · Start playback to record'}
+            </small>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              disabled={track.locked || !track.automation?.[parameter]?.length}
+              onClick={() =>
+                edit({
+                  type: 'set-track-automation',
+                  trackId: track.id,
+                  automation: { ...track.automation, [parameter]: undefined },
+                })
+              }
+            >
+              Clear lane
+            </button>
+            <small>
+              {track.automation?.[parameter]?.length ?? 0} points · Arm Record to capture changes
+            </small>
+          </>
+        )}
+      </div>
+    );
   }
 
   const first = cue ?? 0;
@@ -527,151 +683,36 @@ export function Playback({
             }}
           />
         </label>
-        <label>
-          Master · {Math.round(master * 100)}%
-          <input
-            aria-label="Master volume"
-            type="range"
-            min="0"
-            max="1"
-            step="0.01"
-            value={master}
-            onChange={(event) => {
-              setMaster(event.target.valueAsNumber);
-            }}
-          />
-        </label>
       </div>
       {error && <p role="alert">{error}</p>}
       {loading && <p role="status">Loading audio…</p>}
-      <div className="studio-audio-tools">
-        <details className="editor-panel">
-          <summary>Drum kit</summary>
-          <div className="kit-controls" role="group" aria-label="Drum kit">
-            {(['TR-808', 'TR-909'] as const).map((kit) => (
-              <button
-                type="button"
-                key={kit}
-                aria-pressed={selected === kit}
-                disabled={loading}
-                onClick={() => void selectKit(kit)}
-              >
-                {kit}
-              </button>
-            ))}
-          </div>
-        </details>
-        <Mixer tracks={tracks} channels={channels} change={change} />
-        {armed && (
-          <details className="editor-panel automation-controls">
-            <summary>Track automation</summary>
-            <div className="fields">
-              <label>
-                Automation track
-                <select
-                  disabled={!!recording}
-                  value={armed.id}
-                  onChange={(event) => setAutomationTarget(event.target.value)}
-                >
-                  {tracks.map((track) => (
-                    <option key={track.id} value={track.id}>
-                      {track.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Parameter
-                <select
-                  disabled={!!recording}
-                  value={parameter}
-                  onChange={(event) => setParameter(event.target.value as AutomationParameter)}
-                >
-                  {AUTOMATION_PARAMETERS.map((name) => (
-                    <option key={name} value={name}>
-                      {name === 'cutoff'
-                        ? 'Filter cutoff'
-                        : name === 'resonance'
-                          ? 'Filter resonance'
-                          : 'Velocity scale'}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            {recording ? (
-              <>
-                <label>
-                  Record {parameter} · {Math.round(recording.value * 100)}%
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.01}
-                    disabled={
-                      mode !== 'playing' ||
-                      loading ||
-                      armed.locked ||
-                      armed.id !== recording.trackId
-                    }
-                    value={recording.value}
-                    onChange={(event) => recordValue(event.target.valueAsNumber)}
-                  />
-                </label>
-                <div className="editor-actions">
-                  <button
-                    type="button"
-                    disabled={armed.locked || armed.id !== recording.trackId}
-                    onClick={saveRecording}
-                  >
-                    Save recording
-                  </button>
-                  <button type="button" onClick={() => setRecording(undefined)}>
-                    Discard recording
-                  </button>
-                </div>
-                <p role="status">{recording.points.size} points recorded</p>
-              </>
-            ) : (
-              <>
-                <div className="editor-actions">
-                  <button
-                    type="button"
-                    disabled={mode !== 'playing' || loading || armed.locked}
-                    onClick={() => {
-                      const points = armed.automation?.[parameter] ?? [];
-                      const value = automationValue(
-                        points,
-                        transport.current?.position() ?? 0,
-                        parameter === 'cutoff' ? 1 : parameter === 'velocity' ? 0.5 : 0,
-                      );
-                      setRecording({ trackId: armed.id, parameter, points: new Map(), value });
-                    }}
-                  >
-                    Record automation
-                  </button>
-                  <button
-                    type="button"
-                    disabled={armed.locked || !armed.automation?.[parameter]?.length}
-                    onClick={() =>
-                      edit({
-                        type: 'set-track-automation',
-                        trackId: armed.id,
-                        automation: { ...armed.automation, [parameter]: undefined },
-                      })
-                    }
-                  >
-                    Clear lane
-                  </button>
-                </div>
-                <p>
-                  {armed.automation?.[parameter]?.length ?? 0} points. Start playback to record.
-                </p>
-              </>
-            )}
-          </details>
-        )}
-      </div>
+      {children({
+        drumKit: (
+          <label className="project-drum-kit">
+            Project kit
+            <select
+              value={selected}
+              disabled={loading}
+              onChange={(event) => void selectKit(event.target.value as Kit)}
+            >
+              <option>TR-808</option>
+              <option>TR-909</option>
+            </select>
+          </label>
+        ),
+        mixer: (
+          <Mixer
+            tracks={tracks}
+            channels={channels}
+            change={change}
+            master={master}
+            setMaster={setMaster}
+          />
+        ),
+        armed: (trackId) => takes.get(trackId)?.armed === true,
+        toggleRecord,
+        automation,
+      })}
     </div>
   );
 }

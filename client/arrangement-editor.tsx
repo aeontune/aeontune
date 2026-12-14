@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
-import type { DragEvent, FormEvent, PointerEvent } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, DragEvent, FormEvent, PointerEvent } from 'react';
 import type { Clip, Pattern, PatternType, Project, ProjectTrack } from '../shared/project.js';
-import { barPosition, editorId, PageButtons, readNumber } from './editor-controls.js';
+import { barPosition, editorId, readNumber } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
 import { defaultPreset, presets } from './instruments.js';
+import type { TimelineAudio } from './playback.js';
 import { TimingFields, useEditorTiming } from './editor-timing.js';
 
-const BARS_PER_PAGE = 8;
-const TRACKS_PER_PAGE = 8;
+const BAR_WIDTH = 64;
+const OVERSCAN = 4;
+const VISIBLE_CLIP_LIMIT = 64;
 
 function layout<T extends { startTick: number; durationTicks: number }>(
   items: readonly T[],
@@ -15,7 +17,9 @@ function layout<T extends { startTick: number; durationTicks: number }>(
   size: number,
 ) {
   const lines: { end: number; items: { item: T; style: { left: string; width: string } }[] }[] = [];
-  for (const item of [...items].sort((a, b) => a.startTick - b.startTick).slice(0, 32)) {
+  for (const item of [...items]
+    .sort((a, b) => a.startTick - b.startTick)
+    .slice(0, VISIBLE_CLIP_LIMIT)) {
     const left = Math.max(item.startTick, from);
     const end = Math.min(item.startTick + item.durationTicks, from + size);
     const style = {
@@ -53,6 +57,7 @@ interface LoopControls {
   playhead: number;
 }
 function Timeline({
+  audio,
   loopBars,
   setLoopBars,
   playhead,
@@ -62,6 +67,7 @@ function Timeline({
   edit,
   openNotes,
 }: {
+  audio: TimelineAudio;
   project: Project;
   clipId: string | undefined;
   select: (clipId: string, trackId?: string) => void;
@@ -74,46 +80,73 @@ function Timeline({
     if (slot) patternSelect.current?.focus();
   }, [slot]);
   const [dropTarget, setDropTarget] = useState<string>();
-  const [barPage, setBarPage] = useState(0);
-  const [trackPage, setTrackPage] = useState(0);
+  const [addingTrack, setAddingTrack] = useState(false);
+  const [expanded, setExpanded] = useState(new Set<string>());
+  const [viewport, setViewport] = useState({ start: 0, end: 24 });
+  const region = useRef<HTMLDivElement>(null);
   const bar = project.ppq * 4;
-  const windowSize = bar * BARS_PER_PAGE;
   const barCount = Math.ceil(project.durationTicks / bar);
-  const barPages = Math.ceil(project.durationTicks / windowSize);
-  const trackPages = Math.max(1, Math.ceil(project.tracks.length / TRACKS_PER_PAGE));
-  const page = Math.min(barPage, barPages - 1);
-  const tracksPage = Math.min(trackPage, trackPages - 1);
-  const from = page * windowSize;
-  const tracks = project.tracks.slice(
-    tracksPage * TRACKS_PER_PAGE,
-    (tracksPage + 1) * TRACKS_PER_PAGE,
+  useEffect(() => {
+    const element = region.current;
+    if (!element) return;
+    function update() {
+      if (!element) return;
+      const start = Math.max(0, Math.floor(element.scrollLeft / BAR_WIDTH) - OVERSCAN);
+      const end = Math.ceil((element.scrollLeft + element.clientWidth) / BAR_WIDTH) + OVERSCAN;
+      setViewport((current) =>
+        current.start === start && current.end === end ? current : { start, end },
+      );
+    }
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    element.addEventListener('scroll', update, { passive: true });
+    update();
+    return () => {
+      observer.disconnect();
+      element.removeEventListener('scroll', update);
+    };
+  }, []);
+  const columns = Array.from(
+    { length: Math.max(0, Math.min(barCount, viewport.end) - viewport.start) },
+    (_, index) => index + viewport.start,
   );
-  const lanes = new Map(tracks.map(({ id }) => [id, [] as Clip[]]));
+  const groups = [
+    { label: 'Drums', tracks: project.tracks.filter(({ channel }) => channel === 9) },
+    { label: 'Instruments', tracks: project.tracks.filter(({ channel }) => channel !== 9) },
+  ];
+  const lanes = useMemo(() => {
+    const clips = new Map(project.tracks.map(({ id }) => [id, [] as Clip[]]));
+    for (const clip of project.clips) clips.get(clip.trackId)?.push(clip);
+    return clips;
+  }, [project.tracks, project.clips]);
   const patternIndexes = new Map(
     project.patterns.map(({ id, notes }, index) => [
       id,
       { number: index + 1, notes: notes.length },
     ]),
   );
-  const inWindow = ({ startTick, durationTicks }: { startTick: number; durationTicks: number }) =>
-    startTick < from + windowSize && startTick + durationTicks > from;
-  const sections = layout(project.sections.filter(inWindow), from, windowSize);
-  for (const clip of project.clips) {
-    if (inWindow(clip)) {
-      lanes.get(clip.trackId)?.push(clip);
-    }
+  const inView = ({ startTick, durationTicks }: { startTick: number; durationTicks: number }) =>
+    startTick < viewport.end * bar && startTick + durationTicks > viewport.start * bar;
+  const widthTicks = barCount * bar;
+  const sections = layout(project.sections.filter(inView), 0, widthTicks);
+  function openAutomation(id: string) {
+    setExpanded((previous) => new Set(previous).add(id));
+  }
+  function toggleAutomation(id: string) {
+    setExpanded((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   }
 
   function moveLoopBoundary(event: PointerEvent<HTMLSpanElement>, edge: 'start' | 'end') {
     if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
     const ruler = event.currentTarget.closest('.lane-ruler')?.getBoundingClientRect();
     if (!ruler) return;
-    const bar =
-      page * BARS_PER_PAGE +
-      (edge === 'start' ? Math.floor : Math.ceil)(
-        ((event.clientX - ruler.left) / ruler.width) * BARS_PER_PAGE,
-      ) +
-      (edge === 'start' ? 1 : 0);
+    const offset = (event.clientX - ruler.left) / BAR_WIDTH;
+    const bar = edge === 'start' ? Math.floor(offset) + 1 : Math.ceil(offset);
     const next =
       edge === 'start'
         ? { ...loopBars, start: Math.max(1, Math.min(loopBars.end, bar)) }
@@ -160,12 +193,9 @@ function Timeline({
     const bounds = event.currentTarget.getBoundingClientRect();
     const column = Math.max(
       0,
-      Math.min(
-        BARS_PER_PAGE - 1,
-        Math.floor(((event.clientX - bounds.left) / bounds.width) * BARS_PER_PAGE),
-      ),
+      Math.min(barCount - 1, Math.floor((event.clientX - bounds.left) / BAR_WIDTH)),
     );
-    const startTick = from + column * bar;
+    const startTick = column * bar;
     if (startTick + clip.durationTicks > project.durationTicks) return;
     const placement = { ...clip, trackId: track.id, startTick };
     if (edit({ type: 'update-clip', clipId: clip.id, placement })) select(clip.id, track.id);
@@ -173,17 +203,9 @@ function Timeline({
 
   return (
     <>
-      <div className="editor-actions">
-        <PageButtons index={page} count={barPages} label="Timeline page" onChange={setBarPage} />
-        {trackPages > 1 && (
-          <PageButtons
-            index={tracksPage}
-            count={trackPages}
-            label="Track page"
-            onChange={setTrackPage}
-          />
-        )}
-      </div>
+      {addingTrack && (
+        <AddTrack project={project} edit={edit} close={() => setAddingTrack(false)} />
+      )}
       <div className="timeline-loop">
         <label>
           Loop start · Bar {loopBars.start}
@@ -206,42 +228,68 @@ function Timeline({
           />
         </label>
       </div>
-      <div className="editor-scroll" tabIndex={0} role="region" aria-label="Arrangement timeline">
-        <div className="arrangement-lanes">
+      <div
+        ref={region}
+        className="editor-scroll timeline-scroll"
+        tabIndex={0}
+        role="region"
+        aria-label="Arrangement timeline"
+        onKeyDown={(event) => {
+          if (event.target !== event.currentTarget) return;
+          const viewport = event.currentTarget;
+          if (event.key === 'Home' || event.key === 'End') {
+            event.preventDefault();
+            viewport.scrollLeft = event.key === 'Home' ? 0 : viewport.scrollWidth;
+          } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+            event.preventDefault();
+            viewport.scrollLeft += event.key === 'ArrowLeft' ? -BAR_WIDTH : BAR_WIDTH;
+          }
+        }}
+      >
+        <div
+          className="arrangement-lanes"
+          style={
+            {
+              '--timeline-width': `${barCount * BAR_WIDTH}px`,
+              '--bar-width': `${BAR_WIDTH}px`,
+            } as CSSProperties
+          }
+        >
           <div className="lane-row">
-            <span className="lane-label">Track</span>
+            <div className="lane-label track-title">
+              <strong>Track</strong>
+              <button
+                type="button"
+                className="add-track-button"
+                aria-label="Add a track"
+                aria-expanded={addingTrack}
+                onClick={() => setAddingTrack(!addingTrack)}
+              >
+                +
+              </button>
+            </div>
             <div className="lane-ruler">
-              {Array.from({ length: BARS_PER_PAGE }, (_, i) => {
-                const number = page * BARS_PER_PAGE + i + 1;
-                return (
-                  <span
-                    key={i}
-                    data-loop={number >= loopBars.start && number <= loopBars.end}
-                    aria-current={number === playhead ? 'location' : undefined}
-                  >
-                    {number <= barCount ? number : ''}
-                    {(['start', 'end'] as const).map((edge) => {
-                      const column = loopBars[edge] - page * BARS_PER_PAGE;
-                      // Stable keys keep pointer capture while the boundary moves within this page.
-                      if (i !== 0 || column < 1 || column > BARS_PER_PAGE) return null;
-                      return (
-                        <span
-                          aria-hidden="true"
-                          key={edge}
-                          className={`loop-handle loop-handle-${edge}`}
-                          style={{
-                            left: `${((column - (edge === 'start' ? 1 : 0)) * 100) / BARS_PER_PAGE}%`,
-                          }}
-                          onPointerDown={(event) =>
-                            event.currentTarget.setPointerCapture(event.pointerId)
-                          }
-                          onPointerMove={(event) => moveLoopBoundary(event, edge)}
-                        />
-                      );
-                    })}
-                  </span>
-                );
-              })}
+              {columns.map((column) => (
+                <span
+                  key={column}
+                  className="timeline-bar"
+                  style={{ left: column * BAR_WIDTH }}
+                  data-loop={column + 1 >= loopBars.start && column + 1 <= loopBars.end}
+                  aria-current={column + 1 === playhead ? 'location' : undefined}
+                >
+                  {column + 1}
+                </span>
+              ))}
+              {(['start', 'end'] as const).map((edge) => (
+                <span
+                  aria-hidden="true"
+                  key={edge}
+                  className={`loop-handle loop-handle-${edge}`}
+                  style={{ left: (loopBars[edge] - (edge === 'start' ? 1 : 0)) * BAR_WIDTH }}
+                  onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
+                  onPointerMove={(event) => moveLoopBoundary(event, edge)}
+                />
+              ))}
             </div>
           </div>
           {sections.length > 0 && (
@@ -260,128 +308,172 @@ function Timeline({
               </div>
             </div>
           )}
-          {tracks.map((track) => {
-            const visible = lanes.get(track.id)!;
-            return (
-              <div className="lane-row" key={track.id}>
-                <div className="lane-label track-heading">
-                  <span>
-                    <strong>{track.name}</strong>
-                    {track.locked && <small> · Locked</small>}
-                  </span>
-                  <select
-                    aria-label={track.name + ' sound'}
-                    disabled={track.locked}
-                    value={
-                      track.channel === 9
-                        ? track.presetId === 'tr-909'
-                          ? 'tr-909'
-                          : track.presetId === 'tr-808'
-                            ? 'tr-808'
-                            : 'kit'
-                        : defaultPreset(track.role, track.presetId)
-                    }
-                    onChange={(event) =>
-                      edit({
-                        type: 'set-track-sound',
-                        trackId: track.id,
-                        presetId: event.target.value,
-                      })
-                    }
-                  >
-                    {track.channel === 9 ? (
-                      <>
-                        <option value="kit">Project kit</option>
-                        <option value="tr-808">TR-808</option>
-                        <option value="tr-909">TR-909</option>
-                      </>
-                    ) : (
-                      Object.entries(presets).map(([id, sound]) => (
-                        <option key={id} value={id}>
-                          {sound.label}
-                        </option>
-                      ))
-                    )}
-                  </select>
-                </div>
-                <div
-                  className="lane-clips timeline-track"
-                  data-drop={dropTarget === track.id}
-                  onDragOver={(event) => {
-                    if (!track.locked && event.dataTransfer.types.includes(clipDragType)) {
-                      event.preventDefault();
-                      event.dataTransfer.dropEffect = 'move';
-                      setDropTarget(track.id);
-                    }
-                  }}
-                  onDrop={(event) => drop(event, track)}
-                >
-                  <div className="timeline-slots">
-                    {Array.from({ length: BARS_PER_PAGE }, (_, column) => {
-                      const tick = from + column * bar;
-                      const empty = !visible.some(
-                        (clip) =>
-                          clip.startTick < tick + bar && clip.startTick + clip.durationTicks > tick,
-                      );
-                      return empty && tick < project.durationTicks && !track.locked ? (
-                        <button
-                          type="button"
-                          key={tick}
-                          aria-label={`Add pattern on ${track.name} at bar ${tick / bar + 1}`}
-                          onClick={() => setSlot({ trackId: track.id, tick })}
-                        >
-                          +
-                        </button>
-                      ) : (
-                        <span key={tick} />
-                      );
-                    })}
+          {groups
+            .filter((group) => group.tracks.length)
+            .map((group) => (
+              <Fragment key={group.label}>
+                <div className="lane-row track-group-row">
+                  <div className="lane-label track-group">
+                    <strong>{group.label}</strong>
+                    {group.label === 'Drums' && audio.drumKit}
                   </div>
-                  {layout(visible, from, windowSize).map(({ items }, index) => (
-                    <div className="lane-line" key={index}>
-                      {items.map(({ item, style }) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          className="lane-clip"
-                          data-track-kind={track.channel === 9 ? 'drums' : 'melody'}
-                          style={style}
-                          aria-pressed={clipId === item.id}
-                          aria-label={`Select ${track.name} clip at ${barPosition(item.startTick, project.ppq)}`}
-                          draggable={
-                            !track.locked &&
-                            !project.patterns
-                              .find(({ id }) => id === item.patternId)
-                              ?.notes.some(({ locked }) => locked)
-                          }
-                          onDragStart={(event) => {
-                            event.dataTransfer.effectAllowed = 'move';
-                            event.dataTransfer.setData(clipDragType, item.id);
-                          }}
-                          onDragEnd={() => setDropTarget(undefined)}
-                          onClick={() =>
-                            openNotes(
-                              item.id,
-                              track,
-                              project.patterns.find(({ id }) => id === item.patternId)?.type,
-                            )
-                          }
-                        >
-                          Pattern {patternIndexes.get(item.patternId)?.number} ·{' '}
-                          {patternIndexes.get(item.patternId)?.notes} notes
-                        </button>
-                      ))}
-                    </div>
-                  ))}
-                  {visible.length > 32 && (
-                    <small className="lane-overflow">
-                      Use the clip selector for the remaining clips.
-                    </small>
-                  )}
+                  <div aria-hidden="true" />
                 </div>
-              </div>
-            );
-          })}
+                {group.tracks.map((track) => {
+                  const clips = lanes.get(track.id) ?? [];
+                  const visible = clips.filter(inView);
+                  return (
+                    <Fragment key={track.id}>
+                      <div className="lane-row">
+                        <div className="lane-label track-heading">
+                          <TrackName track={track} edit={edit} />
+                          <select
+                            aria-label={track.name + ' sound'}
+                            disabled={track.locked}
+                            value={
+                              track.channel === 9
+                                ? track.presetId === 'tr-909'
+                                  ? 'tr-909'
+                                  : track.presetId === 'tr-808'
+                                    ? 'tr-808'
+                                    : 'kit'
+                                : defaultPreset(track.role, track.presetId)
+                            }
+                            onChange={(event) =>
+                              edit({
+                                type: 'set-track-sound',
+                                trackId: track.id,
+                                presetId: event.target.value,
+                              })
+                            }
+                          >
+                            {track.channel === 9 ? (
+                              <>
+                                <option value="kit">Project kit</option>
+                                <option value="tr-808">TR-808</option>
+                                <option value="tr-909">TR-909</option>
+                              </>
+                            ) : (
+                              Object.entries(presets).map(([id, sound]) => (
+                                <option key={id} value={id}>
+                                  {sound.label}
+                                </option>
+                              ))
+                            )}
+                          </select>
+                          <div className="track-actions">
+                            <button
+                              type="button"
+                              aria-label={`Arm automation recording for ${track.name}`}
+                              aria-pressed={audio.armed(track.id) && !track.locked}
+                              disabled={track.locked}
+                              onClick={() => {
+                                openAutomation(track.id);
+                                audio.toggleRecord(track);
+                              }}
+                            >
+                              Rec
+                            </button>
+                            <button
+                              type="button"
+                              aria-expanded={expanded.has(track.id)}
+                              aria-label={`Add automation for ${track.name}`}
+                              onClick={() => toggleAutomation(track.id)}
+                            >
+                              Add automation
+                            </button>
+                          </div>
+                        </div>
+                        <div
+                          className="lane-clips timeline-track"
+                          data-drop={dropTarget === track.id}
+                          onDragOver={(event) => {
+                            if (!track.locked && event.dataTransfer.types.includes(clipDragType)) {
+                              event.preventDefault();
+                              event.dataTransfer.dropEffect = 'move';
+                              setDropTarget(track.id);
+                            }
+                          }}
+                          onDrop={(event) => drop(event, track)}
+                        >
+                          <div className="timeline-slots">
+                            {columns.map((column) => {
+                              const tick = column * bar;
+                              const empty = !visible.some(
+                                (clip) =>
+                                  clip.startTick < tick + bar &&
+                                  clip.startTick + clip.durationTicks > tick,
+                              );
+                              return empty && tick < project.durationTicks && !track.locked ? (
+                                <button
+                                  type="button"
+                                  key={tick}
+                                  style={{ left: column * BAR_WIDTH }}
+                                  aria-label={`Add pattern on ${track.name} at bar ${tick / bar + 1}`}
+                                  onClick={() => setSlot({ trackId: track.id, tick })}
+                                >
+                                  +
+                                </button>
+                              ) : null;
+                            })}
+                          </div>
+                          {layout(visible, 0, widthTicks).map(({ items }, index) => (
+                            <div className="lane-line" key={index}>
+                              {items
+                                .filter(({ item }) => inView(item))
+                                .map(({ item, style }) => (
+                                  <button
+                                    key={item.id}
+                                    type="button"
+                                    className="lane-clip"
+                                    data-track-kind={track.channel === 9 ? 'drums' : 'melody'}
+                                    style={style}
+                                    aria-pressed={clipId === item.id}
+                                    aria-label={`Select ${track.name} clip at ${barPosition(item.startTick, project.ppq)}`}
+                                    draggable={
+                                      !track.locked &&
+                                      !project.patterns
+                                        .find(({ id }) => id === item.patternId)
+                                        ?.notes.some(({ locked }) => locked)
+                                    }
+                                    onDragStart={(event) => {
+                                      event.dataTransfer.effectAllowed = 'move';
+                                      event.dataTransfer.setData(clipDragType, item.id);
+                                    }}
+                                    onDragEnd={() => setDropTarget(undefined)}
+                                    onClick={() =>
+                                      openNotes(
+                                        item.id,
+                                        track,
+                                        project.patterns.find(({ id }) => id === item.patternId)
+                                          ?.type,
+                                      )
+                                    }
+                                  >
+                                    Pattern {patternIndexes.get(item.patternId)?.number} ·{' '}
+                                    {patternIndexes.get(item.patternId)?.notes} notes
+                                  </button>
+                                ))}
+                            </div>
+                          ))}
+                          {visible.length > VISIBLE_CLIP_LIMIT && (
+                            <span className="lane-overflow">
+                              Use the clip selector to reach additional overlapping clips.
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      {expanded.has(track.id) && (
+                        <div className="lane-row automation-lane">
+                          <div className="lane-label">{audio.automation(track)}</div>
+                          <div className="lane-clips" aria-hidden="true" />
+                        </div>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </Fragment>
+            ))}
         </div>
       </div>
       {slot && destination && (
@@ -437,7 +529,60 @@ function Timeline({
   );
 }
 
-function AddTrack({ project, edit }: { project: Project; edit: EditProject }) {
+function TrackName({ track, edit }: { track: ProjectTrack; edit: EditProject }) {
+  const [editing, setEditing] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (editing) {
+      input.current?.focus();
+      input.current?.select();
+    }
+  }, [editing]);
+  return editing && !track.locked ? (
+    <input
+      ref={input}
+      aria-label="Track name"
+      defaultValue={track.name}
+      maxLength={100}
+      onBlur={(event) => {
+        const name = event.target.value.trim();
+        if (name && name !== track.name) edit({ type: 'rename-track', trackId: track.id, name });
+        setEditing(false);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          event.currentTarget.blur();
+        }
+        if (event.key === 'Escape') setEditing(false);
+      }}
+    />
+  ) : (
+    <button
+      className="track-name"
+      type="button"
+      disabled={track.locked}
+      onClick={() => setEditing(true)}
+    >
+      {track.name}
+      {track.locked && ' · Locked'}
+    </button>
+  );
+}
+
+function AddTrack({
+  project,
+  edit,
+  close,
+}: {
+  project: Project;
+  edit: EditProject;
+  close: () => void;
+}) {
+  const nameInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    nameInput.current?.focus();
+  }, []);
   function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -463,17 +608,16 @@ function AddTrack({ project, edit }: { project: Project; edit: EditProject }) {
       pan: 0,
       locked: false,
     };
-    if (edit({ type: 'add-track', track })) form.reset();
+    if (edit({ type: 'add-track', track })) close();
   }
 
   return (
-    <details className="editor-panel">
-      <summary>Add a track</summary>
+    <div className="editor-panel add-track-panel">
       <form className="editor-form" onSubmit={add}>
         <div className="fields">
           <label>
             Track name
-            <input name="name" maxLength={100} placeholder="Use instrument name" />
+            <input ref={nameInput} name="name" maxLength={100} placeholder="Use instrument name" />
           </label>
           <label>
             Instrument
@@ -488,9 +632,14 @@ function AddTrack({ project, edit }: { project: Project; edit: EditProject }) {
             </select>
           </label>
         </div>
-        <button type="submit">Add track</button>
+        <div className="editor-actions">
+          <button type="submit">Add track</button>
+          <button type="button" onClick={close}>
+            Cancel
+          </button>
+        </div>
       </form>
-    </details>
+    </div>
   );
 }
 
@@ -576,6 +725,7 @@ function ClipForm({ project, clip, edit }: { project: Project; clip: Clip; edit:
 }
 
 export function ArrangementEditor({
+  audio,
   loopBars,
   setLoopBars,
   playhead,
@@ -585,6 +735,7 @@ export function ArrangementEditor({
   select,
   openNotes,
 }: {
+  audio: TimelineAudio;
   project: Project;
   clip?: Clip;
   edit: EditProject;
@@ -593,21 +744,18 @@ export function ArrangementEditor({
 } & LoopControls) {
   return (
     <div className="editor-stack">
-      <AddTrack project={project} edit={edit} />
-      {project.tracks.length ? (
-        <Timeline
-          loopBars={loopBars}
-          setLoopBars={setLoopBars}
-          playhead={playhead}
-          project={project}
-          clipId={clip?.id}
-          select={select}
-          edit={edit}
-          openNotes={openNotes}
-        />
-      ) : (
-        <p>Add a track to start arranging.</p>
-      )}
+      <Timeline
+        audio={audio}
+        loopBars={loopBars}
+        setLoopBars={setLoopBars}
+        playhead={playhead}
+        project={project}
+        clipId={clip?.id}
+        select={select}
+        edit={edit}
+        openNotes={openNotes}
+      />
+      {!project.tracks.length && <p>Add a track to start arranging.</p>}
       {clip && (
         <details className="editor-panel">
           <summary>Clip settings</summary>

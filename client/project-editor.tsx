@@ -4,6 +4,7 @@ import { ChordEditor } from './chord-editor.js';
 import { barPosition, editorId } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
 import { DrumSequencer, MonoSequencer, PianoRoll } from './note-editors.js';
+import type { TimelineAudio } from './playback.js';
 import type { Kit } from './drum-kit.js';
 import type { PatternType, Project, ProjectTrack } from '../shared/project.js';
 
@@ -17,6 +18,7 @@ function noteViewFor(track?: ProjectTrack, type?: PatternType) {
 }
 
 export function ProjectEditor({
+  audio,
   kit,
   project,
   loopBars,
@@ -29,6 +31,7 @@ export function ProjectEditor({
   status,
   busy,
 }: {
+  audio: TimelineAudio;
   kit: Kit;
   project: Project;
   loopBars: { start: number; end: number };
@@ -184,6 +187,7 @@ export function ProjectEditor({
     <fieldset className="project-editor" disabled={busy}>
       <legend>Project editor</legend>
       <ArrangementEditor
+        audio={audio}
         loopBars={loopBars}
         setLoopBars={setLoopBars}
         playhead={playhead}
@@ -193,6 +197,7 @@ export function ProjectEditor({
         select={selectClip}
         openNotes={openNotes}
       />
+      {audio.mixer}
       <div className="editor-context">
         <div className="editor-views" role="group" aria-label="Editor views">
           {VIEWS.map((item) => (
