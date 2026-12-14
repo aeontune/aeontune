@@ -1,3 +1,5 @@
+import { monophonic } from './articulation.js';
+
 export const PROJECT_SCHEMA_VERSION = 1;
 const MAX_TICK = 0x0fffffff;
 const MAX_EVENTS = 200_000;
@@ -12,9 +14,20 @@ export interface ProjectNote {
   readonly locked: boolean;
 }
 
+export const PATTERN_TYPES = ['drums', 'mono', 'piano'] as const;
+export type PatternType = (typeof PATTERN_TYPES)[number];
+export const AUTOMATION_PARAMETERS = ['cutoff', 'resonance', 'velocity'] as const;
+export type AutomationParameter = (typeof AUTOMATION_PARAMETERS)[number];
+export interface AutomationPoint {
+  readonly tick: number;
+  readonly value: number;
+}
+export type TrackAutomation = Partial<Record<AutomationParameter, readonly AutomationPoint[]>>;
+
 export interface Pattern {
   readonly id: string;
   readonly lengthTicks: number;
+  readonly type?: PatternType;
   readonly notes: readonly ProjectNote[];
 }
 
@@ -33,6 +46,7 @@ export interface ProjectTrack {
   readonly name: string;
   readonly kind: 'midi';
   readonly role: string;
+  readonly automation?: TrackAutomation;
   readonly presetId: string | null;
   readonly channel: number;
   readonly muted: boolean;
@@ -91,7 +105,13 @@ export interface CompiledArrangement {
     id: string;
     name: string;
     channel: number;
-    notes: { pitch: number; tick: number; duration: number; velocity: number }[];
+    notes: {
+      pitch: number;
+      tick: number;
+      duration: number;
+      velocity: number;
+      slideFrom?: number;
+    }[];
   }[];
 }
 
@@ -179,6 +199,20 @@ export function validateProject(value: unknown): Project {
   const key = record(input.key, 'key');
   const tracks = list(input.tracks, 'tracks', 65_534).map((value): ProjectTrack => {
     const track = record(value, 'track');
+    const automation: TrackAutomation = {};
+    if (track.automation !== undefined) {
+      const lanes = record(track.automation, 'track automation');
+      for (const parameter of AUTOMATION_PARAMETERS) {
+        if (lanes[parameter] === undefined) continue;
+        let last = -1;
+        automation[parameter] = list(lanes[parameter], parameter, 4096).map((value) => {
+          const point = record(value, 'automation point');
+          const tick = int(point.tick, last + 1, durationTicks - 1, 'automation tick');
+          last = tick;
+          return { tick, value: number(point.value, 0, 1, 'automation value') };
+        });
+      }
+    }
     return {
       id: entityId(track.id),
       name: text(track.name, 'track name'),
@@ -191,6 +225,7 @@ export function validateProject(value: unknown): Project {
       gain: number(track.gain, 0, 1, 'track gain'),
       pan: number(track.pan, -1, 1, 'track pan'),
       locked: boolean(track.locked, 'track lock'),
+      ...(Object.keys(automation).length ? { automation } : {}),
     };
   });
   let storedNotes = 0;
@@ -202,6 +237,9 @@ export function validateProject(value: unknown): Project {
     return {
       id: entityId(pattern.id),
       lengthTicks,
+      ...(pattern.type === undefined
+        ? {}
+        : { type: option(pattern.type, PATTERN_TYPES, 'pattern type') }),
       notes: notes.map((value): ProjectNote => {
         const note = record(value, 'note');
         return {
@@ -215,7 +253,7 @@ export function validateProject(value: unknown): Project {
       }),
     };
   });
-  const trackIds = new Set(tracks.map((track) => track.id));
+  const tracksById = new Map(tracks.map((track) => [track.id, track]));
   const patternIndex = new Map(patterns.map((pattern) => [pattern.id, pattern]));
   let estimatedNotes = 0;
   const clips = list(input.clips, 'clips').map((value): Clip => {
@@ -223,7 +261,10 @@ export function validateProject(value: unknown): Project {
     const trackId = id(clip.trackId);
     const patternId = id(clip.patternId);
     const pattern = patternIndex.get(patternId);
-    if (!pattern || !trackIds.has(trackId)) invalid('clip reference');
+    if (!pattern || !tracksById.has(trackId)) invalid('clip reference');
+    if (pattern.type && (pattern.type === 'drums') !== (tracksById.get(trackId)?.channel === 9)) {
+      invalid('pattern and track type');
+    }
     const placement = span(clip, durationTicks, 'clip');
     const repeat = boolean(clip.repeat, 'clip repeat');
     const transpose = int(clip.transpose, -127, 127, 'clip transpose');
@@ -323,6 +364,7 @@ export function compileProject(project: Project): CompiledArrangement {
     const track = trackIndex.get(clip.trackId)!;
     const pattern = patternIndex.get(clip.patternId)!;
     if (!pattern.notes.length) continue;
+    const notes: CompiledArrangement['tracks'][number]['notes'] = [];
     for (
       let repetition = 0;
       repetition < repetitions(clip.durationTicks, clip.repeat, pattern);
@@ -332,7 +374,7 @@ export function compileProject(project: Project): CompiledArrangement {
       for (const note of pattern.notes) {
         const relative = offset + note.startTick;
         if (relative >= clip.durationTicks) continue;
-        track.notes.push({
+        notes.push({
           tick: clip.startTick + relative,
           duration: Math.min(note.durationTicks, clip.durationTicks - relative),
           pitch: note.pitch + clip.transpose,
@@ -340,6 +382,14 @@ export function compileProject(project: Project): CompiledArrangement {
         });
       }
     }
+    const rendered =
+      pattern.type === 'mono'
+        ? monophonic(
+            notes.sort((a, b) => a.tick - b.tick),
+            clip.startTick + clip.durationTicks,
+          )
+        : notes;
+    for (const note of rendered) track.notes.push(note);
   }
   for (const track of tracks) track.notes.sort((a, b) => a.tick - b.tick);
   return {

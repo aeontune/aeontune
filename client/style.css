@@ -1090,3 +1090,91 @@ a {
 .kit-controls button {
   min-width: 76px;
 }
+
+.studio-start {
+  align-items: start;
+}
+.studio-start .editor-panel {
+  flex: 1 1 190px;
+}
+.studio-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+.timeline-track {
+  position: relative;
+}
+.timeline-track[data-drop='true'] {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.timeline-track .lane-line {
+  pointer-events: none;
+}
+.timeline-track .lane-clip {
+  pointer-events: auto;
+}
+.timeline-slots {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+.timeline-slots button {
+  align-self: stretch;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--quiet);
+}
+.timeline-slots button:focus-visible {
+  outline-offset: -3px;
+}
+.pattern-placement,
+.automation-controls {
+  padding: 10px;
+  border: 1px solid var(--grid);
+  border-radius: 8px;
+}
+.mono-steps {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
+}
+.automation-controls {
+  grid-column: 1 / -1;
+}
+.timeline-loop {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.timeline-loop input {
+  padding: 0;
+  accent-color: var(--focus);
+}
+.lane-ruler span[data-loop='true'] {
+  background: var(--teal);
+}
+.lane-ruler span[aria-current='location'] {
+  box-shadow: inset 0 -3px var(--focus);
+  font-weight: 700;
+}
+.lane-ruler {
+  position: relative;
+}
+.lane-ruler .loop-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 14px;
+  padding: 0;
+  border: 0;
+  cursor: ew-resize;
+  touch-action: none;
+  background: var(--focus);
+  opacity: 0.75;
+}
+.loop-handle-end {
+  transform: translateX(-100%);
+}

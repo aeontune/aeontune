@@ -1,7 +1,7 @@
 import type { CompiledArrangement } from './project.js';
 
 type Note = CompiledArrangement['tracks'][number]['notes'][number];
-export type PlayedNote = Note & { slideFrom?: number };
+export type PlayedNote = Note;
 
 export interface Arpeggio {
   direction: 'up' | 'down' | 'up-down';
@@ -18,7 +18,8 @@ export function* monophonic(notes: readonly Note[], end: number): Generator<Play
   for (const note of notes) {
     if (note.tick >= end) break;
     if (previous?.tick === note.tick) {
-      if (note.pitch > previous.pitch) previous = { ...note, slideFrom: previous.slideFrom };
+      if (note.pitch > previous.pitch)
+        previous = { ...note, slideFrom: previous.slideFrom ?? note.slideFrom };
       continue;
     }
     const current: PlayedNote = { ...note };

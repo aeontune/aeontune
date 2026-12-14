@@ -513,3 +513,73 @@ export function DrumSequencer({
     </div>
   );
 }
+
+export function MonoSequencer({ clip, track, pattern, ppq, edit }: PatternEditorProps) {
+  const [bar, setBar] = useState(0);
+  const bars = Math.ceil(pattern.lengthTicks / (ppq * 4));
+  const page = Math.min(bar, bars - 1);
+  const step = ppq / 4;
+  return (
+    <>
+      <PageButtons index={page} count={bars} label="Mono bar" onChange={setBar} />
+      <div className="mono-steps">
+        {Array.from({ length: STEPS }, (_, index) => {
+          const startTick = page * 4 * ppq + index * step;
+          if (startTick >= pattern.lengthTicks) return null;
+          const end = Math.min(pattern.lengthTicks, startTick + step);
+          const starts = pattern.notes.filter(
+            (note) => note.startTick >= startTick && note.startTick < end,
+          );
+          const note = starts[0];
+          const protectedStep =
+            starts.some((note) => note.locked) ||
+            starts.length > 1 ||
+            (note && note.startTick !== startTick);
+          return (
+            <label key={index}>
+              Step {index + 1}
+              <select
+                disabled={track.locked || protectedStep}
+                value={note?.pitch ?? ''}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (note) {
+                    applyNotes(edit, clip, [
+                      value === ''
+                        ? { type: 'delete', noteId: note.id }
+                        : { type: 'update', noteId: note.id, fields: { pitch: Number(value) } },
+                    ]);
+                  } else if (value !== '') {
+                    applyNotes(edit, clip, [
+                      {
+                        type: 'add',
+                        id: editorId('note'),
+                        fields: {
+                          pitch: Number(value),
+                          velocity: 96,
+                          startTick,
+                          durationTicks: end - startTick,
+                        },
+                      },
+                    ]);
+                  }
+                }}
+              >
+                <option value="">Rest</option>
+                {Array.from({ length: 128 }, (_, pitch) => (
+                  <option value={pitch} key={pitch}>
+                    {pitchName(pitch)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          );
+        })}
+      </div>
+      <p>
+        Choose a pitch or rest for each sixteenth note. Use Piano roll to adjust note length,
+        velocity or off-grid notes.
+      </p>
+    </>
+  );
+}

@@ -7,6 +7,8 @@ Schema version 1 stores the realized arrangement in a portable JSON document. Th
 - Clips place patterns on tracks with an absolute start, duration, optional repetition and semitone transposition. A repeating clip starts a new instance at each pattern boundary. The compiler omits notes that start beyond the clip and trims notes that cross its end.
 - Sections carry timing, an arrangement role, an energy target and references to chord events. Harmony stores chord roots, qualities, extensions and inversions. Chromatic notes are valid.
 
+Patterns can specify a drum, mono or piano editor. Typed drum patterns belong on drum tracks and typed melodic patterns belong on melodic tracks. Legacy projects can omit the type. Mono patterns compile to one active note per placement, with the highest simultaneous pitch taking priority. Source notes are preserved. Tracks can also store optional automation lanes with up to 4,096 sorted points per parameter. Points use integer project ticks and normalized values. Existing files without these fields retain their original behavior. MIDI export excludes instrument settings and browser automation.
+
 IDs are stable and unique across entities. The runtime validates schema version, IDs, references, timing, MIDI ranges and transposed pitches. Validation limits both stored and expanded note counts to 200,000. Use `parseProjectJson` to validate project JSON and `serializeProject` to write the current schema. Future schema versions will need explicit migrations.
 
 ## Editing and compilation

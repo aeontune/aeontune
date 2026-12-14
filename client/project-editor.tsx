@@ -3,15 +3,25 @@ import { ArrangementEditor } from './arrangement-editor.js';
 import { ChordEditor } from './chord-editor.js';
 import { barPosition, editorId } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
-import { DrumSequencer, PianoRoll } from './note-editors.js';
+import { DrumSequencer, MonoSequencer, PianoRoll } from './note-editors.js';
 import type { Kit } from './drum-kit.js';
-import type { Project } from '../shared/project.js';
+import type { PatternType, Project, ProjectTrack } from '../shared/project.js';
 
-const VIEWS = ['Arrangement', 'Piano roll', 'Drum sequencer', 'Chords'] as const;
+const VIEWS = ['Arrangement', 'Piano roll', 'Drum sequencer', 'Mono sequencer', 'Chords'] as const;
+function noteViewFor(track?: ProjectTrack, type?: PatternType) {
+  return track?.channel === 9
+    ? 'Drum sequencer'
+    : type === 'mono'
+      ? 'Mono sequencer'
+      : 'Piano roll';
+}
 
 export function ProjectEditor({
   kit,
   project,
+  loopBars,
+  setLoopBars,
+  playhead,
   edit,
   previewAt,
   undo,
@@ -21,6 +31,9 @@ export function ProjectEditor({
 }: {
   kit: Kit;
   project: Project;
+  loopBars: { start: number; end: number };
+  setLoopBars: (range: { start: number; end: number }) => void;
+  playhead: number;
   edit: EditProject;
   previewAt: (tick: number) => void;
   undo?: () => void;
@@ -41,11 +54,10 @@ export function ProjectEditor({
   const pattern = project.patterns.find(({ id }) => id === clip?.patternId);
   const shared =
     clip && project.clips.some((item) => item.id !== clip.id && item.patternId === clip.patternId);
-  const noteView = view === 'Piano roll' || view === 'Drum sequencer';
+  const noteView = view !== 'Arrangement' && view !== 'Chords';
   const drumTrack =
     project.tracks.find(({ channel, locked }) => channel === 9 && !locked) ??
     project.tracks.find(({ channel }) => channel === 9);
-  const trackEditor = track?.channel === 9 ? 'Drum sequencer' : 'Piano roll';
   const editorHeading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -63,6 +75,12 @@ export function ProjectEditor({
     setClipId(id);
   }
 
+  function openNotes(id: string, destination: ProjectTrack, type?: PatternType) {
+    selectClip(id, destination.id);
+    setView(noteViewFor(destination, type));
+    requestAnimationFrame(() => editorHeading.current?.focus());
+  }
+
   function openOrCreateClip() {
     if (clips[0]) {
       editorHeading.current?.focus();
@@ -71,7 +89,13 @@ export function ProjectEditor({
     }
     if (!track || track.locked) return;
     const durationTicks = Math.min(project.ppq * 4, project.durationTicks);
-    const pattern = { id: editorId('pattern'), lengthTicks: durationTicks, notes: [] };
+    const type = track.channel === 9 ? 'drums' : view === 'Mono sequencer' ? 'mono' : 'piano';
+    const pattern = {
+      id: editorId('pattern'),
+      lengthTicks: durationTicks,
+      notes: [],
+      type,
+    } as const;
     const next = {
       id: editorId('clip'),
       trackId: track.id,
@@ -105,10 +129,19 @@ export function ProjectEditor({
       );
     }
     if (clip && track && pattern) {
-      const Editor = view === 'Drum sequencer' ? DrumSequencer : PianoRoll;
+      if (view === 'Mono sequencer' && track.channel === 9)
+        return <p>Select a melodic track for the mono sequencer.</p>;
+      const Editor =
+        view === 'Drum sequencer'
+          ? DrumSequencer
+          : view === 'Mono sequencer'
+            ? MonoSequencer
+            : PianoRoll;
       return (
         <Editor
-          kit={kit}
+          kit={
+            track.presetId === 'tr-808' ? 'TR-808' : track.presetId === 'tr-909' ? 'TR-909' : kit
+          }
           key={clip.id}
           clip={clip}
           track={track}
@@ -138,8 +171,10 @@ export function ProjectEditor({
           {clips.length > 0
             ? 'Open first clip'
             : view === 'Drum sequencer'
-              ? 'Create clip and open drum sequencer'
-              : 'Create clip and open piano roll'}
+              ? 'Create drum pattern'
+              : view === 'Mono sequencer'
+                ? 'Create mono pattern'
+                : 'Create piano pattern'}
         </button>
       </>
     );
@@ -148,6 +183,16 @@ export function ProjectEditor({
   return (
     <fieldset className="project-editor" disabled={busy}>
       <legend>Project editor</legend>
+      <ArrangementEditor
+        loopBars={loopBars}
+        setLoopBars={setLoopBars}
+        playhead={playhead}
+        project={project}
+        clip={clip}
+        edit={edit}
+        select={selectClip}
+        openNotes={openNotes}
+      />
       <div className="editor-context">
         <div className="editor-views" role="group" aria-label="Editor views">
           {VIEWS.map((item) => (
@@ -228,17 +273,6 @@ export function ProjectEditor({
       <p className="editor-status" role="status">
         {status}
       </p>
-      {view === 'Arrangement' && (
-        <ArrangementEditor
-          project={project}
-          clip={clip}
-          trackId={track?.locked ? '' : (track?.id ?? '')}
-          edit={edit}
-          select={selectClip}
-          openNotes={() => setView(trackEditor)}
-          editLabel={trackEditor === 'Piano roll' ? 'Open in piano roll' : 'Open in drum sequencer'}
-        />
-      )}
       {noteView && (
         <div className="editor-stack">
           <h3 ref={editorHeading} tabIndex={-1} className="editor-heading">

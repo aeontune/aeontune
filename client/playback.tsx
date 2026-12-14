@@ -1,12 +1,15 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { Ref } from 'react';
 import type { CompiledArrangement, ProjectTrack } from '../shared/project.js';
+import { AUTOMATION_PARAMETERS } from '../shared/project.js';
+import type { AutomationParameter } from '../shared/project.js';
+import { automationValue, mergeAutomation } from '../shared/automation.js';
+import type { EditProject } from './editor-controls.js';
 import { decodeKit } from './drum-kit.js';
 import type { Kit, Samples } from './drum-kit.js';
 import { defaultArpeggio } from '../shared/articulation.js';
 import type { Arpeggio } from '../shared/articulation.js';
 import { defaultAcid, defaultPreset, presets } from './instruments.js';
-import type { Preset } from './instruments.js';
 import { Transport } from './preview.js';
 import type { Channel, Mix } from './preview.js';
 
@@ -17,7 +20,16 @@ export interface PlaybackControls {
 
 function initialChannel(track: ProjectTrack): Channel {
   const { muted, solo, gain, pan, role, presetId } = track;
-  return { muted, solo, gain, pan, preset: defaultPreset(role, presetId) };
+  const kit = presetId === 'tr-808' ? 'TR-808' : presetId === 'tr-909' ? 'TR-909' : undefined;
+  return {
+    muted,
+    solo,
+    gain,
+    pan,
+    preset: defaultPreset(role, presetId),
+    kit,
+    automation: track.automation,
+  };
 }
 
 const acidControls = [
@@ -175,22 +187,6 @@ function Mixer({
               />
             </label>
             {track.channel !== 9 && (
-              <label>
-                {track.locked ? 'Sound · Locked' : 'Sound'}
-                <select
-                  disabled={track.locked}
-                  value={channel.preset}
-                  onChange={(e) => change(index, { preset: e.target.value as Preset })}
-                >
-                  {Object.entries(presets).map(([id, sound]) => (
-                    <option key={id} value={id}>
-                      {sound.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {track.channel !== 9 && (
               <SoundControls
                 channel={channel}
                 locked={track.locked}
@@ -211,43 +207,81 @@ export function Playback({
   song,
   tracks,
   controls,
+  edit,
+  loopBars,
+  playhead,
 }: {
   selected: Kit;
   setSelected: (kit: Kit) => void;
   song: CompiledArrangement;
   tracks: readonly ProjectTrack[];
   controls: Ref<PlaybackControls>;
+  edit: EditProject;
+  loopBars: { start: number; end: number };
+  playhead: (bar: number) => void;
 }) {
   const context = useRef<AudioContext | null>(null);
   const transport = useRef<Transport | null>(null);
   const generation = useRef(0);
   const [mode, setMode] = useState<'stopped' | 'playing' | 'paused'>('stopped');
   const [loop, setLoop] = useState(false);
-  const [bars, setBars] = useState(4);
   const [range, setRange] = useState({ start: 0, end: 0 });
   const [position, setPosition] = useState(0);
   const [cue, setCue] = useState<number>();
   const [error, setError] = useState('');
-  const [overrides, setOverrides] = useState(new Map<string, Channel>());
+  const [overrides, setOverrides] = useState(new Map<string, Partial<Channel>>());
+  const [automationTarget, setAutomationTarget] = useState('');
+  const [parameter, setParameter] = useState<AutomationParameter>('cutoff');
+  const [recording, setRecording] = useState<{
+    trackId: string;
+    parameter: AutomationParameter;
+    points: ReadonlyMap<number, number>;
+    value: number;
+  }>();
+  const armed =
+    tracks.find((track) => track.id === (recording?.trackId ?? automationTarget)) ?? tracks[0];
   const [master, setMaster] = useState(0.7);
 
-  const banks = useRef(new Map<Kit, Samples>());
+  const [banks, setBanks] = useState<ReadonlyMap<Kit, Samples>>(new Map());
   const [loading, setLoading] = useState(false);
 
   const bar = song.ppq * 4;
   const channels = useMemo(
-    () => tracks.map((track) => overrides.get(track.id) ?? initialChannel(track)),
-    [tracks, overrides],
+    () =>
+      tracks.map((track) => {
+        const current = { ...initialChannel(track), ...overrides.get(track.id) };
+        if (recording?.trackId === track.id && recording.points.size) {
+          const { parameter, points } = recording;
+          current.automation = {
+            ...track.automation,
+            [parameter]: mergeAutomation(track.automation?.[parameter] ?? [], points),
+          };
+        }
+        return current;
+      }),
+    [tracks, overrides, recording],
   );
-  const samples = banks.current.get(selected);
+  const samples = banks.get(selected);
   const mix: Mix = useMemo(
-    () => ({ channels, master, samples: samples ?? new Map() }),
-    [channels, master, samples],
+    () => ({ channels, master, samples: samples ?? new Map(), kits: banks }),
+    [channels, master, samples, banks],
   );
 
   useEffect(() => {
     transport.current?.update(mix, song);
   }, [mix, song, loading]);
+
+  useEffect(() => {
+    if (!loop || mode === 'stopped' || loading || !transport.current) return;
+    const start = (loopBars.start - 1) * bar;
+    const end = Math.min(loopBars.end * bar, song.duration);
+    try {
+      transport.current.changeLoopRange(start, end);
+      setRange({ start, end });
+    } catch {
+      setError('Too many notes in this loop. Choose a shorter range.');
+    }
+  }, [bar, loop, loopBars.start, loopBars.end, mode, loading, song.duration]);
 
   function audio() {
     context.current ??= new AudioContext();
@@ -261,7 +295,7 @@ export function Playback({
     setLoading(false);
     setMode('stopped');
     setPosition(tick);
-    setLoop(false);
+    playhead(Math.floor(tick / bar) + 1);
   }
 
   useEffect(() => {
@@ -286,7 +320,6 @@ export function Playback({
     if (loading) return;
     stop(start);
     const end = rangeEnd(start, length);
-    setLoop(repeat);
     setRange({ start, end });
     setError('');
     const request = generation.current;
@@ -296,13 +329,13 @@ export function Playback({
       setMode('playing');
       await clock.resume();
       if (request !== generation.current) return;
-      let buffers = mix.samples;
-      if (!samples && song.tracks.some((track) => track.channel === 9)) {
-        const decoded = await decodeKit(selected, clock);
-        if (request !== generation.current) return;
-        banks.current.set(selected, decoded);
-        buffers = decoded;
+      const loaded = new Map(banks);
+      if (repeat || song.tracks.some((track) => track.channel === 9)) {
+        const needed = (['TR-808', 'TR-909'] as const).filter((kit) => !loaded.has(kit));
+        await Promise.all(needed.map(async (kit) => loaded.set(kit, await decodeKit(kit, clock))));
       }
+      if (request !== generation.current) return;
+      if (loaded.size !== banks.size) setBanks(loaded);
       setLoading(false);
       clock.onstatechange = () => {
         if (request === generation.current && transport.current) {
@@ -313,8 +346,11 @@ export function Playback({
         clock,
         song,
         { start, end, loop: repeat },
-        { ...mix, samples: buffers },
-        (tick) => setPosition(Math.floor(tick / song.ppq) * song.ppq),
+        { ...mix, samples: loaded.get(selected) ?? mix.samples, kits: loaded },
+        (tick) => {
+          setPosition(Math.floor(tick / song.ppq) * song.ppq);
+          playhead(Math.floor(tick / bar) + 1);
+        },
         (message) => {
           stop();
           if (message) setError(message);
@@ -344,11 +380,17 @@ export function Playback({
     }
   }
 
-  useImperativeHandle(controls, () => ({ stop, preview: (tick) => void play(tick, 4) }));
+  useImperativeHandle(controls, () => ({
+    stop,
+    preview: (tick) => {
+      setLoop(false);
+      void play(tick, 4);
+    },
+  }));
 
   function change(index: number, patch: Partial<Channel>) {
     if (tracks[index].locked && (patch.preset || patch.acid || patch.arp)) return;
-    const channel = { ...channels[index], ...patch };
+    const channel = { ...overrides.get(tracks[index].id), ...patch };
     setOverrides(new Map(overrides).set(tracks[index].id, channel));
   }
 
@@ -362,9 +404,9 @@ export function Playback({
     const request = generation.current;
     try {
       setLoading(true);
-      const decoded = banks.current.get(kit) ?? (await decodeKit(kit, audio()));
+      const decoded = banks.get(kit) ?? (await decodeKit(kit, audio()));
       if (request !== generation.current) return;
-      banks.current.set(kit, decoded);
+      setBanks(new Map(banks).set(kit, decoded));
       setSelected(kit);
     } catch {
       if (request === generation.current) setError('Could not load ' + kit + '. Try again.');
@@ -373,66 +415,91 @@ export function Playback({
     }
   }
 
+  function saveRecording() {
+    if (!recording || !armed || armed.id !== recording.trackId || armed.locked) return;
+    if (
+      !recording.points.size ||
+      edit({
+        type: 'set-track-automation',
+        trackId: armed.id,
+        automation: {
+          ...armed.automation,
+          [recording.parameter]: mergeAutomation(
+            armed.automation?.[recording.parameter] ?? [],
+            recording.points,
+          ),
+        },
+      })
+    )
+      setRecording(undefined);
+  }
+  function recordValue(value: number) {
+    if (
+      !recording ||
+      !armed ||
+      armed.id !== recording.trackId ||
+      armed.locked ||
+      mode !== 'playing' ||
+      !transport.current
+    )
+      return;
+    const tick = Math.min(song.duration - 1, transport.current.position());
+    if (!recording.points.has(tick) && recording.points.size >= 4096) return;
+    setRecording({ ...recording, value, points: new Map(recording.points).set(tick, value) });
+  }
+
   const first = cue ?? 0;
   const active = mode !== 'stopped';
   const start = active ? range.start : first;
-  const end = active ? range.end : rangeEnd(first, bars);
+  const loopStart = (loopBars.start - 1) * bar;
+  const loopLength = loopBars.end - loopBars.start + 1;
+  const end = active ? range.end : loop ? rangeEnd(loopStart, loopLength) : song.duration;
   const barNumber = (tick: number) => Math.floor(tick / bar) + 1;
-  const canLoop = end - start >= song.ppq / 4;
 
   return (
     <div className="playback" role="group" aria-label="Playback">
       <div className={active ? 'transport live-transport' : 'transport'}>
-        {!active ? (
-          <>
-            <button
-              type="button"
-              className="button-primary"
-              disabled={loading || !canLoop}
-              onClick={() => void play(first, bars, true)}
-            >
-              Play loop
-            </button>
-            <button type="button" disabled={loading} onClick={() => void play(first, 0)}>
-              Play
-            </button>
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => void play(cue ?? song.sections[1]?.tick ?? 0, 4)}
-            >
-              Preview 4 bars
-            </button>
-          </>
-        ) : (
-          <>
-            <button
-              type="button"
-              className="button-primary"
-              disabled={loading}
-              onClick={() => void pauseOrResume()}
-            >
-              {mode === 'paused' ? 'Resume' : 'Pause'}
-            </button>
-            <button type="button" onClick={() => stop(first)}>
-              Stop
-            </button>
-            <button
-              type="button"
-              disabled={loading || !canLoop}
-              aria-pressed={loop}
-              onClick={() => {
-                transport.current?.setLoop(!loop);
-                setLoop(!loop);
-              }}
-            >
-              Loop
-            </button>
-          </>
+        <button
+          type="button"
+          className="button-primary"
+          disabled={loading || !tracks.length}
+          onClick={() =>
+            active
+              ? void pauseOrResume()
+              : void play(loop ? loopStart : first, loop ? loopLength : 0, loop)
+          }
+        >
+          {mode === 'stopped' ? 'Play' : mode === 'paused' ? 'Resume' : 'Pause'}
+        </button>
+        <button type="button" disabled={!active} onClick={() => stop(loop ? loopStart : first)}>
+          Stop
+        </button>
+        <button
+          type="button"
+          disabled={loading}
+          aria-pressed={loop}
+          onClick={() => {
+            if (active) transport.current?.setLoop(!loop);
+            setLoop(!loop);
+          }}
+        >
+          Loop
+        </button>
+        {!active && tracks.length > 0 && (
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => {
+              setLoop(false);
+              void play(cue ?? song.sections[1]?.tick ?? 0, 4);
+            }}
+          >
+            Preview 4 bars
+          </button>
         )}
         <div className="transport-range">
           <strong>
-            Bars {barNumber(start)}–{Math.ceil(end / bar)}
+            Bars {barNumber(!active && loop ? loopStart : start)}–{Math.ceil(end / bar)}
           </strong>
           {active && (
             <span>
@@ -454,22 +521,11 @@ export function Playback({
             onChange={(event) => {
               const tick = (event.target.valueAsNumber - 1) * bar;
               setCue(tick);
-              if (mode === 'playing')
-                void play(tick, loop ? bars : 0, loop && song.duration - tick >= song.ppq / 4);
+              setLoop(false);
+              if (mode === 'playing') void play(tick, 0);
               else stop(tick);
             }}
           />
-        </label>
-        <label>
-          Loop length
-          <select disabled={active} value={bars} onChange={(e) => setBars(Number(e.target.value))}>
-            {[1, 2, 4, 8, 16].map((n) => (
-              <option key={n} value={n}>
-                {n} {n === 1 ? 'bar' : 'bars'}
-              </option>
-            ))}
-            <option value="0">To end</option>
-          </select>
         </label>
         <label>
           Master · {Math.round(master * 100)}%
@@ -503,6 +559,110 @@ export function Playback({
         {loading && <span role="status">Loading audio…</span>}
       </div>
       <Mixer tracks={tracks} channels={channels} change={change} />
+      {armed && (
+        <details className="editor-panel automation-controls">
+          <summary>Track automation</summary>
+          <div className="fields">
+            <label>
+              Automation track
+              <select
+                disabled={!!recording}
+                value={armed.id}
+                onChange={(event) => setAutomationTarget(event.target.value)}
+              >
+                {tracks.map((track) => (
+                  <option key={track.id} value={track.id}>
+                    {track.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Parameter
+              <select
+                disabled={!!recording}
+                value={parameter}
+                onChange={(event) => setParameter(event.target.value as AutomationParameter)}
+              >
+                {AUTOMATION_PARAMETERS.map((name) => (
+                  <option key={name} value={name}>
+                    {name === 'cutoff'
+                      ? 'Filter cutoff'
+                      : name === 'resonance'
+                        ? 'Filter resonance'
+                        : 'Velocity scale'}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {recording ? (
+            <>
+              <label>
+                Record {parameter} · {Math.round(recording.value * 100)}%
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  disabled={
+                    mode !== 'playing' || loading || armed.locked || armed.id !== recording.trackId
+                  }
+                  value={recording.value}
+                  onChange={(event) => recordValue(event.target.valueAsNumber)}
+                />
+              </label>
+              <div className="editor-actions">
+                <button
+                  type="button"
+                  disabled={armed.locked || armed.id !== recording.trackId}
+                  onClick={saveRecording}
+                >
+                  Save recording
+                </button>
+                <button type="button" onClick={() => setRecording(undefined)}>
+                  Discard recording
+                </button>
+              </div>
+              <p role="status">{recording.points.size} points recorded</p>
+            </>
+          ) : (
+            <>
+              <div className="editor-actions">
+                <button
+                  type="button"
+                  disabled={mode !== 'playing' || loading || armed.locked}
+                  onClick={() => {
+                    const points = armed.automation?.[parameter] ?? [];
+                    const value = automationValue(
+                      points,
+                      transport.current?.position() ?? 0,
+                      parameter === 'cutoff' ? 1 : parameter === 'velocity' ? 0.5 : 0,
+                    );
+                    setRecording({ trackId: armed.id, parameter, points: new Map(), value });
+                  }}
+                >
+                  Record automation
+                </button>
+                <button
+                  type="button"
+                  disabled={armed.locked || !armed.automation?.[parameter]?.length}
+                  onClick={() =>
+                    edit({
+                      type: 'set-track-automation',
+                      trackId: armed.id,
+                      automation: { ...armed.automation, [parameter]: undefined },
+                    })
+                  }
+                >
+                  Clear lane
+                </button>
+              </div>
+              <p>{armed.automation?.[parameter]?.length ?? 0} points. Start playback to record.</p>
+            </>
+          )}
+        </details>
+      )}
     </div>
   );
 }

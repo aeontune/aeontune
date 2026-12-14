@@ -1,5 +1,13 @@
 import { validateProject } from './project.js';
-import type { Clip, HarmonyEvent, Pattern, Project, ProjectNote, ProjectTrack } from './project.js';
+import type {
+  TrackAutomation,
+  Clip,
+  HarmonyEvent,
+  Pattern,
+  Project,
+  ProjectNote,
+  ProjectTrack,
+} from './project.js';
 
 export type NoteFields = Pick<ProjectNote, 'pitch' | 'velocity' | 'startTick' | 'durationTicks'>;
 
@@ -16,6 +24,8 @@ export type ClipPlacement = Pick<
 
 export type ProjectChange =
   | { type: 'add-track'; track: ProjectTrack }
+  | { type: 'set-track-sound'; trackId: string; presetId: string }
+  | { type: 'set-track-automation'; trackId: string; automation: TrackAutomation }
   | { type: 'add-clip'; clip: Clip; pattern?: Pattern }
   | { type: 'update-clip'; clipId: string; placement: ClipPlacement }
   | { type: 'delete-clip'; clipId: string }
@@ -153,6 +163,22 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
   switch (edit.type) {
     case 'add-track':
       return validateProject({ ...revised, tracks: [...source.tracks, edit.track] });
+    case 'set-track-sound':
+    case 'set-track-automation':
+      requireEditableTrack(source, edit.trackId);
+      return validateProject({
+        ...revised,
+        tracks: source.tracks.map((track) =>
+          track.id !== edit.trackId
+            ? track
+            : {
+                ...track,
+                ...(edit.type === 'set-track-sound'
+                  ? { presetId: edit.presetId }
+                  : { automation: edit.automation }),
+              },
+        ),
+      });
     case 'add-clip':
       requireEditableTrack(source, edit.clip.trackId);
       if (edit.pattern && edit.clip.patternId !== edit.pattern.id) {

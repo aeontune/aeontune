@@ -1,3 +1,6 @@
+import { automationValue, nextAutomationPoint } from '../shared/automation.js';
+import type { AutomationPoint, TrackAutomation } from '../shared/project.js';
+import type { Kit } from './drum-kit.js';
 import { arpeggiate, defaultArpeggio, monophonic } from '../shared/articulation.js';
 import type { PlayedNote } from '../shared/articulation.js';
 import type { CompiledArrangement, ProjectTrack } from '../shared/project.js';
@@ -6,8 +9,14 @@ import type { Samples } from './drum-kit.js';
 import { drumVoice, makeNoise, presets, synthVoice } from './instruments.js';
 import type { Instrument } from './instruments.js';
 
-export type Channel = Pick<ProjectTrack, 'muted' | 'solo' | 'gain' | 'pan'> & Instrument;
-export type Mix = { channels: Channel[]; master: number; samples: Samples };
+export type Channel = Pick<ProjectTrack, 'muted' | 'solo' | 'gain' | 'pan'> &
+  Instrument & { kit?: Kit; automation?: TrackAutomation };
+export type Mix = {
+  channels: Channel[];
+  master: number;
+  samples: Samples;
+  kits?: ReadonlyMap<Kit, Samples>;
+};
 export type Range = { start: number; end: number; loop: boolean };
 
 export function channelLevel(channel: Channel, anySolo: boolean) {
@@ -53,15 +62,15 @@ export class Transport {
   private readonly noise: AudioBuffer;
   private events: Event[];
   private readonly secondsPerTick: number;
-  private readonly length: number;
-  private readonly anchor: number;
+  private length: number;
+  private anchor: number;
   private cursor = 0;
   private cycle = 0;
 
   constructor(
     private readonly context: AudioContext,
     private song: CompiledArrangement,
-    private readonly range: Range,
+    private range: Range,
     private mix: Mix,
     private readonly progress: (tick: number) => void,
     private readonly finished: (error?: string) => void,
@@ -98,9 +107,16 @@ export class Transport {
     const changed =
       song !== this.song ||
       mix.samples !== this.mix.samples ||
+      mix.kits !== this.mix.kits ||
       mix.channels.some((ch, index) => {
         const old = previous[index];
-        return ch.preset !== old?.preset || ch.arp !== old.arp || ch.acid !== old.acid;
+        return (
+          ch.preset !== old?.preset ||
+          ch.arp !== old.arp ||
+          ch.acid !== old.acid ||
+          ch.kit !== old.kit ||
+          ch.automation !== old.automation
+        );
       });
     this.song = song;
     this.mix = mix;
@@ -130,6 +146,35 @@ export class Transport {
       }
       this.refill(previous);
     }
+  }
+
+  changeLoopRange(start: number, end: number) {
+    if (start === this.range.start && end === this.range.end) return;
+    if (end - start < this.song.ppq / 4) return;
+    const position = this.position();
+    const now = this.context.currentTime;
+    const range = { start, end, loop: true };
+    this.events = playbackEvents(this.song, range, this.mix.channels);
+    this.range = range;
+    this.length = (end - start) * this.secondsPerTick;
+    this.lastCycle = Infinity;
+    // Keep the playhead inside the new range. Fade voices scheduled for the old range.
+    const next = position >= start && position < end ? position : start;
+    this.anchor = now + 0.025 - (next - start) * this.secondsPerTick;
+    this.cursor = 0;
+    this.cycle = 0;
+    this.from = now;
+    this.hat = undefined;
+    for (const [source, voice] of this.sources) {
+      if (voice.when > now || voice.end <= now) source.stop();
+      else {
+        voice.gain.cancelScheduledValues(now);
+        voice.gain.setTargetAtTime(0, now, 0.002);
+        source.stop(Math.min(voice.end, now + 0.012));
+      }
+    }
+    this.sources.clear();
+    this.pump();
   }
 
   setLoop(enabled: boolean) {
@@ -190,10 +235,12 @@ export class Transport {
 
   private schedule({ track, tick, note }: Event, when: number) {
     const drum = this.song.tracks[track].channel === 9;
-    const preset = this.mix.channels[track].preset;
+    const channel = this.mix.channels[track];
+    const { preset, automation } = channel;
+    const samples = (channel.kit && this.mix.kits?.get(channel.kit)) || this.mix.samples;
     const remaining = (this.range.end - tick) * this.secondsPerTick;
     const voice = drum
-      ? drumVoice(this.context, this.mix.samples, this.noise, note.pitch, when)
+      ? drumVoice(this.context, samples, this.noise, note.pitch, when)
       : synthVoice(
           this.context,
           this.mix.channels[track],
@@ -204,8 +251,12 @@ export class Transport {
     const { source, output, level } = voice;
     const duration = Math.min(remaining, voice.duration);
     const envelope = this.context.createGain();
-    const peak = (level * note.velocity) / 127;
-    const sampled = drum && this.mix.samples.has(note.pitch);
+    const velocity = Math.max(
+      1,
+      Math.min(127, note.velocity * 2 * automationValue(automation?.velocity ?? [], tick, 0.5)),
+    );
+    const peak = (level * velocity) / 127;
+    const sampled = drum && samples.has(note.pitch);
     const attack = Math.min(duration / 4, drum ? 0.001 : presets[preset].attack);
     envelope.gain.setValueAtTime(sampled ? peak : 0, when);
     envelope.gain.linearRampToValueAtTime(peak, when + attack);
@@ -213,7 +264,31 @@ export class Transport {
       envelope.gain.setValueAtTime(peak, when + duration - Math.min(duration / 3, 0.025));
     }
     envelope.gain.exponentialRampToValueAtTime(0.0001, when + duration);
-    output.connect(envelope).connect(this.buses[track].level);
+    if (automation?.cutoff?.length || automation?.resonance?.length) {
+      const filter = this.context.createBiquadFilter();
+      filter.type = 'lowpass';
+      const last = tick + duration / this.secondsPerTick;
+      this.scheduleAutomation(
+        filter.frequency,
+        automation.cutoff ?? [],
+        tick,
+        last,
+        when,
+        1,
+        (value) => Math.min(this.context.sampleRate * 0.45, 80 * 250 ** value),
+      );
+      this.scheduleAutomation(
+        filter.Q,
+        automation.resonance ?? [],
+        tick,
+        last,
+        when,
+        0,
+        (value) => value * 18,
+      );
+      output.connect(filter).connect(envelope);
+    } else output.connect(envelope);
+    envelope.connect(this.buses[track].level);
     if (drum && isHat(note.pitch)) {
       const previous = this.hat && this.sources.get(this.hat);
       if (previous && previous.end > when) this.hat?.stop(when);
@@ -232,6 +307,33 @@ export class Transport {
     };
     source.start(when);
     source.stop(when + duration);
+  }
+
+  private scheduleAutomation(
+    param: AudioParam,
+    points: readonly AutomationPoint[],
+    first: number,
+    last: number,
+    when: number,
+    fallback: number,
+    scale: (value: number) => number,
+  ) {
+    let index = nextAutomationPoint(points, first);
+    param.setValueAtTime(scale(automationValue(points, first, fallback)), when);
+    const ramp = (tick: number, value: number) =>
+      param.linearRampToValueAtTime(scale(value), when + (tick - first) * this.secondsPerTick);
+    if (index === 0 && points[0]?.tick <= last) {
+      param.setValueAtTime(
+        scale(points[0].value),
+        when + (points[0].tick - first) * this.secondsPerTick,
+      );
+      index++;
+    }
+    while (index < points.length && points[index].tick <= last) {
+      const point = points[index++];
+      ramp(point.tick, point.value);
+    }
+    if (index > 0 && index < points.length) ramp(last, automationValue(points, last, fallback));
   }
 
   position() {

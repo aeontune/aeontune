@@ -45,9 +45,10 @@ const savedDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', time
 
 export function Studio({ subject }: { subject?: string }) {
   const [brief, setBrief] = useState<Brief>(DEFAULT_BRIEF);
-  const [history, setHistory] = useState<ProjectHistory | null>(() =>
-    subject === undefined ? createProjectHistory(newProject(DEFAULT_BRIEF)) : null,
-  );
+  const [blankTitle, setBlankTitle] = useState('');
+  const [blankBpm, setBlankBpm] = useState(DEFAULT_BRIEF.bpm);
+  const [blankBars, setBlankBars] = useState(8);
+  const [history, setHistory] = useState<ProjectHistory | null>(null);
   const project = history?.current;
   const [opened, setOpened] = useState(0);
   const [editStatus, setEditStatus] = useState('');
@@ -65,6 +66,8 @@ export function Studio({ subject }: { subject?: string }) {
   }, [subject]);
   const song = useMemo(() => project && compileProject(project), [project]);
   const [status, setStatus] = useState('');
+  const [loopBars, setLoopBars] = useState({ start: 1, end: 4 });
+  const [playhead, setPlayhead] = useState(1);
   const [kit, setKit] = useState<Kit>('TR-808');
   const playback = useRef<PlaybackControls>(null);
 
@@ -101,6 +104,8 @@ export function Studio({ subject }: { subject?: string }) {
 
   function showProject(next: Project, json: string | null) {
     playback.current?.stop();
+    setLoopBars({ start: 1, end: Math.min(4, Math.ceil(next.durationTicks / (4 * next.ppq))) });
+    setPlayhead(1);
     setHistory(createProjectHistory(next));
     setOpened((value) => value + 1);
     setEditStatus('');
@@ -130,16 +135,22 @@ export function Studio({ subject }: { subject?: string }) {
 
   function generate(blank: boolean) {
     try {
-      const next = newProject(brief);
+      const next = newProject(
+        blank
+          ? { ...DEFAULT_BRIEF, title: blankTitle.trim() || 'Untitled project', bpm: blankBpm }
+          : brief,
+      );
       if (!confirmDiscard()) return;
       showProject(
         blank
           ? {
               ...next,
+              durationTicks: next.ppq * 4 * blankBars,
+              tracks: [],
               patterns: [],
               clips: [],
               harmony: [],
-              sections: next.sections.map((section) => ({ ...section, chordIds: [] })),
+              sections: [],
             }
           : next,
         null,
@@ -237,11 +248,145 @@ export function Studio({ subject }: { subject?: string }) {
     if (opened) projectHeading.current?.focus();
   }, [opened]);
 
+  const composeControls = (
+    <>
+      <div className="fields">
+        <label>
+          Title
+          <input
+            maxLength={100}
+            value={brief.title}
+            onChange={(e) => change('title', e.target.value)}
+          />
+        </label>
+        <label>
+          Genre
+          <select
+            value={brief.genre}
+            onChange={(e) => change('genre', e.target.value as Brief['genre'])}
+          >
+            {GENRES.map((g) => (
+              <option key={g}>{g}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          BPM
+          <input
+            type="number"
+            min={100}
+            max={160}
+            value={brief.bpm}
+            onChange={(e) => change('bpm', Number(e.target.value))}
+          />
+        </label>
+        <label>
+          Key
+          <select value={brief.root} onChange={(e) => change('root', Number(e.target.value))}>
+            {KEYS.map((k, i) => (
+              <option key={k} value={i}>
+                {k}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Mode
+          <select
+            value={brief.mode}
+            onChange={(e) => change('mode', e.target.value as Brief['mode'])}
+          >
+            <option>minor</option>
+            <option>major</option>
+          </select>
+        </label>
+        <label>
+          Bars per section
+          <select
+            value={brief.barsPerSection}
+            onChange={(e) =>
+              change('barsPerSection', Number(e.target.value) as Brief['barsPerSection'])
+            }
+          >
+            {[8, 16, 32].map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="editor-actions">
+        <button
+          type="button"
+          className="button-primary"
+          disabled={busy}
+          onClick={() => generate(false)}
+        >
+          Generate local
+        </button>
+      </div>
+    </>
+  );
+
   return (
     <div className="studio-layout">
       <div className="studio-tools">
-        <section className="project-files" aria-labelledby="project-files-heading">
-          <h2 id="project-files-heading">Project files</h2>
+        <div className="editor-actions studio-start">
+          <details className="editor-panel" open={!project}>
+            <summary>New blank project</summary>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                generate(true);
+              }}
+            >
+              <div className="fields blank-project-fields">
+                <label>
+                  Project name
+                  <input
+                    value={blankTitle}
+                    maxLength={100}
+                    placeholder="Untitled project"
+                    onChange={(event) => setBlankTitle(event.target.value)}
+                  />
+                </label>
+                <label>
+                  Tempo (BPM)
+                  <input
+                    type="number"
+                    value={blankBpm}
+                    min={100}
+                    max={160}
+                    required
+                    onChange={(event) => setBlankBpm(event.target.valueAsNumber)}
+                  />
+                </label>
+                <label>
+                  Length
+                  <select
+                    value={blankBars}
+                    onChange={(event) => setBlankBars(Number(event.target.value))}
+                  >
+                    {[8, 16, 32, 64, 128].map((bars) => (
+                      <option key={bars} value={bars}>
+                        {bars} bars
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <button type="submit" className="button-primary" disabled={busy}>
+                Create project
+              </button>
+            </form>
+          </details>
+          <details className="editor-panel">
+            <summary>Generate local arrangement</summary>
+            {composeControls}
+          </details>
+        </div>
+        {status && <p role="status">{status}</p>}
+        <details className="project-files editor-panel">
+          <summary>Project files</summary>
           <p>
             Projects are saved on this browser. Export JSON to keep a copy or move it to another
             device.
@@ -320,88 +465,7 @@ export function Studio({ subject }: { subject?: string }) {
           <p className="project-file-status" role="status">
             {fileStatus}
           </p>
-        </section>
-        <section>
-          <h2>Compose</h2>
-          <div className="fields">
-            <label>
-              Title
-              <input
-                maxLength={100}
-                value={brief.title}
-                onChange={(e) => change('title', e.target.value)}
-              />
-            </label>
-            <label>
-              Genre
-              <select
-                value={brief.genre}
-                onChange={(e) => change('genre', e.target.value as Brief['genre'])}
-              >
-                {GENRES.map((g) => (
-                  <option key={g}>{g}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              BPM
-              <input
-                type="number"
-                min={100}
-                max={160}
-                value={brief.bpm}
-                onChange={(e) => change('bpm', Number(e.target.value))}
-              />
-            </label>
-            <label>
-              Key
-              <select value={brief.root} onChange={(e) => change('root', Number(e.target.value))}>
-                {KEYS.map((k, i) => (
-                  <option key={k} value={i}>
-                    {k}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Mode
-              <select
-                value={brief.mode}
-                onChange={(e) => change('mode', e.target.value as Brief['mode'])}
-              >
-                <option>minor</option>
-                <option>major</option>
-              </select>
-            </label>
-            <label>
-              Bars per section
-              <select
-                value={brief.barsPerSection}
-                onChange={(e) =>
-                  change('barsPerSection', Number(e.target.value) as Brief['barsPerSection'])
-                }
-              >
-                {[8, 16, 32].map((n) => (
-                  <option key={n}>{n}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <div className="editor-actions">
-            <button
-              type="button"
-              className="button-primary"
-              disabled={busy}
-              onClick={() => generate(false)}
-            >
-              Generate offline
-            </button>
-            <button type="button" disabled={busy} onClick={() => generate(true)}>
-              Start blank project
-            </button>
-          </div>
-          <p role="status">{status}</p>
-        </section>
+        </details>
       </div>
       {project && song ? (
         <section className="studio-arrangement" aria-labelledby="project-heading">
@@ -432,16 +496,22 @@ export function Studio({ subject }: { subject?: string }) {
           <Playback
             selected={kit}
             setSelected={setKit}
-            key={opened}
+            key={`playback-${opened}`}
             controls={playback}
+            loopBars={loopBars}
+            playhead={setPlayhead}
+            edit={edit}
             song={song}
             tracks={project.tracks}
           />
           <ProjectEditor
             kit={kit}
-            key={opened}
+            key={`editor-${opened}`}
             project={project}
             edit={edit}
+            loopBars={loopBars}
+            setLoopBars={setLoopBars}
+            playhead={playhead}
             previewAt={(tick) => playback.current?.preview(tick)}
             undo={
               history?.past.length
@@ -462,7 +532,7 @@ export function Studio({ subject }: { subject?: string }) {
       ) : (
         <section className="studio-empty">
           <h2>Create or open a project</h2>
-          <p>Generate an arrangement, start from a blank project or open one from Project files.</p>
+          <p>Start from an empty timeline or generate a local arrangement.</p>
         </section>
       )}
     </div>
