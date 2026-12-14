@@ -4,6 +4,8 @@
 
 ### Studio
 
+- Drag-scroll the timeline and full pattern grids. Move and resize notes directly, toggle mono slides and accents, and open clip actions from the context menu. Resize sections from their right edge.
+
 - Play the song or loop from separate controls. Move the end and loop markers on the timeline and add or edit section markers above the ruler.
 - Show notes inside colored clips, resize and duplicate clips on the timeline, and choose a note editor per track. Generate one drum-machine track and audition pitches on the piano keys.
 

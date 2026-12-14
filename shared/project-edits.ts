@@ -11,7 +11,10 @@ import type {
   ProjectTrack,
 } from './project.js';
 
-export type NoteFields = Pick<ProjectNote, 'pitch' | 'velocity' | 'startTick' | 'durationTicks'>;
+export type NoteFields = Pick<
+  ProjectNote,
+  'pitch' | 'velocity' | 'startTick' | 'durationTicks' | 'slide' | 'accent'
+>;
 
 export type NoteChange =
   | { type: 'add'; id: string; fields: NoteFields }
@@ -31,6 +34,7 @@ export type ProjectChange =
   | { type: 'set-song-end'; tick: number }
   | { type: 'set-section-marker'; id: string; label: string; tick: number }
   | { type: 'remove-section-marker'; id: string }
+  | { type: 'resize-section'; id: string; durationTicks: number }
   | { type: 'resize-clip'; clipId: string; durationTicks: number }
   | { type: 'duplicate-clip'; clipId: string; startTick: number }
   | { type: 'set-track-sound'; trackId: string; presetId: string }
@@ -167,7 +171,10 @@ function editHarmony(
 function markerSections(project: Project, markers: readonly ProjectSection[], end: number) {
   const ordered = [...markers].sort((a, b) => a.startTick - b.startTick);
   return ordered.map((marker, index) => {
-    const next = ordered[index + 1]?.startTick ?? end;
+    const boundary = ordered[index + 1]?.startTick ?? end;
+    const next = marker.manualDuration
+      ? Math.min(boundary, marker.startTick + marker.durationTicks)
+      : boundary;
     return {
       ...marker,
       durationTicks: next - marker.startTick,
@@ -303,13 +310,26 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
         id: edit.id,
         label: edit.label,
         startTick: edit.tick,
-        durationTicks: 1,
+        durationTicks: current?.durationTicks ?? 1,
         chordIds: [],
       };
       const markers = [...source.sections.filter((item) => item.id !== edit.id), marker];
       return validateProject({
         ...revised,
         sections: markerSections(source, markers, source.durationTicks),
+      });
+    }
+    case 'resize-section': {
+      if (!source.sections.some((section) => section.id === edit.id))
+        throw new Error('Unknown section');
+      const changed = source.sections.map((section) =>
+        section.id === edit.id
+          ? { ...section, manualDuration: true, durationTicks: edit.durationTicks }
+          : section,
+      );
+      return validateProject({
+        ...revised,
+        sections: markerSections(source, changed, source.durationTicks),
       });
     }
     case 'remove-section-marker':
@@ -436,6 +456,8 @@ function editNotes(source: Project, edit: Extract<ProjectChange, { type: 'edit-n
         velocity = note.velocity,
         startTick = note.startTick,
         durationTicks = note.durationTicks,
+        slide = note.slide,
+        accent = note.accent,
       } = change.fields;
       notes.set(note.id, {
         ...note,
@@ -443,6 +465,8 @@ function editNotes(source: Project, edit: Extract<ProjectChange, { type: 'edit-n
         velocity,
         startTick,
         durationTicks,
+        ...(slide === undefined ? {} : { slide }),
+        ...(accent === undefined ? {} : { accent }),
         origin: generator ? 'generated' : 'user',
       });
     } else {

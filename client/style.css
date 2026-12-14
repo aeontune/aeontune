@@ -1663,3 +1663,197 @@ a {
   color: #fff;
   border-inline-end: 12px solid #cdd1dd;
 }
+
+.timeline-scroll,
+.note-roll-scroll {
+  overflow: auto;
+  overscroll-behavior-inline: contain;
+  isolation: isolate;
+  user-select: none;
+}
+.timeline-scroll .lane-label {
+  z-index: 6;
+}
+.timeline-scroll .lane-clip,
+.timeline-scroll .lane-clips,
+.timeline-scroll .lane-ruler,
+.note-roll .roll-surface,
+.note-roll .roll-ruler {
+  cursor: grab;
+}
+[data-panning='true'],
+[data-panning='true'] * {
+  cursor: grabbing !important;
+}
+.timeline-scroll .clip-touch-move {
+  display: block;
+}
+.timeline-scroll .pattern-art {
+  inset-inline-start: 19px;
+}
+.section-span {
+  position: absolute;
+  height: 32px;
+  top: 3px;
+  min-width: 24px;
+  background: var(--lavender);
+  border-radius: 4px;
+}
+.section-span > button {
+  position: absolute;
+  inset-block: 0;
+  top: 0;
+  min-height: 0;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.section-span .section-marker {
+  inset-inline: 0;
+  width: 100%;
+  padding-right: 22px;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+.section-span .section-resize {
+  z-index: 2;
+  right: 0;
+  width: 20px;
+  padding: 0;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.clip-context-menu {
+  position: fixed;
+  z-index: 30;
+  display: grid;
+  width: 210px;
+  gap: 4px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--control);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px #20253833;
+}
+.clip-context-menu button {
+  text-align: left;
+}
+.note-roll-scroll {
+  max-height: min(57vh, 550px);
+  min-height: 160px;
+}
+.note-roll {
+  --piano-keys: 112px;
+  display: grid;
+  grid-template-columns: var(--piano-keys) var(--roll-width);
+  grid-template-rows: 29px auto;
+  width: max-content;
+}
+.roll-corner,
+.roll-ruler {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--ruler);
+  border-bottom: 1px solid var(--control);
+}
+.roll-corner {
+  left: 0;
+  z-index: 7;
+  padding: 5px 8px;
+  font-size: 13px;
+}
+.roll-ruler span {
+  position: absolute;
+  top: 4px;
+  padding-inline: 4px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.roll-keys {
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  display: grid;
+  grid-auto-rows: var(--row-size);
+  background: var(--ruler);
+  border-right: 1px solid var(--control);
+}
+.roll-keys > * {
+  display: flex;
+  align-items: center;
+  min-height: 0;
+  padding: 1px 5px;
+  border: 0;
+  border-bottom: 1px solid var(--grid);
+  border-radius: 0;
+  font-size: 13px;
+}
+.roll-keys .piano-key {
+  background: white;
+  color: #181c29;
+}
+.roll-keys .piano-key[data-black='true'] {
+  background: #343749;
+  color: white;
+  border-inline-end: 14px solid #cdd1dd;
+}
+.roll-surface {
+  position: relative;
+  background:
+    repeating-linear-gradient(
+      to right,
+      #52638055 0 1px,
+      transparent 1px calc(var(--step-width) * 4)
+    ),
+    repeating-linear-gradient(to right, var(--grid) 0 1px, transparent 1px var(--step-width)),
+    repeating-linear-gradient(to bottom, var(--grid) 0 1px, transparent 1px var(--row-size)),
+    var(--inset);
+}
+.roll-cursor {
+  display: none;
+  position: absolute;
+  height: var(--row-size);
+  border: 2px dashed var(--focus);
+  pointer-events: none;
+}
+.roll-surface:focus-visible .roll-cursor {
+  display: block;
+}
+.roll-note {
+  position: absolute;
+  display: flex;
+  min-width: 7px;
+  height: calc(var(--row-size) - 4px);
+  touch-action: none;
+}
+.roll-note > button {
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  line-height: 1;
+  background: var(--teal);
+}
+.roll-note .roll-note-body {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 4px 0 0 4px;
+  border-right: 0;
+  cursor: move;
+}
+.roll-note[data-accent='true'] .roll-note-body {
+  background: #f4cb9c;
+}
+.roll-note[data-slide='true'] .roll-note-body {
+  box-shadow: inset 0 -3px var(--focus);
+}
+.roll-note .roll-note-resize {
+  flex: 0 0 min(8px, 42%);
+  border-radius: 0 4px 4px 0;
+  cursor: ew-resize;
+  background: #5da497;
+}
+.roll-help {
+  font-size: 14px;
+}

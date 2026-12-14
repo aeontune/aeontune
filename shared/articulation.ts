@@ -24,8 +24,9 @@ export function* monophonic(notes: readonly Note[], end: number): Generator<Play
     }
     const current: PlayedNote = { ...note };
     if (previous) {
-      if (previous.tick + previous.duration > note.tick) {
-        previous.duration = note.tick - previous.tick;
+      const release = previous.tick + previous.duration;
+      if (release > note.tick) previous.duration = note.tick - previous.tick;
+      if (release > note.tick || (previous.slide && release === note.tick)) {
         current.slideFrom = previous.pitch;
       }
       yield previous;

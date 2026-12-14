@@ -1,5 +1,5 @@
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, DragEvent, FormEvent, PointerEvent } from 'react';
+import type { CSSProperties, FormEvent, PointerEvent } from 'react';
 import type {
   Clip,
   Pattern,
@@ -11,6 +11,7 @@ import type {
 import { barPosition, editorId } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
 import { defaultPreset, presets } from './instruments.js';
+import { useDragScroll } from './drag-scroll.js';
 import type { TimelineAudio } from './playback.js';
 
 const BAR_WIDTH = 64;
@@ -105,8 +106,6 @@ const PatternArtwork = memo(function PatternArtwork({
   );
 });
 
-const clipDragType = 'application/x-aeontune-clip';
-
 interface LoopControls {
   loopBars: { start: number; end: number };
   setLoopBars: (range: { start: number; end: number }) => void;
@@ -148,6 +147,50 @@ function Timeline({
   const [expanded, setExpanded] = useState(new Set<string>());
   const [viewport, setViewport] = useState({ start: 0, end: 24 });
   const region = useRef<HTMLDivElement>(null);
+  const panning = useDragScroll(
+    (target) =>
+      !target.closest(
+        '.lane-label, .timeline-marker, .section-marker, .section-resize, .clip-resize, .clip-touch-move',
+      ),
+    'x',
+  );
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number }>();
+  const menuRef = useRef<HTMLDivElement>(null);
+  const hold = useRef<{ timer: number; x: number; y: number } | undefined>(undefined);
+  const suppressClipClick = useRef(-Infinity);
+  const [sectionPreview, setSectionPreview] = useState<{ id: string; durationTicks: number }>();
+  const moveStart = useRef<{ x: number; y: number; offset: number } | undefined>(undefined);
+
+  function cancelHold() {
+    if (hold.current) window.clearTimeout(hold.current.timer);
+    hold.current = undefined;
+  }
+
+  useEffect(() => () => cancelHold(), []);
+  useEffect(() => {
+    if (!menu) return;
+    menuRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+    const outside = (event: globalThis.PointerEvent) => {
+      if (event.target instanceof Node && !menuRef.current?.contains(event.target))
+        setMenu(undefined);
+    };
+    const close = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') setMenu(undefined);
+    };
+    window.addEventListener('pointerdown', outside, true);
+    window.addEventListener('keydown', close);
+    return () => {
+      window.removeEventListener('pointerdown', outside, true);
+      window.removeEventListener('keydown', close);
+    };
+  }, [menu]);
+  function showMenu(id: string, x: number, y: number) {
+    setMenu({
+      id,
+      x: Math.max(4, Math.min(x, innerWidth - 220)),
+      y: Math.max(4, Math.min(y, innerHeight - 115)),
+    });
+  }
   const bar = project.ppq * 4;
   const barCount = Math.ceil(project.durationTicks / bar);
   const songEnd = Math.ceil((project.songEndTick ?? project.durationTicks) / bar);
@@ -313,19 +356,7 @@ function Timeline({
       openNotes(clip.id, destination);
     }
   }
-  function drop(event: DragEvent<HTMLDivElement>, track: ProjectTrack) {
-    event.preventDefault();
-    setDropTarget(undefined);
-    const clip = project.clips.find(({ id }) => id === event.dataTransfer.getData(clipDragType));
-    if (!clip) return;
-    const bounds = event.currentTarget.getBoundingClientRect();
-    const column = Math.max(
-      0,
-      Math.min(barCount - 1, Math.floor((event.clientX - bounds.left) / BAR_WIDTH)),
-    );
-    moveClip(clip, track, column * bar);
-  }
-  const picked = project.clips.find((item) => item.id === clipId);
+  const picked = project.clips.find((item) => item.id === menu?.id);
   let duplicateAt = picked ? picked.startTick + picked.durationTicks : 0;
   if (picked) {
     for (const item of [...(lanes.get(picked.trackId) ?? [])].sort(
@@ -406,6 +437,7 @@ function Timeline({
         tabIndex={0}
         role="region"
         aria-label="Arrangement timeline"
+        {...panning}
         onKeyDown={(event) => {
           if (event.target !== event.currentTarget) return;
           const viewport = event.currentTarget;
@@ -446,30 +478,82 @@ function Timeline({
               </button>
             </div>
             <div className="section-marker-lane">
-              {project.sections
-                .filter(
-                  (item) =>
-                    Math.floor(item.startTick / bar) >= viewport.start - 2 &&
-                    Math.floor(item.startTick / bar) < viewport.end,
-                )
-                .map((item) => (
-                  <button
-                    type="button"
-                    className="section-marker"
+              {project.sections.filter(inView).map((item) => {
+                const next = Math.min(
+                  project.durationTicks,
+                  ...project.sections
+                    .filter((section) => section.startTick > item.startTick)
+                    .map((section) => section.startTick),
+                );
+                const limit = next - item.startTick;
+                const change = (durationTicks: number) => {
+                  const duration = Math.max(Math.min(bar, limit), Math.min(limit, durationTicks));
+                  if (duration !== item.durationTicks)
+                    edit({ type: 'resize-section', id: item.id, durationTicks: duration });
+                };
+                const current =
+                  sectionPreview?.id === item.id
+                    ? sectionPreview.durationTicks
+                    : item.durationTicks;
+                function atPointer(event: PointerEvent<HTMLButtonElement>) {
+                  const lane = event.currentTarget.closest('.section-marker-lane');
+                  const x = event.clientX - (lane?.getBoundingClientRect().left ?? 0);
+                  return Math.max(
+                    Math.min(bar, limit),
+                    Math.min(limit, Math.round(x / BAR_WIDTH) * bar - item.startTick),
+                  );
+                }
+                return (
+                  <div
                     key={item.id}
-                    style={{ left: (item.startTick / bar) * BAR_WIDTH }}
-                    onClick={() =>
-                      setMarker({
-                        id: item.id,
-                        label: item.label,
-                        tick: item.startTick,
-                        existing: true,
-                      })
-                    }
+                    className="section-span"
+                    style={{
+                      left: (item.startTick / bar) * BAR_WIDTH,
+                      width: (current / bar) * BAR_WIDTH,
+                    }}
                   >
-                    {item.label}
-                  </button>
-                ))}
+                    <button
+                      type="button"
+                      className="section-marker"
+                      title={item.label}
+                      onClick={() =>
+                        setMarker({
+                          id: item.id,
+                          label: item.label,
+                          tick: item.startTick,
+                          existing: true,
+                        })
+                      }
+                    >
+                      {item.label}
+                    </button>
+                    <button
+                      type="button"
+                      className="section-resize"
+                      aria-label={`Resize section ${item.label}`}
+                      onPointerDown={(event) =>
+                        event.currentTarget.setPointerCapture(event.pointerId)
+                      }
+                      onPointerMove={(event) => {
+                        if (event.currentTarget.hasPointerCapture(event.pointerId))
+                          setSectionPreview({ id: item.id, durationTicks: atPointer(event) });
+                      }}
+                      onPointerUp={(event) => {
+                        if (sectionPreview?.id === item.id) change(atPointer(event));
+                        setSectionPreview(undefined);
+                      }}
+                      onPointerCancel={() => setSectionPreview(undefined)}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+                        event.preventDefault();
+                        change(item.durationTicks + (event.key === 'ArrowRight' ? bar : -bar));
+                      }}
+                    >
+                      ⋮
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           </div>
           <div className="lane-row end-marker-row">
@@ -616,14 +700,6 @@ function Timeline({
                           className="lane-clips timeline-track"
                           data-track-id={track.id}
                           data-drop={dropTarget === track.id}
-                          onDragOver={(event) => {
-                            if (!track.locked && event.dataTransfer.types.includes(clipDragType)) {
-                              event.preventDefault();
-                              event.dataTransfer.dropEffect = 'move';
-                              setDropTarget(track.id);
-                            }
-                          }}
-                          onDrop={(event) => drop(event, track)}
                         >
                           <div className="timeline-slots">
                             {columns.map((column) => {
@@ -691,14 +767,57 @@ function Timeline({
                                       className="lane-clip"
                                       aria-pressed={clipId === item.id}
                                       aria-label={`Select ${track.name} clip at ${barPosition(item.startTick, project.ppq)}`}
-                                      draggable={!readonly}
-                                      onDragStart={(event) => {
-                                        event.dataTransfer.effectAllowed = 'move';
-                                        event.dataTransfer.setData(clipDragType, item.id);
+                                      onClick={() => {
+                                        if (performance.now() - suppressClipClick.current > 400)
+                                          openNotes(item.id, track);
                                       }}
-                                      onDragEnd={() => setDropTarget(undefined)}
-                                      onClick={() => openNotes(item.id, track)}
+                                      onContextMenu={(event) => {
+                                        event.preventDefault();
+                                        cancelHold();
+                                        const bounds = event.currentTarget.getBoundingClientRect();
+                                        showMenu(
+                                          item.id,
+                                          event.clientX || bounds.left,
+                                          event.clientY || bounds.bottom,
+                                        );
+                                      }}
+                                      onPointerDown={(event) => {
+                                        if (event.pointerType !== 'touch') return;
+                                        const { clientX: x, clientY: y } = event;
+                                        cancelHold();
+                                        hold.current = {
+                                          x,
+                                          y,
+                                          timer: window.setTimeout(() => {
+                                            suppressClipClick.current = performance.now();
+                                            showMenu(item.id, x, y);
+                                            hold.current = undefined;
+                                          }, 500),
+                                        };
+                                      }}
+                                      onPointerMove={(event) => {
+                                        if (
+                                          hold.current &&
+                                          Math.hypot(
+                                            event.clientX - hold.current.x,
+                                            event.clientY - hold.current.y,
+                                          ) > 6
+                                        )
+                                          cancelHold();
+                                      }}
+                                      onPointerUp={cancelHold}
+                                      onPointerCancel={cancelHold}
                                       onKeyDown={(event) => {
+                                        if (
+                                          (event.shiftKey && event.key === 'F10') ||
+                                          event.key === 'ContextMenu'
+                                        ) {
+                                          event.preventDefault();
+                                          const bounds =
+                                            event.currentTarget.getBoundingClientRect();
+                                          showMenu(item.id, bounds.left, bounds.bottom);
+                                          return;
+                                        }
                                         if (!event.altKey || readonly) return;
                                         const direction =
                                           event.key === 'ArrowLeft' || event.key === 'ArrowUp'
@@ -746,11 +865,25 @@ function Timeline({
                                       disabled={readonly}
                                       className="clip-touch-move"
                                       aria-label={`Drag ${track.name} clip`}
-                                      onPointerDown={(event) =>
-                                        event.currentTarget.setPointerCapture(event.pointerId)
-                                      }
+                                      onPointerDown={(event) => {
+                                        if (event.button !== 0) return;
+                                        const lane = event.currentTarget.closest('.timeline-track');
+                                        if (!lane) return;
+                                        moveStart.current = {
+                                          x: event.clientX,
+                                          y: event.clientY,
+                                          offset:
+                                            event.clientX -
+                                            lane.getBoundingClientRect().left -
+                                            (item.startTick / bar) * BAR_WIDTH,
+                                        };
+                                        event.currentTarget.setPointerCapture(event.pointerId);
+                                      }}
                                       onPointerMove={(event) => {
-                                        if (!event.currentTarget.hasPointerCapture(event.pointerId))
+                                        if (
+                                          !moveStart.current ||
+                                          !event.currentTarget.hasPointerCapture(event.pointerId)
+                                        )
                                           return;
                                         const lane = document
                                           .elementFromPoint(event.clientX, event.clientY)
@@ -758,6 +891,17 @@ function Timeline({
                                         setDropTarget(lane?.dataset.trackId);
                                       }}
                                       onPointerUp={(event) => {
+                                        const start = moveStart.current;
+                                        moveStart.current = undefined;
+                                        setDropTarget(undefined);
+                                        if (
+                                          !start ||
+                                          Math.hypot(
+                                            event.clientX - start.x,
+                                            event.clientY - start.y,
+                                          ) < 5
+                                        )
+                                          return;
                                         const lane = document
                                           .elementFromPoint(event.clientX, event.clientY)
                                           ?.closest<HTMLElement>('.timeline-track');
@@ -769,13 +913,19 @@ function Timeline({
                                             item,
                                             target,
                                             Math.floor(
-                                              (event.clientX - lane.getBoundingClientRect().left) /
-                                                BAR_WIDTH,
+                                              (event.clientX -
+                                                lane.getBoundingClientRect().left -
+                                                start.offset) /
+                                                BAR_WIDTH +
+                                                0.5,
                                             ) * bar,
                                           );
                                         setDropTarget(undefined);
                                       }}
-                                      onPointerCancel={() => setDropTarget(undefined)}
+                                      onPointerCancel={() => {
+                                        moveStart.current = undefined;
+                                        setDropTarget(undefined);
+                                      }}
                                     >
                                       ⠿
                                     </button>
@@ -821,9 +971,7 @@ function Timeline({
                             </div>
                           ))}
                           {visible.length > VISIBLE_CLIP_LIMIT && (
-                            <span className="lane-overflow">
-                              Use the clip selector to reach additional overlapping clips.
-                            </span>
+                            <span className="lane-overflow">More clips overlap in this range.</span>
                           )}
                         </div>
                       </div>
@@ -840,15 +988,19 @@ function Timeline({
             ))}
         </div>
       </div>
-      {picked && pickedTrack && !pickedTrack.locked && (
-        <div className="editor-actions clip-actions">
-          <strong>
-            {pickedTrack.name} · {barPosition(picked.startTick, project.ppq)}
-          </strong>
+      {menu && picked && pickedTrack && (
+        <div
+          ref={menuRef}
+          role="dialog"
+          aria-label="Clip actions"
+          className="clip-context-menu"
+          style={{ left: menu.x, top: menu.y }}
+        >
           <button
             type="button"
-            disabled={duplicateAt + picked.durationTicks > project.durationTicks}
-            title="Duplicate into the first available space after this clip"
+            disabled={
+              pickedTrack.locked || duplicateAt + picked.durationTicks > project.durationTicks
+            }
             onClick={() => {
               const next = edit({
                 type: 'duplicate-clip',
@@ -857,20 +1009,24 @@ function Timeline({
               });
               const created = next?.clips.at(-1);
               if (created) select(created.id, created.trackId);
+              setMenu(undefined);
             }}
           >
             Duplicate pattern
           </button>
           <button
             type="button"
+            disabled={pickedTrack.locked}
             onClick={() => {
               if (
                 window.confirm(
                   'Remove this clip from the timeline? Its pattern stays available.',
                 ) &&
-                edit({ type: 'delete-clip', clipId: picked.id })
+                edit({ type: 'delete-clip', clipId: picked.id }) &&
+                picked.id === clipId
               )
                 select(undefined, picked.trackId);
+              setMenu(undefined);
             }}
           >
             Remove clip

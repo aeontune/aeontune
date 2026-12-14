@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react';
 import { ArrangementEditor, trackEditor } from './arrangement-editor.js';
 import { ChordEditor } from './chord-editor.js';
-import { barPosition } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
 import { DrumSequencer, MonoSequencer, PianoRoll } from './note-editors.js';
 import type { TimelineAudio } from './playback.js';
@@ -34,10 +33,7 @@ export function ProjectEditor({
   const [clipId, setClipId] = useState<string>();
   const selectedClip = project.clips.find(({ id }) => id === clipId);
   const track = project.tracks.find(({ id }) => id === (selectedClip?.trackId ?? trackId));
-  const clips = project.clips
-    .filter((item) => item.trackId === track?.id)
-    .sort((a, b) => a.startTick - b.startTick);
-  const clip = selectedClip ?? clips[0];
+  const clip = selectedClip;
   const pattern = project.patterns.find(({ id }) => id === clip?.patternId);
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -91,22 +87,6 @@ export function ProjectEditor({
                   ? 'Chords'
                   : 'Piano roll'}
           </h3>
-          {clips.length > 1 && (
-            <label>
-              Clip
-              <select
-                value={clip?.id ?? ''}
-                onChange={(event) => select(event.target.value, track.id)}
-              >
-                {clips.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {barPosition(item.startTick, project.ppq)} ·{' '}
-                    {Number((item.durationTicks / project.ppq).toFixed(2))} beats
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
           {editor === 'chords' ? (
             <ChordEditor
               project={project}

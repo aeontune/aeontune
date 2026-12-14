@@ -8,6 +8,8 @@ export interface ProjectNote {
   readonly id: string;
   readonly pitch: number;
   readonly velocity: number;
+  readonly slide?: boolean;
+  readonly accent?: boolean;
   readonly startTick: number;
   readonly durationTicks: number;
   readonly origin: 'user' | 'generated';
@@ -64,6 +66,7 @@ const SECTION_ROLES = ['intro', 'a', 'b', 'c', 'breakdown', 'build', 'drop', 'ou
 export interface ProjectSection {
   readonly id: string;
   readonly label: string;
+  readonly manualDuration?: boolean;
   readonly role: (typeof SECTION_ROLES)[number];
   readonly startTick: number;
   readonly durationTicks: number;
@@ -115,6 +118,7 @@ export interface CompiledArrangement {
       duration: number;
       velocity: number;
       slideFrom?: number;
+      slide?: boolean;
     }[];
   }[];
 }
@@ -254,6 +258,8 @@ export function validateProject(value: unknown): Project {
           ...span(note, lengthTicks, 'note'),
           pitch: int(note.pitch, 0, 127, 'note pitch'),
           velocity: int(note.velocity, 1, 127, 'note velocity'),
+          ...(note.slide === undefined ? {} : { slide: boolean(note.slide, 'note slide') }),
+          ...(note.accent === undefined ? {} : { accent: boolean(note.accent, 'note accent') }),
           origin: option(note.origin, ['user', 'generated'] as const, 'note origin'),
           locked: boolean(note.locked, 'note lock'),
         };
@@ -317,6 +323,9 @@ export function validateProject(value: unknown): Project {
     return {
       id: entityId(section.id),
       label: text(section.label, 'section label'),
+      ...(section.manualDuration === undefined
+        ? {}
+        : { manualDuration: boolean(section.manualDuration, 'section duration mode') }),
       role: option(section.role, SECTION_ROLES, 'section role'),
       ...placement,
       energy: number(section.energy, 0, 1, 'section energy'),
@@ -392,7 +401,8 @@ export function compileProject(project: Project): CompiledArrangement {
           tick: clip.startTick + relative,
           duration: Math.min(note.durationTicks, clipEnd - clip.startTick - relative),
           pitch: note.pitch + clip.transpose,
-          velocity: note.velocity,
+          velocity: note.accent ? Math.max(115, note.velocity) : note.velocity,
+          ...(note.slide ? { slide: true } : {}),
         });
       }
     }

@@ -42,11 +42,11 @@ Open **Mixer** for vertical volume faders, pan, mute and solo. These controls ap
 
 ## Manual editing
 
-- Choose **Start blank project** to write from scratch or **Generate offline** to start with an arrangement.
-- Select a clip in the timeline or the clip selector. Drag its right edge to resize it by bars. Shortening a clip asks for confirmation before removing or shortening notes. **Duplicate pattern** places an independent copy in the first available gap after the clip. Removing a clip keeps its pattern available. Use **Add a track** for a new MIDI lane.
-- Select a piano pattern in the timeline or use **Piano roll** to edit the selected clip. The grid opens at the pattern’s first note. Select a different pattern bar or octave to edit another part. Click or tap an empty step to draw a note and a filled step to select it. Arrow keys move between steps and Enter or Space activates a step. Use the note form for pitch, position, length and velocity. Enter positions as bar.beat, for example `2.3` for the third beat of the second bar. **Use exact ticks** switches to tick values. The nudge buttons move or resize the selected note by a sixteenth. Click a filled step again to cycle through notes starting at the same pitch and step.
-- In **Drum sequencer**, select a MIDI channel 10 track and open or create a clip to toggle sixteenth-note hits. The editor, track and clip selectors stay in view. On a small screen, use **Beat 1** through **Beat 4** to move horizontally in either note grid. Use Piano roll to edit off-grid hits. **Chords** shows the song’s progression. If a clip is selected, the editor highlights chords that overlap the clip. **Write chord to clip** adds a supported triad to the chosen melodic clip. Use **Preview from chord** to hear the result in context.
-- **Undo** and **Redo** cover edits to the open project. Editing notes in a shared pattern copies that pattern for the selected clip. Locks protect material against placement and note edits. Save the project in this browser or export the edited notes as MIDI.
+Drag the timeline to scroll it with the mouse or swipe it on touch. The track and section labels stay pinned. Click a clip to open its pattern. Drag the left grip to move it and the right edge to resize it. Right-click a clip, long-press it on touch, or use Shift+F10 to open **Duplicate pattern** and **Remove clip**. A shortened clip asks for confirmation before removing or shortening notes. Drag the right edge of a section marker to change its duration.
+
+The pattern editor shows the full pattern and pitch range in one scrollable grid. Drag the background horizontally or vertically, or swipe on touch. Click an empty cell to add a note. In the piano and drum editors, clicking a note again removes it. In the mono sequencer, successive clicks add a note, mark a slide to the next connected note, then remove it. Right-click a note to toggle accent or press A on a focused note. Drag a note to move it and pull its right edge to resize. In the grid, use the arrows to move the editing cursor and Enter or Space to edit the current cell. Use the piano keys to audition notes.
+
+Undo and redo apply to changes in the open project. Editing one placement of a shared pattern creates an independent copy.
 
 ## Planned studio features
 

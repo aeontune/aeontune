@@ -84,25 +84,22 @@ export function synthVoice(
   const source = context.createOscillator();
   source.type = sound.wave;
   const target = frequency(note.pitch);
+  const slideSeconds = preset === 'acid' ? acid.slide / 1000 : 0.065;
+  if (note.slideFrom !== undefined && slideSeconds > 0) {
+    source.frequency.setValueAtTime(frequency(note.slideFrom), when);
+    source.frequency.exponentialRampToValueAtTime(target, when + Math.min(duration, slideSeconds));
+  } else source.frequency.setValueAtTime(target, when);
   const filter = context.createBiquadFilter();
   filter.type = 'lowpass';
   let level: number = sound.level;
   if (preset === 'acid') {
     const emphasis = ((acid.accent / 100) * Math.max(0, note.velocity - 80)) / 47;
-    if (note.slideFrom !== undefined && acid.slide > 0) {
-      source.frequency.setValueAtTime(frequency(note.slideFrom), when);
-      source.frequency.exponentialRampToValueAtTime(
-        target,
-        when + Math.min(duration, acid.slide / 1000),
-      );
-    } else source.frequency.setValueAtTime(target, when);
     filter.Q.value = acid.resonance;
     const peak = Math.min(context.sampleRate * 0.45, acid.cutoff * (3 + 5 * emphasis));
     filter.frequency.setValueAtTime(peak, when);
     filter.frequency.exponentialRampToValueAtTime(acid.cutoff, when + acid.decay / 1000);
     level *= (1 + 0.35 * emphasis) * 10 ** ((10 - acid.resonance) / 40);
   } else {
-    source.frequency.setValueAtTime(target, when);
     filter.frequency.setValueAtTime(sound.cutoff, when);
     filter.frequency.exponentialRampToValueAtTime(
       sound.cutoff / 3,

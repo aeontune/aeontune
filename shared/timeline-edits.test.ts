@@ -61,6 +61,69 @@ describe('direct timeline edits', () => {
     expect(removed.harmony).toEqual(project.harmony);
   });
 
+  it('keeps a manually resized section when another marker is added', () => {
+    const bar = project.ppq * 4;
+    const id = project.sections[0].id;
+    const resized = applyProjectEdit(project, {
+      type: 'resize-section',
+      id,
+      durationTicks: 2 * bar,
+      expectedRevision: 0,
+    });
+    expect(resized.sections[0]).toMatchObject({ durationTicks: 2 * bar, manualDuration: true });
+    const added = applyProjectEdit(resized, {
+      type: 'set-section-marker',
+      id: 'bridge',
+      label: 'Bridge',
+      tick: 4 * bar,
+      expectedRevision: 1,
+    });
+    expect(added.sections[0].durationTicks).toBe(2 * bar);
+    expect(added.sections[1].startTick).toBe(4 * bar);
+    expect(added.harmony).toEqual(project.harmony);
+  });
+
+  it('plays an explicit connected mono slide and preserves source velocity when removing accent', () => {
+    const clip = project.clips.find((item) => item.trackId === 'bass')!;
+    const source = project.patterns.find((item) => item.id === clip.patternId)!;
+    const [left, right] = source.notes;
+    const mono = applyProjectEdit(project, {
+      type: 'set-track-editor',
+      trackId: 'bass',
+      editor: 'mono',
+      expectedRevision: 0,
+    });
+    const annotated = applyProjectEdit(mono, {
+      type: 'edit-notes',
+      clipId: clip.id,
+      source: 'user',
+      expectedRevision: 1,
+      changes: [
+        {
+          type: 'update',
+          noteId: left.id,
+          fields: { durationTicks: right.startTick - left.startTick, slide: true, accent: true },
+        },
+        { type: 'update', noteId: right.id, fields: { pitch: left.pitch + 5 } },
+      ],
+    });
+    const output = compileProject(parseProjectJson(serializeProject(annotated))).tracks.find(
+      (track) => track.id === 'bass',
+    )!.notes;
+    expect(output[0].velocity).toBe(115);
+    expect(output[1].slideFrom).toBe(left.pitch);
+    const plain = applyProjectEdit(annotated, {
+      type: 'edit-notes',
+      clipId: clip.id,
+      source: 'user',
+      expectedRevision: 2,
+      changes: [{ type: 'update', noteId: left.id, fields: { slide: false, accent: false } }],
+    });
+    const notes = compileProject(plain).tracks.find((track) => track.id === 'bass')!.notes;
+    expect(notes[0].velocity).toBe(left.velocity);
+    expect(notes[1].slideFrom).toBeUndefined();
+  });
+
   it('trims just one shared placement and restores the original on undo', () => {
     const shared = applyProjectEdit(project, {
       type: 'add-clip',
