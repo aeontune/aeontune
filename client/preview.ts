@@ -9,10 +9,11 @@ import type { Samples } from './drum-kit.js';
 import { drumVoice, makeNoise, presets, synthVoice } from './instruments.js';
 import type { Instrument } from './instruments.js';
 import { filterFrequency, MAX_RESONANCE_DB } from './filter-values.js';
+import { ChannelEffects } from './channel-effects.js';
 
 export type Channel = Pick<ProjectTrack, 'muted' | 'solo' | 'gain' | 'pan'> &
   Instrument &
-  Pick<ProjectTrack, 'filter' | 'automation'> & { kit?: Kit };
+  Pick<ProjectTrack, 'filter' | 'automation' | 'effects'> & { kit?: Kit };
 export type Mix = {
   channels: Channel[];
   master: number;
@@ -30,9 +31,11 @@ type FilterBus = { node: BiquadFilterNode; wet: GainNode; nextCycle?: number };
 type ChannelBus = {
   input: GainNode;
   dry: GainNode;
+  postFilter: GainNode;
   level: GainNode;
   pan: StereoPannerNode;
   filter?: FilterBus;
+  effects: ChannelEffects;
 };
 
 export function playbackEvents(song: CompiledArrangement, range: Range, channels?: Channel[]) {
@@ -138,13 +141,18 @@ export class Transport {
     while (this.buses.length < song.tracks.length) {
       const input = this.context.createGain();
       const dry = this.context.createGain();
+      const postFilter = this.context.createGain();
       const level = this.context.createGain();
       const pan = this.context.createStereoPanner();
-      input.connect(dry).connect(level);
+      input.connect(dry).connect(postFilter);
       level.connect(pan).connect(this.master);
-      this.buses.push({ input, dry, level, pan });
+      const effects = new ChannelEffects(this.context, postFilter, level);
+      this.buses.push({ input, dry, postFilter, level, pan, effects });
     }
-    for (const bus of this.buses.splice(song.tracks.length)) bus.pan.disconnect();
+    for (const bus of this.buses.splice(song.tracks.length)) {
+      bus.effects.dispose();
+      bus.pan.disconnect();
+    }
     const solo = mix.channels.some((channel) => channel.solo);
     const now = this.context.currentTime;
     this.master.gain.setTargetAtTime(mix.master, now, 0.006);
@@ -153,12 +161,15 @@ export class Transport {
       const old = previous[index];
       bus.level.gain.setTargetAtTime(channelLevel(channel, solo), now, 0.006);
       bus.pan.pan.setTargetAtTime(channel.pan, now, 0.006);
+      if (channel.effects !== old?.effects || channel.effects?.length) {
+        bus.effects.update(channel.effects ?? []);
+      }
       const newFilter = channel.filter && !bus.filter;
       if (channel.filter && !bus.filter) {
         const node = this.context.createBiquadFilter();
         const wet = this.context.createGain();
         wet.gain.value = 0;
-        bus.input.connect(node).connect(wet).connect(bus.level);
+        bus.input.connect(node).connect(wet).connect(bus.postFilter);
         bus.filter = { node, wet };
       }
       if (
@@ -213,6 +224,7 @@ export class Transport {
     }
     this.sources.clear();
     this.resetFilters(now);
+    this.buses.forEach((bus, index) => bus.effects.reset(this.mix.channels[index].effects ?? []));
     this.pump();
   }
 
@@ -341,7 +353,7 @@ export class Transport {
       );
       output.connect(filter).connect(envelope);
       // These voices already have a legacy filter. Keep their tails out of the channel filter.
-      envelope.connect(bus.level);
+      envelope.connect(bus.postFilter);
     } else {
       output.connect(envelope).connect(bus.input);
     }
@@ -498,6 +510,7 @@ export class Transport {
       document.removeEventListener('visibilitychange', this.pump);
     this.master.disconnect();
     this.limiter.disconnect();
+    for (const bus of this.buses) bus.effects.dispose();
     for (const source of this.sources.keys()) source.stop();
     this.sources.clear();
   }

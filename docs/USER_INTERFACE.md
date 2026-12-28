@@ -42,6 +42,8 @@ Open **Mixer** for vertical volume faders, pan, mute and solo. These controls ap
 
 Open **Filter** on the mixer channel and enable it. Select **Low-pass** to soften high frequencies or **High-pass** to remove low frequencies. Enter a cutoff in Hz and resonance in dB. Press Enter or leave the field to apply the edit. The filter settings travel with the project and support Undo and Redo. When opening a project with existing filter automation, editing the filter controls switches that track from its original voice filter to the mixer channel filter.
 
+Open **Effects** on a mixer channel to insert **Delay** or **Overdrive** while editing or listening. Use the up and down buttons to change processing order. Set **Wet mix** to blend the effect with the incoming sound, and select **Bypass** to hear the incoming sound alone. Delay controls echo time and feedback. Overdrive controls the drive level in dB. Press Enter or leave a field to apply a value. The chain is saved with the project and supports Undo and Redo.
+
 ## Manual editing
 
 Drag the timeline to scroll it with the mouse or swipe it on touch. The track and section labels stay pinned. Click a clip to open its pattern. Drag the left grip to move it and the right edge to resize it. Right-click a clip, long-press it on touch, or use Shift+F10 to open **Duplicate pattern** and **Remove clip**. A shortened clip asks for confirmation before removing or shortening notes. Drag the right edge of a section marker to change its duration.

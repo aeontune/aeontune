@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.40 – 2026-12-28
+
+### Added
+
+- Add, reorder, bypass and remove Delay and Overdrive on mixer channels. Effect settings and order are saved with the project and support Undo and Redo.
+
 ## 0.1.39 – 2026-12-28
 
 ### Added

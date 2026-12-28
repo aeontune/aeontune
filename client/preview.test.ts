@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { composeProject, DEFAULT_BRIEF, GENRES } from '../shared/music.js';
 import { compileProject } from '../shared/project.js';
+import type { ChannelEffect } from '../shared/channel-effects.js';
 import { defaultPreset } from './instruments.js';
 import { voices } from './drum-kit.js';
 import { channelLevel, playbackEvents, Transport } from './preview.js';
@@ -85,6 +86,8 @@ describe('Web Audio playback', () => {
     const stops: number[][] = [];
     const peaks: number[] = [];
     const filters: ReturnType<typeof node>[] = [];
+    const delays: ReturnType<typeof node>[] = [];
+    const shapers: ReturnType<typeof node>[] = [];
     const sourceNodes: ReturnType<typeof node>[] = [];
     function node() {
       const stopTimes: number[] = [];
@@ -100,6 +103,7 @@ describe('Web Audio playback', () => {
         pan: parameter,
         frequency: { ...parameter, setValueAtTime: vi.fn() },
         Q: { ...parameter, setValueAtTime: vi.fn() },
+        delayTime: { ...parameter },
         threshold: {},
         knee: {},
         ratio: {},
@@ -119,6 +123,16 @@ describe('Web Audio playback', () => {
       sampleRate: 48_000,
       createGain: node,
       createOscillator: node,
+      createDelay: () => {
+        const delay = node();
+        delays.push(delay);
+        return delay;
+      },
+      createWaveShaper: () => {
+        const shaper = node();
+        shapers.push(shaper);
+        return shaper;
+      },
       createBiquadFilter: () => {
         const filter = node();
         filters.push(filter);
@@ -159,8 +173,70 @@ describe('Web Audio playback', () => {
       vi.fn(),
       finished,
     );
-    return { player, clock, song, mix, finished, starts, stops, peaks, filters, sourceNodes };
+    return {
+      player,
+      clock,
+      song,
+      mix,
+      finished,
+      starts,
+      stops,
+      peaks,
+      filters,
+      sourceNodes,
+      delays,
+      shapers,
+    };
   }
+
+  it('routes ordered inserts after the filter and cleans up delay feedback when removed or seeking', () => {
+    const { player, clock, mix, song, sourceNodes, filters, delays, shapers, starts } = fixture();
+    const filter = { mode: 'lowpass', enabled: true, resonance: 0, cutoff: 0.6 } as const;
+    const delay = {
+      id: 'echo',
+      type: 'delay',
+      timeMs: 200,
+      mix: 50,
+      feedback: 40,
+      bypass: false,
+    } as const;
+    const drive = { id: 'drive', type: 'overdrive', mix: 30, driveDb: 9, bypass: false } as const;
+    const update = (effects: ChannelEffect[]) =>
+      player.update({ ...mix, channels: [{ ...channel, filter, effects }, channel] });
+    update([delay, drive]);
+    player.start();
+    clock.currentTime = 3.2;
+    vi.advanceTimersByTime(30);
+    type Node = (typeof sourceNodes)[number];
+    const latest = (node: Node) => node.connect.mock.lastCall?.[0] as Node;
+    const filterOutput = latest(latest(filters[0]));
+    const delayInput = latest(filterOutput);
+    const delayWet = delays[0].connect.mock.calls[0][0] as Node;
+    const feedback = latest(delays[0]);
+    expect(feedback.connect).toHaveBeenCalledWith(delays[0]);
+    expect(latest(delayInput)).toBe(delays[0]);
+    const driveInput = latest(latest(delayWet));
+    expect(latest(latest(driveInput))).toBe(shapers[0]);
+    const secondTrackInput = latest(latest(sourceNodes[1]));
+    expect(latest(latest(secondTrackInput))).not.toBe(filterOutput);
+
+    const notesBefore = starts.length;
+    update([drive, { ...delay, bypass: true }]);
+    expect(latest(filterOutput)).toBe(driveInput);
+    expect(delayWet.gain.setTargetAtTime).toHaveBeenLastCalledWith(0, 3.2, 0.008);
+    expect(delays).toHaveLength(1);
+    expect(starts).toHaveLength(notesBefore);
+
+    player.changeLoopRange(song.ppq / 2, song.ppq);
+    expect(delays).toHaveLength(2);
+    expect(feedback.disconnect).toHaveBeenCalled();
+    update([drive]);
+    expect(delays[1].disconnect).toHaveBeenCalled();
+    const fader = latest(latest(latest(shapers[1])));
+    update([]);
+    expect(latest(filterOutput)).toBe(fader);
+    player.stop();
+  });
 
   it('filters only the configured channel and bypasses it without replacing playing notes', () => {
     const { player, clock, mix, filters, sourceNodes } = fixture();

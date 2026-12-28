@@ -1,4 +1,5 @@
 import { validateProject } from './project.js';
+import type { ChannelEffect } from './channel-effects.js';
 import type {
   TrackAutomation,
   TrackEditor,
@@ -41,6 +42,7 @@ export type ProjectChange =
   | { type: 'set-track-sound'; trackId: string; presetId: string }
   | { type: 'set-track-automation'; trackId: string; automation: TrackAutomation }
   | { type: 'set-track-filter'; trackId: string; filter: TrackFilter }
+  | { type: 'set-track-effects'; trackId: string; effects: readonly ChannelEffect[] }
   | { type: 'add-clip'; clip: Clip; pattern?: Pattern }
   | { type: 'update-clip'; clipId: string; placement: ClipPlacement }
   | { type: 'delete-clip'; clipId: string }
@@ -356,14 +358,17 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
       });
     case 'set-track-sound':
     case 'set-track-automation':
-    case 'set-track-filter': {
+    case 'set-track-filter':
+    case 'set-track-effects': {
       requireEditableTrack(source, edit.trackId);
       const patch =
         edit.type === 'set-track-sound'
           ? { presetId: edit.presetId }
           : edit.type === 'set-track-automation'
             ? { automation: edit.automation }
-            : { filter: edit.filter };
+            : edit.type === 'set-track-filter'
+              ? { filter: edit.filter }
+              : { effects: edit.effects };
       return validateProject({
         ...revised,
         tracks: source.tracks.map((track) =>
