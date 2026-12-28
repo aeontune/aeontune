@@ -1,7 +1,7 @@
-import { useMemo } from 'react';
-import type { CSSProperties } from 'react';
-import { patternBank, patternCells } from '../shared/pattern-workflow.js';
-import type { Pattern, Project, ProjectTrack } from '../shared/project.js';
+import { memo, useMemo, useState } from 'react';
+import type { CSSProperties, PointerEvent } from 'react';
+import { clipRepeats, patternBank, patternCells, repeatTicks } from '../shared/pattern-workflow.js';
+import type { Clip, Pattern, Project, ProjectTrack } from '../shared/project.js';
 import { randomAcidNotes } from '../shared/random-acid.js';
 import { Icon } from './icons.js';
 import { patternColor, trackEditor } from './track-controls.js';
@@ -16,126 +16,195 @@ function acidPart(track: ProjectTrack) {
   return low ? 'bass' : 'lead';
 }
 
-/** The patterns of one track: hear, choose, add, copy and delete */
-export function PatternBank({
+/** What the selected bar of a track plays. The bar on the timeline is the only selection. */
+export function PatternBar({
   project,
   track,
-  pattern: activePattern,
-  select,
+  column,
   previewing,
   preview,
+  select,
   edit,
 }: {
   project: Project;
   track: ProjectTrack;
-  pattern?: Pattern;
-  select: (trackId: string, patternId?: string) => void;
+  column: number;
   previewing: boolean;
   preview: (on: boolean) => void;
+  select: (trackId: string, column: number) => void;
   edit: EditProject;
 }) {
-  const bar = project.ppq * 4;
-  const bank = useMemo(() => patternBank(project, track.id), [project, track.id]);
-
-  function add(notes: Pattern['notes'], lengthTicks = bar) {
-    const pattern: Pattern = {
-      id: editorId('pattern'),
-      lengthTicks,
-      type: track.channel === 9 ? 'drums' : trackEditor(track) === 'mono' ? 'mono' : 'piano',
-      trackId: track.id,
-      notes: notes.map((note) => ({ ...note, id: editorId('note') })),
-    };
-    if (edit({ type: 'add-pattern', pattern })) select(track.id, pattern.id);
-  }
-
-  function randomize() {
-    const seed = crypto.getRandomValues(new Uint32Array(1))[0];
-    add(
-      randomAcidNotes(acidPart(track), seed, project.key, project.ppq).map((note) => ({
-        ...note,
-        id: '',
-      })),
-    );
-  }
-
-  const uses = project.clips.some(
-    ({ patternId }) => activePattern && patternId === activePattern.id,
+  const { bank, cells } = useMemo(
+    () => ({ bank: patternBank(project, track.id), cells: patternCells(project, track.id) }),
+    [project, track.id],
   );
+  const cell = cells[column];
+  const number = bank.findIndex(({ id }) => id === cell?.patternId) + 1;
+  const pattern = bank[number - 1];
+  const clip = project.clips.find(({ id }) => id === cell?.clipId);
+  const uses = cells.filter(
+    (item, index) => item?.start === index && item.patternId === pattern?.id,
+  ).length;
+  const repeats = clip ? clipRepeats(project, clip) : 0;
+  const start = cell?.start ?? column;
+
+  function place(patternId: string | null, added?: Pattern) {
+    edit({
+      type: 'place-pattern',
+      trackId: track.id,
+      startTick: start * project.ppq * 4,
+      patternId,
+      ...(added && { pattern: added }),
+    });
+  }
+
+  function placeNew(notes: Pattern['notes'], lengthTicks?: number) {
+    const added = newPattern(project, track, notes, lengthTicks);
+    place(added.id, added);
+  }
+
+  function repeat(count: number) {
+    if (!clip || !pattern) return;
+    const bars = repeatTicks(project, pattern) / (project.ppq * 4);
+    const first = clip.startTick / (project.ppq * 4);
+    // Keep the selection on the pattern when its last repeat goes.
+    if (
+      edit({ type: 'repeat-pattern', clipId: clip.id, repeats: count }) &&
+      column >= first + count * bars
+    )
+      select(track.id, first + (count - 1) * bars);
+  }
 
   return (
-    <div className="pattern-bank" role="group" aria-label={`${track.name} patterns`}>
-      <PreviewButton on={previewing} disabled={!activePattern} preview={preview} />
-      {bank.map((pattern, index) => (
-        <button
-          key={pattern.id}
-          type="button"
-          className="pattern-chip"
-          aria-label={`Pattern ${index + 1}`}
-          aria-pressed={activePattern?.id === pattern.id}
-          style={{ '--pattern-color': patternColor(project, track, index + 1) } as CSSProperties}
-          onClick={() => select(track.id, pattern.id)}
-        >
-          {index + 1}
-        </button>
-      ))}
+    <div className="pattern-bar" role="group" aria-label={`Bar ${column + 1} of ${track.name}`}>
+      <PreviewButton on={previewing} disabled={!pattern} preview={preview} />
+      <span className="pattern-place">
+        <strong>Bar {column + 1}</strong>
+        {pattern ? (
+          <span
+            className="pattern-number"
+            style={{ '--pattern-color': patternColor(project, track, number) } as CSSProperties}
+          >
+            {number}
+          </span>
+        ) : (
+          <span>Empty</span>
+        )}
+      </span>
+      {pattern && (
+        <div className="button-group" role="group" aria-label="Repeats">
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Repeat once less"
+            title="Repeat once less"
+            disabled={track.locked || repeats < 2}
+            onClick={() => repeat(repeats - 1)}
+          >
+            <Icon name="minus" />
+          </button>
+          <output title="Times in a row">{repeats}×</output>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Repeat once more"
+            title="Repeat once more"
+            disabled={
+              track.locked || !clip || clip.startTick + clip.durationTicks >= project.durationTicks
+            }
+            onClick={() => repeat(repeats + 1)}
+          >
+            <Icon name="plus" />
+          </button>
+        </div>
+      )}
       <div className="button-group" role="group" aria-label="Pattern actions">
         <button
           type="button"
           className="icon-button"
-          aria-label={`New pattern for ${track.name}`}
-          title="New pattern"
+          aria-label="Random pattern for this bar"
+          title="Random pattern for this bar"
           disabled={track.locked}
-          onClick={() => add([])}
-        >
-          <Icon name="plus" />
-        </button>
-        <button
-          type="button"
-          className="icon-button"
-          aria-label={`Random pattern for ${track.name}`}
-          title="Random pattern"
-          disabled={track.locked}
-          onClick={randomize}
+          onClick={() => {
+            const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+            placeNew(
+              randomAcidNotes(acidPart(track), seed, project.key, project.ppq).map((note) => ({
+                ...note,
+                id: '',
+              })),
+            );
+          }}
         >
           <Icon name="random" />
         </button>
-        <button
-          type="button"
-          className="icon-button"
-          aria-label="Duplicate pattern"
-          title="Duplicate pattern"
-          disabled={track.locked || !activePattern}
-          onClick={() =>
-            activePattern &&
-            add(
-              activePattern.notes.map((note) => ({ ...note, locked: false })),
-              activePattern.lengthTicks,
-            )
-          }
-        >
-          <Icon name="copy" />
-        </button>
-        <button
-          type="button"
-          className="icon-button"
-          aria-label="Delete pattern"
-          title="Delete pattern"
-          disabled={track.locked || !activePattern}
-          onClick={() => {
-            if (
-              !activePattern ||
-              (uses && !window.confirm('Delete this pattern from the bank and the song?'))
-            )
-              return;
-            edit({ type: 'delete-pattern', patternId: activePattern.id });
-          }}
-        >
-          <Icon name="remove" />
-        </button>
+        {pattern && (
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Clear this bar"
+            title="Clear this bar"
+            disabled={track.locked}
+            onClick={() => place(null)}
+          >
+            <Icon name="remove" />
+          </button>
+        )}
       </div>
-      {activePattern && !uses && <small>Not in the song</small>}
+      {pattern && uses > 1 && (
+        <>
+          <button
+            type="button"
+            title="Give this bar a copy of its own, so that editing it leaves the others alone"
+            disabled={track.locked}
+            onClick={() =>
+              placeNew(
+                pattern.notes.map((note) => ({ ...note, locked: false })),
+                pattern.lengthTicks,
+              )
+            }
+          >
+            Make unique
+          </button>
+          <small>Edits change all {uses} places</small>
+        </>
+      )}
+      {!pattern && bank.length > 0 && !track.locked && (
+        <div className="pattern-reuse" role="group" aria-label="Use a pattern again">
+          <small>Add notes, or use again</small>
+          {bank.map(({ id }, index) => (
+            <button
+              key={id}
+              type="button"
+              className="pattern-chip"
+              aria-label={`Use pattern ${index + 1}`}
+              style={
+                { '--pattern-color': patternColor(project, track, index + 1) } as CSSProperties
+              }
+              onClick={() => place(id)}
+            >
+              {index + 1}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
+}
+
+/** A pattern for a bar of the track, with new IDs for its notes */
+export function newPattern(
+  project: Project,
+  track: ProjectTrack,
+  notes: Pattern['notes'] = [],
+  lengthTicks = project.ppq * 4,
+): Pattern {
+  return {
+    id: editorId('pattern'),
+    lengthTicks,
+    type: track.channel === 9 ? 'drums' : trackEditor(track) === 'mono' ? 'mono' : 'piano',
+    trackId: track.id,
+    notes: notes.map((note) => ({ ...note, id: editorId('note') })),
+  };
 }
 
 export function PreviewButton({
@@ -162,14 +231,47 @@ export function PreviewButton({
   );
 }
 
-/** One cell for each visible bar of a track, with the number of the pattern that plays there */
+/** The notes of one bar of a pattern in small */
+const CellNotes = memo(function CellNotes({
+  pattern,
+  from,
+  length,
+}: {
+  pattern: Pattern;
+  from: number;
+  length: number;
+}) {
+  const pitches = [...new Set(pattern.notes.map(({ pitch }) => pitch))].sort((a, b) => b - a);
+  const row = 100 / Math.max(4, pitches.length);
+  return (
+    <span className="cell-notes" aria-hidden="true">
+      {pattern.notes
+        .filter(({ startTick }) => startTick >= from && startTick < from + length)
+        .map(({ id, pitch, startTick, durationTicks }) => (
+          <i
+            key={id}
+            style={{
+              left: `${((startTick - from) / length) * 100}%`,
+              width: `${(Math.min(durationTicks, from + length - startTick) / length) * 100}%`,
+              top: `${pitches.indexOf(pitch) * row}%`,
+              height: `${row}%`,
+            }}
+          />
+        ))}
+    </span>
+  );
+});
+
+/**
+ * One cell for each visible bar of a track, with the notes and the number of its pattern. The
+ * right edge of the selected pattern repeats it over the next bars.
+ */
 export function PatternLane({
   project,
   track,
   columns,
   width,
   playhead,
-  active,
   selected,
   select,
   edit,
@@ -179,58 +281,120 @@ export function PatternLane({
   columns: readonly number[];
   width: number;
   playhead: number;
-  /** Whether the note editor shows this track */
-  active: boolean;
-  selected?: Pattern;
-  select: (trackId: string, patternId?: string) => void;
+  /** The bar that the note editor shows, when it shows this track */
+  selected?: number;
+  select: (trackId: string, column: number) => void;
   edit: EditProject;
 }) {
-  const { cells, numbers } = useMemo(
-    () => ({
+  const [dragged, setDragged] = useState<number>();
+  const { cells, numbers, patterns } = useMemo(() => {
+    const bank = patternBank(project, track.id);
+    return {
       cells: patternCells(project, track.id),
-      numbers: new Map(patternBank(project, track.id).map(({ id }, index) => [id, index + 1])),
-    }),
-    [project, track.id],
-  );
-  function place(column: number) {
-    // The first click on another track only opens it, with the pattern of that bar.
-    if (!active) {
-      select(track.id, cells[column]?.patternId);
-      return;
+      numbers: new Map(bank.map(({ id }, index) => [id, index + 1])),
+      patterns: new Map(bank.map((pattern) => [pattern.id, pattern])),
+    };
+  }, [project, track.id]);
+  const bar = project.ppq * 4;
+  const cell = selected === undefined ? undefined : cells[selected];
+  const clip = project.clips.find(({ id }) => id === cell?.clipId);
+  const pattern = cell && patterns.get(cell.patternId);
+
+  function handle(clip: Clip, pattern: Pattern) {
+    const length = repeatTicks(project, pattern);
+    const repeats = clipRepeats(project, clip);
+    const shown = dragged ?? repeats;
+    const most = Math.ceil((project.durationTicks - clip.startTick) / length);
+    const left = clip.startTick / bar;
+    const edge = (count: number) => Math.min(cells.length, left + (count * length) / bar) * width;
+    function repeat(count: number) {
+      const next = Math.max(1, Math.min(most, count));
+      if (next === repeats || !edit({ type: 'repeat-pattern', clipId: clip.id, repeats: next }))
+        return;
+      const last = left + ((next - 1) * length) / bar;
+      if (selected! > last) select(track.id, last);
     }
-    if (!selected) return;
-    edit({
-      type: 'place-pattern',
-      trackId: track.id,
-      startTick: column * project.ppq * 4,
-      patternId: cells[column]?.patternId === selected.id ? null : selected.id,
-    });
-    select(track.id, selected.id);
-  }
-  return columns
-    .filter((column) => column < cells.length)
-    .map((column) => {
-      const cell = cells[column];
-      const number = cell && numbers.get(cell.patternId);
-      return (
+    function countAt(event: PointerEvent<HTMLButtonElement>) {
+      const lane = event.currentTarget.parentElement!.getBoundingClientRect().left;
+      const end = (event.clientX - lane) / width - left;
+      return Math.max(1, Math.min(most, Math.round((end * bar) / length)));
+    }
+    return (
+      <>
+        {dragged !== undefined && (
+          <span
+            className="repeat-preview"
+            aria-hidden="true"
+            style={{ left: left * width, width: edge(shown) - left * width }}
+          >
+            {shown}×
+          </span>
+        )}
         <button
-          key={column}
           type="button"
-          className="pattern-cell"
-          disabled={active && (track.locked || !selected)}
-          aria-label={`${track.name}, bar ${column + 1}, ${number ? `pattern ${number}` : 'empty'}`}
-          data-playing={column + 1 === playhead || undefined}
-          style={
-            {
-              left: column * width,
-              width,
-              ...(number && { '--pattern-color': patternColor(project, track, number) }),
-            } as CSSProperties
-          }
-          onClick={() => place(column)}
+          className="clip-resize repeat-handle"
+          aria-label={`Repeat pattern of ${track.name}, now ${repeats} times`}
+          title="Drag to repeat the pattern, or use Left and Right"
+          style={{ left: edge(shown) }}
+          onPointerDown={(event) => {
+            if (event.button !== 0) return;
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={(event) => {
+            if (event.currentTarget.hasPointerCapture(event.pointerId)) setDragged(countAt(event));
+          }}
+          onPointerUp={() => {
+            if (dragged !== undefined) repeat(dragged);
+            setDragged(undefined);
+          }}
+          onPointerCancel={() => setDragged(undefined)}
+          onKeyDown={(event) => {
+            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+            event.preventDefault();
+            repeat(repeats + (event.key === 'ArrowLeft' ? -1 : 1));
+          }}
         >
-          {cell ? (cell.first ? number : '–') : ''}
+          <Icon name="repeat" />
         </button>
-      );
-    });
+      </>
+    );
+  }
+
+  return (
+    <>
+      {columns
+        .filter((column) => column < cells.length)
+        .map((column) => {
+          const cell = cells[column];
+          const pattern = cell && patterns.get(cell.patternId);
+          const number = cell && numbers.get(cell.patternId);
+          return (
+            <button
+              key={column}
+              type="button"
+              className="pattern-cell"
+              aria-label={`${track.name}, bar ${column + 1}, ${number ? `pattern ${number}` : 'empty'}`}
+              aria-pressed={column === selected}
+              data-playing={column + 1 === playhead || undefined}
+              style={
+                {
+                  left: column * width,
+                  width,
+                  ...(number && { '--pattern-color': patternColor(project, track, number) }),
+                } as CSSProperties
+              }
+              onClick={() => select(track.id, column)}
+            >
+              {pattern && (
+                <>
+                  {cell.start === column && width >= 20 && <small>{number}</small>}
+                  <CellNotes pattern={pattern} from={(column - cell.start) * bar} length={bar} />
+                </>
+              )}
+            </button>
+          );
+        })}
+      {clip && pattern && !track.locked && handle(clip, pattern)}
+    </>
+  );
 }

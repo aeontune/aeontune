@@ -1,4 +1,4 @@
-import { patternBank, placePattern } from './pattern-workflow.js';
+import { patternBank, placePattern, repeatPattern } from './pattern-workflow.js';
 import { validateProject } from './project.js';
 import type { ChannelEffect } from './channel-effects.js';
 import type { Tb303Settings } from './tb303-settings.js';
@@ -64,7 +64,15 @@ export type ProjectChange =
   | { type: 'set-track-color'; trackId: string; color: number }
   | { type: 'add-pattern'; pattern: Pattern }
   | { type: 'delete-pattern'; patternId: string }
-  | { type: 'place-pattern'; trackId: string; startTick: number; patternId: string | null }
+  /** With a pattern, add it and place it in one step */
+  | {
+      type: 'place-pattern';
+      trackId: string;
+      startTick: number;
+      patternId: string | null;
+      pattern?: Pattern;
+    }
+  | { type: 'repeat-pattern'; clipId: string; repeats: number }
   | { type: 'set-master-gain'; gain: number }
   | { type: 'add-clip'; clip: Clip; pattern?: Pattern }
   | { type: 'update-clip'; clipId: string; placement: ClipPlacement }
@@ -219,6 +227,14 @@ function markerSections(project: Project, markers: readonly ProjectSection[], en
         .map((chord) => chord.id),
     };
   });
+}
+
+/** Patterns that stay in the bank of the track after their last placement is gone */
+function bankedPatterns(project: Project, trackId: string): Pattern[] {
+  const bank = new Set(patternBank(project, trackId).map(({ id }) => id));
+  return project.patterns.map((pattern) =>
+    pattern.trackId === undefined && bank.has(pattern.id) ? { ...pattern, trackId } : pattern,
+  );
 }
 
 function resizeOrDuplicate(
@@ -453,20 +469,37 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
       const { startTick } = edit;
       if (startTick < 0 || startTick >= source.durationTicks || startTick % (source.ppq * 4))
         throw new Error('Patterns start at a bar of the song');
-      // Keep replaced patterns in the bank after their last placement is gone.
-      const bank = new Set(patternBank(source, edit.trackId).map(({ id }) => id));
+      if (edit.pattern && edit.pattern.id !== edit.patternId)
+        throw new Error('The placement must refer to the new pattern');
+      const patterns = [
+        ...bankedPatterns(source, edit.trackId),
+        ...(edit.pattern ? [edit.pattern] : []),
+      ];
       return validateProject({
         ...revised,
-        patterns: source.patterns.map((pattern) =>
-          pattern.trackId === undefined && bank.has(pattern.id)
-            ? { ...pattern, trackId: edit.trackId }
-            : pattern,
-        ),
+        patterns,
         clips: placePattern(
-          source,
+          { ...source, patterns },
           edit.trackId,
           startTick,
           edit.patternId,
+          idAllocator(`clip-${revisionId}`, collectIds(source)),
+        ),
+      });
+    }
+    case 'repeat-pattern': {
+      const clip = source.clips.find(({ id }) => id === edit.clipId);
+      if (!clip) throw new Error('Unknown clip');
+      requireEditableTrack(source, clip.trackId);
+      if (!Number.isInteger(edit.repeats) || edit.repeats < 1)
+        throw new Error('A pattern plays at least once');
+      return validateProject({
+        ...revised,
+        patterns: bankedPatterns(source, clip.trackId),
+        clips: repeatPattern(
+          source,
+          clip,
+          edit.repeats,
           idAllocator(`clip-${revisionId}`, collectIds(source)),
         ),
       });

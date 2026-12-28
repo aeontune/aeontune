@@ -13,8 +13,9 @@ export function patternBank(project: Project, trackId: string): Pattern[] {
 
 export interface PatternCell {
   patternId: string;
-  /** The first bar of a pattern. Longer patterns continue in the following cells. */
-  first: boolean;
+  clipId: string;
+  /** The bar, from 0, where this repeat of the pattern starts. Longer patterns fill more cells. */
+  start: number;
 }
 
 /** The pattern that a track plays in each bar */
@@ -33,7 +34,8 @@ export function patternCells(project: Project, trackId: string): (PatternCell | 
     for (let tick = 0; tick < end; tick += bar) {
       cells[Math.floor((clip.startTick + tick) / bar)] = {
         patternId: clip.patternId,
-        first: tick % length < bar,
+        clipId: clip.id,
+        start: Math.floor((clip.startTick + tick - (tick % length)) / bar),
       };
     }
   }
@@ -125,6 +127,40 @@ export function placePattern(
     } else merged.push(clip);
   }
   return [...others, ...merged];
+}
+
+/** The whole bars that one repeat of a pattern takes */
+export const repeatTicks = (project: Project, pattern: Pattern) =>
+  Math.max(1, Math.ceil(pattern.lengthTicks / (project.ppq * 4))) * project.ppq * 4;
+
+export function clipRepeats(project: Project, clip: Clip) {
+  const pattern = project.patterns.find(({ id }) => id === clip.patternId)!;
+  return Math.ceil(clip.durationTicks / repeatTicks(project, pattern));
+}
+
+/** Play the pattern of a clip a number of times in a row, over what the added bars had. */
+export function repeatPattern(
+  project: Project,
+  clip: Clip,
+  repeats: number,
+  newId: () => string,
+): Clip[] {
+  const pattern = project.patterns.find(({ id }) => id === clip.patternId)!;
+  const length = repeatTicks(project, pattern);
+  const current = clipRepeats(project, clip);
+  let clips = project.clips;
+  for (let index = Math.min(current, repeats); index < Math.max(current, repeats); index++) {
+    const startTick = clip.startTick + index * length;
+    if (startTick >= project.durationTicks) break;
+    clips = placePattern(
+      { ...project, clips },
+      clip.trackId,
+      startTick,
+      repeats > current ? pattern.id : null,
+      newId,
+    );
+  }
+  return [...clips];
 }
 
 /** One pattern from the start of an otherwise empty song, for hearing it alone */

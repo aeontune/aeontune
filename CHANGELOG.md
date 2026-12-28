@@ -4,17 +4,20 @@
 
 ### Added
 
-- Hear the chosen pattern alone in a loop from the note editor, while you edit it or switch to another one.
+- Write notes on an empty bar to make a pattern there, and drag the edge of a pattern to repeat it. **Make unique** separates one bar from the others.
+- See the notes of each pattern on the timeline.
+- Hear the pattern of a bar alone in a loop from the note editor, while you edit it.
+- See the whole song in small below the timeline. Drag the window on it to scroll and its edges to zoom, down to 8 pixels for each bar.
 - Choose a color for each track. Its patterns, notes and mixer channel use it, and patterns differ by number and shade.
 
 ### Changed
 
-- Choose the track first and then its pattern in the note editor, which now comes before the mixer. The first click on a bar of another track opens that track.
-- Click the name of a track to open it. Rename it under **⋯**.
+- Choose patterns by selecting bars on the timeline. The separate pattern list is gone, and the note editor now comes before the mixer.
+- Click the name of a track to open it. Rename it in its settings.
 - The app has a new look with square controls, clear boxes and one transport bar that stays in view, in the style of a modern DAW.
 - Playback, Undo, Redo, Save and pattern actions are icon buttons with names and tooltips.
 - Sections, bar numbers and the loop and end markers share one ruler. The markers are pins: **L**, **R** and **E**. Drag the name of a section to move it.
-- A track takes one row. Its editor and workflow menus open with **⋯**. On a phone, its sound, recording and automation open there too.
+- A track takes one row. Its editor and workflow menus open with an arrow, like an accordion. On a phone, its sound, recording and automation open there too.
 - The app has one bar for its pages in place of the menu of the content site.
 
 ## 0.1.56 – 2026-12-28

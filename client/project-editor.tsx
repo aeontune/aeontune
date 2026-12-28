@@ -1,14 +1,14 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { ArrangementEditor } from './arrangement-editor.js';
 import { trackColor, trackEditor } from './track-controls.js';
-import { PatternBank, PreviewButton } from './pattern-banks.js';
+import { newPattern, PatternBar, PreviewButton } from './pattern-banks.js';
 import { ChordEditor } from './chord-editor.js';
 import type { EditProject } from './editor-controls.js';
 import { DrumSequencer, MonoSequencer, PianoRoll } from './note-editors.js';
 import { StudioWorkspace } from './studio-workspace.js';
 import type { TimelineAudio } from './playback.js';
-import { patternBank } from '../shared/pattern-workflow.js';
+import { patternCells } from '../shared/pattern-workflow.js';
 import type { Pattern, Project, ProjectTrack } from '../shared/project.js';
 
 export function ProjectEditor({
@@ -32,8 +32,8 @@ export function ProjectEditor({
 }) {
   const [trackId, setTrackId] = useState('');
   const [clipId, setClipId] = useState<string>();
-  // The chosen pattern of each track in the pattern workflow
-  const [choices, setChoices] = useState(new Map<string, string>());
+  // The last selected bar of each track in the pattern workflow
+  const [bars, setBars] = useState(new Map<string, number>());
   const selectedClip = project.clips.find(({ id }) => id === clipId);
   const track =
     project.tracks.find(({ id }) => id === (selectedClip?.trackId ?? trackId)) ??
@@ -41,27 +41,56 @@ export function ProjectEditor({
     project.tracks[0];
   const patterns = track?.workflow === 'pattern';
   const clip = patterns ? undefined : selectedClip;
+  const column = patterns ? selectedBar(track.id) : 0;
+  // An empty bar shows an empty pattern. Its first note adds the pattern to the song.
+  const draft = useMemo(
+    () => track && { ...newPattern(project, track), id: 'draft' },
+    [project, track],
+  );
   const pattern = patterns
-    ? chosen(track.id)
+    ? (patternAt(track.id, column) ?? draft)
     : project.patterns.find(({ id }) => id === clip?.patternId);
   const heading = useRef<HTMLHeadingElement>(null);
 
-  function chosen(id: string): Pattern | undefined {
-    const bank = patternBank(project, id);
-    return bank.find((item) => item.id === choices.get(id)) ?? bank[0];
+  function patternAt(id: string, column: number): Pattern | undefined {
+    const patternId = patternCells(project, id)[column]?.patternId;
+    return project.patterns.find((item) => item.id === patternId);
   }
 
-  function choose(id: string, patternId?: string) {
+  function selectedBar(id: string) {
+    const cells = patternCells(project, id);
+    const column = bars.get(id) ?? Math.max(0, cells.findIndex(Boolean));
+    return Math.min(column, cells.length - 1);
+  }
+
+  function choose(id: string, column = selectedBar(id)) {
     setTrackId(id);
     setClipId(undefined);
-    if (patternId !== undefined) setChoices((previous) => new Map(previous).set(id, patternId));
-    const next = patternId ?? chosen(id)?.id;
+    setBars((previous) => new Map(previous).set(id, column));
+    if (!audio.previewing) return;
     const workflow = project.tracks.find((item) => item.id === id)?.workflow;
-    if (audio.previewing)
-      audio.preview(
-        next !== undefined && workflow === 'pattern' ? { trackId: id, patternId: next } : undefined,
-      );
+    const next = workflow === 'pattern' ? patternAt(id, column) : undefined;
+    audio.preview(next && { trackId: id, patternId: next.id });
   }
+
+  /** Notes on an empty bar make a new pattern there. */
+  const editNotes: EditProject = (change) => {
+    if (!track || !patterns || change.type !== 'edit-notes' || change.patternId !== 'draft')
+      return edit(change);
+    const added = newPattern(project, track);
+    const notes = change.changes.flatMap((item) =>
+      item.type === 'add'
+        ? [{ ...item.fields, id: item.id, origin: 'user' as const, locked: false }]
+        : [],
+    );
+    return edit({
+      type: 'place-pattern',
+      trackId: track.id,
+      startTick: column * project.ppq * 4,
+      patternId: added.id,
+      pattern: { ...added, notes },
+    });
+  };
 
   function hear(on: boolean) {
     audio.preview(
@@ -96,8 +125,8 @@ export function ProjectEditor({
               loopBars={loopBars}
               setLoopBars={setLoopBars}
               playhead={playhead}
-              bankPattern={chosen}
-              selectPattern={choose}
+              selectedBar={patterns ? column : undefined}
+              selectBar={choose}
               activeTrack={track?.id}
               clip={clip}
               edit={edit}
@@ -132,13 +161,13 @@ export function ProjectEditor({
                       ))}
                     </select>
                     {patterns ? (
-                      <PatternBank
+                      <PatternBar
                         project={project}
                         track={track}
-                        pattern={pattern}
-                        select={choose}
+                        column={column}
                         previewing={audio.previewing}
                         preview={hear}
+                        select={choose}
                         edit={edit}
                       />
                     ) : (
@@ -164,20 +193,16 @@ export function ProjectEditor({
                     />
                   ) : pattern ? (
                     <Editor
-                      key={clip?.id ?? pattern.id}
+                      key={clip?.id ?? `${track.id}-${column}`}
                       target={clip ? { clipId: clip.id } : { patternId: pattern.id }}
                       track={track}
                       pattern={pattern}
                       ppq={project.ppq}
-                      edit={edit}
+                      edit={editNotes}
                       audition={(pitch: number) => audio.audition(track, pitch)}
                     />
                   ) : (
-                    <p>
-                      {patterns
-                        ? 'Add a pattern to this track to enter notes.'
-                        : 'Select a clip of this track on the timeline to edit its notes.'}
-                    </p>
+                    <p>Select a clip of this track on the timeline to edit its notes.</p>
                   )}
                 </div>
               ),

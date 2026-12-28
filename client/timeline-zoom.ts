@@ -1,12 +1,21 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 
-export const DEFAULT_BAR_WIDTH = 64;
-export const MIN_BAR_WIDTH = 32;
+const DEFAULT_BAR_WIDTH = 64;
+export const MIN_BAR_WIDTH = 8;
 export const MAX_BAR_WIDTH = 512;
 
 export function limitBarWidth(width: number) {
   return Math.round(Math.max(MIN_BAR_WIDTH, Math.min(MAX_BAR_WIDTH, width)));
+}
+
+/** The part of the timeline beside the track headings */
+export function timelineLanes(element: HTMLElement) {
+  const heading = element.querySelector<HTMLElement>('.lane-label')?.offsetWidth ?? 0;
+  return {
+    left: element.getBoundingClientRect().left + heading,
+    width: element.clientWidth - heading,
+  };
 }
 
 /** A place in the song and the distance from the left edge of the lanes where it stays */
@@ -18,6 +27,7 @@ interface Anchor {
 /**
  * Width of a bar on the timeline. Pinch the timeline, or turn the wheel with Ctrl held, to zoom
  * around the pointer. `zoom` zooms around the middle of the view, or the start of the song.
+ * `showBars` fits a number of bars to the view.
  */
 export function useTimelineZoom(region: RefObject<HTMLDivElement | null>) {
   const [barWidth, setBarWidth] = useState(DEFAULT_BAR_WIDTH);
@@ -25,14 +35,6 @@ export function useTimelineZoom(region: RefObject<HTMLDivElement | null>) {
   const rendered = useRef(barWidth);
   const target = useRef(barWidth);
   const anchor = useRef<Anchor | undefined>(undefined);
-
-  function lanes(element: HTMLElement) {
-    const heading = element.querySelector<HTMLElement>('.lane-label')?.offsetWidth ?? 0;
-    return {
-      left: element.getBoundingClientRect().left + heading,
-      width: element.clientWidth - heading,
-    };
-  }
 
   function anchorAt(element: HTMLElement, x: number): Anchor {
     return { bar: (element.scrollLeft + x) / rendered.current, x };
@@ -62,7 +64,7 @@ export function useTimelineZoom(region: RefObject<HTMLDivElement | null>) {
 
     function fingers({ touches: [first, second] }: TouchEvent) {
       return {
-        x: (first.clientX + second.clientX) / 2 - lanes(element!).left,
+        x: (first.clientX + second.clientX) / 2 - timelineLanes(element!).left,
         distance: Math.max(
           1,
           Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY),
@@ -90,7 +92,7 @@ export function useTimelineZoom(region: RefObject<HTMLDivElement | null>) {
     function wheel(event: WheelEvent) {
       if (!event.ctrlKey) return;
       event.preventDefault();
-      const x = event.clientX - lanes(element!).left;
+      const x = event.clientX - timelineLanes(element!).left;
       const lines = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1;
       const change = Math.max(-50, Math.min(50, event.deltaY * lines));
       show(element!, target.current * Math.exp(-change / 100), anchorAt(element!, x));
@@ -113,9 +115,16 @@ export function useTimelineZoom(region: RefObject<HTMLDivElement | null>) {
     const element = region.current;
     if (!element) return;
     // The start of the song stays in view when it is there.
-    const x = element.scrollLeft ? lanes(element).width / 2 : 0;
+    const x = element.scrollLeft ? timelineLanes(element).width / 2 : 0;
     show(element, target.current * factor, anchorAt(element, x));
   }
 
-  return { barWidth, zoom };
+  function showBars(visible: number, keep: { edge: 'left' | 'right'; bar: number }) {
+    const element = region.current;
+    if (!element) return;
+    const { width } = timelineLanes(element);
+    show(element, width / visible, { bar: keep.bar, x: keep.edge === 'left' ? 0 : width });
+  }
+
+  return { barWidth, zoom, showBars };
 }

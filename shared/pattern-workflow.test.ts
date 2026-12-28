@@ -13,8 +13,8 @@ const edit = (project: Project, change: ProjectChange) =>
 /** Pattern numbers per bar. A rest is - and a continued pattern is +. */
 const order = (project: Project, trackId: string) => {
   const bank = patternBank(project, trackId).map(({ id }) => id);
-  return patternCells(project, trackId).map((cell) =>
-    !cell ? '-' : cell.first ? String(bank.indexOf(cell.patternId) + 1) : '+',
+  return patternCells(project, trackId).map((cell, bar) =>
+    !cell ? '-' : cell.start === bar ? String(bank.indexOf(cell.patternId) + 1) : '+',
   );
 };
 const place = (project: Project, bar: number, patternId: string | null) =>
@@ -106,6 +106,39 @@ describe('pattern workflow', () => {
     ]);
     expect(parseProjectJson(serializeProject(timeline))).toEqual(timeline);
     expect(compileProject(timeline)).toEqual(compileProject(song));
+  });
+
+  it('repeats a pattern over the next bars and shortens it again', () => {
+    const start = place(place(song, 1, 'pattern-bass-4'), 2, null);
+    const repeat = (project: Project, repeats: number) =>
+      edit(project, {
+        type: 'repeat-pattern',
+        clipId: project.clips.find((clip) => clip.trackId === 'bass' && clip.startTick === 0)!.id,
+        repeats,
+      });
+    const longer = repeat(start, 6);
+    expect(order(longer, 'bass').slice(0, 8)).toEqual(['4', '4', '4', '4', '4', '4', '1', '1']);
+    expect(order(longer, 'bass').slice(6)).toEqual(order(start, 'bass').slice(6));
+    expect(order(repeat(longer, 2), 'bass').slice(0, 8)).toEqual([
+      '4',
+      '4',
+      '-',
+      '-',
+      '-',
+      '-',
+      '1',
+      '1',
+    ]);
+    expect(order(repeat(start, 1000), 'bass').every((cell) => cell === '4')).toBe(true);
+    expect(() => repeat(start, 0)).toThrow(/at least once/);
+    const long = edit(song, {
+      type: 'place-pattern',
+      trackId: 'bass',
+      startTick: 0,
+      patternId: 'long',
+      pattern: { id: 'long', lengthTicks: 2 * BAR, type: 'mono', trackId: 'bass', notes: [] },
+    });
+    expect(order(repeat(long, 2), 'bass').slice(0, 5)).toEqual(['11', '+', '11', '+', '1']);
   });
 
   it('stores the color of a track', () => {

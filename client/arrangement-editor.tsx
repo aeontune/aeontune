@@ -23,12 +23,8 @@ import {
   trackEditor,
 } from './track-controls.js';
 import { useDragScroll } from './drag-scroll.js';
-import {
-  MAX_BAR_WIDTH,
-  MIN_BAR_WIDTH,
-  DEFAULT_BAR_WIDTH,
-  useTimelineZoom,
-} from './timeline-zoom.js';
+import { useTimelineZoom } from './timeline-zoom.js';
+import { TimelineOverview } from './timeline-overview.js';
 import { AutomationCurve } from './automation-curve.js';
 import type { TimelineAudio } from './playback.js';
 
@@ -112,8 +108,9 @@ const PatternArtwork = memo(function PatternArtwork({
 });
 
 interface LoopControls {
-  bankPattern: (trackId: string) => Pattern | undefined;
-  selectPattern: (trackId: string, patternId?: string) => void;
+  /** The bar that the note editor shows from a track in the pattern workflow */
+  selectedBar?: number;
+  selectBar: (trackId: string, column?: number) => void;
   /** The track that the note editor shows */
   activeTrack?: string;
   loopBars: { start: number; end: number };
@@ -125,8 +122,8 @@ function Timeline({
   loopBars,
   setLoopBars,
   playhead,
-  bankPattern,
-  selectPattern,
+  selectedBar,
+  selectBar,
   activeTrack,
   project,
   clipId,
@@ -161,7 +158,7 @@ function Timeline({
   const [settingsOpen, setSettingsOpen] = useState<string>();
   const [viewport, setViewport] = useState({ start: 0, end: 24 });
   const region = useRef<HTMLDivElement>(null);
-  const { barWidth, zoom } = useTimelineZoom(region);
+  const { barWidth, zoom, showBars } = useTimelineZoom(region);
   const panning = useDragScroll(
     (target) =>
       !target.closest(
@@ -212,6 +209,8 @@ function Timeline({
   const barCount = Math.ceil(project.durationTicks / bar);
   const songEnd = Math.ceil((project.songEndTick ?? project.durationTicks) / bar);
   const canvasBars = barCount + 8;
+  // Narrow bars leave out numbers so that the others have room.
+  const numberStep = [1, 2, 4, 8].find((step) => step * barWidth >= 32) ?? 8;
   useLayoutEffect(() => {
     const element = region.current;
     if (!element) return;
@@ -422,29 +421,6 @@ function Timeline({
     <>
       <header className="panel-bar">
         <h3>Arrangement</h3>
-        <div className="panel-tools timeline-zoom" role="group" aria-label="Timeline zoom">
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Zoom out"
-            title="Zoom out"
-            disabled={barWidth <= MIN_BAR_WIDTH}
-            onClick={() => zoom(0.5)}
-          >
-            <Icon name="minus" />
-          </button>
-          <output>{Math.round((barWidth / DEFAULT_BAR_WIDTH) * 100)}%</output>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Zoom in"
-            title="Zoom in"
-            disabled={barWidth >= MAX_BAR_WIDTH}
-            onClick={() => zoom(2)}
-          >
-            <Icon name="plus" />
-          </button>
-        </div>
       </header>
       {addingTrack && (
         <AddTrack project={project} edit={edit} close={() => setAddingTrack(false)} />
@@ -579,9 +555,10 @@ function Timeline({
                   data-loop={column + 1 >= loopBars.start && column + 1 <= loopBars.end}
                   data-pin={column + 1 === loopBars.start || column === (endPreview ?? songEnd)}
                   data-outside={column >= (endPreview ?? songEnd) || undefined}
+                  data-numbered={column % numberStep === 0 || undefined}
                   aria-current={column + 1 === playhead ? 'location' : undefined}
                 >
-                  {column + 1}
+                  {column % numberStep === 0 && column + 1}
                 </span>
               ))}
               {project.sections.filter(inView).map((item) => {
@@ -739,7 +716,7 @@ function Timeline({
                             className="track-name"
                             title={`Edit ${track.name}`}
                             aria-pressed={activeTrack === track.id}
-                            onClick={() => selectPattern(track.id)}
+                            onClick={() => selectBar(track.id)}
                           >
                             {track.name}
                             {track.locked && ' · Locked'}
@@ -755,7 +732,7 @@ function Timeline({
                               setSettingsOpen(settingsOpen === track.id ? undefined : track.id)
                             }
                           >
-                            <Icon name="more" />
+                            <Icon name="chevron" />
                           </button>
                           <div className="track-actions">
                             <button
@@ -823,16 +800,18 @@ function Timeline({
                           </div>
                         </div>
                         {track.workflow === 'pattern' ? (
-                          <div className="lane-clips pattern-lane">
+                          <div
+                            className="lane-clips pattern-lane"
+                            style={{ '--track-color': trackColor(project, track) } as CSSProperties}
+                          >
                             <PatternLane
                               project={project}
                               track={track}
                               columns={columns}
                               width={barWidth}
                               playhead={playhead}
-                              selected={bankPattern(track.id)}
-                              select={selectPattern}
-                              active={activeTrack === track.id}
+                              selected={activeTrack === track.id ? selectedBar : undefined}
+                              select={selectBar}
                               edit={edit}
                             />
                           </div>
@@ -1184,6 +1163,15 @@ function Timeline({
           </button>
         </div>
       )}
+      <TimelineOverview
+        region={region}
+        project={project}
+        bars={canvasBars}
+        barWidth={barWidth}
+        playhead={playhead}
+        songEnd={songEnd}
+        show={showBars}
+      />
       {slot && destination && (
         <form
           className="editor-form pattern-placement"
@@ -1230,8 +1218,8 @@ export function ArrangementEditor({
   loopBars,
   setLoopBars,
   playhead,
-  bankPattern,
-  selectPattern,
+  selectedBar,
+  selectBar,
   activeTrack,
   project,
   clip,
@@ -1253,8 +1241,8 @@ export function ArrangementEditor({
         loopBars={loopBars}
         setLoopBars={setLoopBars}
         playhead={playhead}
-        bankPattern={bankPattern}
-        selectPattern={selectPattern}
+        selectedBar={selectedBar}
+        selectBar={selectBar}
         activeTrack={activeTrack}
         project={project}
         clipId={clip?.id}
