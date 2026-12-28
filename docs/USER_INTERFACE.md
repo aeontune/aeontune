@@ -14,9 +14,9 @@ From **Projects**, choose **New project** and select **Blank project** or **Loca
 
 Use **Play song** to start from bar 1 or **Play loop** to repeat between the loop markers. Drag a marker or use Left and Right when it has focus. **End** limits playback and MIDI export. Clips beyond it stay editable. Use **+** in the Sections row to add a marker, and select an existing marker to edit or remove it.
 
-Use **Add automation** on a track and choose a parameter. Arm that track with **Rec**, start playback, then hold and turn the knob in the lane. On a TB-303 track, the Cutoff and Resonance knobs in the mixer record too. A recording replaces the lane for as long as you hold the knob, and the rest of the lane stays. Release the knob to add the recording to the project as one Undo step. You can arm several tracks independently.
+Use **Add automation** on a track and choose a parameter. Arm that track with **Rec**, start playback, then hold and turn the knob in the lane. The Cutoff and Resonance knobs in the mixer record too: those of the TB-303 on its tracks, and those of the channel filter on other tracks. Recording switches a channel filter on if it is off. A recording replaces the lane for as long as you hold the knob, and the rest of the lane stays. Release the knob to add the recording to the project as one Undo step. You can arm several tracks independently.
 
-A knob follows its automation and shows a filled dot. Turn an automated TB-303 knob to take over: the dot becomes a ring and the knob stays where you leave it. **Back to cutoff automation** or **Back to resonance automation** returns to the lane. **Bypass** in the lane does the same for every parameter. Bypassing lasts for the session and keeps the points. The dot is red while the track is armed.
+A knob follows its automation and shows a filled dot. Turn an automated Cutoff or Resonance knob to take over: the dot becomes a ring and the knob stays where you leave it. **Back to cutoff automation** or **Back to resonance automation** returns to the lane. **Bypass** in the lane does the same for every parameter. Bypassing lasts for the session and keeps the points. The dot is red while the track is armed.
 
 The lane shows the automation as a curve. Tap an empty place to add a point, drag a point to move it and double tap it to remove it. Points snap to sixteenth notes and stay between their neighbours. With the keyboard, move a focused point with the arrow keys and remove it with Delete. Each change is one Undo step. The dashed line shows the value of the knob, which applies before the first point. A bypassed curve is grey and dashed. Recordings keep only the points that their shape needs. Cutoff and resonance use the track's filter mode and base settings. An explicitly bypassed filter keeps the points and resumes using them when enabled again. Velocity scales existing note velocities on playback. Save the project to keep the lanes across sessions. MIDI export uses the underlying notes and excludes browser automation.
 
@@ -48,7 +48,7 @@ The **Mixer** panel shows vertical volume faders in dB, peak meters, pan, mute a
 
 Drag the Mixer or Note editor header to the right edge to dock it beside the timeline, or lower down to dock it below. Drop a panel above or below another to change their order. The **Dock** menu does the same without dragging. Playback continues while panels move. This browser remembers panel positions. On screens up to 900 px wide, panels stack below the timeline.
 
-Open **Filter** on the mixer channel and enable it. Select **Low-pass** to soften high frequencies or **High-pass** to remove low frequencies. Enter a cutoff in Hz and resonance in dB. Press Enter or leave the field to apply the edit. The filter settings travel with the project and support Undo and Redo. When opening a project with existing filter automation, editing the filter controls switches that track from its original voice filter to the mixer channel filter.
+Open **Filter** on the mixer channel and enable it, or turn one of its knobs to switch it on. Set the switch to **LPF** (low-pass) to soften high frequencies or **HPF** (high-pass) to remove low frequencies. Turn **Cutoff** and **Resonance**, which show Hz and dB. A double tap opens the filter or removes the resonance. The filter settings travel with the project and support Undo and Redo. When opening a project with existing filter automation, editing the filter controls switches that track from its original voice filter to the mixer channel filter.
 
 Open **Effects** on a mixer channel to insert **Delay** or **Overdrive** while editing or listening. Use the up and down buttons to change processing order. Set **Wet mix** to blend the effect with the incoming sound, and select **Bypass** to hear the incoming sound alone. Delay controls echo time and feedback. Overdrive controls the drive level in dB. Press Enter or leave a field to apply a value. The chain is saved with the project and supports Undo and Redo.
 
@@ -86,7 +86,7 @@ Select a pattern in a bank to open it in the note editor. Select a bar on the tr
 
 ## Turn a knob
 
-Drag a knob up or to the right to raise its value, and down or to the left to lower it. A double tap restores the initial value. With the keyboard, use the arrow keys, Home and End. The project saves the value when you release the knob, as one Undo step. Pan, the TB-303, the arpeggiator gate and automation lanes use knobs. Volume uses faders.
+Drag a knob up or to the right to raise its value, and down or to the left to lower it. A double tap restores the initial value. With the keyboard, use the arrow keys, Home and End. The project saves the value when you release the knob, as one Undo step. Pan, the channel filter, the TB-303, the arpeggiator gate and automation lanes use knobs. Volume uses faders.
 
 ## Audition bass and arpeggios
 

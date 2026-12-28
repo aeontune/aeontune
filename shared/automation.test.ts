@@ -13,7 +13,7 @@ import {
   createProjectHistory,
   undoProjectEdit,
 } from './project-edits.js';
-import { compileProject, validateProject } from './project.js';
+import { compileProject, DEFAULT_TRACK_FILTER, validateProject } from './project.js';
 import type { Pattern } from './project.js';
 
 describe('timeline patterns and track automation', () => {
@@ -91,6 +91,22 @@ describe('timeline patterns and track automation', () => {
         ],
       }),
     ).toThrow('automation tick');
+  });
+
+  it('switches the filter on together with a recording', () => {
+    const automation = { cutoff: [{ tick: 0, value: 0.4 }] };
+    const filter = { ...DEFAULT_TRACK_FILTER, enabled: true };
+    const recorded = commitProjectEdit(createProjectHistory(song), {
+      type: 'set-track-automation',
+      trackId: bass.id,
+      automation,
+      filter,
+      expectedRevision: song.revisionId,
+    });
+    expect(recorded.current.tracks[3]).toMatchObject({ automation, filter });
+    const undone = undoProjectEdit(recorded, recorded.current.revisionId).current.tracks[3];
+    expect(undone.automation).toEqual(bass.automation);
+    expect(undone.filter).toEqual(bass.filter);
   });
 
   it('rejects cross-type placements and changes to locked tracks', () => {

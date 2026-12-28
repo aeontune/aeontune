@@ -1,8 +1,12 @@
 import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { ReactNode, Ref } from 'react';
 import type { CompiledArrangement, ProjectTrack } from '../shared/project.js';
-import { AUTOMATION_PARAMETERS, DEFAULT_MASTER_GAIN } from '../shared/project.js';
-import type { AutomationParameter, AutomationPoint } from '../shared/project.js';
+import {
+  AUTOMATION_PARAMETERS,
+  DEFAULT_MASTER_GAIN,
+  DEFAULT_TRACK_FILTER,
+} from '../shared/project.js';
+import type { AutomationParameter, AutomationPoint, TrackFilter } from '../shared/project.js';
 import { automationValue, recordAutomation } from '../shared/automation.js';
 import type { LoopPlace } from '../shared/automation.js';
 import type { TrackMix } from '../shared/project-edits.js';
@@ -20,7 +24,8 @@ import type { Channel, Mix } from './preview.js';
 import { playAsMedia } from './audio-session.js';
 import { CommitSlider } from './commit-slider.js';
 import { Knob } from './knob.js';
-import type { KnobAutomation } from './knob.js';
+import { BackToAutomation, hasFilterLanes, TAKE_OVER_HINT } from './automation-lanes.js';
+import type { Lanes } from './automation-lanes.js';
 import { FilterControls } from './filter-controls.js';
 import { EffectControls } from './effect-controls.js';
 import { formatDecibels, LevelMeter } from './level-meter.js';
@@ -57,19 +62,6 @@ const tb303Knobs = [
 
 const percent = (value: number) => String(Math.round(value * 100));
 
-/** Connects the controls of a track to its automation lanes */
-interface Lanes {
-  state: (track: ProjectTrack, parameter: AutomationParameter) => KnobAutomation | undefined;
-  /** Knob settings that show, bypass or record a lane. `preview` and `save` set the base value. */
-  knob: (
-    track: ProjectTrack,
-    parameter: AutomationParameter,
-    preview?: (value: number) => void,
-    save?: (value: number) => void,
-  ) => Pick<Parameters<typeof Knob>[0], 'automation' | 'follow' | 'moving' | 'change' | 'commit'>;
-  bypass: (track: ProjectTrack, parameter: AutomationParameter, on: boolean) => void;
-}
-
 function Tb303Controls({
   track,
   lanes,
@@ -83,8 +75,6 @@ function Tb303Controls({
   change: (settings: Tb303Settings) => void;
   commit: (settings: Tb303Settings) => void;
 }) {
-  const parameters = ['cutoff', 'resonance'] as const;
-  const bypassed = parameters.filter((name) => lanes.state(track, name) === 'bypassed');
   return (
     <fieldset className="sound-controls" disabled={track.locked}>
       <legend>{presets.acid.label}</legend>
@@ -120,14 +110,10 @@ function Tb303Controls({
           );
         })}
       </div>
-      {bypassed.map((name) => (
-        <button key={name} type="button" onClick={() => lanes.bypass(track, name, false)}>
-          Back to {name} automation
-        </button>
-      ))}
+      <BackToAutomation track={track} lanes={lanes} />
       <p>
-        {parameters.some((name) => lanes.state(track, name))
-          ? 'Turn an automated knob to take over. With Rec on, it records during playback.'
+        {hasFilterLanes(track, lanes)
+          ? TAKE_OVER_HINT
           : 'Use Accent and Slide on notes. Consecutive accents open the filter further.'}
       </p>
     </fieldset>
@@ -205,6 +191,7 @@ function Mixer({
   commit,
   commitMaster,
   commitTb303,
+  commitFilter,
   lanes,
   edit,
   peak,
@@ -218,6 +205,7 @@ function Mixer({
   commit: (index: number, mix: Partial<TrackMix>) => void;
   commitMaster: (value: number) => void;
   commitTb303: (index: number, settings: Tb303Settings) => void;
+  commitFilter: (index: number, filter: TrackFilter) => void;
   lanes: Lanes;
   edit: EditProject;
   peak: (track: number | 'master') => number;
@@ -278,7 +266,10 @@ function Mixer({
               </div>
               <FilterControls
                 track={track}
-                change={(filter) => edit({ type: 'set-track-filter', trackId: track.id, filter })}
+                filter={channel.filter}
+                lanes={lanes}
+                preview={(filter) => change(index, { filter })}
+                change={(filter) => commitFilter(index, filter)}
               />
               <button
                 type="button"
@@ -665,30 +656,44 @@ export function Playback({
   }
 
   function change(index: number, patch: Partial<Channel>) {
-    if (tracks[index].locked && (patch.preset || patch.acid || patch.arp)) return;
+    if (tracks[index].locked && (patch.preset || patch.acid || patch.arp || patch.filter)) return;
     const channel = { ...overrides.get(tracks[index].id), ...patch };
     setOverrides(new Map(overrides).set(tracks[index].id, channel));
+  }
+
+  /** Drop previews so that the project controls the channel again. */
+  function drop(track: ProjectTrack, keys: readonly (keyof Channel)[]) {
+    setOverrides((previous) => {
+      const rest = { ...previous.get(track.id) };
+      for (const key of keys) delete rest[key];
+      return new Map(previous).set(track.id, rest);
+    });
   }
 
   /** Save a mixer change and drop its preview so that Undo and Redo control the channel. */
   function commit(index: number, mix: Partial<TrackMix>) {
     const track = tracks[index];
     edit({ type: 'set-track-mix', trackId: track.id, mix });
-    setOverrides((previous) => {
-      const rest = { ...previous.get(track.id) };
-      for (const key of Object.keys(mix) as (keyof TrackMix)[]) delete rest[key];
-      return new Map(previous).set(track.id, rest);
-    });
+    drop(track, Object.keys(mix) as (keyof TrackMix)[]);
   }
 
   function commitTb303(index: number, tb303: Tb303Settings) {
     const track = tracks[index];
     edit({ type: 'set-track-tb303', trackId: track.id, tb303 });
-    setOverrides((previous) => {
-      const rest = { ...previous.get(track.id) };
-      delete rest.acid;
-      return new Map(previous).set(track.id, rest);
-    });
+    drop(track, ['acid']);
+  }
+
+  function commitFilter(index: number, filter: TrackFilter) {
+    const track = tracks[index];
+    edit({ type: 'set-track-filter', trackId: track.id, filter });
+    drop(track, ['filter']);
+  }
+
+  /** The filter that a recording switches on so that its lane is heard */
+  function recordingFilter(track: ProjectTrack, parameter: AutomationParameter) {
+    if (parameter === 'velocity' || track.presetId === 'acid' || track.filter?.enabled)
+      return undefined;
+    return { ...(track.filter ?? DEFAULT_TRACK_FILTER), enabled: true };
   }
 
   function commitMaster(gain: number) {
@@ -730,6 +735,8 @@ export function Playback({
     if (!gesture && armed.has(track.id) && playing && player) {
       gesture = { samples: [], range };
       gestures.current.set(key, gesture);
+      const filter = recordingFilter(track, parameter);
+      if (filter) change(tracks.indexOf(track), { filter });
     }
     if (!gesture) return false;
     if (player && !gesture.end) {
@@ -745,6 +752,7 @@ export function Playback({
     const gesture = gestures.current.get(key);
     if (!gesture) return false;
     gestures.current.delete(key);
+    drop(track, ['filter']);
     setTouched((previous) => {
       const next = new Map(previous);
       next.delete(key);
@@ -762,6 +770,7 @@ export function Playback({
       type: 'set-track-automation',
       trackId: track.id,
       automation: { ...track.automation, [parameter]: lane },
+      filter: recordingFilter(track, parameter),
     });
     bypass(track, parameter, false);
     return true;
@@ -803,8 +812,9 @@ export function Playback({
     const points = track.automation?.[parameter]?.length ?? 0;
     const on = armed.has(track.id);
     const index = tracks.indexOf(track);
-    const settings = channels[index]?.acid ?? DEFAULT_TB303;
-    const own = track.presetId === 'acid' && parameter !== 'velocity';
+    const acid = channels[index]?.acid ?? DEFAULT_TB303;
+    const filter = { ...(channels[index]?.filter ?? DEFAULT_TRACK_FILTER), enabled: true };
+    const settings = track.presetId === 'acid' ? acid : filter;
     const isBypassed = bypassed.has(laneKey(track, parameter));
     return (
       <div className="track-automation" role="group" aria-label={track.name + ' automation'}>
@@ -832,17 +842,24 @@ export function Playback({
         <Knob
           key={parameter}
           label={parameter[0].toUpperCase() + parameter.slice(1)}
-          value={own ? settings[parameter] : baseValue(track, parameter)}
+          value={parameter === 'velocity' ? baseValue(track, parameter) : settings[parameter]}
           format={(value) => percent(value) + '%'}
-          disabled={track.locked || (!own && !(on && playing))}
-          {...(own
-            ? lanes.knob(
-                track,
-                parameter,
-                (value) => change(index, { acid: { ...settings, [parameter]: value } }),
-                (value) => commitTb303(index, { ...settings, [parameter]: value }),
-              )
-            : lanes.knob(track, parameter))}
+          disabled={track.locked || (parameter === 'velocity' && !(on && playing))}
+          {...(parameter === 'velocity'
+            ? lanes.knob(track, parameter)
+            : track.presetId === 'acid'
+              ? lanes.knob(
+                  track,
+                  parameter,
+                  (value) => change(index, { acid: { ...acid, [parameter]: value } }),
+                  (value) => commitTb303(index, { ...acid, [parameter]: value }),
+                )
+              : lanes.knob(
+                  track,
+                  parameter,
+                  (value) => change(index, { filter: { ...filter, [parameter]: value } }),
+                  (value) => commitFilter(index, { ...filter, [parameter]: value }),
+                ))}
         />
         <div className="editor-actions">
           <button
@@ -945,6 +962,7 @@ export function Playback({
             commit={commit}
             commitMaster={commitMaster}
             commitTb303={commitTb303}
+            commitFilter={commitFilter}
             lanes={lanes}
             edit={edit}
             peak={(track) => transport.current?.peak(track) ?? 0}
