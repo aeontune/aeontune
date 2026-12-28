@@ -49,7 +49,13 @@ export type ProjectChange =
   | { type: 'resize-clip'; clipId: string; durationTicks: number }
   | { type: 'duplicate-clip'; clipId: string; startTick: number }
   | { type: 'set-track-sound'; trackId: string; presetId: string }
-  | { type: 'set-track-automation'; trackId: string; automation: TrackAutomation }
+  | {
+      type: 'set-track-automation';
+      trackId: string;
+      automation: TrackAutomation;
+      /** Set with the lanes, as one edit */
+      filter?: TrackFilter;
+    }
   | { type: 'set-track-filter'; trackId: string; filter: TrackFilter }
   | { type: 'set-track-effects'; trackId: string; effects: readonly ChannelEffect[] }
   | { type: 'set-track-tb303'; trackId: string; tb303: Tb303Settings }
@@ -389,7 +395,7 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
         edit.type === 'set-track-sound'
           ? { presetId: edit.presetId }
           : edit.type === 'set-track-automation'
-            ? { automation: edit.automation }
+            ? { automation: edit.automation, ...(edit.filter && { filter: edit.filter }) }
             : edit.type === 'set-track-filter'
               ? { filter: edit.filter }
               : edit.type === 'set-track-workflow'

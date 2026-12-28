@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.55 – 2026-12-28
+
+### Changed
+
+- Set the cutoff and resonance of a channel filter with knobs in place of number fields. They follow, take over and record automation like the knobs of the TB-303.
+- Turning a filter knob, or recording with it, switches the filter on.
+- A fully open filter stays open when its mode changes, instead of silencing the channel.
+
 ## 0.1.54 – 2026-12-28
 
 ### Added

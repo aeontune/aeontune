@@ -1142,10 +1142,16 @@ a {
   display: grid;
   gap: 3px;
 }
-.mixer-filter select,
-.mixer-filter input[type='number'] {
+.mixer-filter select {
   width: 100%;
   min-width: 0;
+  padding-inline: 2px;
+}
+.mixer-filter input[type='checkbox'] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0 4px 0 0;
 }
 .mixer-filter .mixer-filter-switch {
   display: flex;
