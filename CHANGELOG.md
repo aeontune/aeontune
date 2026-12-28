@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.45 – 2026-12-28
+
+### Added
+
+- Choose a pattern or timeline workflow for each track and switch between them without changing the music.
+- Write numbered patterns for each track and choose which one each bar plays. Edits apply everywhere a pattern plays.
+- Add a random drum bar or acid line in the key of the project to a pattern bank.
+
+### Changed
+
+- Random Acid tracks use the pattern workflow and keep every generated pattern in the banks.
+
+### Fixed
+
+- Keep the master channel from covering other channels on narrow screens.
+
 ## 0.1.44 – 2026-12-28
 
 ### Added

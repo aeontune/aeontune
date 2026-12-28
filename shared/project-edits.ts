@@ -1,7 +1,9 @@
+import { patternBank, placePattern } from './pattern-workflow.js';
 import { validateProject } from './project.js';
 import type { ChannelEffect } from './channel-effects.js';
 import type {
   TrackAutomation,
+  Workflow,
   TrackEditor,
   TrackFilter,
   ProjectSection,
@@ -31,6 +33,10 @@ export type ClipPlacement = Pick<
 
 export type TrackMix = Pick<ProjectTrack, 'gain' | 'pan' | 'muted' | 'solo'>;
 
+/** Notes of one clip, or of a pattern everywhere it plays */
+export type NoteTarget =
+  { clipId: string; patternId?: undefined } | { patternId: string; clipId?: undefined };
+
 export type ProjectChange =
   | { type: 'add-track'; track: ProjectTrack }
   | { type: 'rename-track'; trackId: string; name: string }
@@ -46,6 +52,10 @@ export type ProjectChange =
   | { type: 'set-track-filter'; trackId: string; filter: TrackFilter }
   | { type: 'set-track-effects'; trackId: string; effects: readonly ChannelEffect[] }
   | { type: 'set-track-mix'; trackId: string; mix: Partial<TrackMix> }
+  | { type: 'set-track-workflow'; trackId: string; workflow: Workflow }
+  | { type: 'add-pattern'; pattern: Pattern }
+  | { type: 'delete-pattern'; patternId: string }
+  | { type: 'place-pattern'; trackId: string; startTick: number; patternId: string | null }
   | { type: 'set-master-gain'; gain: number }
   | { type: 'add-clip'; clip: Clip; pattern?: Pattern }
   | { type: 'update-clip'; clipId: string; placement: ClipPlacement }
@@ -54,13 +64,12 @@ export type ProjectChange =
   | { type: 'update-chord'; chord: HarmonyEvent }
   | { type: 'delete-chord'; chordId: string }
   | { type: 'set-track-lock'; trackId: string; locked: boolean }
-  | {
+  | (NoteTarget & {
       type: 'edit-notes';
-      clipId: string;
       source: 'user' | 'generator';
       patternMode?: 'unique' | 'shared';
       changes: readonly NoteChange[];
-    };
+    });
 
 export type ProjectEdit = { expectedRevision: number } & ProjectChange;
 
@@ -97,6 +106,13 @@ function requireEditableTrack(project: Project, trackId: string) {
   const track = project.tracks.find(({ id }) => id === trackId);
   if (!track) throw new Error('Unknown track');
   if (track.locked) throw new Error('Edit would affect a locked track');
+}
+
+function patternTracks(project: Project, pattern: Pattern) {
+  return new Set([
+    ...(pattern.trackId === undefined ? [] : [pattern.trackId]),
+    ...project.clips.filter((clip) => clip.patternId === pattern.id).map(({ trackId }) => trackId),
+  ]);
 }
 
 function editPlacement(
@@ -363,6 +379,7 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
     case 'set-track-sound':
     case 'set-track-automation':
     case 'set-track-filter':
+    case 'set-track-workflow':
     case 'set-track-effects': {
       requireEditableTrack(source, edit.trackId);
       const patch =
@@ -372,7 +389,9 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
             ? { automation: edit.automation }
             : edit.type === 'set-track-filter'
               ? { filter: edit.filter }
-              : { effects: edit.effects };
+              : edit.type === 'set-track-workflow'
+                ? { workflow: edit.workflow }
+                : { effects: edit.effects };
       return validateProject({
         ...revised,
         tracks: source.tracks.map((track) =>
@@ -395,6 +414,45 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
         ...revised,
         tracks: source.tracks.map((item) =>
           item.id === track.id ? { ...track, gain, pan, muted, solo } : item,
+        ),
+      });
+    }
+    case 'add-pattern':
+      if (edit.pattern.trackId === undefined) throw new Error('A new pattern needs a track');
+      requireEditableTrack(source, edit.pattern.trackId);
+      return validateProject({ ...revised, patterns: [...source.patterns, edit.pattern] });
+    case 'delete-pattern': {
+      const pattern = source.patterns.find(({ id }) => id === edit.patternId);
+      if (!pattern) throw new Error('Unknown pattern');
+      if (pattern.notes.some(({ locked }) => locked))
+        throw new Error('The pattern contains locked notes');
+      for (const track of patternTracks(source, pattern)) requireEditableTrack(source, track);
+      return validateProject({
+        ...revised,
+        patterns: source.patterns.filter(({ id }) => id !== pattern.id),
+        clips: source.clips.filter(({ patternId }) => patternId !== pattern.id),
+      });
+    }
+    case 'place-pattern': {
+      requireEditableTrack(source, edit.trackId);
+      const { startTick } = edit;
+      if (startTick < 0 || startTick >= source.durationTicks || startTick % (source.ppq * 4))
+        throw new Error('Patterns start at a bar of the song');
+      // Keep replaced patterns in the bank after their last placement is gone.
+      const bank = new Set(patternBank(source, edit.trackId).map(({ id }) => id));
+      return validateProject({
+        ...revised,
+        patterns: source.patterns.map((pattern) =>
+          pattern.trackId === undefined && bank.has(pattern.id)
+            ? { ...pattern, trackId: edit.trackId }
+            : pattern,
+        ),
+        clips: placePattern(
+          source,
+          edit.trackId,
+          startTick,
+          edit.patternId,
+          idAllocator(`clip-${revisionId}`, collectIds(source)),
         ),
       });
     }
@@ -445,11 +503,12 @@ function editNotes(source: Project, edit: Extract<ProjectChange, { type: 'edit-n
     throw new Error('Invalid project edit');
   }
   const clip = source.clips.find(({ id }) => id === edit.clipId);
-  if (!clip) throw new Error('Unknown clip');
-  const pattern = source.patterns.find(({ id }) => id === clip.patternId)!;
+  if (!clip && edit.patternId === undefined) throw new Error('Unknown clip');
+  const pattern = source.patterns.find(({ id }) => id === (clip?.patternId ?? edit.patternId));
+  if (!pattern) throw new Error('Unknown pattern');
   const references = source.clips.filter(({ patternId }) => patternId === pattern.id);
-  const shared = edit.patternMode === 'shared';
-  const targetTracks = new Set((shared ? references : [clip]).map(({ trackId }) => trackId));
+  const shared = !clip || edit.patternMode === 'shared';
+  const targetTracks = shared ? patternTracks(source, pattern) : new Set([clip.trackId]);
   if (source.tracks.some(({ id, locked }) => locked && targetTracks.has(id))) {
     throw new Error('Edit would affect a locked track');
   }

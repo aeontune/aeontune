@@ -12,6 +12,9 @@ const BAR = STEP * STEPS;
 /** Notes sound for a little over half of their step unless they slide into the next one. */
 const GATE = Math.round(STEP * 0.55);
 
+/** A bar without a pattern in the order of a song */
+const REST = -1;
+
 type Random = () => number;
 interface Line {
   /** MIDI pitch of each step, or 0 for a rest */
@@ -234,7 +237,6 @@ export function writeAcid(seed: number) {
   const peaks = count < 7 ? 2 : 3;
   const mains = count - 1 - peaks;
 
-  const REST = -1;
   const order = { drums: [] as number[], bass: [] as number[], lead: [] as number[] };
   const cut = { bass: [] as number[], lead: [] as number[] };
   const at = { bass: -300, lead: -4200 };
@@ -389,6 +391,31 @@ function drumNotes(bar: Beat) {
   );
 }
 
+/** Notes for one new bar of drums, or of an acid line in a key */
+export function randomAcidNotes(
+  part: 'drums' | 'bass' | 'lead',
+  seed: number,
+  key: Project['key'],
+  ppq: Project['ppq'],
+): Omit<ProjectNote, 'id'>[] {
+  const { between, pick, line, beat } = generator(seeded(seed));
+  let notes;
+  if (part === 'drums') notes = drumNotes(beat(between(15, 70) / 100));
+  else {
+    const { degrees } = pick(SCALES.filter(({ mode }) => mode === key.mode));
+    const root = 24 + key.root + (part === 'lead' ? 24 : 0);
+    notes = lineNotes(line(root, degrees, between(40, 90) / 100, between(10, 45) / 100));
+  }
+  const scale = ppq / PPQ;
+  return notes.map((note) => ({
+    ...note,
+    startTick: note.startTick * scale,
+    durationTicks: note.durationTicks * scale,
+    origin: 'generated',
+    locked: false,
+  }));
+}
+
 /** Convert the filter position of each bar, in cents from a base frequency, to a cutoff lane. */
 function cutoffLane(cents: readonly number[], hz: number): AutomationPoint[] {
   return cents.map((value, bar) => {
@@ -426,34 +453,32 @@ export function composeRandomAcid(
 
   // Repeated bars share one pattern and become one repeating clip within each part.
   function place(id: 'drums' | 'bass' | 'lead', type: 'drums' | 'mono') {
-    const rendered = song.patterns[id].map((source) =>
-      id === 'drums' ? drumNotes(source as Beat) : lineNotes(source as Line),
-    );
+    // The bank keeps every pattern under its original number, also those the song leaves out.
+    song.patterns[id].forEach((source, number) => {
+      const notes = id === 'drums' ? drumNotes(source as Beat) : lineNotes(source as Line);
+      patterns.push({
+        id: `pattern-${id}-${number + 1}`,
+        lengthTicks: BAR,
+        type,
+        trackId: id,
+        notes: notes.map((note, index): ProjectNote => ({
+          id: `note-${id}-${number + 1}-${index + 1}`,
+          ...note,
+          origin: 'generated',
+          locked: false,
+        })),
+      });
+    });
     const order = song.order[id];
     for (let start = 0, end = 0; start < order.length; start = end) {
       const number = order[start];
       do end++;
       while (end < order.length && order[end] === number && !partStarts.has(end));
-      const notes = rendered[number];
-      if (!notes?.length) continue;
-      const patternId = `pattern-${id}-${number + 1}`;
-      if (!patterns.some((pattern) => pattern.id === patternId)) {
-        patterns.push({
-          id: patternId,
-          lengthTicks: BAR,
-          type,
-          notes: notes.map((note, index): ProjectNote => ({
-            id: `note-${id}-${number + 1}-${index + 1}`,
-            ...note,
-            origin: 'generated',
-            locked: false,
-          })),
-        });
-      }
+      if (number === REST) continue;
       clips.push({
         id: `clip-${id}-${start + 1}`,
         trackId: id,
-        patternId,
+        patternId: `pattern-${id}-${number + 1}`,
         startTick: start * BAR,
         durationTicks: (end - start) * BAR,
         repeat: end - start > 1,
@@ -465,7 +490,13 @@ export function composeRandomAcid(
   place('bass', 'mono');
   place('lead', 'mono');
 
-  const base = { kind: 'midi', muted: false, solo: false, locked: false } as const;
+  const base = {
+    workflow: 'pattern',
+    kind: 'midi',
+    muted: false,
+    solo: false,
+    locked: false,
+  } as const;
   // The base frequencies include the opening that Monolith's envelope adds to an unaccented note.
   const synth = (id: 'bass' | 'lead', hz: number, resonance: number) => {
     const cutoff = cutoffLane(song.cut[id], hz);
