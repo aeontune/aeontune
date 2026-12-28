@@ -8,6 +8,10 @@
 - Save volume, pan, mute, solo and master level with the project, with Undo and Redo. Moving a fader is one Undo step.
 - See fader levels in dB and peak meters for every channel and the master.
 
+### Fixed
+
+- Play sound on an iPhone or iPad in silent mode. Requires iOS 16.4 or newer.
+
 ## 0.1.43 – 2026-12-28
 
 ### Added

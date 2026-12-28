@@ -13,6 +13,7 @@ import type { Arpeggio } from '../shared/articulation.js';
 import { defaultAcid, defaultPreset, presets, synthVoice } from './instruments.js';
 import { Transport } from './preview.js';
 import type { Channel, Mix } from './preview.js';
+import { playAsMedia } from './audio-session.js';
 import { CommitSlider } from './commit-slider.js';
 import { FilterControls } from './filter-controls.js';
 import { EffectControls } from './effect-controls.js';
@@ -400,6 +401,7 @@ export function Playback({
   }, [bar, loop, loopBars.start, loopBars.end, mode, loading, song.duration]);
 
   function audio() {
+    playAsMedia();
     context.current ??= new AudioContext();
     return context.current;
   }
@@ -500,6 +502,7 @@ export function Playback({
   useImperativeHandle(controls, () => ({ stop }));
 
   async function audition(track: ProjectTrack, pitch: number) {
+    playAsMedia();
     auditionContext.current ??= new AudioContext();
     const clock = auditionContext.current;
     const request = generation.current;
