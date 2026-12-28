@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.41 – 2026-12-28
+
+### Changed
+
+- Delete expired sign-in sessions and login transactions hourly while the API runs, in addition to startup.
+
 ## 0.1.40 – 2026-12-28
 
 ### Added

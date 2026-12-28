@@ -2,6 +2,7 @@ import { Pool } from 'pg';
 import { PostgresAccessStore } from './access.js';
 import { createGoogleIdentityProvider } from './google-oidc.js';
 import { PostgresSessionStore } from './postgres-session-store.js';
+import { startSessionCleanup } from './session-cleanup.js';
 
 const TEST_FRONTEND = 'https://previews.aeontune.com';
 const TEST_API = 'https://api-test.aeontune.com';
@@ -138,6 +139,7 @@ export async function createHostedAuth(env: NodeJS.ProcessEnv) {
       );
     });
     const provider = await createGoogleIdentityProvider({ clientId, clientSecret, callbackUrl });
+    startSessionCleanup(store, label);
     return {
       frontendOrigin,
       ...(preview
