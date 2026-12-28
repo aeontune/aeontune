@@ -1558,10 +1558,6 @@ a {
   align-items: center;
   gap: 4px;
 }
-.channel-effect {
-  min-width: 0;
-  border: 1px solid var(--control);
-}
 .channel-effects legend {
   float: left;
   width: 100%;
@@ -1573,20 +1569,9 @@ a {
 .channel-effects legend + * {
   clear: both;
 }
-.channel-effect label:has([type='checkbox']) {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: var(--size);
-}
-.channel-effect [type='checkbox'] {
-  width: 18px;
-  height: 18px;
-  margin: 0;
-}
 .channel-effect-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 360px));
   align-items: start;
   gap: 8px;
   padding: 0;
@@ -1600,14 +1585,26 @@ a {
   border: 0;
 }
 .channel-effect {
+  min-width: 0;
   padding: 8px;
-  display: grid;
-  gap: 6px;
-  margin: 0;
+  border: 1px solid var(--line);
 }
-.channel-effect input[type='number'] {
-  display: block;
-  width: 100%;
+.channel-effect-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.channel-effect-bar strong {
+  margin-right: auto;
+  font-size: 13px;
+}
+.channel-effect-bar [aria-pressed='true'] {
+  border-color: var(--control);
+  background: var(--amber);
+  color: #000;
+}
+.channel-effect[data-bypass] .knobs {
+  opacity: 0.5;
 }
 /* A silver cap on a wider skirt, after the knobs of the Monolith Player */
 .knobs {

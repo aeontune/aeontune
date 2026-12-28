@@ -4,10 +4,10 @@ export const EFFECT_TYPES = ['delay', 'overdrive'] as const;
 export type EffectType = (typeof EFFECT_TYPES)[number];
 
 export const EFFECT_SETTINGS = {
-  mix: { label: 'Wet mix (%)', min: 0, max: 100, initial: 30 },
-  timeMs: { label: 'Delay time (ms)', min: 20, max: 1000, initial: 250 },
-  feedback: { label: 'Feedback (%)', min: 0, max: 70, initial: 30 },
-  driveDb: { label: 'Drive (dB)', min: 0, max: 24, initial: 9 },
+  mix: { label: 'Wet mix', unit: '%', min: 0, max: 100, step: 1, initial: 30 },
+  timeMs: { label: 'Time', unit: ' ms', min: 20, max: 1000, step: 5, initial: 250 },
+  feedback: { label: 'Feedback', unit: '%', min: 0, max: 70, step: 1, initial: 30 },
+  driveDb: { label: 'Drive', unit: ' dB', min: 0, max: 24, step: 1, initial: 9 },
 };
 
 interface EffectSettings {

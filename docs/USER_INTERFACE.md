@@ -52,7 +52,7 @@ Drag the Mixer or Note editor header to the right edge to dock it beside the tim
 
 Open **Filter** on the mixer channel and enable it, or turn one of its knobs to switch it on. Set the switch to **LPF** (low-pass) to soften high frequencies or **HPF** (high-pass) to remove low frequencies. Turn **Cutoff** and **Resonance**, which show Hz and dB. A double tap opens the filter or removes the resonance. The filter settings travel with the project and support Undo and Redo. When opening a project with existing filter automation, editing the filter controls switches that track from its original voice filter to the mixer channel filter.
 
-Open **Effects** on a mixer channel to insert **Delay** or **Overdrive** while editing or listening. Use the up and down buttons to change processing order. Set **Wet mix** to blend the effect with the incoming sound, and select **Bypass** to hear the incoming sound alone. Delay controls echo time and feedback. Overdrive controls the drive level in dB. Press Enter or leave a field to apply a value. The chain is saved with the project and supports Undo and Redo.
+Open **Effects** on a mixer channel to insert **Delay** or **Overdrive** while editing or listening. Use the arrows to change the processing order. **Wet mix** blends the effect with the incoming sound, and **Bypass** plays the incoming sound alone. **Time** and **Feedback** set the echoes of a delay, and **Drive** the level into an overdrive. Drag a knob up or right to turn it. You hear it at once, its name shows the value while it turns, and each turn is one Undo step. A double tap restores the first value. The chain is saved with the project and supports Undo and Redo.
 
 ## Manual editing
 

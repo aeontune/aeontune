@@ -1,6 +1,7 @@
 import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode, Ref } from 'react';
 import type { CompiledArrangement, DrumLevels, Project, ProjectTrack } from '../shared/project.js';
+import type { ChannelEffect } from '../shared/channel-effects.js';
 import { patternSong } from '../shared/pattern-workflow.js';
 import {
   AUTOMATION_PARAMETERS,
@@ -199,8 +200,8 @@ function Mixer({
   commitTb303,
   commitFilter,
   commitDrumLevels,
+  commitEffects,
   lanes,
-  edit,
   peak,
   metering,
 }: {
@@ -216,8 +217,8 @@ function Mixer({
   commitTb303: (index: number, settings: Tb303Settings) => void;
   commitFilter: (index: number, filter: TrackFilter) => void;
   commitDrumLevels: (index: number, levels: DrumLevels) => void;
+  commitEffects: (index: number, effects: readonly ChannelEffect[]) => void;
   lanes: Lanes;
-  edit: EditProject;
   peak: (track: number | 'master') => number;
   metering: boolean;
 }) {
@@ -352,9 +353,8 @@ function Mixer({
           key={selectedTrack.id}
           id={effectsId}
           track={selectedTrack}
-          change={(effects) =>
-            edit({ type: 'set-track-effects', trackId: selectedTrack.id, effects })
-          }
+          preview={(effects) => change(tracks.indexOf(selectedTrack), { effects })}
+          change={(effects) => commitEffects(tracks.indexOf(selectedTrack), effects)}
         />
       )}
       <p>
@@ -789,6 +789,12 @@ export function Playback({
     drop(track, ['drumLevels']);
   }
 
+  function commitEffects(index: number, effects: readonly ChannelEffect[]) {
+    const track = tracks[index];
+    edit({ type: 'set-track-effects', trackId: track.id, effects });
+    drop(track, ['effects']);
+  }
+
   /** The filter that a recording switches on so that its lane is heard */
   function recordingFilter(track: ProjectTrack, parameter: AutomationParameter) {
     if (parameter === 'velocity' || track.presetId === 'acid' || track.filter?.enabled)
@@ -1081,8 +1087,8 @@ export function Playback({
             commitTb303={commitTb303}
             commitFilter={commitFilter}
             commitDrumLevels={commitDrumLevels}
+            commitEffects={commitEffects}
             lanes={lanes}
-            edit={edit}
             peak={(track) => transport.current?.peak(track) ?? 0}
             metering={mode === 'playing' && !loading}
           />
