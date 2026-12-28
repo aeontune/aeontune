@@ -31,6 +31,10 @@ Google sign-in is required for the hosted workspace. Non-AI features are availab
 
 Apply the selected Vector direction across the public site and studio ([#64](https://github.com/aeontune/aeontune/issues/64)). Show a light product photograph with an AeonTune arrangement on the public homepage ([#65](https://github.com/aeontune/aeontune/issues/65)), using the approved Steps mark and wordmark ([#66](https://github.com/aeontune/aeontune/issues/66)).
 
+## Content site
+
+Markdown pages in the Astro site present the studio, a first-track guide, the author, privacy, terms and licenses. Next candidates are example tracks, MIDI guides for tested DAWs and a FAQ. Before search engines are allowed in, the owner clears the product name, and before wider publicity the owner reviews the privacy and terms pages.
+
 ## Later
 
 Investigate SoulX-Singer for sung vocals, speech synthesis, robotic voice and vocoder; export aligned WAV stems. The mixer includes [automatable channel filters](https://github.com/aeontune/aeontune/issues/81) and [serial channel effects](https://github.com/aeontune/aeontune/issues/80) with Delay and Overdrive. [Optional cloud project storage](https://github.com/aeontune/aeontune/issues/79), collaboration, subscriptions and commercial deployment are separate decisions. No MIDI import is planned.

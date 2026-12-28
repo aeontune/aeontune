@@ -2,17 +2,21 @@
 
 ## Current hosted workspace
 
-After signing in, use **Home** for recent projects, **Projects** to create, import and open projects saved on this browser, **Studio** to return to the open arrangement, **Account** for your email, role and sign-out, and **Administration** for authorized account management. The same studio runs offline in local development.
+The studio is at `/app/`. Choose **App** or **Sign in** in the top menu, which is the same on content pages, the sign-in page and in the studio. **Sign out** is in the same place once you have signed in. The studio pages are in a second menu below it.
+
+After signing in, use **Home** for recent projects, **Projects** to create, import and open projects saved on this browser, **Studio** to return to the open arrangement, **Account** for your email and role, and **Administration** for authorized account management. The same studio runs offline in local development.
 
 If the sign-in service is slow, the page shows a startup message after four seconds. If the check fails or reaches its 20-second limit, choose **Retry** to check the session again.
 
 ## Start an arrangement
 
-From **Projects**, choose **New project** and select **Blank project** or **Local generator**. The blank project starts with a name, tempo and length. The local generator also offers genre and key choices. Import .aeon and older JSON files using **Import project**. In Studio, use **Save project** for local storage, **Export .aeon** for an editable copy, or **Export MIDI** for a DAW. Use **+** beside the Track heading to add a drum kit or melodic instrument. Click a track name to rename it. Drums and Instruments are grouped in the horizontally scrolling timeline. Change the sound in the track header. Drum tracks set to **Project kit** follow the kit selected in the Drums group. Select **+** on an empty bar to create a drum, mono or piano pattern or place an existing one. Selecting a clip opens its note editor. Drag a clip to a bar on a compatible track, with the touch grip or use Alt+Arrow on a focused clip to move it by bar or compatible track. Existing patterns can be placed more than once. Editing one placement creates an independent copy when the pattern is shared.
+From **Projects**, choose **New project** and select **Blank project** or **Local generator**. The blank project starts with a name, tempo and length. The local generator also offers genre and key choices. **Random Acid** writes 60 to 90 bars of drums, bass and lead with filter automation. Set a tempo and a seed, or choose **New seed**. The same seed recreates the same song, and the default project name includes it. Import .aeon and older JSON files using **Import project**. In Studio, use **Save project** for local storage, **Export .aeon** for an editable copy, or **Export MIDI** for a DAW. Use **+** beside the Track heading to add a drum kit or melodic instrument. Click a track name to rename it. Drums and Instruments are grouped in the horizontally scrolling timeline. Change the sound in the track header. Drum tracks set to **Project kit** follow the kit selected in the Drums group. Select **+** on an empty bar to create a drum, mono or piano pattern or place an existing one. Selecting a clip opens its note editor. Drag a clip to a bar on a compatible track, with the touch grip or use Alt+Arrow on a focused clip to move it by bar or compatible track. Existing patterns can be placed more than once. Editing one placement creates an independent copy when the pattern is shared.
 
 Use **Play song** to start from bar 1 or **Play loop** to repeat between the loop markers. Drag a marker or use Left and Right when it has focus. **End** limits playback and MIDI export. Clips beyond it stay editable. Use **+** in the Sections row to add a marker, and select an existing marker to edit or remove it.
 
-Use **Add automation** on a track and choose a parameter. Arm that track with **Rec**, then move the slider during playback. You can arm several tracks independently. **Save recording** adds its points to the project and Undo removes that edit. Cutoff and resonance use the track's filter mode and base settings. An explicitly bypassed filter keeps the points and resumes using them when enabled again. Velocity scales existing note velocities on playback. Save the project to keep the lanes across sessions. MIDI export uses the underlying notes and excludes browser automation.
+Use **Add automation** on a track and choose a parameter. Arm that track with **Rec**, start playback, then hold and turn the knob in the lane. On a TB-303 track, the Cutoff and Resonance knobs in the mixer record too. A recording replaces the lane for as long as you hold the knob, and the rest of the lane stays. Release the knob to add the recording to the project as one Undo step. You can arm several tracks independently.
+
+A knob follows its automation and shows a filled dot. Turn an automated TB-303 knob to take over: the dot becomes a ring and the knob stays where you leave it. **Back to cutoff automation** or **Back to resonance automation** returns to the lane. **Bypass** in the lane does the same for every parameter. Bypassing lasts for the session and keeps the points. The dot is red while the track is armed. Cutoff and resonance use the track's filter mode and base settings. An explicitly bypassed filter keeps the points and resumes using them when enabled again. Velocity scales existing note velocities on playback. Save the project to keep the lanes across sessions. MIDI export uses the underlying notes and excludes browser automation.
 
 ## Visual direction
 
@@ -22,7 +26,7 @@ On wide screens, project files and composition controls sit alongside the arrang
 
 ## Homepage teaser
 
-The public page pairs a generated light product photograph of a DJ controller and laptop with an actual AeonTune screenshot. The screenshot shows the offline Afterglow demo arrangement. It contains no account or private project data and opens at full size from the teaser. The layout preserves both devices on mobile and distinguishes current MIDI tools from planned AI assistance.
+The front page pairs a generated light product photograph of a DJ controller and laptop with an actual AeonTune screenshot. The screenshot shows the offline Afterglow demo arrangement. It contains no account or private project data and opens at full size from the teaser. The layout preserves both devices on mobile and distinguishes current MIDI tools from planned AI assistance.
 
 ## Steps logo
 
@@ -38,7 +42,9 @@ Steps is a five-square mark based on a tracker pattern. Use the lavender-and-tea
 
 The drum-machine track uses named General MIDI drum rows on channel 10. Assign a kit to the track or let it follow **Project kit** in the Drums header. Choose **Piano roll**, **Mono sequencer** or **Chords** for a melodic track. Click the piano keys to audition its sound.
 
-Open **Mixer** for vertical volume faders, pan, mute and solo. These controls apply to the current listening session.
+The **Mixer** panel shows vertical volume faders in dB, peak meters, pan, mute and solo for each channel, and the master. Channel meters read the signal after the fader and pan, and the master meter reads the output after the limiter. Fader, pan, mute, solo and master changes are part of the project. A fader or pan move becomes one Undo step when you release it. A locked track keeps its level and pan, but can still be muted and soloed.
+
+Drag the Mixer or Note editor header to the right edge to dock it beside the timeline, or lower down to dock it below. Drop a panel above or below another to change their order. The **Dock** menu does the same without dragging. Playback continues while panels move. This browser remembers panel positions. On screens up to 900 px wide, panels stack below the timeline.
 
 Open **Filter** on the mixer channel and enable it. Select **Low-pass** to soften high frequencies or **High-pass** to remove low frequencies. Enter a cutoff in Hz and resonance in dB. Press Enter or leave the field to apply the edit. The filter settings travel with the project and support Undo and Redo. When opening a project with existing filter automation, editing the filter controls switches that track from its original voice filter to the mixer channel filter.
 
@@ -67,8 +73,21 @@ Desktop-first DAW-like workspace; tablet editing and mobile audition/prompting a
 
 Use hash routing or a single workspace path compatible with static Pages. Avoid exposing provider secrets. Include keyboard navigation, accessible labels, high-contrast selection states and controls outside canvas.
 
+## Choose a workflow for each track
+
+Every track has a workflow. Choose it when adding the track, or change it next to the track name at any time. On a phone, **⋯** opens the sound, editor and workflow menus of a track. One song can mix both. Switching keeps the music and is an Undo step.
+
+- **Patterns** gives the track a bank of numbered patterns, and one cell for each bar on the arrangement. Editing a pattern changes it everywhere it plays. Random Acid uses this workflow for its tracks.
+- **Timeline** arranges clips freely. Editing a clip leaves its copies unchanged.
+
+Select a pattern in a bank to open it in the note editor. Select a bar on the track to place the pattern there, and select it again to clear the bar. A placed pattern replaces what the bar had. **New** adds an empty one-bar pattern, and **Random** writes a drum bar or an acid line in the key of the project. Patterns stay in the bank when the song does not use them.
+
+## Turn a knob
+
+Drag a knob up or to the right to raise its value, and down or to the left to lower it. A double tap restores the initial value. With the keyboard, use the arrow keys, Home and End. The project saves the value when you release the knob, as one Undo step. Pan, the TB-303, the arpeggiator gate and automation lanes use knobs. Volume uses faders.
+
 ## Audition bass and arpeggios
 
-In the default arrangement, set the loop to bars 9–12 and press **Play loop**. Change **Sound** in the timeline header on the Bass track to compare **Sub bass**, **Deep sub** and **Acid bass** with either drum kit. Overlap notes in the piano roll to hear Slide. Increase velocity above 80 to hear Accent. Adjust Cutoff, Resonance and Decay while listening.
+In the default arrangement, set the loop to bars 9–12 and press **Play loop**. Change **Sound** in the timeline header on the Bass track to compare **Sub bass**, **Deep sub** and **TB-303** with either drum kit. Overlap notes to hear a slide, and turn on Accent or raise velocity to 110 to hear an accent. Open **Sound settings** in **Mixer** to change the waveform, Tuning, Cutoff, Resonance, Env mod, Decay and Accent while listening. These settings are saved with the project and support Undo.
 
-Try **Bright arp** on Chords / Pad. Choose a direction, rate, octave range and gate length. The arpeggiator follows notes in the clip. Use **Write chord to clip** for harmony events. Adjust the arpeggiator controls in **Mixer**. Locked tracks keep their current sound. The selected sound is saved with the project. Mixer adjustments and synth controls are for the current listening session. Saving the project and exporting MIDI preserve the original notes.
+Try **Bright arp** on Chords / Pad. Choose a direction, rate, octave range and gate length. The arpeggiator follows notes in the clip. Use **Write chord to clip** for harmony events. Adjust the arpeggiator controls in **Mixer**. Locked tracks keep their current sound. The selected sound and mixer adjustments are saved with the project. Bright arp controls are for the current listening session. Saving the project and exporting MIDI preserve the original notes.

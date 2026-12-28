@@ -1,3 +1,4 @@
+import { DEFAULT_TB303 } from './tb303-settings.js';
 import { describe, expect, it } from 'vitest';
 import { exportMidi } from './midi.js';
 import { compose, composeProject, DEFAULT_BRIEF, GENRES } from './music.js';
@@ -115,6 +116,22 @@ const noteEdit = {
   source: 'user',
   changes: [{ type: 'update', noteId: 'note-a', fields: { pitch: 65 } }],
 } satisfies ProjectEdit;
+
+describe('TB-303 settings', () => {
+  it('saves the knobs of a track and rejects values outside the panel', () => {
+    const project = composeProject(DEFAULT_BRIEF, 'panel');
+    const trackId = project.tracks[1].id;
+    const change = { type: 'set-track-tb303', expectedRevision: 0, trackId } as const;
+    const tb303 = { ...DEFAULT_TB303, wave: 'square', tuning: -0.5 } as const;
+    const saved = applyProjectEdit(project, { ...change, tb303 });
+    expect(parseProjectJson(serializeProject(saved)).tracks[1].tb303).toEqual(tb303);
+    expect(saved.tracks[0]).toEqual(project.tracks[0]);
+    for (const patch of [{ cutoff: 1.1 }, { decay: NaN }, { wave: 'sine' as 'saw' }])
+      expect(() => applyProjectEdit(project, { ...change, tb303: { ...tb303, ...patch } })).toThrow(
+        'TB-303',
+      );
+  });
+});
 
 describe('versioned projects', () => {
   it('round-trips the native JSON and preserves stable identities', () => {
@@ -274,6 +291,44 @@ describe('project transactions', () => {
     expect(() => applyProjectEdit(locked, { ...change, expectedRevision: 2 })).toThrow(
       /locked track/,
     );
+  });
+
+  it('saves mixer changes with undo and keeps the level and pan of locked tracks', () => {
+    const project = composeProject(DEFAULT_BRIEF, 'mix');
+    const trackId = project.tracks[0].id;
+    let history = createProjectHistory(project);
+    history = commitProjectEdit(history, {
+      type: 'set-track-mix',
+      expectedRevision: 0,
+      trackId,
+      mix: { gain: 0.4, pan: -0.5 },
+    });
+    history = commitProjectEdit(history, {
+      type: 'set-master-gain',
+      expectedRevision: 1,
+      gain: 0.55,
+    });
+    expect(history.current.tracks[0]).toEqual({ ...project.tracks[0], gain: 0.4, pan: -0.5 });
+    expect(history.current.tracks[1]).toEqual(project.tracks[1]);
+    expect(parseProjectJson(serializeProject(history.current))).toEqual(history.current);
+    expect(exportMidi(history.current)).toEqual(exportMidi(project));
+    const undone = undoProjectEdit(history, 2).current;
+    expect(undone.masterGain).toBeUndefined();
+    expect(undone.tracks[0].gain).toBe(0.4);
+
+    const locked = applyProjectEdit(project, {
+      type: 'set-track-lock',
+      expectedRevision: 0,
+      trackId,
+      locked: true,
+    });
+    const mix = (mix: object) =>
+      applyProjectEdit(locked, { type: 'set-track-mix', expectedRevision: 1, trackId, mix });
+    expect(() => mix({ gain: 0.2 })).toThrow(/locked track/);
+    expect(mix({ muted: true, solo: true }).tracks[0]).toMatchObject({ muted: true, solo: true });
+    expect(() =>
+      applyProjectEdit(project, { type: 'set-master-gain', expectedRevision: 0, gain: 1.1 }),
+    ).toThrow(/master gain/);
   });
 
   it('forks a shared pattern by default and preserves unrelated tracks and source identities', () => {

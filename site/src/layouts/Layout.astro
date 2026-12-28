@@ -1,0 +1,56 @@
+---
+import '../styles/site.css';
+import mark from '../../../client/brand/steps.svg?url&no-inline';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { SiteFooter, SiteHeader } from '../../../client/site-chrome';
+import { analytics, base, indexable, publicSite, sha, version } from '../site';
+
+interface Props {
+  title: string;
+  description: string;
+}
+
+const { title, description } = Astro.props;
+const header = renderToStaticMarkup(
+  createElement(SiteHeader, {
+    base,
+    current: Astro.url.pathname.slice(base.length),
+    session: { signedIn: false },
+  }),
+);
+const pageFooter = renderToStaticMarkup(
+  createElement(SiteFooter, { base, version, sha, previews: !publicSite }),
+);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    {!(indexable && publicSite) && <meta name="robots" content="noindex" />}
+    <title>{title === 'AeonTune' ? title : `${title} – AeonTune`}</title>
+    <meta name="description" content={description} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <link rel="icon" type="image/svg+xml" href={mark} />
+    {analytics.map(({ attrs }) => (
+      <script is:inline {...attrs} />
+    ))}
+  </head>
+  <body>
+    <a class="skip" href="#content">
+      Skip to content
+    </a>
+    <Fragment set:html={header} />
+    <main id="content">
+      <slot />
+    </main>
+    <Fragment set:html={pageFooter} />
+    <script>
+      import '../session';
+    </script>
+  </body>
+</html>

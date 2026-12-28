@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, MouseEvent, PointerEvent } from 'react';
-import type { NoteChange, NoteFields } from '../shared/project-edits.js';
-import type { Clip, Pattern, ProjectNote, ProjectTrack } from '../shared/project.js';
+import type { NoteChange, NoteFields, NoteTarget } from '../shared/project-edits.js';
+import type { Pattern, ProjectNote, ProjectTrack } from '../shared/project.js';
 import { editorId, pitchName } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
 import { drumNames } from './drum-kit.js';
@@ -13,7 +13,7 @@ const NORMAL_VELOCITY = 96;
 type Mode = 'piano' | 'mono' | 'drums';
 
 interface PatternEditorProps {
-  clip: Clip;
+  target: NoteTarget;
   track: ProjectTrack;
   pattern: Pattern;
   ppq: number;
@@ -32,7 +32,7 @@ interface NoteDrag {
 }
 
 function NoteRoll({
-  clip,
+  target,
   track,
   pattern,
   ppq,
@@ -89,7 +89,7 @@ function NoteRoll({
     observer.observe(element);
     return () => observer.disconnect();
     // Only the opened pattern or editor should reposition the viewport.
-  }, [clip.id, mode]);
+  }, [mode]);
 
   const firstBar = Math.max(0, Math.floor(viewport.left / (STEPS_PER_BAR * stepWidth)) - 1);
   const lastBar = Math.min(
@@ -109,8 +109,7 @@ function NoteRoll({
   });
 
   function apply(change: NoteChange) {
-    if (!track.locked)
-      edit({ type: 'edit-notes', clipId: clip.id, source: 'user', changes: [change] });
+    if (!track.locked) edit({ type: 'edit-notes', ...target, source: 'user', changes: [change] });
   }
   function update(note: ProjectNote, fields: Partial<NoteFields>) {
     if (!note.locked) apply({ type: 'update', noteId: note.id, fields });

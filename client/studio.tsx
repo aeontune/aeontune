@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { composeProject, DEFAULT_BRIEF, GENRES } from '../shared/music.js';
 import type { Brief } from '../shared/music.js';
+import { composeRandomAcid, MAX_ACID_SEED } from '../shared/random-acid.js';
 import { exportMidi } from '../shared/midi.js';
 import { compileProject } from '../shared/project.js';
 import type { Project } from '../shared/project.js';
@@ -28,6 +29,8 @@ import {
 import type { ProjectScope, SavedProject } from './project-library.js';
 
 const KEYS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 
 function newProject(brief: Brief) {
   const project = composeProject(brief, editorId('project'));
@@ -82,13 +85,16 @@ export function Studio({
   subject,
   page,
   onOpen,
+  onUnsavedChange,
 }: {
   subject?: string;
   page: 'home' | 'projects' | 'studio' | 'hidden';
   onOpen: () => void;
+  onUnsavedChange: (unsaved: boolean) => void;
 }) {
-  const [creation, setCreation] = useState<'blank' | 'local'>();
+  const [creation, setCreation] = useState<'blank' | 'local' | 'acid'>();
   const [brief, setBrief] = useState<Brief>(DEFAULT_BRIEF);
+  const [acid, setAcid] = useState(() => ({ title: '', bpm: 120, seed: randomSeed() }));
   const [blankTitle, setBlankTitle] = useState('');
   const [blankBpm, setBlankBpm] = useState(DEFAULT_BRIEF.bpm);
   const [blankBars, setBlankBars] = useState(8);
@@ -140,6 +146,8 @@ export function Studio({
     );
     return () => controller.abort();
   }, [library]);
+
+  useEffect(() => onUnsavedChange(dirty), [dirty, onUnsavedChange]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -216,6 +224,19 @@ export function Studio({
       setFileStatus('');
     } catch {
       setStatus('Check the composition fields.');
+    }
+  }
+
+  function generateAcid() {
+    try {
+      const title = acid.title.trim() || `Random Acid ${acid.seed}`;
+      const next = composeRandomAcid({ ...acid, title }, editorId('project'));
+      if (!confirmDiscard()) return;
+      showProject(next, null);
+      setFileStatus(`Random Acid generated from seed ${acid.seed}.`);
+      setAcid((old) => ({ ...old, seed: randomSeed() }));
+    } catch {
+      setStatus('Check the Random Acid fields.');
     }
   }
 
@@ -439,7 +460,8 @@ export function Studio({
                   className="editor-panel project-creation"
                   onSubmit={(event) => {
                     event.preventDefault();
-                    generate(creation === 'blank');
+                    if (creation === 'acid') generateAcid();
+                    else generate(creation === 'blank');
                   }}
                 >
                   <fieldset>
@@ -468,6 +490,18 @@ export function Studio({
                           }}
                         />{' '}
                         Local generator
+                      </label>
+                      <label>
+                        <input
+                          type="radio"
+                          name="creation"
+                          checked={creation === 'acid'}
+                          onChange={() => {
+                            setCreation('acid');
+                            setStatus('');
+                          }}
+                        />{' '}
+                        Random Acid
                       </label>
                     </div>
                   </fieldset>
@@ -507,13 +541,69 @@ export function Studio({
                         </select>
                       </label>
                     </div>
+                  ) : creation === 'acid' ? (
+                    <>
+                      <p>
+                        Drums, bass and lead patterns with a full arrangement. The same seed
+                        recreates the same song.
+                      </p>
+                      <div className="fields">
+                        <label>
+                          Project name
+                          <input
+                            value={acid.title}
+                            maxLength={100}
+                            placeholder={`Random Acid ${acid.seed}`}
+                            onChange={(event) => setAcid({ ...acid, title: event.target.value })}
+                          />
+                        </label>
+                        <label>
+                          Tempo (BPM)
+                          <input
+                            type="number"
+                            value={Number.isNaN(acid.bpm) ? '' : acid.bpm}
+                            min={100}
+                            max={160}
+                            required
+                            onChange={(event) =>
+                              setAcid({ ...acid, bpm: event.target.valueAsNumber })
+                            }
+                          />
+                        </label>
+                        <label>
+                          Seed
+                          <input
+                            type="number"
+                            value={Number.isNaN(acid.seed) ? '' : acid.seed}
+                            min={0}
+                            max={MAX_ACID_SEED}
+                            required
+                            onChange={(event) =>
+                              setAcid({ ...acid, seed: event.target.valueAsNumber })
+                            }
+                          />
+                        </label>
+                      </div>
+                    </>
                   ) : (
                     composeControls
                   )}
                   <div className="editor-actions">
                     <button type="submit" className="button-primary" disabled={busy}>
-                      {creation === 'blank' ? 'Create project' : 'Generate local'}
+                      {creation === 'blank'
+                        ? 'Create project'
+                        : creation === 'acid'
+                          ? 'Generate acid'
+                          : 'Generate local'}
                     </button>
+                    {creation === 'acid' && (
+                      <button
+                        type="button"
+                        onClick={() => setAcid({ ...acid, seed: randomSeed() })}
+                      >
+                        New seed
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => {
@@ -595,6 +685,7 @@ export function Studio({
               edit={edit}
               song={song}
               tracks={project.tracks}
+              masterGain={project.masterGain}
             >
               {(audio) => (
                 <ProjectEditor

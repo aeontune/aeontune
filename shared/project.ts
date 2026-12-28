@@ -1,6 +1,8 @@
 import { monophonic } from './articulation.js';
 import { EFFECT_SETTINGS, EFFECT_TYPES, MAX_CHANNEL_EFFECTS } from './channel-effects.js';
 import type { ChannelEffect } from './channel-effects.js';
+import { TB303_WAVES } from './tb303-settings.js';
+import type { Tb303Settings } from './tb303-settings.js';
 
 export const PROJECT_SCHEMA_VERSION = 1;
 const MAX_TICK = 0x0fffffff;
@@ -45,10 +47,18 @@ export const DEFAULT_TRACK_FILTER: TrackFilter = {
   resonance: 0,
 };
 
+/** How the studio arranges a track. Both workflows edit the same patterns and clips. */
+export const WORKFLOWS = ['pattern', 'timeline'] as const;
+export type Workflow = (typeof WORKFLOWS)[number];
+
+export const DEFAULT_MASTER_GAIN = 0.7;
+
 export interface Pattern {
   readonly id: string;
   readonly lengthTicks: number;
   readonly type?: PatternType;
+  /** The track whose pattern bank keeps this pattern while it is not placed */
+  readonly trackId?: string;
   readonly notes: readonly ProjectNote[];
 }
 
@@ -68,9 +78,13 @@ export interface ProjectTrack {
   readonly kind: 'midi';
   readonly role: string;
   readonly editor?: TrackEditor;
+  /** Tracks without it use the timeline. */
+  readonly workflow?: Workflow;
   readonly automation?: TrackAutomation;
   readonly filter?: TrackFilter;
   readonly effects?: readonly ChannelEffect[];
+  /** Knobs of the TB-303 sound */
+  readonly tb303?: Tb303Settings;
   readonly presetId: string | null;
   readonly channel: number;
   readonly muted: boolean;
@@ -111,6 +125,8 @@ export interface Project {
   readonly ppq: 480 | 960;
   readonly durationTicks: number;
   readonly songEndTick?: number;
+  /** Output level. Projects without it play at DEFAULT_MASTER_GAIN. */
+  readonly masterGain?: number;
   readonly tempoMap: readonly [{ startTick: 0; bpm: number }];
   readonly meterMap: readonly [{ startTick: 0; numerator: 4; denominator: 4 }];
   readonly key: { readonly root: number; readonly mode: 'major' | 'minor' };
@@ -219,6 +235,20 @@ function validateEffects(value: unknown, entityId: (value: unknown) => string): 
   });
 }
 
+function validateTb303(value: unknown): Tb303Settings {
+  const panel = record(value, 'TB-303 settings');
+  const knob = (name: string) => number(panel[name], 0, 1, `TB-303 ${name}`);
+  return {
+    wave: option(panel.wave, TB303_WAVES, 'TB-303 wave'),
+    tuning: number(panel.tuning, -1, 1, 'TB-303 tuning'),
+    cutoff: knob('cutoff'),
+    resonance: knob('resonance'),
+    envMod: knob('envMod'),
+    decay: knob('decay'),
+    accent: knob('accent'),
+  };
+}
+
 /** Validate an untrusted snapshot and return only the fields supported by this schema. */
 export function validateProject(value: unknown): Project {
   const input = record(value, 'snapshot');
@@ -269,6 +299,9 @@ export function validateProject(value: unknown): Project {
       ...(track.editor === undefined
         ? {}
         : { editor: option(track.editor, TRACK_EDITORS, 'track editor') }),
+      ...(track.workflow === undefined
+        ? {}
+        : { workflow: option(track.workflow, WORKFLOWS, 'track workflow') }),
       presetId: track.presetId === null ? null : id(track.presetId),
       channel: int(track.channel, 0, 15, 'MIDI channel'),
       muted: boolean(track.muted, 'track mute'),
@@ -278,6 +311,7 @@ export function validateProject(value: unknown): Project {
       locked: boolean(track.locked, 'track lock'),
       ...(Object.keys(automation).length ? { automation } : {}),
       ...(effects.length ? { effects } : {}),
+      ...(track.tb303 === undefined ? {} : { tb303: validateTb303(track.tb303) }),
       ...(filter && {
         filter: {
           enabled: boolean(filter.enabled, 'filter enabled'),
@@ -300,6 +334,7 @@ export function validateProject(value: unknown): Project {
       ...(pattern.type === undefined
         ? {}
         : { type: option(pattern.type, PATTERN_TYPES, 'pattern type') }),
+      ...(pattern.trackId === undefined ? {} : { trackId: id(pattern.trackId) }),
       notes: notes.map((value): ProjectNote => {
         const note = record(value, 'note');
         return {
@@ -317,6 +352,13 @@ export function validateProject(value: unknown): Project {
   });
   const tracksById = new Map(tracks.map((track) => [track.id, track]));
   const patternIndex = new Map(patterns.map((pattern) => [pattern.id, pattern]));
+  const fits = (pattern: Pattern, trackId: string) =>
+    !pattern.type || (pattern.type === 'drums') === (tracksById.get(trackId)?.channel === 9);
+  for (const pattern of patterns) {
+    if (pattern.trackId === undefined) continue;
+    if (!tracksById.has(pattern.trackId)) invalid('pattern track');
+    if (!fits(pattern, pattern.trackId)) invalid('pattern and track type');
+  }
   let estimatedNotes = 0;
   const clips = list(input.clips, 'clips').map((value): Clip => {
     const clip = record(value, 'clip');
@@ -324,9 +366,7 @@ export function validateProject(value: unknown): Project {
     const patternId = id(clip.patternId);
     const pattern = patternIndex.get(patternId);
     if (!pattern || !tracksById.has(trackId)) invalid('clip reference');
-    if (pattern.type && (pattern.type === 'drums') !== (tracksById.get(trackId)?.channel === 9)) {
-      invalid('pattern and track type');
-    }
+    if (!fits(pattern, trackId)) invalid('pattern and track type');
     const placement = span(clip, durationTicks, 'clip');
     const repeat = boolean(clip.repeat, 'clip repeat');
     const transpose = int(clip.transpose, -127, 127, 'clip transpose');
@@ -391,6 +431,9 @@ export function validateProject(value: unknown): Project {
     ...(input.songEndTick === undefined
       ? {}
       : { songEndTick: int(input.songEndTick, 1, durationTicks, 'song end') }),
+    ...(input.masterGain === undefined
+      ? {}
+      : { masterGain: number(input.masterGain, 0, 1, 'master gain') }),
     tempoMap: [{ startTick: 0, bpm: number(tempo.bpm, 20, 300, 'tempo BPM') }],
     meterMap: [{ startTick: 0, numerator: 4, denominator: 4 }],
     key: {

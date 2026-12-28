@@ -40,12 +40,12 @@ jobs:
       - name: Build preview against test API only
         env:
           API_URL: ${{ vars.API_TEST_URL }}
-          BASE_HREF: ./
+          BASE_HREF: /pr-${{ inputs.pull_request }}/
           PR_PREVIEW: 'true'
           COMMIT_SHA: ${{ steps.target.outputs.sha }}
         run: |
           [[ "$API_URL" == https://* ]]
-          npm run build:client
+          npm run build:frontend
       - uses: actions/upload-artifact@v4
         with:
           name: aeontune-preview-${{ inputs.pull_request }}-${{ steps.target.outputs.sha }}

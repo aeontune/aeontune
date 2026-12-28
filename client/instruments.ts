@@ -1,27 +1,21 @@
 import type { PlayedNote, Arpeggio } from '../shared/articulation.js';
+import type { Tb303Settings } from '../shared/tb303-settings.js';
 import { isHat } from './drum-kit.js';
 import type { Samples } from './drum-kit.js';
 
 export const presets = {
   sub: { label: 'Sub bass', wave: 'triangle', cutoff: 550, attack: 0.006, level: 0.29 },
   deep: { label: 'Deep sub', wave: 'sine', cutoff: 900, attack: 0.012, level: 0.23 },
-  acid: { label: 'Acid bass', wave: 'sawtooth', cutoff: 340, attack: 0.003, level: 0.24 },
+  acid: { label: 'TB-303', wave: 'sawtooth', cutoff: 1200, attack: 0.003, level: 0.24 },
   arp: { label: 'Bright arp', wave: 'sawtooth', cutoff: 6800, attack: 0.002, level: 0.33 },
   pad: { label: 'Warm pad', wave: 'sawtooth', cutoff: 1400, attack: 0.08, level: 0.1 },
   pluck: { label: 'Glass pluck', wave: 'triangle', cutoff: 5500, attack: 0.003, level: 0.2 },
 } as const;
 export type Preset = keyof typeof presets;
 
-export const defaultAcid = {
-  cutoff: presets.acid.cutoff as number,
-  resonance: 10,
-  decay: 180,
-  accent: 55,
-  slide: 65,
-};
 export interface Instrument {
   preset: Preset;
-  acid?: typeof defaultAcid;
+  acid?: Tb303Settings;
   arp?: Arpeggio;
 }
 
@@ -72,6 +66,7 @@ function frequency(pitch: number) {
   return 440 * 2 ** ((pitch - 69) / 12);
 }
 
+/** One oscillator per note. The TB-303 uses it only where its own voice cannot load. */
 export function synthVoice(
   context: BaseAudioContext,
   instrument: Instrument,
@@ -79,33 +74,18 @@ export function synthVoice(
   when: number,
   duration: number,
 ) {
-  const { preset, acid = defaultAcid } = instrument;
-  const sound = presets[preset];
+  const sound = presets[instrument.preset];
   const source = context.createOscillator();
   source.type = sound.wave;
   const target = frequency(note.pitch);
-  const slideSeconds = preset === 'acid' ? acid.slide / 1000 : 0.065;
-  if (note.slideFrom !== undefined && slideSeconds > 0) {
+  if (note.slideFrom !== undefined) {
     source.frequency.setValueAtTime(frequency(note.slideFrom), when);
-    source.frequency.exponentialRampToValueAtTime(target, when + Math.min(duration, slideSeconds));
+    source.frequency.exponentialRampToValueAtTime(target, when + Math.min(duration, 0.065));
   } else source.frequency.setValueAtTime(target, when);
   const filter = context.createBiquadFilter();
   filter.type = 'lowpass';
-  let level: number = sound.level;
-  if (preset === 'acid') {
-    const emphasis = ((acid.accent / 100) * Math.max(0, note.velocity - 80)) / 47;
-    filter.Q.value = acid.resonance;
-    const peak = Math.min(context.sampleRate * 0.45, acid.cutoff * (3 + 5 * emphasis));
-    filter.frequency.setValueAtTime(peak, when);
-    filter.frequency.exponentialRampToValueAtTime(acid.cutoff, when + acid.decay / 1000);
-    level *= (1 + 0.35 * emphasis) * 10 ** ((10 - acid.resonance) / 40);
-  } else {
-    filter.frequency.setValueAtTime(sound.cutoff, when);
-    filter.frequency.exponentialRampToValueAtTime(
-      sound.cutoff / 3,
-      when + Math.min(duration, 0.25),
-    );
-  }
+  filter.frequency.setValueAtTime(sound.cutoff, when);
+  filter.frequency.exponentialRampToValueAtTime(sound.cutoff / 3, when + Math.min(duration, 0.25));
   source.connect(filter);
-  return { source, output: filter, duration, level };
+  return { source, output: filter, duration, level: sound.level };
 }

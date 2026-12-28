@@ -1,0 +1,78 @@
+---
+title: Make your first track
+description: Go from an empty project to a MIDI file in your DAW, step by step with pictures.
+---
+
+This guide takes a generated arrangement, makes it yours and brings it to your DAW. You need a Google account to sign in. The studio also opens on a phone, but the editors are easier to use on a larger screen.
+
+## 1. Create a project
+
+[Open the studio](../app/) and sign in. Go to **Projects**, choose **New project** and select **Local generator**. Pick a genre, tempo and key, and choose **Generate local**.
+
+![New project form with Local generator selected and fields for title, genre, tempo, key, mode and bars per section](../../assets/studio/new-project.webp)
+
+Choose **Blank project** instead to write everything yourself. Add tracks to it with **+** next to **Track**.
+
+## 2. Find your way around
+
+![The arrangement with sections, loop markers and four tracks](../../assets/studio/arrangement.webp)
+
+- The purple row at the top shows the sections of the song.
+- Each track has its sound, note editor and workflow on the left and its clips on the right.
+- The **Mixer** is below the timeline. The **Note editor** appears there when you select a clip.
+
+Choose **Play song** to listen from the start.
+
+## 3. Loop the part you work on
+
+Drag **Loop start** and **Loop end** around a few bars and choose **Play loop**. The loop keeps playing while you edit, so you hear each change in context.
+
+![Loop markers around bars 1 to 4](../../assets/studio/loop.webp)
+
+## 4. Change the notes
+
+Select a clip to open it in the note editor.
+
+![Piano roll with a lead melody](../../assets/studio/piano-roll.webp)
+
+- Click an empty cell to add a note. Click the note again to remove it.
+- Drag a note to move it. Pull its right edge to make it longer or shorter.
+- Right-click a note to accent it.
+- Click the piano keys to hear a pitch.
+
+Try moving a few notes of the lead first. If you don’t like the result, choose **Undo**.
+
+## 5. Shape the arrangement
+
+- Drag a clip by its left edge to another bar.
+- Pull the right edge of a clip to resize it.
+- Right-click a clip to duplicate its pattern or remove it.
+- Drag the right edge of a section to change its length.
+
+Leave some space. Removing the drums or bass for a few bars makes their return stronger.
+
+## 6. Choose sounds and mix
+
+Pick a sound from the menu next to the track name. For an acid bass line, choose **TB-303** and open **Sound settings** in the mixer. Turn **Cutoff** and **Resonance** while the loop plays.
+
+![Mixer with channels for drums, bass, lead and master](../../assets/studio/mixer.webp)
+
+Balance the volumes, then try **Filter** and **Effects** on one channel at a time.
+
+## 7. Save and export
+
+![Save project, Export .aeon and Export MIDI buttons next to the song title](../../assets/studio/export.webp)
+
+- **Save project** keeps the project in this browser. Clearing the browser data deletes it.
+- **Export .aeon** downloads the whole project. Keep it as a backup and open it with **Import project**.
+- **Export MIDI** downloads the notes for your DAW.
+
+## 8. Continue in your DAW
+
+Import the MIDI file into your DAW and choose an instrument for each track. MIDI carries notes and not sounds. The drums are on MIDI channel 10 and use General MIDI notes, so a General MIDI drum kit plays them without remapping.
+
+## Try next
+
+- Generate a song with **Random Acid**, then note its seed if you want it back.
+- Switch a track to **Patterns** and place the same pattern in several bars.
+- [See everything the studio does](../features/).

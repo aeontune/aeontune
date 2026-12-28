@@ -1,10 +1,124 @@
 # Changelog
 
-## 0.1.42 – 2026-12-28
+## 0.1.54 – 2026-12-28
 
 ### Added
 
 - Create reference MIDI and .aeon files for DAW acceptance and listening reviews with `npm run reference:midi`. CI checks the exported notes and metadata with an independent MIDI parser.
+
+## 0.1.53 – 2026-12-28
+
+### Added
+
+- Pictures from the studio and fuller text on the features and guide pages.
+
+### Fixed
+
+- The features page no longer mentions track locking, which has no control in the studio yet.
+
+### Changed
+
+- Privacy requests and other messages go to aeontune@aeontune.com instead of public GitHub issues.
+
+## 0.1.52 – 2026-12-28
+
+### Added
+
+- Sign out from the top menu on every page. Signing out with unsaved changes asks for confirmation first.
+
+### Changed
+
+- The production address is https://aeontune.com. The API, sign-in return and Umami use it. Projects saved in the browser at www.aeontune.com do not appear at the new address.
+- The content pages, the sign-in page and the studio share the same top menu and footer. The studio's own menu is below it.
+
+## 0.1.51 – 2026-12-28
+
+### Added
+
+- Content site with a front page, features, a first-track guide, author details, privacy, terms and licenses. The pages are written in Markdown and built with Astro.
+- Umami counts each content page and the app separately.
+
+### Changed
+
+- The studio moves to `/app/`. The front page opens it with one button, and Google sign-in is asked for only there. Projects saved in the browser are kept.
+- Link to the source code of the exact deployed version.
+
+## 0.1.50 – 2026-12-28
+
+### Added
+
+- Count page views on the production site with Umami. Previews and local builds load no analytics, and query strings are left out.
+
+## 0.1.49 – 2026-12-28
+
+### Added
+
+- Take over cutoff or resonance automation by turning the TB-303 knob, and return to it with one button. Any lane can be bypassed for the session.
+- Knobs follow their automation during playback and show whether it is active, bypassed or armed.
+
+### Changed
+
+- Record automation straight from the TB-303 knobs or the knob in the lane. The recording is saved when the knob is released.
+- A recording replaces the lane while the knob is held, instead of mixing its points with the earlier ones.
+
+## 0.1.48 – 2026-12-28
+
+### Changed
+
+- Turn the TB-303, pan, arpeggiator gate and automation recording with knobs in place of sliders. Drag up or right to raise a value and double tap to restore it.
+- Show the volume faders with a slot, a scale and a square cap, and the level meters as rows of lamps.
+
+## 0.1.47 – 2026-12-28
+
+### Added
+
+- Play acid lines with a TB-303 model that has a saw or square wave, a diode ladder filter, slides without a new attack and accents that build up over consecutive steps.
+- Set the waveform, Tuning, Cutoff, Resonance, Env mod, Decay and Accent of a TB-303 track. The settings are saved with the project, with Undo and Redo.
+
+### Changed
+
+- The TB-303 replaces the Acid bass sound. Cutoff and resonance automation turns its own knobs.
+- Random Acid plays its bass and lead with the TB-303.
+
+## 0.1.46 – 2026-12-28
+
+### Changed
+
+- Show more tracks at once on a phone. The sound, editor and workflow menus of a track open with one button.
+
+## 0.1.45 – 2026-12-28
+
+### Added
+
+- Choose a pattern or timeline workflow for each track and switch between them without changing the music.
+- Write numbered patterns for each track and choose which one each bar plays. Edits apply everywhere a pattern plays.
+- Add a random drum bar or acid line in the key of the project to a pattern bank.
+
+### Changed
+
+- Random Acid tracks use the pattern workflow and keep every generated pattern in the banks.
+
+### Fixed
+
+- Keep the master channel from covering other channels on narrow screens.
+
+## 0.1.44 – 2026-12-28
+
+### Added
+
+- Drag the Mixer and Note editor to the bottom or side of the timeline without interrupting playback. The browser remembers the layout.
+- Save volume, pan, mute, solo and master level with the project, with Undo and Redo. Moving a fader is one Undo step.
+- See fader levels in dB and peak meters for every channel and the master.
+
+### Fixed
+
+- Play sound on an iPhone or iPad in silent mode. Requires iOS 16.4 or newer.
+
+## 0.1.43 – 2026-12-28
+
+### Added
+
+- Start a project with Random Acid: seeded drum, bass and lead patterns with accents, slides, sections and filter automation. The same seed recreates the same song.
 
 ## 0.1.41 – 2026-12-28
 

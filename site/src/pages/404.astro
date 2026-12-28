@@ -1,0 +1,13 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { base } from '../site';
+---
+
+<Layout title="Page not found" description="This page does not exist.">
+  <article class="prose">
+    <h1>Page not found</h1>
+    <p>
+      Check the address, or start from the <a href={base}>front page</a>.
+    </p>
+  </article>
+</Layout>

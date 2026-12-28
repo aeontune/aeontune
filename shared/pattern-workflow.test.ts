@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'vitest';
+import { patternBank, patternCells } from './pattern-workflow.js';
+import { applyProjectEdit } from './project-edits.js';
+import type { ProjectChange } from './project-edits.js';
+import { compileProject, parseProjectJson, serializeProject } from './project.js';
+import type { Project } from './project.js';
+import { composeRandomAcid, randomAcidNotes, writeAcid } from './random-acid.js';
+
+const BAR = 1920;
+const song = composeRandomAcid({ seed: 303, title: 'Acid', bpm: 128 }, 'acid');
+const edit = (project: Project, change: ProjectChange) =>
+  applyProjectEdit(project, { ...change, expectedRevision: project.revisionId });
+/** Pattern numbers per bar. A rest is - and a continued pattern is +. */
+const order = (project: Project, trackId: string) => {
+  const bank = patternBank(project, trackId).map(({ id }) => id);
+  return patternCells(project, trackId).map((cell) =>
+    !cell ? '-' : cell.first ? String(bank.indexOf(cell.patternId) + 1) : '+',
+  );
+};
+const place = (project: Project, bar: number, patternId: string | null) =>
+  edit(project, { type: 'place-pattern', trackId: 'bass', startTick: (bar - 1) * BAR, patternId });
+
+describe('pattern workflow', () => {
+  it('shows Random Acid as numbered banks and the original order', () => {
+    const source = writeAcid(303);
+    expect(song.tracks.map(({ workflow }) => workflow)).toEqual(['pattern', 'pattern', 'pattern']);
+    for (const id of ['drums', 'bass', 'lead'] as const) {
+      expect(patternBank(song, id)).toHaveLength(source.patterns[id].length);
+      expect(order(song, id)).toEqual(
+        source.order[id].map((number) => (number < 0 ? '-' : String(number + 1))),
+      );
+    }
+  });
+
+  it('replaces, clears and restores single bars without moving the others', () => {
+    const before = order(song, 'bass');
+    const replaced = place(song, 10, 'pattern-bass-9');
+    expect(order(replaced, 'bass')).toEqual(before.map((cell, bar) => (bar === 9 ? '9' : cell)));
+    const cleared = place(replaced, 10, null);
+    expect(order(cleared, 'bass')).toEqual(before.map((cell, bar) => (bar === 9 ? '-' : cell)));
+    const restored = place(cleared, 10, 'pattern-bass-2');
+    expect(order(restored, 'bass')).toEqual(before);
+    expect(compileProject(restored).tracks).toEqual(compileProject(song).tracks);
+    expect(parseProjectJson(serializeProject(replaced))).toEqual(replaced);
+    expect(compileProject(place(song, 1, null))).toEqual(compileProject(song));
+  });
+
+  it('handles patterns that are longer than a bar', () => {
+    const long = edit(song, {
+      type: 'add-pattern',
+      pattern: { id: 'long', lengthTicks: 2 * BAR, type: 'mono', trackId: 'bass', notes: [] },
+    });
+    let next = place(place(long, 1, 'long'), 3, 'long');
+    expect(order(next, 'bass').slice(0, 5)).toEqual(['11', '+', '11', '+', '1']);
+    next = place(next, 2, 'pattern-bass-4');
+    expect(order(next, 'bass').slice(0, 5)).toEqual(['11', '4', '11', '+', '1']);
+    next = place(next, 4, null);
+    expect(order(next, 'bass').slice(0, 5)).toEqual(['11', '4', '-', '-', '1']);
+  });
+
+  it('keeps unplaced patterns in the bank and edits a pattern everywhere it plays', () => {
+    const [first] = song.clips.filter(({ trackId }) => trackId === 'bass');
+    const note = song.patterns.find(({ id }) => id === first.patternId)!.notes[0];
+    const changed = edit(song, {
+      type: 'edit-notes',
+      patternId: first.patternId,
+      source: 'user',
+      changes: [{ type: 'update', noteId: note.id, fields: { pitch: 50 } }],
+    });
+    expect(changed.patterns).toHaveLength(song.patterns.length);
+    expect(changed.clips).toEqual(song.clips);
+    const removed = edit(changed, { type: 'delete-pattern', patternId: first.patternId });
+    expect(removed.clips.some(({ patternId }) => patternId === first.patternId)).toBe(false);
+
+    const legacy = {
+      ...song,
+      patterns: song.patterns.map((pattern) => ({ ...pattern, trackId: undefined })),
+      clips: [first],
+      sections: [],
+    };
+    const emptied = place(legacy, first.startTick / BAR + 1, null);
+    expect(patternBank(emptied, 'bass').map(({ id }) => id)).toEqual([first.patternId]);
+  });
+
+  it('protects locked tracks and rejects invalid placements', () => {
+    const locked = edit(song, { type: 'set-track-lock', trackId: 'bass', locked: true });
+    expect(() => place(locked, 1, 'pattern-bass-1')).toThrow(/locked track/);
+    expect(() => edit(locked, { type: 'delete-pattern', patternId: 'pattern-bass-10' })).toThrow(
+      /locked track/,
+    );
+    expect(() => place(song, 1, 'pattern-drums-1')).toThrow(/pattern and track type/);
+    expect(() => place(song, 1000, 'pattern-bass-1')).toThrow(/start at a bar/);
+    expect(() => place(song, 1, 'missing')).toThrow(/Unknown pattern/);
+  });
+
+  it('switches the workflow of one track without changing the music', () => {
+    const timeline = edit(song, {
+      type: 'set-track-workflow',
+      trackId: 'bass',
+      workflow: 'timeline',
+    });
+    expect(timeline.tracks.map(({ workflow }) => workflow)).toEqual([
+      'pattern',
+      'timeline',
+      'pattern',
+    ]);
+    expect(parseProjectJson(serializeProject(timeline))).toEqual(timeline);
+    expect(compileProject(timeline)).toEqual(compileProject(song));
+  });
+
+  it('writes random patterns in the key of the project', () => {
+    const key = { root: 9, mode: 'minor' } as const;
+    for (let seed = 0; seed < 50; seed++) {
+      const bass = randomAcidNotes('bass', seed, key, 480);
+      expect(bass).toEqual(randomAcidNotes('bass', seed, key, 480));
+      expect(bass.length).toBeGreaterThan(0);
+      for (const { pitch } of bass)
+        expect([0, 1, 2, 3, 5, 7, 8, 10]).toContain((pitch - key.root) % 12);
+      const wide = randomAcidNotes('bass', seed, key, 960);
+      expect(wide.map(({ startTick }) => startTick)).toEqual(
+        bass.map(({ startTick }) => startTick * 2),
+      );
+      for (const note of randomAcidNotes('drums', seed, key, 480))
+        expect(note.startTick + note.durationTicks).toBeLessThanOrEqual(BAR);
+    }
+  });
+});
