@@ -1,7 +1,13 @@
 import { memo, useMemo, useState } from 'react';
 import type { CSSProperties, PointerEvent } from 'react';
-import { clipRepeats, patternBank, patternCells, repeatTicks } from '../shared/pattern-workflow.js';
-import type { Clip, Pattern, Project, ProjectTrack } from '../shared/project.js';
+import {
+  clipRepeats,
+  patternBank,
+  patternCells,
+  patternNumbers,
+  repeatTicks,
+} from '../shared/pattern-workflow.js';
+import type { Clip, Pattern, Project, ProjectNote, ProjectTrack } from '../shared/project.js';
 import { randomAcidNotes } from '../shared/random-acid.js';
 import { Icon } from './icons.js';
 import { patternColor, trackEditor } from './track-controls.js';
@@ -22,6 +28,11 @@ export function randomBar(project: Project, track: ProjectTrack) {
   return randomAcidNotes(acidPart(track), seed, project.key, project.ppq);
 }
 
+const STEPS_PER_BAR = 16;
+
+// Notes behind the end of a shortened pattern. They come back when it gets longer again.
+const cutNotes = new Map<string, Map<string, ProjectNote>>();
+
 /** What the selected bar of a track plays. The bar on the timeline is the only selection. */
 export function PatternBar({
   project,
@@ -40,13 +51,13 @@ export function PatternBar({
   select: (trackId: string, column: number) => void;
   edit: EditProject;
 }) {
-  const { bank, cells } = useMemo(
-    () => ({ bank: patternBank(project, track.id), cells: patternCells(project, track.id) }),
-    [project, track.id],
-  );
+  const { bank, numbers, cells } = useMemo(() => {
+    const bank = patternBank(project, track.id);
+    return { bank, numbers: patternNumbers(bank), cells: patternCells(project, track.id) };
+  }, [project, track.id]);
   const cell = cells[column];
-  const number = bank.findIndex(({ id }) => id === cell?.patternId) + 1;
-  const pattern = bank[number - 1];
+  const pattern = bank.find(({ id }) => id === cell?.patternId);
+  const number = numbers.get(pattern?.id ?? '') ?? 0;
   const clip = project.clips.find(({ id }) => id === cell?.clipId);
   const uses = cells.filter(
     (item, index) => item?.start === index && item.patternId === pattern?.id,
@@ -69,6 +80,29 @@ export function PatternBar({
     place(added.id, added);
   }
 
+  const stepTicks = project.ppq / 4;
+  const steps = pattern ? Math.ceil(pattern.lengthTicks / stepTicks) : 0;
+
+  function setLength(count: number) {
+    if (!pattern) return;
+    const lengthTicks = count * stepTicks;
+    const key = `${project.projectId}/${pattern.id}`;
+    // Notes inside the pattern may have been edited since, so only those behind its end count.
+    const cut = new Map(
+      [...(cutNotes.get(key) ?? [])].filter(([, note]) => note.startTick >= pattern.lengthTicks),
+    );
+    for (const note of pattern.notes) if (note.startTick >= lengthTicks) cut.set(note.id, note);
+    if (
+      edit({
+        type: 'set-pattern-length',
+        patternId: pattern.id,
+        lengthTicks,
+        restored: [...cut.values()],
+      })
+    )
+      cutNotes.set(key, cut);
+  }
+
   function repeat(count: number) {
     if (!clip || !pattern) return;
     const bars = repeatTicks(project, pattern) / (project.ppq * 4);
@@ -84,24 +118,39 @@ export function PatternBar({
   /** Buttons for the patterns that the song plays, or for those that it does not */
   function reuse(label: string, used: boolean) {
     const items = bank
-      .map(({ id }, index) => ({ id, number: index + 1 }))
+      .map(({ id }) => ({ id, number: numbers.get(id)! }))
+      .sort((a, b) => a.number - b.number)
       .filter(({ id }) => cells.some((item) => item?.patternId === id) === used);
     return (
       items.length > 0 && (
         <div className="pattern-reuse" role="group" aria-label={label}>
           <small>{label}</small>
           {items.map(({ id, number }) => (
-            <button
-              key={id}
-              type="button"
-              className="pattern-chip"
-              aria-label={`Use pattern ${number}`}
-              data-unused={!used || undefined}
-              style={{ '--pattern-color': patternColor(project, track, number) } as CSSProperties}
-              onClick={() => place(id)}
-            >
-              {number}
-            </button>
+            <div key={id} className="button-group">
+              <button
+                type="button"
+                className="pattern-chip"
+                aria-label={`Use pattern ${number}`}
+                title={`Use pattern ${number}`}
+                data-unused={!used || undefined}
+                style={{ '--pattern-color': patternColor(project, track, number) } as CSSProperties}
+                onClick={() => place(id)}
+              >
+                {number}
+              </button>
+              {!used && (
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={`Delete pattern ${number}`}
+                  title={`Delete pattern ${number}`}
+                  disabled={track.locked}
+                  onClick={() => edit({ type: 'delete-pattern', patternId: id })}
+                >
+                  <Icon name="remove" />
+                </button>
+              )}
+            </div>
           ))}
         </div>
       )
@@ -151,6 +200,24 @@ export function PatternBar({
           </button>
         </div>
       )}
+      {pattern && (
+        <select
+          aria-label="Length of the pattern"
+          title="Length of the pattern. It starts again after its last step."
+          value={steps}
+          disabled={track.locked}
+          onChange={(event) => setLength(Number(event.target.value))}
+        >
+          {Array.from(
+            { length: Math.max(1, Math.ceil(steps / STEPS_PER_BAR)) * STEPS_PER_BAR },
+            (_, index) => (
+              <option key={index} value={index + 1}>
+                {index + 1} {index ? 'steps' : 'step'}
+              </option>
+            ),
+          )}
+        </select>
+      )}
       <div className="button-group" role="group" aria-label="Pattern actions">
         <button
           type="button"
@@ -159,7 +226,17 @@ export function PatternBar({
           title="Random pattern for this bar"
           disabled={track.locked}
           onClick={() => {
-            placeNew(randomBar(project, track).map((note) => ({ ...note, id: '' })));
+            const lengthTicks = pattern?.lengthTicks ?? project.ppq * 4;
+            placeNew(
+              randomBar(project, track)
+                .filter(({ startTick }) => startTick < lengthTicks)
+                .map((note) => ({
+                  ...note,
+                  id: '',
+                  durationTicks: Math.min(note.durationTicks, lengthTicks - note.startTick),
+                })),
+              lengthTicks,
+            );
           }}
         >
           <Icon name="random" />
@@ -257,9 +334,19 @@ const CellNotes = memo(function CellNotes({
 }) {
   const pitches = [...new Set(pattern.notes.map(({ pitch }) => pitch))].sort((a, b) => b - a);
   const row = 100 / Math.max(4, pitches.length);
+  // A pattern that is shorter than the bar starts again inside it.
+  const first = Math.floor(from / pattern.lengthTicks);
+  const rounds = Math.ceil((from + length) / pattern.lengthTicks) - first;
   return (
     <span className="cell-notes" aria-hidden="true">
-      {pattern.notes
+      {Array.from({ length: rounds }, (_, round) =>
+        pattern.notes.map((note) => ({
+          ...note,
+          id: `${round}-${note.id}`,
+          startTick: note.startTick + (first + round) * pattern.lengthTicks,
+        })),
+      )
+        .flat()
         .filter(({ startTick }) => startTick >= from && startTick < from + length)
         .map(({ id, pitch, startTick, durationTicks }) => (
           <i
@@ -305,7 +392,7 @@ export function PatternLane({
     const bank = patternBank(project, track.id);
     return {
       cells: patternCells(project, track.id),
-      numbers: new Map(bank.map(({ id }, index) => [id, index + 1])),
+      numbers: patternNumbers(bank),
       patterns: new Map(bank.map((pattern) => [pattern.id, pattern])),
     };
   }, [project, track.id]);
@@ -402,7 +489,11 @@ export function PatternLane({
               {pattern && (
                 <>
                   {cell.start === column && width >= 20 && <small>{number}</small>}
-                  <CellNotes pattern={pattern} from={(column - cell.start) * bar} length={bar} />
+                  <CellNotes
+                    pattern={pattern}
+                    from={cell.played % pattern.lengthTicks}
+                    length={bar}
+                  />
                 </>
               )}
             </button>

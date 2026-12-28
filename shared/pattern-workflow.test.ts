@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { patternBank, patternSong, patternCells } from './pattern-workflow.js';
+import { patternBank, patternCells, patternNumbers, patternSong } from './pattern-workflow.js';
 import { applyProjectEdit } from './project-edits.js';
 import type { ProjectChange } from './project-edits.js';
 import { compileProject, parseProjectJson, serializeProject } from './project.js';
@@ -139,6 +139,74 @@ describe('pattern workflow', () => {
       pattern: { id: 'long', lengthTicks: 2 * BAR, type: 'mono', trackId: 'bass', notes: [] },
     });
     expect(order(repeat(long, 2), 'bass').slice(0, 5)).toEqual(['11', '+', '11', '+', '1']);
+  });
+
+  it('keeps the numbers of the other patterns when one is deleted', () => {
+    const before = patternNumbers(patternBank(song, 'bass'));
+    const deleted = edit(song, { type: 'delete-pattern', patternId: 'pattern-bass-2' });
+    const after = patternNumbers(patternBank(deleted, 'bass'));
+    expect([...after]).toEqual([...before].filter(([id]) => id !== 'pattern-bass-2'));
+    expect(parseProjectJson(serializeProject(deleted))).toEqual(deleted);
+    const add = (project: Project, id: string) =>
+      edit(project, {
+        type: 'add-pattern',
+        pattern: { id, lengthTicks: BAR, type: 'mono', trackId: 'bass', notes: [] },
+      });
+    const added = patternNumbers(patternBank(add(add(deleted, 'new'), 'newer'), 'bass'));
+    expect([added.get('new'), added.get('newer')]).toEqual([2, before.size + 1]);
+  });
+
+  it('plays a short pattern round until its run ends', () => {
+    const STEP = BAR / 16;
+    const id = 'pattern-bass-4';
+    const run = place(place(place(song, 1, id), 2, id), 3, null);
+    const shorten = (project: Project, steps: number, restored?: Project['patterns'][0]['notes']) =>
+      edit(project, {
+        type: 'set-pattern-length',
+        patternId: id,
+        lengthTicks: steps * STEP,
+        ...(restored && { restored }),
+      });
+    const short = shorten(run, 12);
+    expect(order(short, 'bass')).toEqual(order(run, 'bass'));
+    const starts = (project: Project, end = 2 * BAR) =>
+      compileProject(project)
+        .tracks[1].notes.map(({ tick }) => tick)
+        .filter((tick) => tick < end);
+    const pattern = run.patterns.find((item) => item.id === id)!;
+    const kept = pattern.notes.map(({ startTick }) => startTick).filter((t) => t < 12 * STEP);
+    const expected = [0, 1, 2]
+      .flatMap((round) => kept.map((tick) => tick + round * 12 * STEP))
+      .filter((tick) => tick < 2 * BAR);
+    expect(starts(short)).toEqual(expected);
+    // The second bar shows where the pattern has got to.
+    expect(patternCells(short, 'bass')[1]).toMatchObject({ start: 1, played: BAR });
+    expect(starts(place(place(short, 2, null), 2, id))).toEqual(expected);
+
+    const alone = place(short, 3, id);
+    expect(order(alone, 'bass').slice(0, 4)).toEqual(['4', '4', '4', order(run, 'bass')[3]]);
+    const back = shorten(short, 16, pattern.notes);
+    expect(starts(back)).toEqual(starts(run));
+    expect(back.patterns.find((item) => item.id === id)!.notes).toHaveLength(pattern.notes.length);
+    expect(parseProjectJson(serializeProject(short))).toEqual(short);
+    expect(() => shorten(run, 0)).toThrow(/pattern length/);
+    const locked = edit(run, { type: 'set-track-lock', trackId: 'bass', locked: true });
+    expect(() => shorten(locked, 12)).toThrow(/locked track/);
+  });
+
+  it('keeps patterns of a bar and a half on whole bars', () => {
+    const long = edit(song, {
+      type: 'place-pattern',
+      trackId: 'bass',
+      startTick: 0,
+      patternId: 'long',
+      pattern: { id: 'long', lengthTicks: 1.5 * BAR, type: 'mono', trackId: 'bass', notes: [] },
+    });
+    expect(order(long, 'bass')).toEqual(['11', '+', ...order(song, 'bass').slice(2)]);
+    expect(long.clips.find(({ patternId }) => patternId === 'long')).toMatchObject({
+      durationTicks: 2 * BAR,
+      repeat: true,
+    });
   });
 
   it('stores the color of a track', () => {

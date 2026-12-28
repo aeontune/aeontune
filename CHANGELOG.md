@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.62 – 2026-12-28
+
+### Added
+
+- A pattern can be 1–16 steps long, and starts again after its last step. A 12-step line moves against 16-step drums until its run of bars ends. Steps that a shorter pattern cuts off come back when it gets longer again.
+- The bin next to an unused pattern deletes it. The other patterns keep their numbers.
+
 ## 0.1.61 – 2026-12-28
 
 ### Added

@@ -12,7 +12,14 @@ import {
 } from './drum-steps.js';
 import type { CopiedStep, StepPaint } from './drum-steps.js';
 import { Icon } from './icons.js';
-import { PAGE_STEPS, StepNumbers, StepPages, stepsOfPage, usePlayingStep } from './step-grid.js';
+import {
+  PAGE_STEPS,
+  StepNumbers,
+  StepPages,
+  StepsAfterEnd,
+  stepsOfPage,
+  usePlayingStep,
+} from './step-grid.js';
 import type { StepEditorProps } from './step-grid.js';
 
 /** Sounds that are always in view: kick, snare, clap and the hi-hats */
@@ -357,6 +364,7 @@ export function DrumEditor({
                     </button>
                   );
                 })}
+                <StepsAfterEnd steps={pageSteps} />
               </div>
             </div>
           );

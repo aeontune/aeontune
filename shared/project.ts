@@ -56,6 +56,8 @@ export const DEFAULT_MASTER_GAIN = 0.7;
 export interface Pattern {
   readonly id: string;
   readonly lengthTicks: number;
+  /** Kept when a pattern before it is deleted. Others count from their place in the bank. */
+  readonly number?: number;
   readonly type?: PatternType;
   /** The track whose pattern bank keeps this pattern while it is not placed */
   readonly trackId?: string;
@@ -357,6 +359,9 @@ export function validateProject(value: unknown): Project {
     return {
       id: entityId(pattern.id),
       lengthTicks,
+      ...(pattern.number === undefined
+        ? {}
+        : { number: int(pattern.number, 1, MAX_EVENTS, 'pattern number') }),
       ...(pattern.type === undefined
         ? {}
         : { type: option(pattern.type, PATTERN_TYPES, 'pattern type') }),

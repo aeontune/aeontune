@@ -88,6 +88,13 @@ export function StepPages({
   );
 }
 
+/** The places after the end of a pattern that is shorter than a page */
+export function StepsAfterEnd({ steps }: { steps: readonly number[] }) {
+  return Array.from({ length: PAGE_STEPS - steps.length }, (_, index) => (
+    <span key={`after-${index}`} className="step-after" aria-hidden="true" />
+  ));
+}
+
 export function StepNumbers({ steps }: { steps: readonly number[] }) {
   return (
     <div className="step-numbers" aria-hidden="true">
