@@ -9,6 +9,7 @@
 ### Changed
 
 - Recorded automation keeps only the points that its shape needs, so that they are easier to edit.
+- The automation button of a track shows a curve instead of the letter W.
 
 ## 0.1.53 – 2026-12-28
 

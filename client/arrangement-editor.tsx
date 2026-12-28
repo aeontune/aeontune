@@ -687,12 +687,17 @@ function Timeline({
                               title="Show track automation"
                               onClick={() => toggleAutomation(track.id)}
                             >
-                              <strong
+                              <svg
+                                className="curve-icon"
+                                viewBox="0 0 24 18"
                                 aria-hidden="true"
                                 data-writing={audio.armed(track.id) && !track.locked}
                               >
-                                W
-                              </strong>
+                                <path d="M5 12.8L10 6.2M13.8 5.6L18.4 10.4" />
+                                <circle cx="3.5" cy="14.5" r="2.2" />
+                                <circle cx="12" cy="4" r="2.2" />
+                                <circle cx="20" cy="12" r="2.2" />
+                              </svg>
                             </button>
                             <button
                               type="button"
