@@ -3,6 +3,7 @@ import { ArrangementEditor, trackEditor } from './arrangement-editor.js';
 import { ChordEditor } from './chord-editor.js';
 import type { EditProject } from './editor-controls.js';
 import { DrumSequencer, MonoSequencer, PianoRoll } from './note-editors.js';
+import { StudioWorkspace } from './studio-workspace.js';
 import type { TimelineAudio } from './playback.js';
 import type { Project, ProjectTrack } from '../shared/project.js';
 
@@ -60,56 +61,69 @@ export function ProjectEditor({
           Redo
         </button>
       </div>
-      <ArrangementEditor
-        audio={audio}
-        project={project}
-        loopBars={loopBars}
-        setLoopBars={setLoopBars}
-        playhead={playhead}
-        clip={clip}
-        edit={edit}
-        select={select}
-        openNotes={openNotes}
-      />
-      <p className="editor-status" role="status">
-        {status}
-      </p>
-      {audio.mixer}
-      {track && (
-        <div className="editor-stack">
-          <h3 ref={heading} tabIndex={-1} className="editor-heading">
-            {track.name} ·{' '}
-            {editor === 'drums'
-              ? 'Drum sequencer'
-              : editor === 'mono'
-                ? 'Mono sequencer'
-                : editor === 'chords'
-                  ? 'Chords'
-                  : 'Piano roll'}
-          </h3>
-          {editor === 'chords' ? (
-            <ChordEditor
+      <StudioWorkspace
+        timeline={
+          <>
+            <ArrangementEditor
+              audio={audio}
               project={project}
+              loopBars={loopBars}
+              setLoopBars={setLoopBars}
+              playhead={playhead}
               clip={clip}
-              track={track}
-              pattern={pattern}
               edit={edit}
+              select={select}
+              openNotes={openNotes}
             />
-          ) : clip && pattern ? (
-            <Editor
-              key={clip.id}
-              clip={clip}
-              track={track}
-              pattern={pattern}
-              ppq={project.ppq}
-              edit={edit}
-              audition={(pitch: number) => audio.audition(track, pitch)}
-            />
-          ) : (
-            <p>Add a pattern to this track to enter notes.</p>
-          )}
-        </div>
-      )}
+            <p className="editor-status" role="status">
+              {status}
+            </p>
+          </>
+        }
+        panels={{
+          ...(project.tracks.length > 0 && { mixer: { title: 'Mixer', content: audio.mixer } }),
+          ...(track && {
+            editor: {
+              title: 'Note editor',
+              content: (
+                <div className="editor-stack">
+                  <h3 ref={heading} tabIndex={-1} className="editor-heading">
+                    {track.name} ·{' '}
+                    {editor === 'drums'
+                      ? 'Drum sequencer'
+                      : editor === 'mono'
+                        ? 'Mono sequencer'
+                        : editor === 'chords'
+                          ? 'Chords'
+                          : 'Piano roll'}
+                  </h3>
+                  {editor === 'chords' ? (
+                    <ChordEditor
+                      project={project}
+                      clip={clip}
+                      track={track}
+                      pattern={pattern}
+                      edit={edit}
+                    />
+                  ) : clip && pattern ? (
+                    <Editor
+                      key={clip.id}
+                      clip={clip}
+                      track={track}
+                      pattern={pattern}
+                      ppq={project.ppq}
+                      edit={edit}
+                      audition={(pitch: number) => audio.audition(track, pitch)}
+                    />
+                  ) : (
+                    <p>Add a pattern to this track to enter notes.</p>
+                  )}
+                </div>
+              ),
+            },
+          }),
+        }}
+      />
     </fieldset>
   );
 }

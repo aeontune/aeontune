@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.44 – 2026-12-28
+
+### Added
+
+- Drag the Mixer and Note editor to the bottom or side of the timeline without interrupting playback. The browser remembers the layout.
+- See fader levels in dB and peak meters for every channel and the master.
+
 ## 0.1.43 – 2026-12-28
 
 ### Added

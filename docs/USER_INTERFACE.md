@@ -38,7 +38,9 @@ Steps is a five-square mark based on a tracker pattern. Use the lavender-and-tea
 
 The drum-machine track uses named General MIDI drum rows on channel 10. Assign a kit to the track or let it follow **Project kit** in the Drums header. Choose **Piano roll**, **Mono sequencer** or **Chords** for a melodic track. Click the piano keys to audition its sound.
 
-Open **Mixer** for vertical volume faders, pan, mute and solo. These controls apply to the current listening session.
+The **Mixer** panel shows vertical volume faders in dB, peak meters, pan, mute and solo for each channel, and the master. Channel meters read the signal after the fader and pan, and the master meter reads the output after the limiter. Fader, pan, mute and solo changes apply to the current listening session.
+
+Drag the Mixer or Note editor header to the right edge to dock it beside the timeline, or lower down to dock it below. Drop a panel above or below another to change their order. The **Dock** menu does the same without dragging. Playback continues while panels move. This browser remembers panel positions. On screens up to 900 px wide, panels stack below the timeline.
 
 Open **Filter** on the mixer channel and enable it. Select **Low-pass** to soften high frequencies or **High-pass** to remove low frequencies. Enter a cutoff in Hz and resonance in dB. Press Enter or leave the field to apply the edit. The filter settings travel with the project and support Undo and Redo. When opening a project with existing filter automation, editing the filter controls switches that track from its original voice filter to the mixer channel filter.
 

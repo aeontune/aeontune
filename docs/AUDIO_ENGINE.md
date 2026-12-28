@@ -20,6 +20,8 @@ Each configured channel sums its voices into a mixer filter before gain and pan.
 
 The channel has up to six serial inserts between the filter output and the fader. Delay uses feedback capped at 70% and Overdrive uses waveshaping. Each insert has a wet mix and bypass. Enabling or bypassing an insert ramps the dry and wet gains. Reordering retains the existing effect nodes, including delay tails. Moving the playback range clears those tails, and removing an insert or stopping playback disconnects its graph. Mute, solo, pan and level apply to the combined output of the inserts.
 
+Peak meters tap the signal with analyser nodes that are created when the mixer first reads them. They do not change the audio path.
+
 ## Listening checks
 
 Use the default Afterglow settings (seed 42, F minor, 124 BPM, eight bars per section) with each of the three genres. Compare bars 9–12 with each kit at 70% master volume. Check kick and bass balance, hat decay, clap attack, melodic clarity and loop timing. Test an open hat followed by a closed hat across two drum tracks. Compare the same notes at different velocities. Physical iOS startup, extended playback and subjective listening remain part of [#4](https://github.com/aeontune/aeontune/issues/4).

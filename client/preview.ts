@@ -36,6 +36,7 @@ type ChannelBus = {
   pan: StereoPannerNode;
   filter?: FilterBus;
   effects: ChannelEffects;
+  meter?: AnalyserNode;
 };
 
 export function playbackEvents(song: CompiledArrangement, range: Range, channels?: Channel[]) {
@@ -64,6 +65,8 @@ export class Transport {
   private timer?: number;
   private readonly master: GainNode;
   private readonly limiter: DynamicsCompressorNode;
+  private masterMeter?: AnalyserNode;
+  private readonly meterSamples = new Float32Array(1024);
   private readonly buses: ChannelBus[];
   private readonly sources = new Map<
     AudioScheduledSourceNode,
@@ -452,6 +455,27 @@ export class Transport {
         filter.nextCycle = cycle + 1;
       }
     });
+  }
+
+  /** Current peak of a channel after its fader and pan, or of the output after the limiter */
+  peak(track: number | 'master') {
+    if (track === 'master') return this.readPeak((this.masterMeter ??= this.tap(this.limiter)));
+    const bus = this.buses[track];
+    return bus ? this.readPeak((bus.meter ??= this.tap(bus.pan))) : 0;
+  }
+
+  private tap(source: AudioNode) {
+    const meter = this.context.createAnalyser();
+    meter.fftSize = this.meterSamples.length;
+    source.connect(meter);
+    return meter;
+  }
+
+  private readPeak(meter: AnalyserNode) {
+    meter.getFloatTimeDomainData(this.meterSamples);
+    let peak = 0;
+    for (const sample of this.meterSamples) peak = Math.max(peak, Math.abs(sample));
+    return peak;
   }
 
   position() {

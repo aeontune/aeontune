@@ -14,6 +14,7 @@ import { Transport } from './preview.js';
 import type { Channel, Mix } from './preview.js';
 import { FilterControls } from './filter-controls.js';
 import { EffectControls } from './effect-controls.js';
+import { formatDecibels, LevelMeter } from './level-meter.js';
 
 export interface PlaybackControls {
   stop: () => void;
@@ -138,6 +139,8 @@ function Mixer({
   master,
   setMaster,
   edit,
+  peak,
+  metering,
 }: {
   tracks: readonly ProjectTrack[];
   channels: Channel[];
@@ -145,6 +148,8 @@ function Mixer({
   master: number;
   setMaster: (value: number) => void;
   edit: EditProject;
+  peak: (track: number | 'master') => number;
+  metering: boolean;
 }) {
   const [effectTrack, selectEffectTrack] = useState<string>();
   const effectsId = useId();
@@ -154,8 +159,7 @@ function Mixer({
     .map((track, index) => ({ track, index }))
     .sort((a, b) => Number(b.track.channel === 9) - Number(a.track.channel === 9));
   return (
-    <details className="mixer channel-mixer">
-      <summary>Mixer</summary>
+    <div className="channel-mixer">
       <div className="mixer-channels" role="region" aria-label="Mixer channels" tabIndex={0}>
         {order.map(({ track, index }) => {
           const channel = channels[index];
@@ -180,6 +184,7 @@ function Mixer({
                 label="Volume"
                 value={channel.gain}
                 change={(gain) => change(index, { gain })}
+                meter={<LevelMeter active={metering} read={() => peak(index)} />}
               />
               <div className="mix-switches">
                 <button
@@ -224,7 +229,12 @@ function Mixer({
         })}
         <div className="mixer-strip mixer-master" role="group" aria-label="Master">
           <strong>Master</strong>
-          <Fader label="Master volume" value={master} change={setMaster} />
+          <Fader
+            label="Master volume"
+            value={master}
+            change={setMaster}
+            meter={<LevelMeter active={metering} read={() => peak('master')} />}
+          />
         </div>
       </div>
       {selectedTrack && (
@@ -241,7 +251,7 @@ function Mixer({
         Channel filters and effects are saved with the project. Level, pan and sound controls are
         for this session.
       </p>
-    </details>
+    </div>
   );
 }
 
@@ -249,10 +259,12 @@ function Fader({
   label,
   value,
   change,
+  meter,
 }: {
   label: string;
   value: number;
   change: (n: number) => void;
+  meter: ReactNode;
 }) {
   return (
     <label className="mixer-fader">
@@ -263,10 +275,11 @@ function Fader({
         step={0.01}
         value={value}
         aria-label={label}
-        aria-valuetext={Math.round(value * 100) + '%'}
+        aria-valuetext={formatDecibels(value)}
         onChange={(event) => change(event.target.valueAsNumber)}
       />
-      <span>{Math.round(value * 100)}%</span>
+      {meter}
+      <span className="mixer-level">{formatDecibels(value)}</span>
     </label>
   );
 }
@@ -742,6 +755,8 @@ export function Playback({
             master={master}
             setMaster={setMaster}
             edit={edit}
+            peak={(track) => transport.current?.peak(track) ?? 0}
+            metering={mode === 'playing' && !loading}
           />
         ),
         armed: (trackId) => takes.get(trackId)?.armed === true,
