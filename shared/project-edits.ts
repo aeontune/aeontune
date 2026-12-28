@@ -1,6 +1,7 @@
 import { patternBank, placePattern } from './pattern-workflow.js';
 import { validateProject } from './project.js';
 import type { ChannelEffect } from './channel-effects.js';
+import type { Tb303Settings } from './tb303-settings.js';
 import type {
   TrackAutomation,
   Workflow,
@@ -51,6 +52,7 @@ export type ProjectChange =
   | { type: 'set-track-automation'; trackId: string; automation: TrackAutomation }
   | { type: 'set-track-filter'; trackId: string; filter: TrackFilter }
   | { type: 'set-track-effects'; trackId: string; effects: readonly ChannelEffect[] }
+  | { type: 'set-track-tb303'; trackId: string; tb303: Tb303Settings }
   | { type: 'set-track-mix'; trackId: string; mix: Partial<TrackMix> }
   | { type: 'set-track-workflow'; trackId: string; workflow: Workflow }
   | { type: 'add-pattern'; pattern: Pattern }
@@ -380,6 +382,7 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
     case 'set-track-automation':
     case 'set-track-filter':
     case 'set-track-workflow':
+    case 'set-track-tb303':
     case 'set-track-effects': {
       requireEditableTrack(source, edit.trackId);
       const patch =
@@ -391,7 +394,9 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
               ? { filter: edit.filter }
               : edit.type === 'set-track-workflow'
                 ? { workflow: edit.workflow }
-                : { effects: edit.effects };
+                : edit.type === 'set-track-tb303'
+                  ? { tb303: edit.tb303 }
+                  : { effects: edit.effects };
       return validateProject({
         ...revised,
         tracks: source.tracks.map((track) =>

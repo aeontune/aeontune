@@ -10,6 +10,11 @@ import { drumVoice, makeNoise, presets, synthVoice } from './instruments.js';
 import type { Instrument } from './instruments.js';
 import { filterFrequency, MAX_RESONANCE_DB } from './filter-values.js';
 import { ChannelEffects } from './channel-effects.js';
+import { Tb303Voice } from './tb303-node.js';
+import { DEFAULT_TB303 } from '../shared/tb303-settings.js';
+
+/** A TB-303 step is accented or not. The Accent switch of a note compiles to at least 115. */
+const ACCENT_VELOCITY = 110;
 
 export type Channel = Pick<ProjectTrack, 'muted' | 'solo' | 'gain' | 'pan'> &
   Instrument &
@@ -27,7 +32,9 @@ export function channelLevel(channel: Channel, anySolo: boolean) {
 }
 
 type Event = { track: number; note: PlayedNote; tick: number };
-type FilterBus = { node: BiquadFilterNode; wet: GainNode; nextCycle?: number };
+/** Controls that the cutoff and resonance lanes of a track move */
+type Lanes = { cutoff: AudioParam; resonance: AudioParam; nextCycle?: number };
+type FilterBus = { node: BiquadFilterNode; wet: GainNode; lanes: Lanes };
 type ChannelBus = {
   input: GainNode;
   dry: GainNode;
@@ -35,6 +42,8 @@ type ChannelBus = {
   level: GainNode;
   pan: StereoPannerNode;
   filter?: FilterBus;
+  /** Plays every note of a TB-303 track as one voice */
+  synth?: { voice: Tb303Voice; lanes: Lanes };
   effects: ChannelEffects;
   meter?: AnalyserNode;
 };
@@ -129,7 +138,6 @@ export class Transport {
         return (
           ch.preset !== old?.preset ||
           ch.arp !== old.arp ||
-          ch.acid !== old.acid ||
           ch.kit !== old.kit ||
           ch.automation?.velocity !== old.automation?.velocity ||
           ((!ch.filter || !old.filter) &&
@@ -153,6 +161,7 @@ export class Transport {
       this.buses.push({ input, dry, postFilter, level, pan, effects });
     }
     for (const bus of this.buses.splice(song.tracks.length)) {
+      bus.synth?.voice.stop();
       bus.effects.dispose();
       bus.pan.disconnect();
     }
@@ -173,7 +182,7 @@ export class Transport {
         const wet = this.context.createGain();
         wet.gain.value = 0;
         bus.input.connect(node).connect(wet).connect(bus.postFilter);
-        bus.filter = { node, wet };
+        bus.filter = { node, wet, lanes: { cutoff: node.frequency, resonance: node.Q } };
       }
       if (
         bus.filter &&
@@ -185,8 +194,9 @@ export class Transport {
         if (channel.filter) bus.filter.node.type = channel.filter.mode;
         bus.dry.gain.setTargetAtTime(Number(!channel.filter?.enabled), now, 0.006);
         bus.filter.wet.gain.setTargetAtTime(Number(!!channel.filter?.enabled), now, 0.006);
-        this.resetFilterAutomation(bus.filter, now);
+        this.resetLanes(bus.filter.lanes, now);
       }
+      this.updateSynth(bus, index, old, now);
     });
     if (changed) {
       try {
@@ -197,6 +207,30 @@ export class Transport {
         return;
       }
       this.refill(previous);
+    }
+  }
+
+  private updateSynth(bus: ChannelBus, index: number, old: Channel | undefined, now: number) {
+    const channel = this.mix.channels[index];
+    const settings = channel.acid ?? DEFAULT_TB303;
+    if (channel.preset !== 'acid' || this.song.tracks[index].channel === 9) {
+      bus.synth?.voice.stop();
+      bus.synth = undefined;
+    } else if (!bus.synth) {
+      const voice = Tb303Voice.create(this.context, settings);
+      if (!voice) return;
+      voice.node.connect(bus.input);
+      bus.synth = {
+        voice,
+        lanes: { cutoff: voice.param('cutoff'), resonance: voice.param('resonance') },
+      };
+    } else if (
+      channel.acid !== old?.acid ||
+      channel.automation?.cutoff !== old?.automation?.cutoff ||
+      channel.automation?.resonance !== old?.automation?.resonance
+    ) {
+      bus.synth.voice.set(settings);
+      this.resetLanes(bus.synth.lanes, now);
     }
   }
 
@@ -226,6 +260,7 @@ export class Transport {
       }
     }
     this.sources.clear();
+    for (const { synth } of this.buses) synth?.voice.silence();
     this.resetFilters(now);
     this.buses.forEach((bus, index) => bus.effects.reset(this.mix.channels[index].effects ?? []));
     this.pump();
@@ -237,15 +272,16 @@ export class Transport {
     this.refill();
   }
 
-  private resetFilterAutomation(filter: FilterBus, now: number) {
-    filter.node.frequency.cancelScheduledValues(now);
-    filter.node.Q.cancelScheduledValues(now);
-    filter.nextCycle = undefined;
+  private resetLanes(lanes: Lanes, now: number) {
+    lanes.cutoff.cancelScheduledValues(now);
+    lanes.resonance.cancelScheduledValues(now);
+    lanes.nextCycle = undefined;
   }
 
   private resetFilters(now: number) {
-    for (const { filter } of this.buses) {
-      if (filter) this.resetFilterAutomation(filter, now);
+    for (const { filter, synth } of this.buses) {
+      if (filter) this.resetLanes(filter.lanes, now);
+      if (synth) this.resetLanes(synth.lanes, now);
     }
   }
 
@@ -275,6 +311,7 @@ export class Transport {
         this.hat = source;
       }
     }
+    for (const { synth } of this.buses) synth?.voice.clear();
     // A cancelled future hat may have scheduled an early stop on the current one.
     if (this.hat) {
       const current = this.sources.get(this.hat);
@@ -306,6 +343,19 @@ export class Transport {
     const { preset, automation } = channel;
     const samples = (channel.kit && this.mix.kits?.get(channel.kit)) || this.mix.samples;
     const remaining = (this.range.end - tick) * this.secondsPerTick;
+    const { synth } = this.buses[track];
+    if (synth) {
+      // The TB-303 has no velocity, only accents. A recorded velocity lane still scales the level.
+      synth.voice.add({
+        start: when,
+        end: when + Math.min(remaining, (note.tick + note.duration - tick) * this.secondsPerTick),
+        pitch: note.pitch,
+        accent: note.velocity >= ACCENT_VELOCITY,
+        slide: tick === note.tick && note.slideFrom !== undefined,
+        level: 2 * automationValue(automation?.velocity ?? [], tick, 0.5),
+      });
+      return;
+    }
     const voice = drum
       ? drumVoice(this.context, samples, this.noise, note.pitch, when)
       : synthVoice(
@@ -415,46 +465,65 @@ export class Transport {
     Math.min(this.context.sampleRate * 0.45, 80 * 250 ** value);
 
   private scheduleFilters(now: number, horizon: number) {
-    const currentCycle = this.currentCycle();
-    this.buses.forEach(({ filter }, index) => {
-      const { filter: setting, automation } = this.mix.channels[index];
-      if (!filter || !setting?.enabled) return;
-      const cutoff = automation?.cutoff ?? [];
-      const resonance = automation?.resonance ?? [];
-      if (filter.nextCycle !== undefined && !cutoff.length && !resonance.length) return;
-      for (
-        let cycle = Math.max(filter.nextCycle ?? currentCycle, currentCycle);
-        cycle <= this.lastCycle;
-        cycle++
-      ) {
-        const start = this.anchor + cycle * this.length;
-        if (start >= horizon) break;
-        const when = Math.max(start, now);
-        const first = this.range.start + (when - start) / this.secondsPerTick;
-        // Leave the boundary for the next cycle's initial value, including any jump.
-        const last = Math.max(first, this.range.end - 0.000001);
-        this.scheduleAutomation(
-          filter.node.frequency,
-          cutoff,
-          first,
-          last,
-          when,
-          setting.cutoff,
-          (value) => filterFrequency(value, this.context.sampleRate * 0.45),
-          true,
-        );
-        this.scheduleAutomation(
-          filter.node.Q,
-          resonance,
-          first,
-          last,
-          when,
-          setting.resonance,
-          (value) => value * MAX_RESONANCE_DB,
-        );
-        filter.nextCycle = cycle + 1;
+    this.buses.forEach(({ filter, synth }, index) => {
+      const { filter: setting, automation, acid = DEFAULT_TB303 } = this.mix.channels[index];
+      // The lanes of a TB-303 turn its own knobs and leave the channel filter alone.
+      if (synth) this.scheduleLanes(synth.lanes, automation, acid, now, horizon);
+      if (filter && setting?.enabled) {
+        const lanes = synth ? undefined : automation;
+        this.scheduleLanes(filter.lanes, lanes, setting, now, horizon, {
+          cutoff: (value) => filterFrequency(value, this.context.sampleRate * 0.45),
+          resonance: (value) => value * MAX_RESONANCE_DB,
+        });
       }
     });
+  }
+
+  private scheduleLanes(
+    lanes: Lanes,
+    automation: Channel['automation'],
+    base: { cutoff: number; resonance: number },
+    now: number,
+    horizon: number,
+    scale?: { cutoff: (value: number) => number; resonance: (value: number) => number },
+  ) {
+    const cutoff = automation?.cutoff ?? [];
+    const resonance = automation?.resonance ?? [];
+    if (lanes.nextCycle !== undefined && !cutoff.length && !resonance.length) return;
+    const same = (value: number) => value;
+    const current = this.currentCycle();
+    for (
+      let cycle = Math.max(lanes.nextCycle ?? current, current);
+      cycle <= this.lastCycle;
+      cycle++
+    ) {
+      const start = this.anchor + cycle * this.length;
+      if (start >= horizon) break;
+      const when = Math.max(start, now);
+      const first = this.range.start + (when - start) / this.secondsPerTick;
+      // Leave the boundary for the next cycle's initial value, including any jump.
+      const last = Math.max(first, this.range.end - 0.000001);
+      this.scheduleAutomation(
+        lanes.cutoff,
+        cutoff,
+        first,
+        last,
+        when,
+        base.cutoff,
+        scale?.cutoff ?? same,
+        !!scale,
+      );
+      this.scheduleAutomation(
+        lanes.resonance,
+        resonance,
+        first,
+        last,
+        when,
+        base.resonance,
+        scale?.resonance ?? same,
+      );
+      lanes.nextCycle = cycle + 1;
+    }
   }
 
   /** Current peak of a channel after its fader and pan, or of the output after the limiter */
@@ -534,7 +603,10 @@ export class Transport {
       document.removeEventListener('visibilitychange', this.pump);
     this.master.disconnect();
     this.limiter.disconnect();
-    for (const bus of this.buses) bus.effects.dispose();
+    for (const bus of this.buses) {
+      bus.synth?.voice.stop();
+      bus.effects.dispose();
+    }
     for (const source of this.sources.keys()) source.stop();
     this.sources.clear();
   }

@@ -1,3 +1,4 @@
+import { DEFAULT_TB303 } from './tb303-settings.js';
 import { describe, expect, it } from 'vitest';
 import { exportMidi } from './midi.js';
 import { compose, composeProject, DEFAULT_BRIEF, GENRES } from './music.js';
@@ -115,6 +116,22 @@ const noteEdit = {
   source: 'user',
   changes: [{ type: 'update', noteId: 'note-a', fields: { pitch: 65 } }],
 } satisfies ProjectEdit;
+
+describe('TB-303 settings', () => {
+  it('saves the knobs of a track and rejects values outside the panel', () => {
+    const project = composeProject(DEFAULT_BRIEF, 'panel');
+    const trackId = project.tracks[1].id;
+    const change = { type: 'set-track-tb303', expectedRevision: 0, trackId } as const;
+    const tb303 = { ...DEFAULT_TB303, wave: 'square', tuning: -0.5 } as const;
+    const saved = applyProjectEdit(project, { ...change, tb303 });
+    expect(parseProjectJson(serializeProject(saved)).tracks[1].tb303).toEqual(tb303);
+    expect(saved.tracks[0]).toEqual(project.tracks[0]);
+    for (const patch of [{ cutoff: 1.1 }, { decay: NaN }, { wave: 'sine' as 'saw' }])
+      expect(() => applyProjectEdit(project, { ...change, tb303: { ...tb303, ...patch } })).toThrow(
+        'TB-303',
+      );
+  });
+});
 
 describe('versioned projects', () => {
   it('round-trips the native JSON and preserves stable identities', () => {

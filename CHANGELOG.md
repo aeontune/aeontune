@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.47 – 2026-12-28
+
+### Added
+
+- Play acid lines with a TB-303 model that has a saw or square wave, a diode ladder filter, slides without a new attack and accents that build up over consecutive steps.
+- Set the waveform, Tuning, Cutoff, Resonance, Env mod, Decay and Accent of a TB-303 track. The settings are saved with the project, with Undo and Redo.
+
+### Changed
+
+- The TB-303 replaces the Acid bass sound. Cutoff and resonance automation turns its own knobs.
+- Random Acid plays its bass and lead with the TB-303.
+
 ## 0.1.46 – 2026-12-28
 
 ### Changed

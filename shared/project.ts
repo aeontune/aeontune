@@ -1,6 +1,8 @@
 import { monophonic } from './articulation.js';
 import { EFFECT_SETTINGS, EFFECT_TYPES, MAX_CHANNEL_EFFECTS } from './channel-effects.js';
 import type { ChannelEffect } from './channel-effects.js';
+import { TB303_WAVES } from './tb303-settings.js';
+import type { Tb303Settings } from './tb303-settings.js';
 
 export const PROJECT_SCHEMA_VERSION = 1;
 const MAX_TICK = 0x0fffffff;
@@ -81,6 +83,8 @@ export interface ProjectTrack {
   readonly automation?: TrackAutomation;
   readonly filter?: TrackFilter;
   readonly effects?: readonly ChannelEffect[];
+  /** Knobs of the TB-303 sound */
+  readonly tb303?: Tb303Settings;
   readonly presetId: string | null;
   readonly channel: number;
   readonly muted: boolean;
@@ -231,6 +235,20 @@ function validateEffects(value: unknown, entityId: (value: unknown) => string): 
   });
 }
 
+function validateTb303(value: unknown): Tb303Settings {
+  const panel = record(value, 'TB-303 settings');
+  const knob = (name: string) => number(panel[name], 0, 1, `TB-303 ${name}`);
+  return {
+    wave: option(panel.wave, TB303_WAVES, 'TB-303 wave'),
+    tuning: number(panel.tuning, -1, 1, 'TB-303 tuning'),
+    cutoff: knob('cutoff'),
+    resonance: knob('resonance'),
+    envMod: knob('envMod'),
+    decay: knob('decay'),
+    accent: knob('accent'),
+  };
+}
+
 /** Validate an untrusted snapshot and return only the fields supported by this schema. */
 export function validateProject(value: unknown): Project {
   const input = record(value, 'snapshot');
@@ -293,6 +311,7 @@ export function validateProject(value: unknown): Project {
       locked: boolean(track.locked, 'track lock'),
       ...(Object.keys(automation).length ? { automation } : {}),
       ...(effects.length ? { effects } : {}),
+      ...(track.tb303 === undefined ? {} : { tb303: validateTb303(track.tb303) }),
       ...(filter && {
         filter: {
           enabled: boolean(filter.enabled, 'filter enabled'),
