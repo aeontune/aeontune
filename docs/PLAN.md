@@ -33,7 +33,7 @@ Apply the selected Vector direction across the public site and studio ([#64](htt
 
 ## Content site
 
-Markdown pages in the Astro site present the studio, a first-track guide, the author, privacy, terms and licenses. Next candidates are news with an RSS feed, example tracks, MIDI guides for tested DAWs and a FAQ. Before search engines are allowed in, the owner clears the product name, and before wider publicity the owner reviews the privacy and terms pages and adds a private contact address.
+Markdown pages in the Astro site present the studio, a first-track guide, the author, privacy, terms and licenses. Next candidates are example tracks, MIDI guides for tested DAWs and a FAQ. Before search engines are allowed in, the owner clears the product name, and before wider publicity the owner reviews the privacy and terms pages.
 
 ## Later
 
