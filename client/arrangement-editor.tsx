@@ -1,4 +1,4 @@
-import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent, PointerEvent } from 'react';
 import type {
   Clip,
@@ -20,11 +20,17 @@ import {
   trackEditor,
 } from './track-controls.js';
 import { useDragScroll } from './drag-scroll.js';
+import {
+  MAX_BAR_WIDTH,
+  MIN_BAR_WIDTH,
+  DEFAULT_BAR_WIDTH,
+  useTimelineZoom,
+} from './timeline-zoom.js';
 import { AutomationCurve } from './automation-curve.js';
 import type { TimelineAudio } from './playback.js';
 
-const BAR_WIDTH = 64;
-const OVERSCAN = 4;
+/** Width in pixels that is drawn outside each side of the view */
+const OVERSCAN = 256;
 const VISIBLE_CLIP_LIMIT = 64;
 
 function layout<T extends { startTick: number; durationTicks: number }>(
@@ -149,6 +155,7 @@ function Timeline({
   const [settingsOpen, setSettingsOpen] = useState<string>();
   const [viewport, setViewport] = useState({ start: 0, end: 24 });
   const region = useRef<HTMLDivElement>(null);
+  const { barWidth, zoom } = useTimelineZoom(region);
   const panning = useDragScroll(
     (target) =>
       !target.closest(
@@ -197,13 +204,13 @@ function Timeline({
   const barCount = Math.ceil(project.durationTicks / bar);
   const songEnd = Math.ceil((project.songEndTick ?? project.durationTicks) / bar);
   const canvasBars = barCount + 8;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = region.current;
     if (!element) return;
     function update() {
       if (!element) return;
-      const start = Math.max(0, Math.floor(element.scrollLeft / BAR_WIDTH) - OVERSCAN);
-      const end = Math.ceil((element.scrollLeft + element.clientWidth) / BAR_WIDTH) + OVERSCAN;
+      const start = Math.max(0, Math.floor((element.scrollLeft - OVERSCAN) / barWidth));
+      const end = Math.ceil((element.scrollLeft + element.clientWidth + OVERSCAN) / barWidth);
       setViewport((current) =>
         current.start === start && current.end === end ? current : { start, end },
       );
@@ -216,7 +223,7 @@ function Timeline({
       observer.disconnect();
       element.removeEventListener('scroll', update);
     };
-  }, []);
+  }, [barWidth]);
   const columns = Array.from(
     { length: Math.max(0, Math.min(canvasBars, viewport.end) - viewport.start) },
     (_, index) => index + viewport.start,
@@ -246,7 +253,7 @@ function Timeline({
         locked={track.locked}
         ppq={project.ppq}
         duration={project.durationTicks}
-        ticksPerPixel={bar / BAR_WIDTH}
+        ticksPerPixel={bar / barWidth}
         view={{ start: viewport.start * bar, end: viewport.end * bar }}
         commit={(next) =>
           edit({
@@ -287,7 +294,7 @@ function Timeline({
     const start = edge === 'start';
     function barAt(event: PointerEvent<HTMLButtonElement>) {
       const left = event.currentTarget.parentElement?.getBoundingClientRect().left ?? 0;
-      const column = (event.clientX - left) / BAR_WIDTH;
+      const column = (event.clientX - left) / barWidth;
       return start ? Math.floor(column) + 1 : Math.ceil(column);
     }
     return (
@@ -295,7 +302,7 @@ function Timeline({
         type="button"
         className={`timeline-marker marker-${edge}`}
         aria-label={`${label} at bar ${value}`}
-        style={{ left: (value - (start ? 1 : 0)) * BAR_WIDTH }}
+        style={{ left: (value - (start ? 1 : 0)) * barWidth }}
         title="Drag or use Left and Right"
         onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
         onPointerMove={(event) => {
@@ -457,6 +464,25 @@ function Timeline({
           </div>
         </form>
       )}
+      <div className="timeline-zoom" role="group" aria-label="Timeline zoom">
+        <button
+          type="button"
+          aria-label="Zoom out"
+          disabled={barWidth <= MIN_BAR_WIDTH}
+          onClick={() => zoom(0.5)}
+        >
+          −
+        </button>
+        <output>{Math.round((barWidth / DEFAULT_BAR_WIDTH) * 100)}%</output>
+        <button
+          type="button"
+          aria-label="Zoom in"
+          disabled={barWidth >= MAX_BAR_WIDTH}
+          onClick={() => zoom(2)}
+        >
+          +
+        </button>
+      </div>
       <div
         ref={region}
         className="editor-scroll timeline-scroll"
@@ -472,7 +498,10 @@ function Timeline({
             viewport.scrollLeft = event.key === 'Home' ? 0 : viewport.scrollWidth;
           } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
             event.preventDefault();
-            viewport.scrollLeft += event.key === 'ArrowLeft' ? -BAR_WIDTH : BAR_WIDTH;
+            viewport.scrollLeft += event.key === 'ArrowLeft' ? -barWidth : barWidth;
+          } else if (event.key === '+' || event.key === '-') {
+            event.preventDefault();
+            zoom(event.key === '+' ? 2 : 0.5);
           }
         }}
       >
@@ -480,8 +509,8 @@ function Timeline({
           className="arrangement-lanes"
           style={
             {
-              '--timeline-width': `${canvasBars * BAR_WIDTH}px`,
-              '--bar-width': `${BAR_WIDTH}px`,
+              '--timeline-width': `${canvasBars * barWidth}px`,
+              '--bar-width': `${barWidth}px`,
             } as CSSProperties
           }
         >
@@ -526,7 +555,7 @@ function Timeline({
                   const x = event.clientX - (lane?.getBoundingClientRect().left ?? 0);
                   return Math.max(
                     Math.min(bar, limit),
-                    Math.min(limit, Math.round(x / BAR_WIDTH) * bar - item.startTick),
+                    Math.min(limit, Math.round(x / barWidth) * bar - item.startTick),
                   );
                 }
                 return (
@@ -534,8 +563,8 @@ function Timeline({
                     key={item.id}
                     className="section-span"
                     style={{
-                      left: (item.startTick / bar) * BAR_WIDTH,
-                      width: (current / bar) * BAR_WIDTH,
+                      left: (item.startTick / bar) * barWidth,
+                      width: (current / bar) * barWidth,
                     }}
                   >
                     <button
@@ -606,7 +635,7 @@ function Timeline({
                 <span
                   key={column}
                   className="timeline-bar"
-                  style={{ left: column * BAR_WIDTH }}
+                  style={{ left: column * barWidth }}
                   data-loop={column + 1 >= loopBars.start && column + 1 <= loopBars.end}
                   aria-current={column + 1 === playhead ? 'location' : undefined}
                 >
@@ -720,7 +749,7 @@ function Timeline({
                               project={project}
                               track={track}
                               columns={columns}
-                              width={BAR_WIDTH}
+                              width={barWidth}
                               playhead={playhead}
                               selected={bankPattern(track.id)}
                               select={selectPattern}
@@ -745,7 +774,7 @@ function Timeline({
                                   <button
                                     type="button"
                                     key={tick}
-                                    style={{ left: column * BAR_WIDTH }}
+                                    style={{ left: column * barWidth }}
                                     aria-label={`Add pattern on ${track.name} at bar ${tick / bar + 1}`}
                                     onClick={() => setSlot({ trackId: track.id, tick })}
                                   >
@@ -773,8 +802,7 @@ function Timeline({
                                       event.currentTarget
                                         .closest('.timeline-track')
                                         ?.getBoundingClientRect().left ?? 0;
-                                    const end =
-                                      Math.round((event.clientX - left) / BAR_WIDTH) * bar;
+                                    const end = Math.round((event.clientX - left) / barWidth) * bar;
                                     return Math.min(
                                       project.durationTicks - item.startTick,
                                       Math.max(
@@ -910,7 +938,7 @@ function Timeline({
                                             offset:
                                               event.clientX -
                                               lane.getBoundingClientRect().left -
-                                              (item.startTick / bar) * BAR_WIDTH,
+                                              (item.startTick / bar) * barWidth,
                                           };
                                           event.currentTarget.setPointerCapture(event.pointerId);
                                         }}
@@ -951,7 +979,7 @@ function Timeline({
                                                 (event.clientX -
                                                   lane.getBoundingClientRect().left -
                                                   start.offset) /
-                                                  BAR_WIDTH +
+                                                  barWidth +
                                                   0.5,
                                               ) * bar,
                                             );

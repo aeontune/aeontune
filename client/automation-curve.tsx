@@ -101,7 +101,7 @@ export function AutomationCurve({
   function move(event: PointerEvent<HTMLElement>) {
     const from = drag.current;
     if (!from || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
-    if (from.points !== points) {
+    if (from.points !== points || event.currentTarget.closest('[data-pinching]')) {
       cancel();
       return;
     }
@@ -176,6 +176,11 @@ export function AutomationCurve({
   for (const { tick, value } of visible)
     line += `${line ? 'L' : 'M'}${tick / ticksPerPixel} ${1 - value}`;
   if (visible.length && last === shown.length) line += `H${width}`;
+  // The drawing covers only the view, because a zoomed song is tens of thousands of pixels wide.
+  const left = Math.min(width, view.start / ticksPerPixel);
+  const drawn = Math.max(1, Math.min(width, view.end / ticksPerPixel) - left);
+  // Lines for sixteenth notes or beats, when they have room
+  const lines = [grid, ppq].find((ticks) => ticks / ticksPerPixel >= 12);
   const describe = ({ tick, value }: AutomationPoint) =>
     `${barPosition(tick, ppq)}, ${Math.round(value * 100)}%`;
   const held = draft && shown[draft.index];
@@ -188,10 +193,21 @@ export function AutomationCurve({
       aria-label={`${label} curve`}
       data-bypassed={bypassed || undefined}
       data-locked={locked || undefined}
-      style={{ width, '--edge': `${EDGE}px` } as CSSProperties}
+      style={
+        {
+          width,
+          '--edge': `${EDGE}px`,
+          '--grid-step': lines && `${lines / ticksPerPixel}px`,
+        } as CSSProperties
+      }
       onClick={add}
     >
-      <svg viewBox={`0 0 ${width} 1`} preserveAspectRatio="none" aria-hidden="true">
+      <svg
+        viewBox={`${left} 0 ${drawn} 1`}
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        style={{ left, width: drawn }}
+      >
         <path className="curve-base" d={`M0 ${1 - base}H${start}`} />
         <path d={line} />
       </svg>
