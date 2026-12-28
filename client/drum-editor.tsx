@@ -216,127 +216,94 @@ export function DrumEditor({
   const tab = pageSteps.includes(cursor) ? cursor : first;
   return (
     <div className="drum-editor" ref={grid}>
-      <div className="drum-tools">
-        <button
-          type="button"
-          className="accent-button"
-          aria-pressed={accents}
-          title="Tap or swipe steps to accent them. A plain step loses its accent."
-          disabled={track.locked}
-          onClick={() => setAccents(!accents)}
-        >
-          Accent
-        </button>
-        <div className="drum-sound-tools" role="group" aria-label={`Steps of ${name}`}>
-          <strong>{name}</strong>
-          <div className="button-group">
-            <button
-              type="button"
-              className="icon-button"
-              aria-label={`Random ${name} steps`}
-              title={`Random ${name} steps`}
-              disabled={track.locked}
-              onClick={() => replace(randomSteps(pitch, Math.random))}
-            >
-              <Icon name="random" />
-            </button>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label={`Copy ${name} steps`}
-              title={`Copy ${name} steps`}
-              disabled={!used.has(pitch)}
-              onClick={() => {
-                clipboard = { name, steps: copySteps(pattern, pitch, stepTicks, first) };
-                setCopied(clipboard);
-              }}
-            >
-              <Icon name="copy" />
-            </button>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label={`Paste ${copied ? `${copied.name} steps ` : ''}to ${name}`}
-              title={`Paste ${copied ? `${copied.name} steps ` : ''}to ${name}`}
-              disabled={track.locked || !copied}
-              onClick={() => copied && replace(copied.steps)}
-            >
-              <Icon name="paste" />
-            </button>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label={`Clear ${name} steps`}
-              title={`Clear ${name} steps`}
-              disabled={track.locked || !used.has(pitch)}
-              onClick={() => replace([])}
-            >
-              <Icon name="remove" />
-            </button>
-          </div>
-        </div>
-        {/* A bar of the pattern workflow has these in its own bar. */}
-        {track.workflow !== 'pattern' && (
-          <div className="drum-sound-tools" role="group" aria-label="All sounds of the bar">
-            <strong>All</strong>
-            <div className="button-group">
-              <button
-                type="button"
-                className="icon-button"
-                aria-label="Random drums for this bar"
-                title="Random drums for this bar"
-                disabled={track.locked}
-                onClick={() =>
-                  apply(
-                    rows.flatMap(([sound], index) =>
-                      replaceSteps(
-                        pattern,
-                        sound,
-                        stepTicks,
-                        first,
-                        index < MAIN_SOUNDS ? randomSteps(sound, Math.random) : [],
+      {(pages > 1 || track.workflow !== 'pattern') && (
+        <div className="drum-tools">
+          {/* A bar of the pattern workflow has these in its own bar. */}
+          {track.workflow !== 'pattern' && (
+            <div className="drum-all" role="group" aria-label="All sounds of the bar">
+              <strong>All</strong>
+              <div className="button-group">
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Random drums for this bar"
+                  title="Random drums for this bar"
+                  disabled={track.locked}
+                  onClick={() =>
+                    apply(
+                      rows.flatMap(([sound], index) =>
+                        replaceSteps(
+                          pattern,
+                          sound,
+                          stepTicks,
+                          first,
+                          index < MAIN_SOUNDS ? randomSteps(sound, Math.random) : [],
+                        ),
                       ),
-                    ),
-                  )
-                }
-              >
-                <Icon name="random" />
-              </button>
-              <button
-                type="button"
-                className="icon-button"
-                aria-label="Clear the drums of this bar"
-                title="Clear the drums of this bar"
-                disabled={track.locked || !used.size}
-                onClick={() =>
-                  apply(
-                    rows.flatMap(([sound]) => replaceSteps(pattern, sound, stepTicks, first, [])),
-                  )
-                }
-              >
-                <Icon name="remove" />
-              </button>
+                    )
+                  }
+                >
+                  <Icon name="random" />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Clear the drums of this bar"
+                  title="Clear the drums of this bar"
+                  disabled={track.locked || !used.size}
+                  onClick={() =>
+                    apply(
+                      rows.flatMap(([sound]) => replaceSteps(pattern, sound, stepTicks, first, [])),
+                    )
+                  }
+                >
+                  <Icon name="remove" />
+                </button>
+              </div>
             </div>
-          </div>
-        )}
-        {pages > 1 && (
-          <div className="button-group drum-pages" role="group" aria-label="Bars of the pattern">
-            {Array.from({ length: pages }, (_, index) => (
-              <button
-                key={index}
-                type="button"
-                className="icon-button"
-                data-page={index}
-                aria-label={`Steps of bar ${index + 1}`}
-                title={`Steps of bar ${index + 1}`}
-                aria-pressed={index * PAGE_STEPS === first}
-                onClick={() => setPage(index)}
-              >
-                {index + 1}
-              </button>
-            ))}
-          </div>
-        )}
+          )}
+          {pages > 1 && (
+            <div className="button-group drum-pages" role="group" aria-label="Bars of the pattern">
+              {Array.from({ length: pages }, (_, index) => (
+                <button
+                  key={index}
+                  type="button"
+                  className="icon-button"
+                  data-page={index}
+                  aria-label={`Steps of bar ${index + 1}`}
+                  title={`Steps of bar ${index + 1}`}
+                  aria-pressed={index * PAGE_STEPS === first}
+                  onClick={() => setPage(index)}
+                >
+                  {index + 1}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      <div className="drum-ruler">
+        <div className="drum-corner">
+          <span>Sound</span>
+          <button
+            type="button"
+            className="accent-button"
+            aria-pressed={accents}
+            title="Tap or swipe steps to accent them. A plain step loses its accent."
+            disabled={track.locked}
+            onClick={() => setAccents(!accents)}
+          >
+            <span className="accent-mark" aria-hidden="true" />
+            Accent
+          </button>
+        </div>
+        <div className="drum-numbers" aria-hidden="true">
+          {pageSteps.map((step) => (
+            <span key={step} data-step={step}>
+              {(step % PAGE_STEPS) + 1}
+            </span>
+          ))}
+        </div>
       </div>
       <div
         className="drum-rows"
@@ -366,18 +333,67 @@ export function DrumEditor({
               aria-label={label}
               data-selected={sound === pitch || undefined}
             >
-              <button
-                type="button"
-                className="drum-key"
-                aria-label={`Play ${label}`}
-                title={`Hear and select ${label}`}
-                onClick={() => {
-                  setSelected(sound);
-                  audition(sound);
-                }}
-              >
-                {label}
-              </button>
+              <div className="drum-heading">
+                <button
+                  type="button"
+                  className="drum-key"
+                  aria-label={`Play ${label}`}
+                  title={`Hear and select ${label}`}
+                  onClick={() => {
+                    setSelected(sound);
+                    audition(sound);
+                  }}
+                >
+                  {label}
+                </button>
+                {sound === pitch && (
+                  <div className="button-group" role="group" aria-label={`Steps of ${name}`}>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={`Random ${name} steps`}
+                      title={`Random ${name} steps`}
+                      disabled={track.locked}
+                      onClick={() => replace(randomSteps(pitch, Math.random))}
+                    >
+                      <Icon name="random" />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={`Copy ${name} steps`}
+                      title={`Copy ${name} steps`}
+                      disabled={!used.has(pitch)}
+                      onClick={() => {
+                        clipboard = { name, steps: copySteps(pattern, pitch, stepTicks, first) };
+                        setCopied(clipboard);
+                      }}
+                    >
+                      <Icon name="copy" />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={`Paste ${copied ? `${copied.name} steps ` : ''}to ${name}`}
+                      title={`Paste ${copied ? `${copied.name} steps ` : ''}to ${name}`}
+                      disabled={track.locked || !copied}
+                      onClick={() => copied && replace(copied.steps)}
+                    >
+                      <Icon name="paste" />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={`Clear ${name} steps`}
+                      title={`Clear ${name} steps`}
+                      disabled={track.locked || !used.has(pitch)}
+                      onClick={() => replace([])}
+                    >
+                      <Icon name="remove" />
+                    </button>
+                  </div>
+                )}
+              </div>
               <div className="drum-steps">
                 {pageSteps.map((step) => {
                   const notes = steps.get(step);
@@ -395,6 +411,7 @@ export function DrumEditor({
                       className="drum-step"
                       data-pitch={sound}
                       data-step={step}
+                      data-number={(step % PAGE_STEPS) + 1}
                       data-accent={accented || undefined}
                       aria-label={`${label}, step ${step + 1}`}
                       aria-pressed={on}
@@ -409,7 +426,9 @@ export function DrumEditor({
                         // The pointer handlers have handled a tap already.
                         if (event.detail === 0) paint(sound, step, accents);
                       }}
-                    />
+                    >
+                      {accented && <span className="accent-mark" aria-hidden="true" />}
+                    </button>
                   );
                 })}
               </div>
@@ -425,6 +444,7 @@ export function DrumEditor({
           onClick={() => setMore(!more)}
         >
           {more ? 'Used sounds only' : 'All sounds'}
+          <Icon name="chevron" />
         </button>
       )}
     </div>
