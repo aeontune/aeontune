@@ -71,7 +71,7 @@ Use hash routing or a single workspace path compatible with static Pages. Avoid 
 
 ## Choose a workflow for each track
 
-Every track has a workflow. Choose it when adding the track, or change it next to the track name at any time. One song can mix both. Switching keeps the music and is an Undo step.
+Every track has a workflow. Choose it when adding the track, or change it next to the track name at any time. On a phone, **⋯** opens the sound, editor and workflow menus of a track. One song can mix both. Switching keeps the music and is an Undo step.
 
 - **Patterns** gives the track a bank of numbered patterns, and one cell for each bar on the arrangement. Editing a pattern changes it everywhere it plays. Random Acid uses this workflow for its tracks.
 - **Timeline** arranges clips freely. Editing a clip leaves its copies unchanged.

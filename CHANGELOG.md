@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.46 – 2026-12-28
+
+### Changed
+
+- Show more tracks at once on a phone. The sound, editor and workflow menus of a track open with one button.
+
 ## 0.1.45 – 2026-12-28
 
 ### Added

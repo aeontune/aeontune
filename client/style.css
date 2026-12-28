@@ -1248,13 +1248,38 @@ a {
   padding: 5px 7px;
   font-size: 15px;
 }
+.track-settings {
+  display: contents;
+}
+.track-settings-toggle {
+  display: none;
+}
 @media (max-width: 700px) {
   .arrangement-lanes {
     --track-heading-width: 155px;
   }
+  .track-settings {
+    display: none;
+    gap: 3px;
+    order: 1;
+  }
+  .track-settings[data-open] {
+    display: grid;
+  }
+  .track-settings-toggle {
+    display: block;
+  }
+  .track-heading .track-name {
+    min-height: 44px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .track-heading {
     grid-template-columns: minmax(0, 1fr);
-    gap: 3px;
+    align-content: start;
+    gap: 0;
+    padding-bottom: 6px;
   }
   .track-heading select {
     min-height: 44px;
@@ -1545,6 +1570,15 @@ a {
   margin: 6px;
 }
 @media (max-width: 700px) {
+  .track-actions {
+    flex-wrap: nowrap;
+    gap: 3px;
+    margin-bottom: 3px;
+  }
+  .track-actions button {
+    flex: 1 1 0;
+    min-width: 0;
+  }
   .track-actions button,
   .mixer-strip .mix-switches button {
     min-height: 44px;

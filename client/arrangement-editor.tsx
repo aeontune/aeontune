@@ -144,6 +144,8 @@ function Timeline({
   const [endPreview, setEndPreview] = useState<number>();
   const [addingTrack, setAddingTrack] = useState(false);
   const [expanded, setExpanded] = useState(new Set<string>());
+  // Narrow screens keep the track menus closed. Wide screens always show them.
+  const [settingsOpen, setSettingsOpen] = useState<string>();
   const [viewport, setViewport] = useState({ start: 0, end: 24 });
   const region = useRef<HTMLDivElement>(null);
   const panning = useDragScroll(
@@ -609,30 +611,36 @@ function Timeline({
                       <div className="lane-row">
                         <div className="lane-label track-heading">
                           <TrackName track={track} edit={edit} />
-                          <TrackSound track={track} edit={edit} />
-                          <select
-                            className="track-editor-select"
-                            aria-label={track.name + ' editor'}
-                            disabled={track.locked}
-                            value={trackEditor(track)}
-                            onChange={(event) => {
-                              if (
-                                edit({
-                                  type: 'set-track-editor',
-                                  trackId: track.id,
-                                  editor: event.target.value as TrackEditor,
-                                })
-                              )
-                                select(undefined, track.id);
-                            }}
+                          <div
+                            className="track-settings"
+                            id={`settings-${track.id}`}
+                            data-open={settingsOpen === track.id || undefined}
                           >
-                            {Object.entries(EDITORS).map(([id, label]) => (
-                              <option key={id} value={id}>
-                                {label}
-                              </option>
-                            ))}
-                          </select>
-                          <TrackWorkflow track={track} edit={edit} />
+                            <TrackSound track={track} edit={edit} />
+                            <select
+                              className="track-editor-select"
+                              aria-label={track.name + ' editor'}
+                              disabled={track.locked}
+                              value={trackEditor(track)}
+                              onChange={(event) => {
+                                if (
+                                  edit({
+                                    type: 'set-track-editor',
+                                    trackId: track.id,
+                                    editor: event.target.value as TrackEditor,
+                                  })
+                                )
+                                  select(undefined, track.id);
+                              }}
+                            >
+                              {Object.entries(EDITORS).map(([id, label]) => (
+                                <option key={id} value={id}>
+                                  {label}
+                                </option>
+                              ))}
+                            </select>
+                            <TrackWorkflow track={track} edit={edit} />
+                          </div>
                           <div className="track-actions">
                             <button
                               type="button"
@@ -660,6 +668,19 @@ function Timeline({
                               >
                                 W
                               </strong>
+                            </button>
+                            <button
+                              type="button"
+                              className="track-settings-toggle"
+                              aria-expanded={settingsOpen === track.id}
+                              aria-controls={`settings-${track.id}`}
+                              aria-label={`Settings for ${track.name}`}
+                              title="Track settings"
+                              onClick={() =>
+                                setSettingsOpen(settingsOpen === track.id ? undefined : track.id)
+                              }
+                            >
+                              <span aria-hidden="true">⋯</span>
                             </button>
                           </div>
                         </div>
