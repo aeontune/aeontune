@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.48 – 2026-12-28
+
+### Changed
+
+- Turn the TB-303, pan, arpeggiator gate and automation recording with knobs in place of sliders. Drag up or right to raise a value and double tap to restore it.
+
 ## 0.1.47 – 2026-12-28
 
 ### Added

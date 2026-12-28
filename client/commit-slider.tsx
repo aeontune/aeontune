@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 export function CommitSlider({
   value,
   min,
+  step = 0.01,
   disabled,
   label,
   valueText,
@@ -12,6 +13,7 @@ export function CommitSlider({
 }: {
   value: number;
   min: number;
+  step?: number;
   disabled?: boolean;
   label?: string;
   valueText?: string;
@@ -36,7 +38,7 @@ export function CommitSlider({
       type="range"
       min={min}
       max={1}
-      step={0.01}
+      step={step}
       value={value}
       disabled={disabled}
       aria-label={label}
