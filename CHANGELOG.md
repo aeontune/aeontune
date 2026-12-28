@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.60 – 2026-12-28
+
+### Changed
+
+- The pictures on the front page, in Features and in the guide show the current studio, also on a phone. The guide names the current buttons.
+
+### Fixed
+
+- On a phone, high notes no longer cover the step numbers of the TB-303 editor.
+
 ## 0.1.59 – 2026-12-28
 
 ### Added
