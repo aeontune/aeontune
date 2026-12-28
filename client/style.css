@@ -1399,9 +1399,6 @@ a {
 .mixer-strip .mix-switches {
   grid-row: 4;
 }
-.mixer-strip details {
-  grid-row: 5;
-}
 .mixer-strip strong {
   width: 100%;
   min-height: 36px;
@@ -1416,6 +1413,27 @@ a {
   background: none;
   padding: 5px 1px;
   font: 650 12px var(--body);
+}
+.mixer-filter {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  padding: 5px;
+  font-size: 12px;
+}
+.mixer-filter label {
+  display: grid;
+  gap: 3px;
+}
+.mixer-filter select,
+.mixer-filter input[type='number'] {
+  width: 100%;
+  min-width: 0;
+}
+.mixer-filter .mixer-filter-switch {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 .mixer-pan {
   font-size: 12px;

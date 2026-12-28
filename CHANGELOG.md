@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.39 – 2026-12-28
+
+### Added
+
+- Shape each mixer channel with a saved low-pass or high-pass filter, cutoff, resonance and bypass. Record cutoff and resonance automation and undo filter edits. Existing projects keep their voice filter automation until the channel filter is edited.
+
 ## 0.1.38 – 2026-12-14
 
 ### Studio

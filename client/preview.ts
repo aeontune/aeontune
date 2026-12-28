@@ -1,5 +1,5 @@
 import { automationValue, nextAutomationPoint } from '../shared/automation.js';
-import type { AutomationPoint, TrackAutomation } from '../shared/project.js';
+import type { AutomationPoint } from '../shared/project.js';
 import type { Kit } from './drum-kit.js';
 import { arpeggiate, defaultArpeggio, monophonic } from '../shared/articulation.js';
 import type { PlayedNote } from '../shared/articulation.js';
@@ -8,9 +8,11 @@ import { isHat } from './drum-kit.js';
 import type { Samples } from './drum-kit.js';
 import { drumVoice, makeNoise, presets, synthVoice } from './instruments.js';
 import type { Instrument } from './instruments.js';
+import { filterFrequency, MAX_RESONANCE_DB } from './filter-values.js';
 
 export type Channel = Pick<ProjectTrack, 'muted' | 'solo' | 'gain' | 'pan'> &
-  Instrument & { kit?: Kit; automation?: TrackAutomation };
+  Instrument &
+  Pick<ProjectTrack, 'filter' | 'automation'> & { kit?: Kit };
 export type Mix = {
   channels: Channel[];
   master: number;
@@ -24,6 +26,14 @@ export function channelLevel(channel: Channel, anySolo: boolean) {
 }
 
 type Event = { track: number; note: PlayedNote; tick: number };
+type FilterBus = { node: BiquadFilterNode; wet: GainNode; nextCycle?: number };
+type ChannelBus = {
+  input: GainNode;
+  dry: GainNode;
+  level: GainNode;
+  pan: StereoPannerNode;
+  filter?: FilterBus;
+};
 
 export function playbackEvents(song: CompiledArrangement, range: Range, channels?: Channel[]) {
   const events: Event[] = [];
@@ -51,7 +61,7 @@ export class Transport {
   private timer?: number;
   private readonly master: GainNode;
   private readonly limiter: DynamicsCompressorNode;
-  private readonly buses: { level: GainNode; pan: StereoPannerNode }[];
+  private readonly buses: ChannelBus[];
   private readonly sources = new Map<
     AudioScheduledSourceNode,
     { when: number; end: number; hat: boolean; track: number; gain: AudioParam }
@@ -115,26 +125,54 @@ export class Transport {
           ch.arp !== old.arp ||
           ch.acid !== old.acid ||
           ch.kit !== old.kit ||
-          ch.automation !== old.automation
+          ch.automation?.velocity !== old.automation?.velocity ||
+          ((!ch.filter || !old.filter) &&
+            (Boolean(ch.filter) !== Boolean(old.filter) ||
+              ch.automation?.cutoff !== old.automation?.cutoff ||
+              ch.automation?.resonance !== old.automation?.resonance))
         );
       });
     this.song = song;
     this.mix = mix;
     // The editor appends tracks and undo can remove them from the end.
     while (this.buses.length < song.tracks.length) {
+      const input = this.context.createGain();
+      const dry = this.context.createGain();
       const level = this.context.createGain();
       const pan = this.context.createStereoPanner();
+      input.connect(dry).connect(level);
       level.connect(pan).connect(this.master);
-      this.buses.push({ level, pan });
+      this.buses.push({ input, dry, level, pan });
     }
     for (const bus of this.buses.splice(song.tracks.length)) bus.pan.disconnect();
     const solo = mix.channels.some((channel) => channel.solo);
     const now = this.context.currentTime;
     this.master.gain.setTargetAtTime(mix.master, now, 0.006);
-    this.buses.forEach(({ level, pan }, index) => {
+    this.buses.forEach((bus, index) => {
       const channel = mix.channels[index];
-      level.gain.setTargetAtTime(channelLevel(channel, solo), now, 0.006);
-      pan.pan.setTargetAtTime(channel.pan, now, 0.006);
+      const old = previous[index];
+      bus.level.gain.setTargetAtTime(channelLevel(channel, solo), now, 0.006);
+      bus.pan.pan.setTargetAtTime(channel.pan, now, 0.006);
+      const newFilter = channel.filter && !bus.filter;
+      if (channel.filter && !bus.filter) {
+        const node = this.context.createBiquadFilter();
+        const wet = this.context.createGain();
+        wet.gain.value = 0;
+        bus.input.connect(node).connect(wet).connect(bus.level);
+        bus.filter = { node, wet };
+      }
+      if (
+        bus.filter &&
+        (newFilter ||
+          channel.filter !== old?.filter ||
+          channel.automation?.cutoff !== old?.automation?.cutoff ||
+          channel.automation?.resonance !== old?.automation?.resonance)
+      ) {
+        if (channel.filter) bus.filter.node.type = channel.filter.mode;
+        bus.dry.gain.setTargetAtTime(Number(!channel.filter?.enabled), now, 0.006);
+        bus.filter.wet.gain.setTargetAtTime(Number(!!channel.filter?.enabled), now, 0.006);
+        this.resetFilterAutomation(bus.filter, now);
+      }
     });
     if (changed) {
       try {
@@ -174,12 +212,26 @@ export class Transport {
       }
     }
     this.sources.clear();
+    this.resetFilters(now);
     this.pump();
   }
 
   setLoop(enabled: boolean) {
     this.lastCycle = enabled ? Infinity : this.currentCycle();
+    this.resetFilters(this.context.currentTime);
     this.refill();
+  }
+
+  private resetFilterAutomation(filter: FilterBus, now: number) {
+    filter.node.frequency.cancelScheduledValues(now);
+    filter.node.Q.cancelScheduledValues(now);
+    filter.nextCycle = undefined;
+  }
+
+  private resetFilters(now: number) {
+    for (const { filter } of this.buses) {
+      if (filter) this.resetFilterAutomation(filter, now);
+    }
   }
 
   private currentCycle() {
@@ -264,7 +316,8 @@ export class Transport {
       envelope.gain.setValueAtTime(peak, when + duration - Math.min(duration / 3, 0.025));
     }
     envelope.gain.exponentialRampToValueAtTime(0.0001, when + duration);
-    if (automation?.cutoff?.length || automation?.resonance?.length) {
+    const bus = this.buses[track];
+    if (!channel.filter && (automation?.cutoff?.length || automation?.resonance?.length)) {
       const filter = this.context.createBiquadFilter();
       filter.type = 'lowpass';
       const last = tick + duration / this.secondsPerTick;
@@ -275,7 +328,7 @@ export class Transport {
         last,
         when,
         1,
-        (value) => Math.min(this.context.sampleRate * 0.45, 80 * 250 ** value),
+        this.cutoffFrequency,
       );
       this.scheduleAutomation(
         filter.Q,
@@ -284,11 +337,14 @@ export class Transport {
         last,
         when,
         0,
-        (value) => value * 18,
+        (value) => value * MAX_RESONANCE_DB,
       );
       output.connect(filter).connect(envelope);
-    } else output.connect(envelope);
-    envelope.connect(this.buses[track].level);
+      // These voices already have a legacy filter. Keep their tails out of the channel filter.
+      envelope.connect(bus.level);
+    } else {
+      output.connect(envelope).connect(bus.input);
+    }
     if (drum && isHat(note.pitch)) {
       const previous = this.hat && this.sources.get(this.hat);
       if (previous && previous.end > when) this.hat?.stop(when);
@@ -317,11 +373,15 @@ export class Transport {
     when: number,
     fallback: number,
     scale: (value: number) => number,
+    exponential = false,
   ) {
     let index = nextAutomationPoint(points, first);
     param.setValueAtTime(scale(automationValue(points, first, fallback)), when);
-    const ramp = (tick: number, value: number) =>
-      param.linearRampToValueAtTime(scale(value), when + (tick - first) * this.secondsPerTick);
+    const ramp = (tick: number, value: number) => {
+      const time = when + (tick - first) * this.secondsPerTick;
+      if (exponential) param.exponentialRampToValueAtTime(scale(value), time);
+      else param.linearRampToValueAtTime(scale(value), time);
+    };
     if (index === 0 && points[0]?.tick <= last) {
       param.setValueAtTime(
         scale(points[0].value),
@@ -334,6 +394,52 @@ export class Transport {
       ramp(point.tick, point.value);
     }
     if (index > 0 && index < points.length) ramp(last, automationValue(points, last, fallback));
+  }
+
+  private cutoffFrequency = (value: number) =>
+    Math.min(this.context.sampleRate * 0.45, 80 * 250 ** value);
+
+  private scheduleFilters(now: number, horizon: number) {
+    const currentCycle = this.currentCycle();
+    this.buses.forEach(({ filter }, index) => {
+      const { filter: setting, automation } = this.mix.channels[index];
+      if (!filter || !setting?.enabled) return;
+      const cutoff = automation?.cutoff ?? [];
+      const resonance = automation?.resonance ?? [];
+      if (filter.nextCycle !== undefined && !cutoff.length && !resonance.length) return;
+      for (
+        let cycle = Math.max(filter.nextCycle ?? currentCycle, currentCycle);
+        cycle <= this.lastCycle;
+        cycle++
+      ) {
+        const start = this.anchor + cycle * this.length;
+        if (start >= horizon) break;
+        const when = Math.max(start, now);
+        const first = this.range.start + (when - start) / this.secondsPerTick;
+        // Leave the boundary for the next cycle's initial value, including any jump.
+        const last = Math.max(first, this.range.end - 0.000001);
+        this.scheduleAutomation(
+          filter.node.frequency,
+          cutoff,
+          first,
+          last,
+          when,
+          setting.cutoff,
+          (value) => filterFrequency(value, this.context.sampleRate * 0.45),
+          true,
+        );
+        this.scheduleAutomation(
+          filter.node.Q,
+          resonance,
+          first,
+          last,
+          when,
+          setting.resonance,
+          (value) => value * MAX_RESONANCE_DB,
+        );
+        filter.nextCycle = cycle + 1;
+      }
+    });
   }
 
   position() {
@@ -351,8 +457,9 @@ export class Transport {
       return;
     }
     this.progress(this.position());
-    if (!this.events.length) return;
     const horizon = now + (typeof document !== 'undefined' && document.hidden ? 1.5 : 0.12);
+    this.scheduleFilters(now, horizon);
+    if (!this.events.length) return;
     if (this.cycle < this.currentCycle()) {
       this.cycle = this.currentCycle();
       this.cursor = 0;

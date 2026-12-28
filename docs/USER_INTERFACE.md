@@ -12,7 +12,7 @@ From **Projects**, choose **New project** and select **Blank project** or **Loca
 
 Use **Play song** to start from bar 1 or **Play loop** to repeat between the loop markers. Drag a marker or use Left and Right when it has focus. **End** limits playback and MIDI export. Clips beyond it stay editable. Use **+** in the Sections row to add a marker, and select an existing marker to edit or remove it.
 
-Use **Add automation** on a track and choose a parameter. Arm that track with **Rec**, then move the slider during playback. You can arm several tracks independently. **Save recording** adds its points to the project and Undo removes that edit. Filter cutoff and resonance apply a low-pass filter to the selected track. Velocity scales existing note velocities on playback. Save the project to keep the lanes across sessions. MIDI export uses the underlying notes and excludes browser automation.
+Use **Add automation** on a track and choose a parameter. Arm that track with **Rec**, then move the slider during playback. You can arm several tracks independently. **Save recording** adds its points to the project and Undo removes that edit. Cutoff and resonance use the track's filter mode and base settings. An explicitly bypassed filter keeps the points and resumes using them when enabled again. Velocity scales existing note velocities on playback. Save the project to keep the lanes across sessions. MIDI export uses the underlying notes and excludes browser automation.
 
 ## Visual direction
 
@@ -39,6 +39,8 @@ Steps is a five-square mark based on a tracker pattern. Use the lavender-and-tea
 The drum-machine track uses named General MIDI drum rows on channel 10. Assign a kit to the track or let it follow **Project kit** in the Drums header. Choose **Piano roll**, **Mono sequencer** or **Chords** for a melodic track. Click the piano keys to audition its sound.
 
 Open **Mixer** for vertical volume faders, pan, mute and solo. These controls apply to the current listening session.
+
+Open **Filter** on the mixer channel and enable it. Select **Low-pass** to soften high frequencies or **High-pass** to remove low frequencies. Enter a cutoff in Hz and resonance in dB. Press Enter or leave the field to apply the edit. The filter settings travel with the project and support Undo and Redo. When opening a project with existing filter automation, editing the filter controls switches that track from its original voice filter to the mixer channel filter.
 
 ## Manual editing
 

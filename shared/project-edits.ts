@@ -2,6 +2,7 @@ import { validateProject } from './project.js';
 import type {
   TrackAutomation,
   TrackEditor,
+  TrackFilter,
   ProjectSection,
   Clip,
   HarmonyEvent,
@@ -39,6 +40,7 @@ export type ProjectChange =
   | { type: 'duplicate-clip'; clipId: string; startTick: number }
   | { type: 'set-track-sound'; trackId: string; presetId: string }
   | { type: 'set-track-automation'; trackId: string; automation: TrackAutomation }
+  | { type: 'set-track-filter'; trackId: string; filter: TrackFilter }
   | { type: 'add-clip'; clip: Clip; pattern?: Pattern }
   | { type: 'update-clip'; clipId: string; placement: ClipPlacement }
   | { type: 'delete-clip'; clipId: string }
@@ -354,20 +356,21 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
       });
     case 'set-track-sound':
     case 'set-track-automation':
+    case 'set-track-filter': {
       requireEditableTrack(source, edit.trackId);
+      const patch =
+        edit.type === 'set-track-sound'
+          ? { presetId: edit.presetId }
+          : edit.type === 'set-track-automation'
+            ? { automation: edit.automation }
+            : { filter: edit.filter };
       return validateProject({
         ...revised,
         tracks: source.tracks.map((track) =>
-          track.id !== edit.trackId
-            ? track
-            : {
-                ...track,
-                ...(edit.type === 'set-track-sound'
-                  ? { presetId: edit.presetId }
-                  : { automation: edit.automation }),
-              },
+          track.id === edit.trackId ? { ...track, ...patch } : track,
         ),
       });
+    }
     case 'add-clip':
       requireEditableTrack(source, edit.clip.trackId);
       if (edit.pattern && edit.clip.patternId !== edit.pattern.id) {

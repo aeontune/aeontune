@@ -199,6 +199,41 @@ describe('versioned projects', () => {
 });
 
 describe('project transactions', () => {
+  it('saves and validates channel filters without changing existing automation or other tracks', () => {
+    const project = projectFixture();
+    const trackId = project.tracks[0].id;
+    const automated = applyProjectEdit(project, {
+      type: 'set-track-automation',
+      expectedRevision: 0,
+      trackId,
+      automation: { resonance: [{ tick: 0, value: 0.3 }] },
+    });
+    const change = {
+      type: 'set-track-filter',
+      expectedRevision: 1,
+      trackId,
+      filter: { enabled: true, mode: 'highpass', cutoff: 0.35, resonance: 0.1 },
+    } as const;
+    const filtered = applyProjectEdit(automated, change);
+    expect(automated.tracks[0].filter).toBeUndefined();
+    expect(parseProjectJson(serializeProject(filtered)).tracks).toEqual(filtered.tracks);
+    expect(filtered.tracks[0].filter).toEqual(change.filter);
+    expect(filtered.tracks[0].automation).toEqual(automated.tracks[0].automation);
+    expect(filtered.tracks[1]).toEqual(automated.tracks[1]);
+    expect(() =>
+      applyProjectEdit(automated, { ...change, filter: { ...change.filter, cutoff: 1.1 } }),
+    ).toThrow(/filter cutoff/);
+    const locked = applyProjectEdit(automated, {
+      type: 'set-track-lock',
+      expectedRevision: 1,
+      trackId,
+      locked: true,
+    });
+    expect(() => applyProjectEdit(locked, { ...change, expectedRevision: 2 })).toThrow(
+      /locked track/,
+    );
+  });
+
   it('forks a shared pattern by default and preserves unrelated tracks and source identities', () => {
     const project = projectFixture();
     const before = serializeProject(project);

@@ -12,6 +12,7 @@ import type { Arpeggio } from '../shared/articulation.js';
 import { defaultAcid, defaultPreset, presets, synthVoice } from './instruments.js';
 import { Transport } from './preview.js';
 import type { Channel, Mix } from './preview.js';
+import { FilterControls } from './filter-controls.js';
 
 export interface PlaybackControls {
   stop: () => void;
@@ -28,6 +29,7 @@ function initialChannel(track: ProjectTrack): Channel {
     preset: defaultPreset(role, presetId),
     kit,
     automation: track.automation,
+    filter: track.filter,
   };
 }
 
@@ -133,12 +135,14 @@ function Mixer({
   change,
   master,
   setMaster,
+  edit,
 }: {
   tracks: readonly ProjectTrack[];
   channels: Channel[];
   change: (index: number, patch: Partial<Channel>) => void;
   master: number;
   setMaster: (value: number) => void;
+  edit: EditProject;
 }) {
   if (!tracks.length) return null;
   const order = tracks
@@ -188,6 +192,10 @@ function Mixer({
                   Solo
                 </button>
               </div>
+              <FilterControls
+                track={track}
+                change={(filter) => edit({ type: 'set-track-filter', trackId: track.id, filter })}
+              />
               {track.channel !== 9 && (channel.preset === 'acid' || channel.preset === 'arp') && (
                 <details>
                   <summary>Sound settings</summary>
@@ -206,7 +214,10 @@ function Mixer({
           <Fader label="Master volume" value={master} change={setMaster} />
         </div>
       </div>
-      <p>Mixer changes apply to this listening session.</p>
+      <p>
+        Channel filters are saved with the project. Level, pan and sound controls are for this
+        session.
+      </p>
     </details>
   );
 }
@@ -300,9 +311,12 @@ export function Playback({
         const take = takes.get(track.id);
         if (take?.points.size) {
           const { parameter, points } = take;
-          current.automation = {
-            ...track.automation,
-            [parameter]: mergeAutomation(track.automation?.[parameter] ?? [], points),
+          return {
+            ...current,
+            automation: {
+              ...track.automation,
+              [parameter]: mergeAutomation(track.automation?.[parameter] ?? [], points),
+            },
           };
         }
         return current;
@@ -508,10 +522,14 @@ export function Playback({
   function toggleRecord(track: ProjectTrack) {
     if (track.locked) return;
     const parameter = parameters.get(track.id) ?? 'cutoff';
+    const fallback =
+      parameter === 'velocity'
+        ? 0.5
+        : (track.filter?.[parameter] ?? (parameter === 'cutoff' ? 1 : 0));
     const value = automationValue(
       track.automation?.[parameter] ?? [],
       transport.current?.position() ?? 0,
-      parameter === 'cutoff' ? 1 : parameter === 'velocity' ? 0.5 : 0,
+      fallback,
     );
     setTakes((previous) => {
       const next = new Map(previous);
@@ -613,6 +631,7 @@ export function Playback({
             <small role="status">
               {take.points.size} points recorded
               {take.armed && mode !== 'playing' && ' · Start playback to record'}
+              {parameter !== 'velocity' && track.filter?.enabled === false && ' · Filter bypassed'}
             </small>
           </>
         ) : (
@@ -699,6 +718,7 @@ export function Playback({
             change={change}
             master={master}
             setMaster={setMaster}
+            edit={edit}
           />
         ),
         armed: (trackId) => takes.get(trackId)?.armed === true,

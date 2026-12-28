@@ -28,6 +28,21 @@ export interface AutomationPoint {
 }
 export type TrackAutomation = Partial<Record<AutomationParameter, readonly AutomationPoint[]>>;
 
+const FILTER_MODES = ['lowpass', 'highpass'] as const;
+export interface TrackFilter {
+  readonly enabled: boolean;
+  readonly mode: (typeof FILTER_MODES)[number];
+  readonly cutoff: number;
+  readonly resonance: number;
+}
+
+export const DEFAULT_TRACK_FILTER: TrackFilter = {
+  enabled: false,
+  mode: 'lowpass',
+  cutoff: 1,
+  resonance: 0,
+};
+
 export interface Pattern {
   readonly id: string;
   readonly lengthTicks: number;
@@ -52,6 +67,7 @@ export interface ProjectTrack {
   readonly role: string;
   readonly editor?: TrackEditor;
   readonly automation?: TrackAutomation;
+  readonly filter?: TrackFilter;
   readonly presetId: string | null;
   readonly channel: number;
   readonly muted: boolean;
@@ -208,6 +224,7 @@ export function validateProject(value: unknown): Project {
   const tracks = list(input.tracks, 'tracks', 65_534).map((value): ProjectTrack => {
     const track = record(value, 'track');
     const automation: TrackAutomation = {};
+    const filter = track.filter === undefined ? undefined : record(track.filter, 'channel filter');
     if (track.automation !== undefined) {
       const lanes = record(track.automation, 'track automation');
       for (const parameter of AUTOMATION_PARAMETERS) {
@@ -237,6 +254,14 @@ export function validateProject(value: unknown): Project {
       pan: number(track.pan, -1, 1, 'track pan'),
       locked: boolean(track.locked, 'track lock'),
       ...(Object.keys(automation).length ? { automation } : {}),
+      ...(filter && {
+        filter: {
+          enabled: boolean(filter.enabled, 'filter enabled'),
+          mode: option(filter.mode, FILTER_MODES, 'filter mode'),
+          cutoff: number(filter.cutoff, 0, 1, 'filter cutoff'),
+          resonance: number(filter.resonance, 0, 1, 'filter resonance'),
+        },
+      }),
     };
   });
   let storedNotes = 0;
