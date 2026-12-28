@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.51 – 2026-12-28
+
+### Added
+
+- Content site with a front page, features, a first-track guide, author details, privacy, terms and licenses. The pages are written in Markdown and built with Astro.
+- Umami counts each content page and the app separately.
+
+### Changed
+
+- The studio moves to `/app/`. The front page opens it with one button, and Google sign-in is asked for only there. Projects saved in the browser are kept.
+- Link to the source code of the exact deployed version.
+
 ## 0.1.50 – 2026-12-28
 
 ### Added

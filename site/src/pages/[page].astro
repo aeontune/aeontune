@@ -1,0 +1,28 @@
+---
+import { getCollection, render } from 'astro:content';
+import Layout from '../layouts/Layout.astro';
+
+export async function getStaticPaths() {
+  const pages = await getCollection('pages');
+  return pages.map((entry) => ({ params: { page: entry.id }, props: { entry } }));
+}
+
+const { entry } = Astro.props;
+const { title, description, updated } = entry.data;
+const { Content } = await render(entry);
+---
+
+<Layout title={title} description={description}>
+  <article class="prose">
+    <h1>{title}</h1>
+    {updated && (
+      <p class="updated">
+        Last updated{' '}
+        <time datetime={updated.toISOString().slice(0, 10)}>
+          {updated.toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'UTC' })}
+        </time>
+      </p>
+    )}
+    <Content />
+  </article>
+</Layout>

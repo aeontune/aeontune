@@ -6,7 +6,7 @@ Status: mandatory owner decision, Google sign-in enabled in production for verif
 
 | Capability | Signed out | Signed in | Approved beta tester |
 | --- | --- | --- | --- |
-| Landing page and sign-in | Yes | Yes | Yes |
+| Content pages and sign-in | Yes | Yes | Yes |
 | Non-AI composition, editing, playback, native project storage and MIDI export | No | Yes | Yes |
 | AI generation, AI edits and other AI operations | No | No | Yes, after release gate and explicit enablement |
 
@@ -36,7 +36,7 @@ Every AI request must be authenticated and checked server-side for current beta 
 
 Review XSS, dependency integrity, unsafe HTML, CSP and security headers for static hosting (document GitHub Pages header constraints and mitigation; change hosting if necessary). Restrict third-party scripts and connections. Namespace local projects by authenticated subject and prevent accidental display after switching accounts; browser storage is not protected from local device access. Explain data sent to AI providers, retention and deletion. Keep sensitive data out of analytics, errors and logs. Use HTTPS and explicit CORS origin allowlists. Publish PR code only on `https://previews.aeontune.com`. The test API allows credentialed requests only from that origin. Any script served there shares the test origin, so preview publication remains restricted to eligible same-repository PRs and invited testers. Verify the removal of preview scripts from the production origin before issuing production sessions. Live AI remains hard-disabled. Preview manifests and successful CI are not proof of safe browser code; only trusted same-repository contributors may publish.
 
-The production site loads one third-party script, Umami page view analytics from `https://cloud.umami.is`, which reports to `https://gateway.umami.is`. The build adds it only with `PUBLIC_LANDING=true` and a `UMAMI_WEBSITE_ID`, and it runs only on `www.aeontune.com`. It receives the page address without its query string, title, referrer, language and screen size. Do not send account details or project content as events. The script runs with the page's privileges and is updated by Umami, so a pinned integrity hash is not used. Include it in the frontend review below and in any future CSP.
+The production site loads one third-party script, Umami page view analytics from `https://cloud.umami.is`, which reports to `https://gateway.umami.is`. The content site and the app both load it. The build adds it only with `PUBLIC_LANDING=true` and a `UMAMI_WEBSITE_ID`, and it runs only on `www.aeontune.com`. It receives the page address without its query string, title, referrer, language and screen size. Do not send account details or project content as events. The script runs with the page's privileges and is updated by Umami, so a pinned integrity hash is not used. Include it in the frontend review below and in any future CSP. The public [privacy page](../site/src/content/pages/privacy.md) describes the analytics, account data and cookies to visitors. Update it with any change to what is collected, stored or shared.
 
 ## Mandatory pre-AI release gate
 

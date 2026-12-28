@@ -11,7 +11,12 @@ from pathlib import Path
 
 REPO = "aeontune/aeontune"
 SHA = re.compile(r"[0-9a-f]{40}\Z")
-ASSET = re.compile(r"assets/[A-Za-z0-9_-]+\.(?:js|css|woff2?|png|jpg|jpeg|webp|svg)\Z")
+ASSET = re.compile(
+    r"(?:app/)?assets/[A-Za-z0-9_-][A-Za-z0-9._-]*\.(?:js|css|woff2?|png|jpg|jpeg|webp|svg)\Z"
+)
+# The content site has one index.html per page. The app is in app/.
+PAGE = re.compile(r"(?:(?:[a-z0-9]+(?:-[a-z0-9]+)*/){0,3}index|404)\.html\Z")
+DIRECTORY = re.compile(r"(?:[a-z0-9]+(?:-[a-z0-9]+)*/){1,3}\Z")
 MAX_BYTES = 20 * 1024 * 1024
 
 
@@ -30,9 +35,13 @@ def unpack_preview(data, sha):
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         for entry in archive.infolist():
             name = entry.filename
-            if name == "assets/" and entry.is_dir():
+            if entry.is_dir() and DIRECTORY.fullmatch(name):
                 continue
-            if name not in ("index.html", "preview-manifest.json") and not ASSET.fullmatch(name):
+            if (
+                name != "preview-manifest.json"
+                and not PAGE.fullmatch(name)
+                and not ASSET.fullmatch(name)
+            ):
                 raise ValueError("Unexpected artifact path")
             if (
                 entry.is_dir()

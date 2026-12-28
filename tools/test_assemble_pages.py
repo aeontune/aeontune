@@ -75,8 +75,19 @@ class PreviewTest(unittest.TestCase):
     def test_valid(self):
         self.assertIn("assets/index-123.js", publisher.unpack_preview(archive(), SHA))
 
+    def test_content_site_with_app(self):
+        for name in (
+            "privacy/index.html", "app/index.html", "404.html",
+            "app/assets/index-123.js", "assets/Layout.Bh-t7eRO.css",
+        ):
+            with self.subTest(name=name):
+                self.assertIn(name, publisher.unpack_preview(archive((name, "ok")), SHA))
+
     def test_path_escape(self):
-        for name in ("../CNAME", ".git/config", "assets/../../index.html", ".github/workflows/x.yml"):
+        for name in (
+            "../index.html", "/index.html", "app/../index.html", "app//index.html",
+            ".git/index.html", "a/b/c/d/index.html", "app/other.html", "assets/.hidden.js",
+            "../CNAME", ".git/config", "assets/../../index.html", ".github/workflows/x.yml"):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 publisher.unpack_preview(archive((name, "bad")), SHA)
 

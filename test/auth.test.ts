@@ -127,7 +127,7 @@ describe('reviewed preview sign-in', () => {
     const login = await begin();
     const response = await callback(login.cookie, login.state);
     expect(response.status).toBe(303);
-    expect(response.headers.get('location')).toBe(FRONTEND + '/pr-35/');
+    expect(response.headers.get('location')).toBe(FRONTEND + '/pr-35/app/');
     expect(
       response.headers
         .getSetCookie()
@@ -151,7 +151,7 @@ describe('production sign-in', () => {
     const login = await begin();
     const response = await callback(login.cookie, login.state);
     expect(response.status).toBe(303);
-    expect(response.headers.get('location')).toBe('https://www.aeontune.com/');
+    expect(response.headers.get('location')).toBe('https://www.aeontune.com/app/');
     expect(saved).toHaveBeenCalledWith(expect.any(String), identity, expect.any(Number));
   });
 });
@@ -331,7 +331,7 @@ describe('authentication foundation (mock identity provider only)', () => {
     const login = await begin();
     const response = await callback(login.cookie, login.state);
     expect(response.status).toBe(303);
-    expect(response.headers.get('location')).toBe(FRONTEND + '/');
+    expect(response.headers.get('location')).toBe(FRONTEND + '/app/');
     const header = response.headers
       .getSetCookie()
       .find((c) => c.startsWith('__Host-aeontune-session='))!;
