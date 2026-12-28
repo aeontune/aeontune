@@ -1,3 +1,5 @@
+import { loadTb303 } from './tb303-node.js';
+import { DEFAULT_TB303 } from '../shared/tb303-settings.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { composeProject, DEFAULT_BRIEF, GENRES } from '../shared/music.js';
@@ -331,6 +333,69 @@ describe('Web Audio playback', () => {
     vi.advanceTimersByTime(30);
     expect(starts[2]).toBeCloseTo(3.275);
     player.stop();
+  });
+
+  it('plays a TB-303 track as one voice whose lanes turn its own knobs', async () => {
+    type Sent = { type: string; notes?: { start: number; end: number; slide: boolean }[] };
+    const sent: Sent[] = [];
+    const params = new Map<string, Record<string, ReturnType<typeof vi.fn>>>();
+    class FakeNode {
+      port = { postMessage: (message: Sent) => sent.push(message) };
+      parameters = {
+        get: (name: string) => {
+          if (!params.has(name))
+            params.set(name, {
+              setValueAtTime: vi.fn(),
+              cancelScheduledValues: vi.fn(),
+              linearRampToValueAtTime: vi.fn(),
+            });
+          return params.get(name);
+        },
+      };
+      connect = vi.fn();
+    }
+    vi.stubGlobal('AudioWorkletNode', FakeNode);
+    try {
+      const { player, song, clock, starts, mix } = fixture();
+      const audioWorklet = { addModule: () => Promise.resolve() };
+      await loadTb303(Object.assign(clock, { audioWorklet }) as unknown as AudioContext);
+      const q = song.ppq / 4;
+      const tracks = [
+        {
+          id: 'bass',
+          name: 'Bass',
+          channel: 0,
+          notes: [
+            { pitch: 36, tick: 0, duration: q, velocity: 100, slide: true },
+            { pitch: 48, tick: q, duration: q, velocity: 120 },
+          ],
+        },
+      ];
+      const filter = { enabled: true, mode: 'lowpass', cutoff: 1, resonance: 0 } as const;
+      const automation = { cutoff: [{ tick: 0, value: 0.25 }] };
+      const acid = { ...channel, preset: 'acid', filter, automation } as const;
+      player.start();
+      player.update({ ...mix, channels: [acid] }, { ...song, tracks });
+      clock.currentTime = 3.1;
+      vi.advanceTimersByTime(30);
+      const notes = sent.flatMap((message) => message.notes ?? []);
+      expect(notes).toMatchObject([
+        { start: 3.05, slide: false, accent: false },
+        { slide: true, accent: true, pitch: 48 },
+      ]);
+      expect(notes[0].end).toBeCloseTo(notes[1].start);
+      expect(params.get('cutoff')?.setValueAtTime).toHaveBeenCalledWith(0.25, 3.05);
+      expect(starts).toHaveLength(1); // the drum hit from before the change
+
+      sent.length = 0;
+      player.update({ ...mix, channels: [{ ...acid, acid: { ...DEFAULT_TB303, decay: 1 } }] });
+      expect(sent).toEqual([]);
+      expect(params.get('decay')?.setValueAtTime).toHaveBeenLastCalledWith(1, 3.1);
+      player.stop();
+      expect(sent.map(({ type }) => type)).toEqual(['silence', 'finish']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('fades held voices on sound changes and starts arps on the next grid step', () => {

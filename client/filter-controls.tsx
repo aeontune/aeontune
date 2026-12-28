@@ -17,7 +17,10 @@ export function FilterControls({
   track: ProjectTrack;
   change: (filter: TrackFilter) => void;
 }) {
-  const automated = !!(track.automation?.cutoff?.length || track.automation?.resonance?.length);
+  // The lanes of a TB-303 turn its own knobs.
+  const automated =
+    track.presetId !== 'acid' &&
+    !!(track.automation?.cutoff?.length || track.automation?.resonance?.length);
   const legacy = automated && !track.filter;
   const filter = track.filter ?? { ...DEFAULT_TRACK_FILTER, enabled: legacy };
   return (

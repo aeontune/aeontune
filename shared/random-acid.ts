@@ -1,3 +1,5 @@
+import { DEFAULT_TB303, tb303CutoffPosition } from './tb303-settings.js';
+import type { Tb303Settings } from './tb303-settings.js';
 import { PROJECT_SCHEMA_VERSION, validateProject } from './project.js';
 import type { AutomationPoint, Clip, Pattern, Project, ProjectNote } from './project.js';
 
@@ -419,8 +421,8 @@ export function randomAcidNotes(
 /** Convert the filter position of each bar, in cents from a base frequency, to a cutoff lane. */
 function cutoffLane(cents: readonly number[], hz: number): AutomationPoint[] {
   return cents.map((value, bar) => {
-    const position = Math.log((hz * 2 ** (value / 1200)) / 80) / Math.log(250);
-    return { tick: bar * BAR, value: Math.min(1, Math.max(0, Math.round(position * 1e4) / 1e4)) };
+    const position = tb303CutoffPosition(hz * 2 ** (value / 1200));
+    return { tick: bar * BAR, value: Math.round(position * 1e4) / 1e4 };
   });
 }
 
@@ -497,13 +499,14 @@ export function composeRandomAcid(
     solo: false,
     locked: false,
   } as const;
-  // The base frequencies include the opening that Monolith's envelope adds to an unaccented note.
-  const synth = (id: 'bass' | 'lead', hz: number, resonance: number) => {
+  // The lead starts lower than in Monolith, because the knob ends at 2.4 kHz and the envelope of
+  // the TB-303 opens the filter further.
+  const synth = (id: 'bass' | 'lead', hz: number, knobs: Partial<Tb303Settings>) => {
     const cutoff = cutoffLane(song.cut[id], hz);
     return {
       editor: 'mono' as const,
       presetId: 'acid',
-      filter: { enabled: true, mode: 'lowpass' as const, cutoff: cutoff[0].value, resonance },
+      tb303: { ...DEFAULT_TB303, ...knobs, cutoff: cutoff[0].value },
       automation: { cutoff },
     };
   };
@@ -538,7 +541,7 @@ export function composeRandomAcid(
         channel: 0,
         gain: 0.9,
         pan: 0,
-        ...synth('bass', 457, 0.2),
+        ...synth('bass', 457, {}),
       },
       {
         ...base,
@@ -548,7 +551,7 @@ export function composeRandomAcid(
         channel: 1,
         gain: 0.7,
         pan: 0,
-        ...synth('lead', 1976, 0.3),
+        ...synth('lead', 1000, { wave: 'square', resonance: 0.65, envMod: 0.4 }),
       },
     ],
     patterns,

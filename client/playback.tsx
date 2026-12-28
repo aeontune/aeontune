@@ -10,7 +10,10 @@ import { decodeKit } from './drum-kit.js';
 import type { Kit, Samples } from './drum-kit.js';
 import { defaultArpeggio } from '../shared/articulation.js';
 import type { Arpeggio } from '../shared/articulation.js';
-import { defaultAcid, defaultPreset, presets, synthVoice } from './instruments.js';
+import { defaultPreset, presets, synthVoice } from './instruments.js';
+import { loadTb303, Tb303Voice } from './tb303-node.js';
+import { DEFAULT_TB303 } from '../shared/tb303-settings.js';
+import type { Tb303Settings } from '../shared/tb303-settings.js';
 import { Transport } from './preview.js';
 import type { Channel, Mix } from './preview.js';
 import { playAsMedia } from './audio-session.js';
@@ -36,18 +39,70 @@ function initialChannel(track: ProjectTrack): Channel {
     automation: track.automation,
     filter: track.filter,
     effects: track.effects,
+    acid: track.tb303,
   };
 }
 
-const acidControls = [
-  ['cutoff', 'Cutoff', 80, 2400, 10, ' Hz'],
-  ['resonance', 'Resonance', 0, 18, 1, ' dB'],
-  ['decay', 'Decay', 30, 800, 10, ' ms'],
-  ['accent', 'Accent', 0, 100, 1, '%'],
-  ['slide', 'Slide', 0, 200, 5, ' ms'],
+const tb303Knobs = [
+  ['tuning', 'Tuning', -1],
+  ['cutoff', 'Cutoff', 0],
+  ['resonance', 'Resonance', 0],
+  ['envMod', 'Env mod', 0],
+  ['decay', 'Decay', 0],
+  ['accent', 'Accent', 0],
 ] as const;
 
-function SoundControls({
+function Tb303Controls({
+  track,
+  settings,
+  change,
+  commit,
+}: {
+  track: ProjectTrack;
+  settings: Tb303Settings;
+  change: (settings: Tb303Settings) => void;
+  commit: (settings: Tb303Settings) => void;
+}) {
+  const automated = (['cutoff', 'resonance'] as const).filter(
+    (name) => track.automation?.[name]?.length,
+  );
+  return (
+    <fieldset className="sound-controls" disabled={track.locked}>
+      <legend>{presets.acid.label}</legend>
+      <label>
+        Waveform
+        <select
+          value={settings.wave}
+          onChange={(event) =>
+            commit({ ...settings, wave: event.target.value === 'square' ? 'square' : 'saw' })
+          }
+        >
+          <option value="saw">Saw</option>
+          <option value="square">Square</option>
+        </select>
+      </label>
+      {tb303Knobs.map(([key, label, min]) => (
+        <label key={key}>
+          {label} · {Math.round(settings[key] * 100)}
+          <CommitSlider
+            min={min}
+            value={settings[key]}
+            disabled={track.locked}
+            change={(value) => change({ ...settings, [key]: value })}
+            commit={(value) => commit({ ...settings, [key]: value })}
+          />
+        </label>
+      ))}
+      <p>
+        {automated.length
+          ? `The ${automated.join(' and ')} automation of this track overrides the knob.`
+          : 'Use Accent and Slide on notes. Consecutive accents open the filter further.'}
+      </p>
+    </fieldset>
+  );
+}
+
+function ArpeggioControls({
   channel,
   locked,
   change,
@@ -56,81 +111,56 @@ function SoundControls({
   locked: boolean;
   change: (patch: Partial<Channel>) => void;
 }) {
-  const { preset, acid = defaultAcid, arp = defaultArpeggio } = channel;
-  if (preset !== 'acid' && preset !== 'arp') return null;
+  const { arp = defaultArpeggio } = channel;
   return (
     <fieldset className="sound-controls" disabled={locked}>
-      <legend>{presets[preset].label}</legend>
-      {preset === 'acid' ? (
-        <>
-          {acidControls.map(([key, label, min, max, step, unit]) => (
-            <label key={key}>
-              {label} · {acid[key]}
-              {unit}
-              <input
-                type="range"
-                min={min}
-                max={max}
-                step={step}
-                value={acid[key]}
-                onChange={(e) => change({ acid: { ...acid, [key]: e.target.valueAsNumber } })}
-              />
-            </label>
+      <legend>{presets.arp.label}</legend>
+      <label>
+        Direction
+        <select
+          value={arp.direction}
+          onChange={(e) =>
+            change({ arp: { ...arp, direction: e.target.value as Arpeggio['direction'] } })
+          }
+        >
+          <option value="up">Up</option>
+          <option value="down">Down</option>
+          <option value="up-down">Up / down</option>
+        </select>
+      </label>
+      <label>
+        Rate
+        <select
+          value={arp.division}
+          onChange={(e) => change({ arp: { ...arp, division: e.target.value === '8' ? 8 : 16 } })}
+        >
+          <option value="8">1/8</option>
+          <option value="16">1/16</option>
+        </select>
+      </label>
+      <label>
+        Octaves
+        <select
+          value={arp.octaves}
+          onChange={(e) => change({ arp: { ...arp, octaves: Number(e.target.value) } })}
+        >
+          {[1, 2, 3].map((n) => (
+            <option key={n}>{n}</option>
           ))}
-          <p>Overlap bass notes for slides. Velocity above 80 adds accent.</p>
-        </>
-      ) : (
-        <>
-          <label>
-            Direction
-            <select
-              value={arp.direction}
-              onChange={(e) =>
-                change({ arp: { ...arp, direction: e.target.value as Arpeggio['direction'] } })
-              }
-            >
-              <option value="up">Up</option>
-              <option value="down">Down</option>
-              <option value="up-down">Up / down</option>
-            </select>
-          </label>
-          <label>
-            Rate
-            <select
-              value={arp.division}
-              onChange={(e) =>
-                change({ arp: { ...arp, division: e.target.value === '8' ? 8 : 16 } })
-              }
-            >
-              <option value="8">1/8</option>
-              <option value="16">1/16</option>
-            </select>
-          </label>
-          <label>
-            Octaves
-            <select
-              value={arp.octaves}
-              onChange={(e) => change({ arp: { ...arp, octaves: Number(e.target.value) } })}
-            >
-              {[1, 2, 3].map((n) => (
-                <option key={n}>{n}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Gate · {arp.gate}%
-            <input
-              type="range"
-              min="10"
-              max="100"
-              step="5"
-              value={arp.gate}
-              onChange={(e) => change({ arp: { ...arp, gate: e.target.valueAsNumber } })}
-            />
-          </label>
-          <p>Hold notes or chords to arpeggiate them. MIDI exports the original notes.</p>
-        </>
-      )}
+        </select>
+      </label>
+      <label>
+        Gate · {arp.gate}%
+        <input
+          type="range"
+          min="10"
+          max="100"
+          step="5"
+          value={arp.gate}
+          onChange={(e) => change({ arp: { ...arp, gate: e.target.valueAsNumber } })}
+        />
+      </label>
+      <p>Hold notes or chords to arpeggiate them. MIDI exports the original notes.</p>
     </fieldset>
   );
 }
@@ -143,6 +173,7 @@ function Mixer({
   setMaster,
   commit,
   commitMaster,
+  commitTb303,
   edit,
   peak,
   metering,
@@ -154,6 +185,7 @@ function Mixer({
   setMaster: (value: number) => void;
   commit: (index: number, mix: Partial<TrackMix>) => void;
   commitMaster: (value: number) => void;
+  commitTb303: (index: number, settings: Tb303Settings) => void;
   edit: EditProject;
   peak: (track: number | 'master') => number;
   metering: boolean;
@@ -225,11 +257,20 @@ function Mixer({
               {track.channel !== 9 && (channel.preset === 'acid' || channel.preset === 'arp') && (
                 <details>
                   <summary>Sound settings</summary>
-                  <SoundControls
-                    channel={channel}
-                    locked={track.locked}
-                    change={(patch) => change(index, patch)}
-                  />
+                  {channel.preset === 'acid' ? (
+                    <Tb303Controls
+                      track={track}
+                      settings={channel.acid ?? DEFAULT_TB303}
+                      change={(acid) => change(index, { acid })}
+                      commit={(acid) => commitTb303(index, acid)}
+                    />
+                  ) : (
+                    <ArpeggioControls
+                      channel={channel}
+                      locked={track.locked}
+                      change={(patch) => change(index, patch)}
+                    />
+                  )}
                 </details>
               )}
             </div>
@@ -257,7 +298,8 @@ function Mixer({
         />
       )}
       <p>
-        Mixer changes are part of the project and support Undo. Sound settings are for this session.
+        Mixer changes are part of the project and support Undo. Bright arp settings are for this
+        session.
       </p>
     </div>
   );
@@ -342,7 +384,7 @@ export function Playback({
   const [range, setRange] = useState({ start: 0, end: 0 });
   const [position, setPosition] = useState(0);
   const auditionContext = useRef<AudioContext | null>(null);
-  const auditionSources = useRef(new Set<OscillatorNode>());
+  const auditionSources = useRef(new Set<{ stop: () => void }>());
   const [error, setError] = useState('');
   const [overrides, setOverrides] = useState(new Map<string, Partial<Channel>>());
   const [parameters, setParameters] = useState(new Map<string, AutomationParameter>());
@@ -448,6 +490,8 @@ export function Playback({
       setMode('playing');
       await clock.resume();
       if (request !== generation.current) return;
+      await loadTb303(clock);
+      if (request !== generation.current) return;
       const loaded = new Map(banks);
       if (repeat || song.tracks.some((track) => track.channel === 9)) {
         const needed = (['TR-808', 'TR-909'] as const).filter((kit) => !loaded.has(kit));
@@ -511,7 +555,25 @@ export function Playback({
       if (request !== generation.current || clock.state !== 'running') return;
       const channel = channels[tracks.findIndex((item) => item.id === track.id)];
       if (!channel || master === 0 || auditionSources.current.size >= 24) return;
+      if (channel.preset === 'acid') await loadTb303(clock);
+      if (request !== generation.current) return;
       const when = clock.currentTime;
+      const tb303 =
+        channel.preset === 'acid'
+          ? Tb303Voice.create(clock, channel.acid ?? DEFAULT_TB303)
+          : undefined;
+      if (tb303) {
+        const level = clock.createGain();
+        level.gain.value = master * 0.6;
+        tb303.node.connect(level).connect(clock.destination);
+        auditionSources.current.add(tb303);
+        tb303.add({ start: when, end: when + 0.28, pitch, accent: false, slide: false, level: 1 });
+        tb303.finish(() => {
+          auditionSources.current.delete(tb303);
+          level.disconnect();
+        });
+        return;
+      }
       const voice = synthVoice(
         clock,
         channel,
@@ -550,6 +612,16 @@ export function Playback({
     setOverrides((previous) => {
       const rest = { ...previous.get(track.id) };
       for (const key of Object.keys(mix) as (keyof TrackMix)[]) delete rest[key];
+      return new Map(previous).set(track.id, rest);
+    });
+  }
+
+  function commitTb303(index: number, tb303: Tb303Settings) {
+    const track = tracks[index];
+    edit({ type: 'set-track-tb303', trackId: track.id, tb303 });
+    setOverrides((previous) => {
+      const rest = { ...previous.get(track.id) };
+      delete rest.acid;
       return new Map(previous).set(track.id, rest);
     });
   }
@@ -594,7 +666,9 @@ export function Playback({
     const fallback =
       parameter === 'velocity'
         ? 0.5
-        : (track.filter?.[parameter] ?? (parameter === 'cutoff' ? 1 : 0));
+        : track.presetId === 'acid'
+          ? (track.tb303 ?? DEFAULT_TB303)[parameter]
+          : (track.filter?.[parameter] ?? (parameter === 'cutoff' ? 1 : 0));
     const value = automationValue(
       track.automation?.[parameter] ?? [],
       transport.current?.position() ?? 0,
@@ -700,7 +774,10 @@ export function Playback({
             <small role="status">
               {take.points.size} points recorded
               {take.armed && mode !== 'playing' && ' · Start playback to record'}
-              {parameter !== 'velocity' && track.filter?.enabled === false && ' · Filter bypassed'}
+              {parameter !== 'velocity' &&
+                track.presetId !== 'acid' &&
+                track.filter?.enabled === false &&
+                ' · Filter bypassed'}
             </small>
           </>
         ) : (
@@ -789,6 +866,7 @@ export function Playback({
             setMaster={setMaster}
             commit={commit}
             commitMaster={commitMaster}
+            commitTb303={commitTb303}
             edit={edit}
             peak={(track) => transport.current?.peak(track) ?? 0}
             metering={mode === 'playing' && !loading}

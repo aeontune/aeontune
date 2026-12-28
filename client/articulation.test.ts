@@ -1,8 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { arpeggiate, defaultArpeggio, monophonic } from '../shared/articulation.js';
 import { composeProject, DEFAULT_BRIEF } from '../shared/music.js';
 import { compileProject } from '../shared/project.js';
-import { defaultAcid, synthVoice } from './instruments.js';
 import { playbackEvents } from './preview.js';
 
 const note = (pitch: number, tick = 0, duration = 960) => ({
@@ -73,35 +72,5 @@ describe('acid bass', () => {
       note(45, 360, 120),
     ]);
     expect(input).toEqual(original);
-  });
-  it('applies velocity accent, resonant decay and bounded pitch glide', () => {
-    function render(velocity: number) {
-      const param = () => ({ setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() });
-      const osc = { frequency: param(), connect: vi.fn() };
-      const filter = { frequency: param(), Q: { value: 0 } };
-      const clock = {
-        createOscillator: () => osc,
-        createBiquadFilter: () => filter,
-        sampleRate: 44100,
-      };
-      const sound = synthVoice(
-        clock as unknown as BaseAudioContext,
-        { preset: 'acid', acid: { ...defaultAcid, accent: 100 } },
-        { ...note(69), velocity, slideFrom: 57 },
-        1,
-        0.04,
-      );
-      return { osc, filter, sound };
-    }
-    const { osc, filter, sound } = render(127);
-    expect(osc.frequency.setValueAtTime).toHaveBeenCalledWith(220, 1);
-    expect(osc.frequency.exponentialRampToValueAtTime).toHaveBeenCalledWith(440, 1.04);
-    expect(filter.Q.value).toBe(10);
-    expect(filter.frequency.exponentialRampToValueAtTime).toHaveBeenCalledWith(340, 1.18);
-    const quiet = render(80);
-    expect(sound.level).toBeGreaterThan(quiet.sound.level);
-    expect(filter.frequency.setValueAtTime.mock.calls[0][0]).toBeGreaterThan(
-      quiet.filter.frequency.setValueAtTime.mock.calls[0][0],
-    );
   });
 });

@@ -49,8 +49,10 @@ describe('Random Acid', () => {
         tick += section.durationTicks;
       }
       expect(tick).toBe(project.durationTicks);
-      for (const track of project.tracks.slice(1))
+      for (const track of project.tracks.slice(1)) {
         expect(track.automation?.cutoff).toHaveLength(bars);
+        expect(track.tb303?.cutoff).toBe(track.automation?.cutoff?.[0].value);
+      }
     }
   });
 
