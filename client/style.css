@@ -1945,12 +1945,12 @@ a {
   background: color-mix(in srgb, var(--track-color, var(--teal)), #000 35%);
 }
 /* Rows of steps, as on a drum machine, in the form of the timeline */
-.drum-editor {
-  --drum-heading: 268px;
+.step-editor {
+  --step-heading: 268px;
   --beat-line: #96968f;
   container-type: inline-size;
 }
-.drum-tools {
+.step-tools {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1958,29 +1958,30 @@ a {
   padding: 6px 10px;
   border-bottom: 1px solid var(--line);
 }
-.drum-all {
+.step-all {
+  font-size: 14px;
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.drum-pages > button[aria-pressed='true'] {
+.step-pages > button[aria-pressed='true'] {
   background: var(--track-color);
   color: var(--ink);
 }
-.drum-pages > button[data-playing] {
+.step-pages > button[data-playing] {
   box-shadow: inset 0 -4px var(--green);
 }
-.drum-ruler,
-.drum-row {
+.step-ruler,
+.step-row {
   display: grid;
-  grid-template-columns: var(--drum-heading) minmax(0, 1fr);
+  grid-template-columns: var(--step-heading) minmax(0, 1fr);
   border-bottom: 1px solid var(--line);
 }
-.drum-ruler {
+.step-ruler {
   background: var(--ruler);
 }
-.drum-corner,
-.drum-heading {
+.step-corner,
+.step-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1989,15 +1990,15 @@ a {
   padding: 0 6px 0 10px;
   border-right: 1px solid var(--control);
 }
-.drum-corner {
+.step-corner {
   min-height: calc(var(--size) + 8px);
 }
-.drum-corner > span {
+.step-corner > span {
   font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
-.drum-editor .accent-button[aria-pressed='true'] {
+.step-editor .accent-button[aria-pressed='true'] {
   border-color: var(--ink);
   background: var(--amber);
   color: #000;
@@ -2009,12 +2010,12 @@ a {
   background: currentColor;
   clip-path: polygon(0 0, 100% 40%, 100% 60%, 0 100%, 0 78%, 68% 50%, 0 22%);
 }
-.drum-numbers,
-.drum-steps {
+.step-numbers,
+.step-cells {
   display: grid;
   grid-template-columns: repeat(16, minmax(0, 1fr));
 }
-.drum-numbers > span {
+.step-numbers > span {
   display: flex;
   align-items: end;
   padding: 0 0 4px 5px;
@@ -2023,23 +2024,23 @@ a {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-.drum-numbers > span:nth-child(4n + 1) {
+.step-numbers > span:nth-child(4n + 1) {
   border-left-color: var(--beat-line);
   color: var(--ink);
   font-weight: 700;
 }
-.drum-numbers > span[data-playing] {
+.step-numbers > span[data-playing] {
   box-shadow: inset 0 -3px var(--green);
 }
-.drum-heading {
+.step-heading {
   background: var(--surface);
   box-shadow: inset 5px 0 color-mix(in srgb, var(--track-color) 45%, var(--surface));
 }
-.drum-row[data-selected] .drum-heading {
+.step-row[data-selected] .step-heading {
   background: color-mix(in srgb, var(--track-color) 35%, var(--surface));
   box-shadow: inset 5px 0 var(--track-color);
 }
-.drum-heading .drum-key {
+.step-heading .drum-key {
   flex: 1 1 0;
   justify-content: start;
   align-self: stretch;
@@ -2051,17 +2052,17 @@ a {
   background: none;
   text-align: left;
 }
-.drum-row[data-selected] .drum-key {
+.step-row[data-selected] .drum-key {
   font-weight: 700;
 }
-.drum-steps {
+.step-cells {
   background: var(--inset);
   /* A sideways swipe paints and an upright one scrolls the page. */
   touch-action: pan-y;
   user-select: none;
   -webkit-touch-callout: none;
 }
-.drum-editor .drum-step {
+.step-editor .step-cell {
   position: relative;
   min-width: 0;
   min-height: 0;
@@ -2071,11 +2072,11 @@ a {
   border-left: 1px solid var(--grid);
   background: none content-box;
 }
-.drum-editor .drum-step:nth-child(4n + 1) {
+.step-editor .step-cell:nth-child(4n + 1) {
   border-left-color: var(--beat-line);
 }
-.drum-editor
-  .drum-step:not([aria-pressed='true']):is(
+.step-editor
+  .step-cell:not([aria-pressed='true']):is(
     :nth-child(8n + 5),
     :nth-child(8n + 6),
     :nth-child(8n + 7),
@@ -2083,33 +2084,33 @@ a {
   ) {
   box-shadow: inset 0 0 0 50px rgb(0 0 0 / 0.045);
 }
-.drum-editor .drum-step[aria-pressed='true'] {
+.step-editor .step-cell[aria-pressed='true'] {
   background-color: var(--track-color);
   color: var(--ink);
 }
-.drum-editor .drum-step[data-accent] {
+.step-editor .step-cell[data-accent] {
   background-color: color-mix(in srgb, var(--track-color), #000 14%);
   box-shadow:
     inset 0 0 0 3px var(--inset),
     inset 0 0 0 5px var(--ink);
 }
 @media (hover: hover) {
-  .drum-editor .drum-step:hover:not(:disabled) {
+  .step-editor .step-cell:hover:not(:disabled) {
     border-color: var(--grid);
   }
-  .drum-editor .drum-step:hover:not(:disabled, [aria-pressed='true']) {
+  .step-editor .step-cell:hover:not(:disabled, [aria-pressed='true']) {
     background-color: color-mix(in srgb, var(--track-color) 35%, transparent);
   }
 }
-.drum-step[data-playing]::after {
+.step-cell[data-playing]::after {
   content: '';
   position: absolute;
   inset: auto 0 0;
   height: 3px;
   background: var(--green);
 }
-.drum-editor .drum-more,
-.drum-editor .drum-more[aria-expanded='true'] {
+.step-editor .drum-more,
+.step-editor .drum-more[aria-expanded='true'] {
   justify-content: space-between;
   width: 100%;
   min-height: 36px;
@@ -2128,47 +2129,242 @@ a {
     transition: none;
   }
 }
+/* The steps of a TB-303 line, with a block at the height of each note */
+.step-heading small {
+  color: var(--quiet);
+}
+.slide-mark {
+  width: 11px;
+  height: 9px;
+  background: currentColor;
+  clip-path: polygon(0 78%, 30% 78%, 62% 0, 100% 0, 100% 22%, 74% 22%, 42% 100%, 0 100%);
+}
+.acid-editor {
+  --note: 20px;
+  --lane: 92px;
+}
+.acid-editor .acid-step {
+  position: relative;
+  display: block;
+  min-width: 0;
+  height: var(--lane);
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--grid);
+  background: none;
+  color: var(--ink);
+}
+.acid-editor .acid-step:nth-child(4n + 1) {
+  border-left-color: var(--beat-line);
+}
+.acid-editor
+  .acid-step:is(:nth-child(8n + 5), :nth-child(8n + 6), :nth-child(8n + 7), :nth-child(8n + 8)) {
+  background: rgb(0 0 0 / 0.045);
+}
+.acid-editor .acid-step[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--track-color) 35%, transparent);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.acid-step[data-playing]::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--green);
+}
+.acid-note,
+.acid-slide {
+  --room: calc(var(--lane) - var(--note) - var(--top, 6px) - 8px);
+  position: absolute;
+}
+.acid-note {
+  bottom: calc(8px + var(--pitch) * var(--room));
+  left: 3px;
+  right: 3px;
+  display: flex;
+  align-items: center;
+  height: var(--note);
+  padding-left: 4px;
+  overflow: hidden;
+  background: var(--track-color);
+  font-size: 12px;
+  font-weight: 700;
+}
+.acid-note[data-tie] {
+  left: -1px;
+}
+.acid-note[data-held] {
+  right: 0;
+}
+.acid-note[data-accent] {
+  background: color-mix(in srgb, var(--track-color), #000 14%);
+  box-shadow:
+    inset 0 2px var(--ink),
+    inset 0 -2px var(--ink);
+}
+/* A slide joins its note to the next one. */
+.acid-slide {
+  z-index: 1;
+  right: -4px;
+  bottom: calc(8px + var(--low) * var(--room));
+  width: 5px;
+  height: calc((var(--high) - var(--low)) * var(--room) + var(--note));
+  background: var(--ink);
+  pointer-events: none;
+}
+.acid-switches .step-cell {
+  height: 32px;
+}
+.acid-switches .step-cell:disabled {
+  background-color: transparent;
+}
+.acid-panel {
+  background: var(--ruler);
+}
+.acid-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap) 16px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.acid-controls button {
+  padding-inline: 8px;
+}
+.acid-kind > button[aria-pressed='true'] {
+  background: var(--track-color);
+  color: var(--ink);
+}
+.acid-place {
+  min-width: 58px;
+}
+.acid-controls output {
+  display: grid;
+  place-content: center;
+  min-width: 40px;
+  border-block: 1px solid var(--control);
+  background: var(--surface);
+  font-variant-numeric: tabular-nums;
+}
+.acid-editor .accent-button[aria-pressed='true'] .slide-mark {
+  color: #000;
+}
+.acid-keys {
+  --key: calc(100% / var(--white-keys));
+  position: relative;
+  height: 92px;
+}
+.acid-keys > button {
+  position: absolute;
+  top: 0;
+  left: calc(var(--at) * var(--key));
+  align-items: end;
+  width: var(--key);
+  height: 100%;
+  padding: 0 0 8px;
+  border: 0;
+  border-right: 1px solid var(--control);
+  background: var(--field);
+  color: var(--ink);
+}
+.acid-keys > [data-black] {
+  z-index: 1;
+  width: calc(var(--key) * 0.62);
+  height: 58%;
+  margin-left: calc(var(--key) * -0.31);
+  border: 0;
+  background: #2b2b29;
+}
+.acid-keys > [aria-pressed='true'],
+.acid-keys > [data-black][aria-pressed='true'] {
+  background: var(--track-color);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
 @container (max-width: 760px) {
-  .drum-ruler,
-  .drum-row {
+  .acid-editor .step-ruler,
+  .acid-editor .acid-switches,
+  .acid-editor .acid-range {
+    display: none;
+  }
+  .acid-editor {
+    --lane: 78px;
+    --top: 20px;
+  }
+  .acid-editor .step-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .acid-editor .acid-line {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+  .acid-editor .acid-step {
+    border-top: 1px solid var(--grid);
+  }
+  .acid-step::before {
+    content: attr(data-number);
+    position: absolute;
+    top: 3px;
+    left: 5px;
+    color: var(--quiet);
+    font-size: 11px;
+  }
+  .acid-editor :is(.step-tools, .acid-controls) {
+    gap: 8px 10px;
+    padding: 6px 8px;
+  }
+  .acid-editor .step-tools .icon-button,
+  .acid-octave .icon-button {
+    width: 40px;
+  }
+  .acid-octave > span {
+    display: none;
+  }
+  .acid-octave output {
+    min-width: 34px;
+  }
+}
+@container (max-width: 760px) {
+  .step-ruler,
+  .step-row {
     grid-template-columns: 112px minmax(0, 1fr);
   }
-  .drum-corner > span:first-child,
-  .drum-numbers > span:not(:nth-child(4n + 1)) {
+  .step-corner > span:first-child,
+  .step-numbers > span:not(:nth-child(4n + 1)) {
     font-size: 0;
   }
-  .drum-corner > span:first-child {
+  .step-corner > span:first-child {
     display: none;
   }
   .drum-key {
     font-size: 13px;
   }
-  .drum-editor .drum-step {
+  .step-editor .step-cell {
     padding: 3px 1px;
   }
-  .drum-row:not([data-selected]) .accent-mark {
+  .step-row:not([data-selected]) .accent-mark {
     display: none;
   }
   /* The selected sound gets two lines of large steps. */
-  .drum-row[data-selected] {
+  .step-row[data-selected] {
     grid-template-columns: minmax(0, 1fr);
   }
-  .drum-row[data-selected] .drum-heading {
+  .step-row[data-selected] .step-heading {
     min-height: calc(var(--size) + 6px);
     border-right: 0;
   }
-  .drum-row[data-selected] .drum-key {
+  .step-row[data-selected] .drum-key {
     font-size: 14px;
   }
-  .drum-row[data-selected] .drum-steps {
+  .step-row[data-selected] .step-cells {
     grid-template-columns: repeat(8, minmax(0, 1fr));
   }
-  .drum-editor .drum-row[data-selected] .drum-step {
+  .step-editor .step-row[data-selected] .step-cell {
     height: 48px;
     padding: 3px;
     border-top: 1px solid var(--grid);
   }
-  .drum-row[data-selected] .drum-step::before {
+  .step-row[data-selected] .step-cell::before {
     content: attr(data-number);
     position: absolute;
     top: 4px;
@@ -2176,7 +2372,7 @@ a {
     color: var(--quiet);
     font-size: 11px;
   }
-  .drum-row[data-selected] .drum-step[aria-pressed='true']::before {
+  .step-row[data-selected] .step-cell[aria-pressed='true']::before {
     color: var(--ink);
   }
 }

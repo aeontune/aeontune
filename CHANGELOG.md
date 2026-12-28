@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.59 – 2026-12-28
+
+### Added
+
+- Write TB-303 lines step by step. Select a step and tap a key, and set a note, tie or rest, accent, slide and octave with buttons. **Auto next** moves on after each key. The keys cover one, two or three octaves, depending on the width of the editor.
+- See a line at a glance: notes sit at their pitch, and ties and slides are joined.
+- Shift a line one step earlier or later, transpose it, and copy it to another bar or track.
+
+### Changed
+
+- The earlier mono grid is under **Note grid**.
+
 ## 0.1.58 – 2026-12-28
 
 ### Added

@@ -14,7 +14,7 @@ import { Tb303Voice } from './tb303-node.js';
 import { DEFAULT_TB303 } from '../shared/tb303-settings.js';
 
 /** A TB-303 step is accented or not. The Accent switch of a note compiles to at least 115. */
-const ACCENT_VELOCITY = 110;
+export const ACCENT_VELOCITY = 110;
 
 const NO_SAMPLES: Samples = new Map();
 

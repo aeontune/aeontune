@@ -1,8 +1,8 @@
 import type { NoteChange } from '../shared/project-edits.js';
 import type { Pattern, ProjectNote } from '../shared/project.js';
 import { editorId } from './editor-controls.js';
+import { PAGE_STEPS } from './step-grid.js';
 
-export const PAGE_STEPS = 16;
 const NORMAL_VELOCITY = 96;
 
 /** What a swipe over the steps does. The step where it starts decides. */

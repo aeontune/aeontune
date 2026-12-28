@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { ProjectNote } from '../shared/project.js';
 import {
   copySteps,
-  PAGE_STEPS,
   paintFor,
   paintSteps,
   randomSteps,
   replaceSteps,
   stepNotes,
 } from './drum-steps.js';
+import { PAGE_STEPS } from './step-grid.js';
 
 const STEP = 120;
 const note = (id: string, startTick: number, more: Partial<ProjectNote> = {}): ProjectNote => ({
