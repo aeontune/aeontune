@@ -326,7 +326,7 @@ export function createAuthRouter(config?: AuthConfig) {
       return;
     }
     res.cookie(SESSION_COOKIE, session, { ...COOKIE, maxAge: SESSION_MS });
-    res.redirect(303, config.frontendOrigin + (config.frontendPath ?? '/'));
+    res.redirect(303, config.frontendOrigin + (config.frontendPath ?? '/') + 'app/');
   });
 
   router.post('/auth/logout', async (req, res) => {

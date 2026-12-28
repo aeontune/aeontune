@@ -3,7 +3,7 @@
 Instructions for coding agents working on AeonTune. Read README.md and docs/PLAN.md first.
 
 - English everywhere: source, comments, UI, documentation and commit messages.
-- Keep the single npm project and client/server/shared split unless an ADR justifies changing it. Shared musical logic must run in both browser and Node without Node-only dependencies.
+- Keep the single npm project and client/server/shared/site split unless an ADR justifies changing it. `site/` is the Astro content site at the root and `client/` is the app at `/app/`; keep page copy in Markdown under `site/src/content/`, and update the privacy page when data handling changes. Shared musical logic must run in both browser and Node without Node-only dependencies.
 - AI proposes musical edits; deterministic, validated transactions apply them. Never silently change locked tracks, notes or unrelated sections. User-entered notes are first-class data.
 - Use integer musical ticks and seeded randomness; audio timing is based on the AudioContext clock, never UI timers.
 - No MIDI import in the planned scope. Preserve MIDI export interoperability.

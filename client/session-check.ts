@@ -1,4 +1,4 @@
-import { accountRequest } from './account.js';
+import { accountRequest } from './api.js';
 
 type Session = { previewPath?: string } & (
   | { authenticated: false; loginAvailable: boolean }

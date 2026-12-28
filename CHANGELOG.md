@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.50 – 2026-12-28
+## 0.1.54 – 2026-12-28
 
 ### Added
 
@@ -9,6 +9,49 @@
 ### Changed
 
 - Recorded automation keeps only the points that its shape needs, so that they are easier to edit.
+
+## 0.1.53 – 2026-12-28
+
+### Added
+
+- Pictures from the studio and fuller text on the features and guide pages.
+
+### Fixed
+
+- The features page no longer mentions track locking, which has no control in the studio yet.
+
+### Changed
+
+- Privacy requests and other messages go to aeontune@aeontune.com instead of public GitHub issues.
+
+## 0.1.52 – 2026-12-28
+
+### Added
+
+- Sign out from the top menu on every page. Signing out with unsaved changes asks for confirmation first.
+
+### Changed
+
+- The production address is https://aeontune.com. The API, sign-in return and Umami use it. Projects saved in the browser at www.aeontune.com do not appear at the new address.
+- The content pages, the sign-in page and the studio share the same top menu and footer. The studio's own menu is below it.
+
+## 0.1.51 – 2026-12-28
+
+### Added
+
+- Content site with a front page, features, a first-track guide, author details, privacy, terms and licenses. The pages are written in Markdown and built with Astro.
+- Umami counts each content page and the app separately.
+
+### Changed
+
+- The studio moves to `/app/`. The front page opens it with one button, and Google sign-in is asked for only there. Projects saved in the browser are kept.
+- Link to the source code of the exact deployed version.
+
+## 0.1.50 – 2026-12-28
+
+### Added
+
+- Count page views on the production site with Umami. Previews and local builds load no analytics, and query strings are left out.
 
 ## 0.1.49 – 2026-12-28
 

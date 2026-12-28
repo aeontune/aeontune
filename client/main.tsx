@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrandHeading } from './brand-heading.js';
 import { startSessionCheck } from './session-check.js';
 import type { SessionCheck } from './session-check.js';
+import { rememberSession } from './session-memory.js';
+import { AppPage } from './app-page.js';
+import { siteBase } from './site-base.js';
 import { Workspace } from './workspace.js';
-import arrangementImage from './teaser/arrangement.png';
-import studioPhoto from './teaser/studio-photo.webp';
 import './style.css';
 
 const sessionMessage = {
@@ -31,13 +31,11 @@ function SessionGate() {
   const recheck = useCallback(() => {
     cancelCheck();
     setCheck({ state: 'checking' });
-    pendingCheck.current = startSessionCheck(
-      __PR_PREVIEW__ ? window.location.pathname : undefined,
-      (result) => {
-        if (result.state !== 'slow') pendingCheck.current = null;
-        setCheck(result);
-      },
-    );
+    pendingCheck.current = startSessionCheck(__PR_PREVIEW__ ? siteBase : undefined, (result) => {
+      if (result.state !== 'slow') pendingCheck.current = null;
+      if (result.state === 'ready') rememberSession(result.session.authenticated);
+      setCheck(result);
+    });
   }, [cancelCheck]);
 
   useEffect(() => {
@@ -71,6 +69,7 @@ function SessionGate() {
         user={session.user}
         signOut={() => {
           cancelCheck();
+          rememberSession(false);
           channel.current?.postMessage('signed-out');
           window.history.replaceState(null, '', window.location.pathname + window.location.search);
           setCheck({ state: 'ready', session: { authenticated: false, loginAvailable: true } });
@@ -81,7 +80,8 @@ function SessionGate() {
 
   const canRetry = check.state === 'timeout' || check.state === 'unavailable';
   return (
-    <Landing
+    <SignIn
+      checking={check.state === 'checking' || check.state === 'slow'}
       loginAvailable={session?.loginAvailable === true}
       status={sessionMessage[check.state]}
       retry={
@@ -95,36 +95,23 @@ function SessionGate() {
   );
 }
 
-function Landing({
+function SignIn({
+  checking,
   loginAvailable,
   status,
   retry,
 }: {
+  checking: boolean;
   loginAvailable: boolean;
   status: string;
   retry?: () => void;
 }) {
   return (
-    <main className="landing">
-      <header className="workspace-header">
-        <BrandHeading />
-        <span className="tag" title={__BUILD_SHA__ || undefined}>
-          {__BUILD_VERSION__}
-        </span>
-      </header>
-      <section className="landing-hero" aria-labelledby="landing-heading">
-        <div className="landing-intro">
-          <h2 id="landing-heading">From first loop to full arrangement.</h2>
-          <p>
-            Compose electronic music with patterns, clips and hands-on MIDI editing. Take your
-            tracks into your DAW when you’re ready.
-          </p>
-          {__PR_PREVIEW__ && <h3>Sign-in required</h3>}
-          {(__PR_PREVIEW__ || !loginAvailable) && (
-            <p className="landing-status" role="status">
-              {status}
-            </p>
-          )}
+    <AppPage session={checking ? undefined : { signedIn: false }}>
+      <main className="sign-in">
+        <section aria-labelledby="sign-in-heading">
+          <h1 id="sign-in-heading">Sign in</h1>
+          <p role="status">{status}</p>
           <div className="sign-in-actions">
             <button
               type="button"
@@ -140,58 +127,9 @@ function Landing({
               </button>
             )}
           </div>
-        </div>
-        <figure className="landing-teaser">
-          <div className="landing-teaser-frame">
-            <div className="landing-teaser-shot">
-              <img
-                className="landing-teaser-photo"
-                src={studioPhoto}
-                alt="DJ controller with lavender and teal pads beside a laptop running AeonTune."
-                width={1536}
-                height={1024}
-                fetchPriority="high"
-              />
-              <img
-                className="landing-teaser-screen"
-                src={arrangementImage}
-                alt=""
-                width={1366}
-                height={920}
-              />
-            </div>
-          </div>
-          <figcaption>
-            <a href={arrangementImage}>View the AeonTune arrangement</a>
-          </figcaption>
-        </figure>
-      </section>
-      <section className="landing-studio" aria-labelledby="landing-studio-heading">
-        <h2 id="landing-studio-heading">In the studio today</h2>
-        <div className="landing-features">
-          <div>
-            <h3>Arrange</h3>
-            <p>Build tracks with reusable patterns and clips.</p>
-          </div>
-          <div>
-            <h3>Edit</h3>
-            <p>Shape melodies in the piano roll and program drums in the step sequencer.</p>
-          </div>
-          <div>
-            <h3>Export</h3>
-            <p>Take your arrangement into a DAW as a MIDI file.</p>
-          </div>
-        </div>
-        <div className="landing-planned">
-          <h3>Planned</h3>
-          <p>AI-assisted MIDI composition and regeneration for selected tracks or sections.</p>
-        </div>
-      </section>
-      <footer className="landing-links">
-        {!__PUBLIC_LANDING__ && <a href="https://previews.aeontune.com/">Development previews</a>}
-        <a href="https://github.com/aeontune/aeontune">Source code</a>
-      </footer>
-    </main>
+        </section>
+      </main>
+    </AppPage>
   );
 }
 

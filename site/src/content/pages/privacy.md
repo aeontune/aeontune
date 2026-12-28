@@ -1,0 +1,42 @@
+---
+title: Privacy
+description: What AeonTune stores about you, where it is kept and how to have it removed.
+updated: 2026-12-28
+---
+
+AeonTune stores your email address and Google account ID when you sign in. Your music stays in your browser. There are no ads, and your data is not sold.
+
+Jussi Kinnula, Helsinki, Finland, runs AeonTune and is the controller of this data. Contact: [aeontune@aeontune.com](mailto:aeontune@aeontune.com).
+
+## When you read the site
+
+[Umami](https://umami.is/privacy) counts page views on aeontune.com. It receives the page address without its query string, the page title, the page you came from, your browser language and your screen size. As with any web request, it also receives your IP address and browser details. It sets no cookies. The purpose is to see which pages are used, based on our legitimate interest in improving the site.
+
+GitHub Pages hosts the site and processes IP addresses in its server logs. See the [GitHub privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+
+## When you sign in
+
+You sign in with Google. Google shares your basic profile with AeonTune. We need the account data to provide the studio to you.
+
+| Data | Purpose | Kept for |
+| --- | --- | --- |
+| Email address and Google account ID | Recognize your account | Until the account is removed |
+| Account permissions | Administration, beta access and blocked accounts | Until the account is removed |
+| Sign-in cookie | Complete the Google sign-in | 10 minutes |
+| Session cookie | Keep you signed in | 8 hours, or until you sign out |
+
+Your name, picture and Google password are not stored. The cookies are needed for sign-in and are not used for tracking.
+
+The account database and API run at [Render](https://render.com/privacy) in Frankfurt, Germany. Render, GitHub, Google and Umami may also process data outside the EU under their own terms.
+
+## Your projects
+
+Projects and layout settings are saved in your browser and are not uploaded. The browser also remembers that you have signed in, so that the menu can show it. Signing out removes that. Anyone who can use your browser profile may be able to open them. Clearing the browser data deletes them.
+
+AI features are not available. This page will be updated before any project data is sent to an AI provider.
+
+## Your rights
+
+You can ask to see, correct or delete your data, to receive a copy of it, or to object to its use. Write to [aeontune@aeontune.com](mailto:aeontune@aeontune.com) from the email address of your account, so that we can find your data. If you write, your message is used to answer you.
+
+You can also complain to your data protection authority. In Finland it is the [Data Protection Ombudsman](https://tietosuoja.fi/en).
