@@ -75,9 +75,9 @@ export function Workspace({
   if (isAdministrator) items.push({ page: 'administration', label: 'Administration' });
 
   return (
-    <AppPage session={user && { signedIn: true, signingOut, notice, signOut: () => void logout() }}>
-      <main className={page === 'studio' ? 'workspace workspace-studio' : 'workspace'}>
-        <h1 className="visually-hidden">AeonTune studio</h1>
+    <AppPage
+      session={user && { signingOut, notice, signOut: () => void logout() }}
+      navigation={
         <nav className="workspace-nav" aria-label="Workspace">
           {items.map((item) => (
             <a
@@ -89,6 +89,10 @@ export function Workspace({
             </a>
           ))}
         </nav>
+      }
+    >
+      <main className={page === 'studio' ? 'workspace workspace-studio' : 'workspace'}>
+        <h1 className="visually-hidden">AeonTune studio</h1>
         <Studio
           subject={subject}
           page={page === 'home' || page === 'projects' || page === 'studio' ? page : 'hidden'}

@@ -6,10 +6,28 @@ import { composeProject, DEFAULT_BRIEF, GENRES } from '../shared/music.js';
 import { compileProject } from '../shared/project.js';
 import type { ChannelEffect } from '../shared/channel-effects.js';
 import { defaultPreset } from './instruments.js';
-import { voices } from './drum-kit.js';
+import { drumRows, trackKit, voices } from './drum-kit.js';
 import { channelLevel, playbackEvents, Transport } from './preview.js';
 
 describe('compact drum kits', () => {
+  it('shows the sounds of the drum machine first and keeps other notes', () => {
+    const rows = [...drumRows('TR-909', [{ pitch: 56 }, { pitch: 36 }, { pitch: 35 }])];
+    expect(rows.slice(0, 5).map(([, name]) => name)).toEqual([
+      'Kick',
+      'Snare',
+      'Clap',
+      'Closed hi-hat',
+      'Open hi-hat',
+    ]);
+    expect(rows.slice(11)).toEqual([
+      [35, 'Acoustic bass drum'],
+      [56, 'Cowbell'],
+    ]);
+    expect(drumRows('TR-808', [])).toHaveLength(16);
+    expect(trackKit({ presetId: null })).toBe('TR-808');
+    expect(trackKit({ presetId: 'tr-909' })).toBe('TR-909');
+  });
+
   it.each([
     ['TR-808', 16],
     ['TR-909', 11],
@@ -36,7 +54,14 @@ describe('compact drum kits', () => {
   });
 });
 
-const channel = { gain: 0.6, pan: 0, solo: false, muted: false, preset: 'sub' as const };
+const channel = {
+  kit: 'TR-808' as const,
+  gain: 0.6,
+  pan: 0,
+  solo: false,
+  muted: false,
+  preset: 'sub' as const,
+};
 
 describe('Web Audio playback', () => {
   afterEach(() => {
@@ -165,7 +190,11 @@ describe('Web Audio playback', () => {
       [42, { buffer, level: 0.6 }],
       [46, { buffer, level: 0.6 }],
     ]);
-    const mix = { master: 1, channels: [channel, channel], samples };
+    const mix = {
+      master: 1,
+      channels: [channel, channel],
+      kits: new Map([['TR-808' as const, samples]]),
+    };
     const finished = vi.fn();
     const player = new Transport(
       clock as unknown as AudioContext,

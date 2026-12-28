@@ -4,7 +4,7 @@ import type { Kit } from './drum-kit.js';
 import { arpeggiate, defaultArpeggio, monophonic } from '../shared/articulation.js';
 import type { PlayedNote } from '../shared/articulation.js';
 import type { CompiledArrangement, ProjectTrack } from '../shared/project.js';
-import { isHat } from './drum-kit.js';
+import { drumSound, isHat } from './drum-kit.js';
 import type { Samples } from './drum-kit.js';
 import { drumVoice, makeNoise, presets, synthVoice } from './instruments.js';
 import type { Instrument } from './instruments.js';
@@ -16,14 +16,15 @@ import { DEFAULT_TB303 } from '../shared/tb303-settings.js';
 /** A TB-303 step is accented or not. The Accent switch of a note compiles to at least 115. */
 const ACCENT_VELOCITY = 110;
 
+const NO_SAMPLES: Samples = new Map();
+
 export type Channel = Pick<ProjectTrack, 'muted' | 'solo' | 'gain' | 'pan'> &
   Instrument &
-  Pick<ProjectTrack, 'filter' | 'automation' | 'effects'> & { kit?: Kit };
+  Pick<ProjectTrack, 'filter' | 'automation' | 'effects' | 'drumLevels'> & { kit?: Kit };
 export type Mix = {
   channels: Channel[];
   master: number;
-  samples: Samples;
-  kits?: ReadonlyMap<Kit, Samples>;
+  kits: ReadonlyMap<Kit, Samples>;
 };
 export type Range = { start: number; end: number; loop: boolean };
 
@@ -131,7 +132,6 @@ export class Transport {
     const previous = this.mix.channels;
     const changed =
       song !== this.song ||
-      mix.samples !== this.mix.samples ||
       mix.kits !== this.mix.kits ||
       mix.channels.some((ch, index) => {
         const old = previous[index];
@@ -341,7 +341,7 @@ export class Transport {
     const drum = this.song.tracks[track].channel === 9;
     const channel = this.mix.channels[track];
     const { preset, automation } = channel;
-    const samples = (channel.kit && this.mix.kits?.get(channel.kit)) || this.mix.samples;
+    const samples = (channel.kit && this.mix.kits.get(channel.kit)) ?? NO_SAMPLES;
     const remaining = (this.range.end - tick) * this.secondsPerTick;
     const { synth } = this.buses[track];
     if (synth) {
@@ -372,7 +372,8 @@ export class Transport {
       1,
       Math.min(127, note.velocity * 2 * automationValue(automation?.velocity ?? [], tick, 0.5)),
     );
-    const peak = (level * velocity) / 127;
+    const volume = drum ? (channel.drumLevels?.[drumSound(note.pitch)] ?? 1) : 1;
+    const peak = (level * volume * velocity) / 127;
     const sampled = drum && samples.has(note.pitch);
     const attack = Math.min(duration / 4, drum ? 0.001 : presets[preset].attack);
     envelope.gain.setValueAtTime(sampled ? peak : 0, when);

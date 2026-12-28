@@ -7,6 +7,8 @@ const TURN_PER_PIXEL = 0.007;
 const DOUBLE_TAP_MS = 350;
 /** A run of key presses ends after this pause. */
 const KEY_RUN_MS = 500;
+/** How long a brief value stays after a turn */
+const BRIEF_VALUE_MS = 900;
 
 export function turnKnob(
   { start, min, step }: { start: number; min: number; step: number },
@@ -32,6 +34,7 @@ export function Knob({
   step = 0.01,
   initial,
   disabled,
+  brief,
   automation,
   follow,
   moving,
@@ -45,6 +48,8 @@ export function Knob({
   step?: number;
   initial?: number;
   disabled?: boolean;
+  /** Show the value only while the knob turns, in place of the label */
+  brief?: boolean;
   automation?: KnobAutomation;
   /** Reads the automated value, which the knob shows in place of its own */
   follow?: () => number | undefined;
@@ -59,12 +64,20 @@ export function Knob({
   const tapped = useRef(-Infinity);
   const keys = useRef<{ timer: number; value: number } | undefined>(undefined);
   const [turned, setTurned] = useState<number>();
+  const [recent, setRecent] = useState(false);
+  const hide = useRef<number>(undefined);
   const [live, setLive] = useState<number>();
   const latest = useRef({ follow, commit });
   useEffect(() => {
     latest.current = { follow, commit };
   });
-  useEffect(() => () => window.clearTimeout(keys.current?.timer), []);
+  useEffect(
+    () => () => {
+      window.clearTimeout(keys.current?.timer);
+      window.clearTimeout(hide.current);
+    },
+    [],
+  );
   useEffect(() => {
     if (!moving) return;
     let frame = 0;
@@ -78,11 +91,19 @@ export function Knob({
   }, [moving]);
   const shown = turned ?? (moving ? live : undefined) ?? follow?.() ?? value;
 
+  function showBriefly() {
+    if (!brief) return;
+    setRecent(true);
+    window.clearTimeout(hide.current);
+    hide.current = window.setTimeout(() => setRecent(false), BRIEF_VALUE_MS);
+  }
+
   function turn(next: number) {
     setTurned(next);
     change(next);
   }
   function finish(next: number) {
+    showBriefly();
     setTurned(undefined);
     latest.current.commit?.(next);
   }
@@ -123,7 +144,10 @@ export function Knob({
       finish(from.value);
     } else if (event.timeStamp - tapped.current < DOUBLE_TAP_MS) {
       tapped.current = -Infinity;
-      if (initial !== undefined && initial !== shown) (commit ?? change)(initial);
+      if (initial !== undefined && initial !== shown) {
+        showBriefly();
+        (commit ?? change)(initial);
+      }
     } else tapped.current = event.timeStamp;
   }
 
@@ -152,10 +176,22 @@ export function Knob({
           commit={() => {}}
         />
       </span>
-      <span aria-hidden="true">{label}</span>
-      <span aria-hidden="true" className="knob-value">
-        {format(shown)}
-      </span>
+      {brief ? (
+        <span
+          aria-hidden="true"
+          className="knob-label"
+          data-value={turned !== undefined || recent ? format(shown) : undefined}
+        >
+          {label}
+        </span>
+      ) : (
+        <>
+          <span aria-hidden="true">{label}</span>
+          <span aria-hidden="true" className="knob-value">
+            {format(shown)}
+          </span>
+        </>
+      )}
     </div>
   );
 }

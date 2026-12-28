@@ -17,7 +17,7 @@ Choose **Blank project** instead to write everything yourself. Add tracks to it 
 
 ![The arrangement with sections, loop markers and four tracks](../../assets/studio/arrangement.webp)
 
-- The purple row at the top shows the sections of the song.
+- The names at the top show the sections of the song. The pins below them mark the loop (**L** and **R**) and the end of the song (**E**).
 - Each track has its sound, note editor and workflow on the left and its clips on the right.
 - The **Mixer** is below the timeline. The **Note editor** appears there when you select a clip.
 

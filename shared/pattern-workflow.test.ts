@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { patternBank, patternCells } from './pattern-workflow.js';
+import { patternBank, patternSong, patternCells } from './pattern-workflow.js';
 import { applyProjectEdit } from './project-edits.js';
 import type { ProjectChange } from './project-edits.js';
 import { compileProject, parseProjectJson, serializeProject } from './project.js';
@@ -13,8 +13,8 @@ const edit = (project: Project, change: ProjectChange) =>
 /** Pattern numbers per bar. A rest is - and a continued pattern is +. */
 const order = (project: Project, trackId: string) => {
   const bank = patternBank(project, trackId).map(({ id }) => id);
-  return patternCells(project, trackId).map((cell) =>
-    !cell ? '-' : cell.first ? String(bank.indexOf(cell.patternId) + 1) : '+',
+  return patternCells(project, trackId).map((cell, bar) =>
+    !cell ? '-' : cell.start === bar ? String(bank.indexOf(cell.patternId) + 1) : '+',
   );
 };
 const place = (project: Project, bar: number, patternId: string | null) =>
@@ -106,6 +106,71 @@ describe('pattern workflow', () => {
     ]);
     expect(parseProjectJson(serializeProject(timeline))).toEqual(timeline);
     expect(compileProject(timeline)).toEqual(compileProject(song));
+  });
+
+  it('repeats a pattern over the next bars and shortens it again', () => {
+    const start = place(place(song, 1, 'pattern-bass-4'), 2, null);
+    const repeat = (project: Project, repeats: number) =>
+      edit(project, {
+        type: 'repeat-pattern',
+        clipId: project.clips.find((clip) => clip.trackId === 'bass' && clip.startTick === 0)!.id,
+        repeats,
+      });
+    const longer = repeat(start, 6);
+    expect(order(longer, 'bass').slice(0, 8)).toEqual(['4', '4', '4', '4', '4', '4', '1', '1']);
+    expect(order(longer, 'bass').slice(6)).toEqual(order(start, 'bass').slice(6));
+    expect(order(repeat(longer, 2), 'bass').slice(0, 8)).toEqual([
+      '4',
+      '4',
+      '-',
+      '-',
+      '-',
+      '-',
+      '1',
+      '1',
+    ]);
+    expect(order(repeat(start, 1000), 'bass').every((cell) => cell === '4')).toBe(true);
+    expect(() => repeat(start, 0)).toThrow(/at least once/);
+    const long = edit(song, {
+      type: 'place-pattern',
+      trackId: 'bass',
+      startTick: 0,
+      patternId: 'long',
+      pattern: { id: 'long', lengthTicks: 2 * BAR, type: 'mono', trackId: 'bass', notes: [] },
+    });
+    expect(order(repeat(long, 2), 'bass').slice(0, 5)).toEqual(['11', '+', '11', '+', '1']);
+  });
+
+  it('stores the color of a track', () => {
+    const colored = edit(song, { type: 'set-track-color', trackId: 'bass', color: 11 });
+    expect(colored.tracks.map(({ color }) => color)).toEqual([undefined, 11, undefined]);
+    expect(parseProjectJson(serializeProject(colored))).toEqual(colored);
+    for (const color of [-1, 1.5, 12])
+      expect(() => edit(song, { type: 'set-track-color', trackId: 'bass', color })).toThrow(
+        /track color/,
+      );
+  });
+
+  it('stores the volumes of drum sounds', () => {
+    const set = (levels: Record<string, number>) =>
+      edit(song, { type: 'set-drum-levels', trackId: 'drums', levels });
+    const quiet = set({ 36: 0.5, 42: 2 });
+    expect(quiet.tracks[0].drumLevels).toEqual({ 36: 0.5, 42: 2 });
+    expect(parseProjectJson(serializeProject(quiet))).toEqual(quiet);
+    const wrong: Record<string, number>[] = [{ 36: 2.1 }, { 36: -1 }, { 128: 1 }, { '036': 1 }];
+    for (const levels of wrong) expect(() => set(levels)).toThrow(/drum volume/);
+  });
+
+  it('plays one pattern alone from the start', () => {
+    const pattern = song.patterns.find(({ id }) => id === 'pattern-bass-3')!;
+    const alone = patternSong(song, 'bass', pattern.id)!;
+    expect(alone.duration).toBe(pattern.lengthTicks);
+    expect(alone.tracks.map(({ id }) => id)).toEqual(song.tracks.map(({ id }) => id));
+    expect(alone.tracks.map(({ notes }) => notes.length > 0)).toEqual([false, true, false]);
+    expect(alone.tracks[1].notes[0].tick).toBe(
+      Math.min(...pattern.notes.map(({ startTick }) => startTick)),
+    );
+    expect(patternSong(song, 'bass', 'missing')).toBeUndefined();
   });
 
   it('writes random patterns in the key of the project', () => {

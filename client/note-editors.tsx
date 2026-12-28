@@ -4,7 +4,7 @@ import type { NoteChange, NoteFields, NoteTarget } from '../shared/project-edits
 import type { Pattern, ProjectNote, ProjectTrack } from '../shared/project.js';
 import { editorId, pitchName } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
-import { drumNames } from './drum-kit.js';
+import { drumRows, trackKit } from './drum-kit.js';
 import { useDragScroll } from './drag-scroll.js';
 
 const ROW_HEIGHT = 28;
@@ -44,17 +44,15 @@ function NoteRoll({
   const columns = Math.ceil(pattern.lengthTicks / step);
   const stepWidth = Math.min(28, 16_000_000 / columns);
   const rollWidth = columns * stepWidth;
-  const rows = useMemo(
-    () =>
-      mode === 'drums'
-        ? [...new Set([...drumNames.keys(), ...pattern.notes.map(({ pitch }) => pitch)])].sort(
-            (a, b) => a - b,
-          )
-        : Array.from({ length: 128 }, (_, index) => 127 - index),
-    [mode, pattern.notes],
+  const kitRows = useMemo(
+    () => (mode === 'drums' ? drumRows(trackKit(track), pattern.notes) : undefined),
+    [mode, track, pattern.notes],
   );
-  const names = (pitch: number) =>
-    mode === 'drums' ? (drumNames.get(pitch) ?? pitchName(pitch)) : pitchName(pitch);
+  const rows = useMemo(
+    () => (kitRows ? [...kitRows.keys()] : Array.from({ length: 128 }, (_, index) => 127 - index)),
+    [kitRows],
+  );
+  const names = (pitch: number) => kitRows?.get(pitch) ?? pitchName(pitch);
   const rowOf = new Map(rows.map((pitch, index) => [pitch, index]));
   const region = useRef<HTMLDivElement>(null);
   const drag = useRef<NoteDrag | undefined>(undefined);
@@ -286,22 +284,20 @@ function NoteRoll({
             })}
           </div>
           <div className="roll-keys">
-            {rows.map((pitch) =>
-              mode === 'drums' ? (
-                <span key={pitch}>{names(pitch)}</span>
-              ) : (
-                <button
-                  type="button"
-                  className="piano-key"
-                  key={pitch}
-                  data-black={[1, 3, 6, 8, 10].includes(pitch % 12)}
-                  aria-label={`Play note ${names(pitch)}`}
-                  onClick={() => audition(pitch)}
-                >
-                  {names(pitch)}
-                </button>
-              ),
-            )}
+            {rows.map((pitch) => (
+              <button
+                type="button"
+                className={mode === 'drums' ? 'drum-key' : 'piano-key'}
+                key={pitch}
+                data-black={
+                  (mode !== 'drums' && [1, 3, 6, 8, 10].includes(pitch % 12)) || undefined
+                }
+                aria-label={mode === 'drums' ? `Play ${names(pitch)}` : `Play note ${names(pitch)}`}
+                onClick={() => audition(pitch)}
+              >
+                {names(pitch)}
+              </button>
+            ))}
           </div>
           <div
             className="roll-surface"

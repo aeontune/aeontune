@@ -10,22 +10,21 @@ import type {
 } from '../shared/project.js';
 import { barPosition, editorId } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
+import { Icon } from './icons.js';
 import { PatternLane } from './pattern-banks.js';
 import {
   TrackWorkflow,
   AddTrack,
   TrackName,
   TrackSound,
+  TrackColor,
+  trackColor,
   patternColor,
   trackEditor,
 } from './track-controls.js';
 import { useDragScroll } from './drag-scroll.js';
-import {
-  MAX_BAR_WIDTH,
-  MIN_BAR_WIDTH,
-  DEFAULT_BAR_WIDTH,
-  useTimelineZoom,
-} from './timeline-zoom.js';
+import { useTimelineZoom } from './timeline-zoom.js';
+import { TimelineOverview } from './timeline-overview.js';
 import { AutomationCurve } from './automation-curve.js';
 import type { TimelineAudio } from './playback.js';
 
@@ -109,8 +108,11 @@ const PatternArtwork = memo(function PatternArtwork({
 });
 
 interface LoopControls {
-  bankPattern: (trackId: string) => Pattern | undefined;
-  selectPattern: (trackId: string, patternId?: string) => void;
+  /** The bar that the note editor shows from a track in the pattern workflow */
+  selectedBar?: number;
+  selectBar: (trackId: string, column?: number) => void;
+  /** The track that the note editor shows */
+  activeTrack?: string;
   loopBars: { start: number; end: number };
   setLoopBars: (range: { start: number; end: number }) => void;
   playhead: number;
@@ -120,8 +122,9 @@ function Timeline({
   loopBars,
   setLoopBars,
   playhead,
-  bankPattern,
-  selectPattern,
+  selectedBar,
+  selectBar,
+  activeTrack,
   project,
   clipId,
   select,
@@ -155,7 +158,7 @@ function Timeline({
   const [settingsOpen, setSettingsOpen] = useState<string>();
   const [viewport, setViewport] = useState({ start: 0, end: 24 });
   const region = useRef<HTMLDivElement>(null);
-  const { barWidth, zoom } = useTimelineZoom(region);
+  const { barWidth, zoom, showBars } = useTimelineZoom(region);
   const panning = useDragScroll(
     (target) =>
       !target.closest(
@@ -168,6 +171,8 @@ function Timeline({
   const hold = useRef<{ timer: number; x: number; y: number } | undefined>(undefined);
   const suppressClipClick = useRef(-Infinity);
   const [sectionPreview, setSectionPreview] = useState<{ id: string; durationTicks: number }>();
+  const [sectionMove, setSectionMove] = useState<{ id: string; tick: number }>();
+  const sectionGrip = useRef<{ x: number; moved: boolean } | undefined>(undefined);
   const moveStart = useRef<{ x: number; y: number; offset: number } | undefined>(undefined);
 
   function cancelHold() {
@@ -204,6 +209,8 @@ function Timeline({
   const barCount = Math.ceil(project.durationTicks / bar);
   const songEnd = Math.ceil((project.songEndTick ?? project.durationTicks) / bar);
   const canvasBars = barCount + 8;
+  // Narrow bars leave out numbers so that the others have room.
+  const numberStep = [1, 2, 4, 8].find((step) => step * barWidth >= 32) ?? 8;
   useLayoutEffect(() => {
     const element = region.current;
     if (!element) return;
@@ -228,9 +235,10 @@ function Timeline({
     { length: Math.max(0, Math.min(canvasBars, viewport.end) - viewport.start) },
     (_, index) => index + viewport.start,
   );
-  const groups = [
-    { label: 'Drums', tracks: project.tracks.filter(({ channel }) => channel === 9) },
-    { label: 'Instruments', tracks: project.tracks.filter(({ channel }) => channel !== 9) },
+  // Drum machines come first.
+  const tracks = [
+    ...project.tracks.filter(({ channel }) => channel === 9),
+    ...project.tracks.filter(({ channel }) => channel !== 9),
   ];
   const lanes = useMemo(() => {
     const clips = new Map(project.tracks.map(({ id }) => [id, [] as Clip[]]));
@@ -290,12 +298,21 @@ function Timeline({
         : { ...loopBars, end: Math.max(loopBars.start, Math.min(songEnd, value)) };
     if (next.start !== loopBars.start || next.end !== loopBars.end) setLoopBars(next);
   }
+  function moveSection(section: Project['sections'][number], tick: number) {
+    if (tick !== section.startTick)
+      edit({ type: 'set-section-marker', id: section.id, label: section.label, tick });
+  }
   function boundary(edge: 'start' | 'end' | 'song', value: number, label: string) {
     const start = edge === 'start';
     function barAt(event: PointerEvent<HTMLButtonElement>) {
       const left = event.currentTarget.parentElement?.getBoundingClientRect().left ?? 0;
       const column = (event.clientX - left) / barWidth;
-      return start ? Math.floor(column) + 1 : Math.ceil(column);
+      // The end pin stands after its bar line, and the pin of the loop end before it.
+      return start
+        ? Math.floor(column) + 1
+        : edge === 'song'
+          ? Math.floor(column)
+          : Math.ceil(column);
     }
     return (
       <button
@@ -303,7 +320,7 @@ function Timeline({
         className={`timeline-marker marker-${edge}`}
         aria-label={`${label} at bar ${value}`}
         style={{ left: (value - (start ? 1 : 0)) * barWidth }}
-        title="Drag or use Left and Right"
+        title={`${label}: drag, or use Left and Right`}
         onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
         onPointerMove={(event) => {
           if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
@@ -323,7 +340,7 @@ function Timeline({
           setBoundary(edge, value + (event.key === 'ArrowRight' ? 1 : -1));
         }}
       >
-        {label}
+        {edge === 'start' ? 'L' : edge === 'end' ? 'R' : 'E'}
       </button>
     );
   }
@@ -403,6 +420,9 @@ function Timeline({
 
   return (
     <>
+      <header className="panel-bar">
+        <h3>Arrangement</h3>
+      </header>
       {addingTrack && (
         <AddTrack project={project} edit={edit} close={() => setAddingTrack(false)} />
       )}
@@ -464,25 +484,6 @@ function Timeline({
           </div>
         </form>
       )}
-      <div className="timeline-zoom" role="group" aria-label="Timeline zoom">
-        <button
-          type="button"
-          aria-label="Zoom out"
-          disabled={barWidth <= MIN_BAR_WIDTH}
-          onClick={() => zoom(0.5)}
-        >
-          −
-        </button>
-        <output>{Math.round((barWidth / DEFAULT_BAR_WIDTH) * 100)}%</output>
-        <button
-          type="button"
-          aria-label="Zoom in"
-          disabled={barWidth >= MAX_BAR_WIDTH}
-          onClick={() => zoom(2)}
-        >
-          +
-        </button>
-      </div>
       <div
         ref={region}
         className="editor-scroll timeline-scroll"
@@ -514,25 +515,53 @@ function Timeline({
             } as CSSProperties
           }
         >
-          <div className="lane-row section-marker-row">
+          <div className="lane-row ruler-row">
             <div className="lane-label track-title">
-              <strong>Sections</strong>
-              <button
-                type="button"
-                aria-label="Add section marker"
-                onClick={() =>
-                  setMarker({
-                    id: editorId('section'),
-                    label: '',
-                    tick: Math.min(playhead - 1, barCount - 1) * bar,
-                    existing: false,
-                  })
-                }
-              >
-                +
-              </button>
+              <strong>Track</strong>
+              <div className="button-group">
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Add section marker"
+                  title="Add section marker"
+                  onClick={() =>
+                    setMarker({
+                      id: editorId('section'),
+                      label: '',
+                      tick: Math.min(playhead - 1, barCount - 1) * bar,
+                      existing: false,
+                    })
+                  }
+                >
+                  <Icon name="flag" />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button add-track-button"
+                  title="Add a track"
+                  aria-label="Add a track"
+                  aria-expanded={addingTrack}
+                  onClick={() => setAddingTrack(!addingTrack)}
+                >
+                  <Icon name="plus" />
+                </button>
+              </div>
             </div>
-            <div className="section-marker-lane">
+            <div className="lane-ruler">
+              {columns.map((column) => (
+                <span
+                  key={column}
+                  className="timeline-bar"
+                  style={{ left: column * barWidth }}
+                  data-loop={column + 1 >= loopBars.start && column + 1 <= loopBars.end}
+                  data-pin={column + 1 === loopBars.start || column === (endPreview ?? songEnd)}
+                  data-outside={column >= (endPreview ?? songEnd) || undefined}
+                  data-numbered={column % numberStep === 0 || undefined}
+                  aria-current={column + 1 === playhead ? 'location' : undefined}
+                >
+                  {column % numberStep === 0 && column + 1}
+                </span>
+              ))}
               {project.sections.filter(inView).map((item) => {
                 const next = Math.min(
                   project.durationTicks,
@@ -551,34 +580,79 @@ function Timeline({
                     ? sectionPreview.durationTicks
                     : item.durationTicks;
                 function atPointer(event: PointerEvent<HTMLButtonElement>) {
-                  const lane = event.currentTarget.closest('.section-marker-lane');
+                  const lane = event.currentTarget.closest('.lane-ruler');
                   const x = event.clientX - (lane?.getBoundingClientRect().left ?? 0);
                   return Math.max(
                     Math.min(bar, limit),
                     Math.min(limit, Math.round(x / barWidth) * bar - item.startTick),
                   );
                 }
+                const first = Math.max(
+                  0,
+                  ...project.sections
+                    .filter((section) => section.startTick < item.startTick)
+                    .map((section) => section.startTick + bar),
+                );
+                const last = Math.max(item.startTick, next - bar);
+                const within = (tick: number) => Math.max(first, Math.min(last, tick));
+                const startTick = sectionMove?.id === item.id ? sectionMove.tick : item.startTick;
                 return (
                   <div
                     key={item.id}
                     className="section-span"
                     style={{
-                      left: (item.startTick / bar) * barWidth,
-                      width: (current / bar) * barWidth,
+                      left: (startTick / bar) * barWidth,
+                      width: (Math.min(current, next - startTick) / bar) * barWidth,
                     }}
                   >
                     <button
                       type="button"
                       className="section-marker"
-                      title={item.label}
-                      onClick={() =>
+                      title={`${item.label}: drag to move, click to edit`}
+                      onPointerDown={(event) => {
+                        if (event.button !== 0) return;
+                        event.currentTarget.setPointerCapture(event.pointerId);
+                        sectionGrip.current = { x: event.clientX, moved: false };
+                      }}
+                      onPointerMove={(event) => {
+                        const grip = sectionGrip.current;
+                        if (!grip || !event.currentTarget.hasPointerCapture(event.pointerId))
+                          return;
+                        const distance = event.clientX - grip.x;
+                        if (Math.abs(distance) > 5) grip.moved = true;
+                        if (grip.moved)
+                          setSectionMove({
+                            id: item.id,
+                            tick: within(item.startTick + Math.round(distance / barWidth) * bar),
+                          });
+                      }}
+                      onPointerUp={() => {
+                        if (sectionMove?.id === item.id) moveSection(item, sectionMove.tick);
+                        setSectionMove(undefined);
+                      }}
+                      onPointerCancel={() => {
+                        sectionGrip.current = undefined;
+                        setSectionMove(undefined);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+                        event.preventDefault();
+                        moveSection(
+                          item,
+                          within(item.startTick + (event.key === 'ArrowRight' ? bar : -bar)),
+                        );
+                      }}
+                      onClick={() => {
+                        const moved = sectionGrip.current?.moved;
+                        sectionGrip.current = undefined;
+                        if (moved) return;
                         setMarker({
                           id: item.id,
                           label: item.label,
                           tick: item.startTick,
                           existing: true,
-                        })
-                      }
+                        });
+                      }}
                     >
                       {item.label}
                     </button>
@@ -609,454 +683,401 @@ function Timeline({
                   </div>
                 );
               })}
-            </div>
-          </div>
-          <div className="lane-row end-marker-row">
-            <span className="lane-label">Song end</span>
-            <div className="section-marker-lane">
+              {boundary('start', loopBars.start, 'Loop start')}
+              {boundary('end', loopBars.end, 'Loop end')}
               {boundary('song', endPreview ?? songEnd, 'End')}
             </div>
           </div>
-          <div className="lane-row">
-            <div className="lane-label track-title">
-              <strong>Track</strong>
-              <button
-                type="button"
-                className="add-track-button"
-                aria-label="Add a track"
-                aria-expanded={addingTrack}
-                onClick={() => setAddingTrack(!addingTrack)}
-              >
-                +
-              </button>
-            </div>
-            <div className="lane-ruler">
-              {columns.map((column) => (
-                <span
-                  key={column}
-                  className="timeline-bar"
-                  style={{ left: column * barWidth }}
-                  data-loop={column + 1 >= loopBars.start && column + 1 <= loopBars.end}
-                  aria-current={column + 1 === playhead ? 'location' : undefined}
-                >
-                  {column + 1}
-                </span>
-              ))}
-              {boundary('start', loopBars.start, 'Loop start')}
-              {boundary('end', loopBars.end, 'Loop end')}
-            </div>
-          </div>
-          {groups
-            .filter((group) => group.tracks.length)
-            .map((group) => (
-              <Fragment key={group.label}>
-                <div className="lane-row track-group-row">
-                  <div className="lane-label track-group">
-                    <strong>{group.label}</strong>
-                    {group.label === 'Drums' && audio.drumKit}
+          {tracks.map((track) => {
+            const clips = lanes.get(track.id) ?? [];
+            const visible = clips.filter(inView);
+            return (
+              <Fragment key={track.id}>
+                <div className="lane-row">
+                  <div
+                    className="lane-label track-heading"
+                    style={{ '--track-color': trackColor(project, track) } as CSSProperties}
+                    data-active={activeTrack === track.id || undefined}
+                    data-open={settingsOpen === track.id || undefined}
+                    data-armed={(audio.armed(track.id) && !track.locked) || undefined}
+                  >
+                    <button
+                      type="button"
+                      className="track-name"
+                      title={`Edit ${track.name}`}
+                      aria-pressed={activeTrack === track.id}
+                      onClick={() => selectBar(track.id)}
+                    >
+                      {track.name}
+                      {track.locked && ' · Locked'}
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button track-settings-toggle"
+                      aria-expanded={settingsOpen === track.id}
+                      aria-controls={`settings-${track.id}`}
+                      aria-label={`Settings for ${track.name}`}
+                      title="Track settings"
+                      onClick={() =>
+                        setSettingsOpen(settingsOpen === track.id ? undefined : track.id)
+                      }
+                    >
+                      <Icon name="chevron" />
+                    </button>
+                    <div className="track-actions">
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label={`Arm automation recording for ${track.name}`}
+                        title="Arm recording"
+                        aria-pressed={audio.armed(track.id) && !track.locked}
+                        disabled={track.locked}
+                        onClick={() => {
+                          openAutomation(track.id);
+                          audio.toggleRecord(track);
+                        }}
+                      >
+                        <span className="record-dot" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-expanded={expanded.has(track.id)}
+                        aria-label={`Add automation for ${track.name}`}
+                        title="Show track automation"
+                        onClick={() => toggleAutomation(track.id)}
+                      >
+                        <svg
+                          className="curve-icon"
+                          viewBox="0 0 24 18"
+                          aria-hidden="true"
+                          data-writing={audio.armed(track.id) && !track.locked}
+                        >
+                          <path d="M5 12.8L10 6.2M13.8 5.6L18.4 10.4" />
+                          <circle cx="3.5" cy="14.5" r="2.2" />
+                          <circle cx="12" cy="4" r="2.2" />
+                          <circle cx="20" cy="12" r="2.2" />
+                        </svg>
+                      </button>
+                    </div>
+                    <div className="track-settings" id={`settings-${track.id}`}>
+                      <TrackSound track={track} edit={edit} />
+                      <TrackName key={track.name} track={track} edit={edit} />
+                      <select
+                        className="track-editor-select"
+                        aria-label={track.name + ' editor'}
+                        disabled={track.locked}
+                        value={trackEditor(track)}
+                        onChange={(event) => {
+                          if (
+                            edit({
+                              type: 'set-track-editor',
+                              trackId: track.id,
+                              editor: event.target.value as TrackEditor,
+                            })
+                          )
+                            select(undefined, track.id);
+                        }}
+                      >
+                        {Object.entries(EDITORS).map(([id, label]) => (
+                          <option key={id} value={id}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                      <TrackWorkflow track={track} edit={edit} />
+                      <TrackColor project={project} track={track} edit={edit} />
+                    </div>
                   </div>
-                  <div aria-hidden="true" />
-                </div>
-                {group.tracks.map((track) => {
-                  const clips = lanes.get(track.id) ?? [];
-                  const visible = clips.filter(inView);
-                  return (
-                    <Fragment key={track.id}>
-                      <div className="lane-row">
-                        <div className="lane-label track-heading">
-                          <TrackName track={track} edit={edit} />
-                          <div
-                            className="track-settings"
-                            id={`settings-${track.id}`}
-                            data-open={settingsOpen === track.id || undefined}
-                          >
-                            <TrackSound track={track} edit={edit} />
-                            <select
-                              className="track-editor-select"
-                              aria-label={track.name + ' editor'}
-                              disabled={track.locked}
-                              value={trackEditor(track)}
-                              onChange={(event) => {
-                                if (
-                                  edit({
-                                    type: 'set-track-editor',
-                                    trackId: track.id,
-                                    editor: event.target.value as TrackEditor,
-                                  })
-                                )
-                                  select(undefined, track.id);
-                              }}
-                            >
-                              {Object.entries(EDITORS).map(([id, label]) => (
-                                <option key={id} value={id}>
-                                  {label}
-                                </option>
-                              ))}
-                            </select>
-                            <TrackWorkflow track={track} edit={edit} />
-                          </div>
-                          <div className="track-actions">
+                  {track.workflow === 'pattern' ? (
+                    <div
+                      className="lane-clips pattern-lane"
+                      style={{ '--track-color': trackColor(project, track) } as CSSProperties}
+                    >
+                      <PatternLane
+                        project={project}
+                        track={track}
+                        columns={columns}
+                        width={barWidth}
+                        playhead={playhead}
+                        selected={activeTrack === track.id ? selectedBar : undefined}
+                        select={selectBar}
+                        edit={edit}
+                      />
+                    </div>
+                  ) : (
+                    <div
+                      className="lane-clips timeline-track"
+                      data-track-id={track.id}
+                      data-drop={dropTarget === track.id}
+                    >
+                      <div className="timeline-slots">
+                        {columns.map((column) => {
+                          const tick = column * bar;
+                          const empty = !visible.some(
+                            (clip) =>
+                              clip.startTick < tick + bar &&
+                              clip.startTick + clip.durationTicks > tick,
+                          );
+                          return empty && tick < project.durationTicks && !track.locked ? (
                             <button
                               type="button"
-                              aria-label={`Arm automation recording for ${track.name}`}
-                              title="Arm recording"
-                              aria-pressed={audio.armed(track.id) && !track.locked}
-                              disabled={track.locked}
-                              onClick={() => {
-                                openAutomation(track.id);
-                                audio.toggleRecord(track);
-                              }}
+                              key={tick}
+                              style={{ left: column * barWidth }}
+                              aria-label={`Add pattern on ${track.name} at bar ${tick / bar + 1}`}
+                              onClick={() => setSlot({ trackId: track.id, tick })}
                             >
-                              <span className="record-dot" aria-hidden="true" />
+                              +
                             </button>
-                            <button
-                              type="button"
-                              aria-expanded={expanded.has(track.id)}
-                              aria-label={`Add automation for ${track.name}`}
-                              title="Show track automation"
-                              onClick={() => toggleAutomation(track.id)}
-                            >
-                              <svg
-                                className="curve-icon"
-                                viewBox="0 0 24 18"
-                                aria-hidden="true"
-                                data-writing={audio.armed(track.id) && !track.locked}
-                              >
-                                <path d="M5 12.8L10 6.2M13.8 5.6L18.4 10.4" />
-                                <circle cx="3.5" cy="14.5" r="2.2" />
-                                <circle cx="12" cy="4" r="2.2" />
-                                <circle cx="20" cy="12" r="2.2" />
-                              </svg>
-                            </button>
-                            <button
-                              type="button"
-                              className="track-settings-toggle"
-                              aria-expanded={settingsOpen === track.id}
-                              aria-controls={`settings-${track.id}`}
-                              aria-label={`Settings for ${track.name}`}
-                              title="Track settings"
-                              onClick={() =>
-                                setSettingsOpen(settingsOpen === track.id ? undefined : track.id)
-                              }
-                            >
-                              <span aria-hidden="true">⋯</span>
-                            </button>
-                          </div>
-                        </div>
-                        {track.workflow === 'pattern' ? (
-                          <div className="lane-clips pattern-lane">
-                            <PatternLane
-                              project={project}
-                              track={track}
-                              columns={columns}
-                              width={barWidth}
-                              playhead={playhead}
-                              selected={bankPattern(track.id)}
-                              select={selectPattern}
-                              edit={edit}
-                            />
-                          </div>
-                        ) : (
-                          <div
-                            className="lane-clips timeline-track"
-                            data-track-id={track.id}
-                            data-drop={dropTarget === track.id}
-                          >
-                            <div className="timeline-slots">
-                              {columns.map((column) => {
-                                const tick = column * bar;
-                                const empty = !visible.some(
-                                  (clip) =>
-                                    clip.startTick < tick + bar &&
-                                    clip.startTick + clip.durationTicks > tick,
-                                );
-                                return empty && tick < project.durationTicks && !track.locked ? (
-                                  <button
-                                    type="button"
-                                    key={tick}
-                                    style={{ left: column * barWidth }}
-                                    aria-label={`Add pattern on ${track.name} at bar ${tick / bar + 1}`}
-                                    onClick={() => setSlot({ trackId: track.id, tick })}
-                                  >
-                                    +
-                                  </button>
-                                ) : null;
-                              })}
-                            </div>
-                            {layout(visible, 0, widthTicks).map(({ items }, index) => (
-                              <div className="lane-line" key={index}>
-                                {items.map(({ item, style }) => {
-                                  const pattern = project.patterns.find(
-                                    ({ id }) => id === item.patternId,
-                                  );
-                                  if (!pattern) return null;
-                                  const number = patternIndexes.get(pattern.id) ?? 1;
-                                  const readonly =
-                                    track.locked || pattern.notes.some(({ locked }) => locked);
-                                  const preview =
-                                    lengthPreview?.id === item.id
-                                      ? lengthPreview.length
-                                      : item.durationTicks;
-                                  const resizeAt = (event: PointerEvent<HTMLButtonElement>) => {
-                                    const left =
-                                      event.currentTarget
-                                        .closest('.timeline-track')
-                                        ?.getBoundingClientRect().left ?? 0;
-                                    const end = Math.round((event.clientX - left) / barWidth) * bar;
-                                    return Math.min(
-                                      project.durationTicks - item.startTick,
-                                      Math.max(
-                                        Math.min(bar, item.durationTicks),
-                                        end - item.startTick,
-                                      ),
-                                    );
-                                  };
-                                  return (
-                                    <div
-                                      key={item.id}
-                                      className="lane-clip-frame"
-                                      style={
-                                        {
-                                          ...style,
-                                          width: `${(preview / widthTicks) * 100}%`,
-                                          '--pattern-color': patternColor(number),
-                                        } as CSSProperties
-                                      }
-                                    >
-                                      <button
-                                        type="button"
-                                        className="lane-clip"
-                                        aria-pressed={clipId === item.id}
-                                        aria-label={`Select ${track.name} clip at ${barPosition(item.startTick, project.ppq)}`}
-                                        onClick={() => {
-                                          if (performance.now() - suppressClipClick.current > 400)
-                                            openNotes(item.id, track);
-                                        }}
-                                        onContextMenu={(event) => {
-                                          event.preventDefault();
-                                          cancelHold();
-                                          const bounds =
-                                            event.currentTarget.getBoundingClientRect();
-                                          showMenu(
-                                            item.id,
-                                            event.clientX || bounds.left,
-                                            event.clientY || bounds.bottom,
-                                          );
-                                        }}
-                                        onPointerDown={(event) => {
-                                          if (event.pointerType !== 'touch') return;
-                                          const { clientX: x, clientY: y } = event;
-                                          cancelHold();
-                                          hold.current = {
-                                            x,
-                                            y,
-                                            timer: window.setTimeout(() => {
-                                              suppressClipClick.current = performance.now();
-                                              showMenu(item.id, x, y);
-                                              hold.current = undefined;
-                                            }, 500),
-                                          };
-                                        }}
-                                        onPointerMove={(event) => {
-                                          if (
-                                            hold.current &&
-                                            Math.hypot(
-                                              event.clientX - hold.current.x,
-                                              event.clientY - hold.current.y,
-                                            ) > 6
-                                          )
-                                            cancelHold();
-                                        }}
-                                        onPointerUp={cancelHold}
-                                        onPointerCancel={cancelHold}
-                                        onKeyDown={(event) => {
-                                          if (
-                                            (event.shiftKey && event.key === 'F10') ||
-                                            event.key === 'ContextMenu'
-                                          ) {
-                                            event.preventDefault();
-                                            const bounds =
-                                              event.currentTarget.getBoundingClientRect();
-                                            showMenu(item.id, bounds.left, bounds.bottom);
-                                            return;
-                                          }
-                                          if (!event.altKey || readonly) return;
-                                          const direction =
-                                            event.key === 'ArrowLeft' || event.key === 'ArrowUp'
-                                              ? -1
-                                              : 1;
-                                          if (
-                                            event.key === 'ArrowLeft' ||
-                                            event.key === 'ArrowRight'
-                                          ) {
-                                            event.preventDefault();
-                                            moveClip(item, track, item.startTick + direction * bar);
-                                          } else if (
-                                            event.key === 'ArrowUp' ||
-                                            event.key === 'ArrowDown'
-                                          ) {
-                                            event.preventDefault();
-                                            const tracks = groups.flatMap((group) => group.tracks);
-                                            const index = tracks.findIndex(
-                                              (candidate) => candidate.id === track.id,
-                                            );
-                                            for (
-                                              let next = index + direction;
-                                              next >= 0 && next < tracks.length;
-                                              next += direction
-                                            ) {
-                                              if (
-                                                !tracks[next].locked &&
-                                                compatible(project, pattern, tracks[next])
-                                              ) {
-                                                moveClip(item, tracks[next], item.startTick);
-                                                break;
-                                              }
-                                            }
-                                          }
-                                        }}
-                                      >
-                                        <PatternArtwork
-                                          pattern={pattern}
-                                          clip={item}
-                                          number={number}
-                                        />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        disabled={readonly}
-                                        className="clip-touch-move"
-                                        aria-label={`Drag ${track.name} clip`}
-                                        onPointerDown={(event) => {
-                                          if (event.button !== 0) return;
-                                          const lane =
-                                            event.currentTarget.closest('.timeline-track');
-                                          if (!lane) return;
-                                          moveStart.current = {
-                                            x: event.clientX,
-                                            y: event.clientY,
-                                            offset:
-                                              event.clientX -
-                                              lane.getBoundingClientRect().left -
-                                              (item.startTick / bar) * barWidth,
-                                          };
-                                          event.currentTarget.setPointerCapture(event.pointerId);
-                                        }}
-                                        onPointerMove={(event) => {
-                                          if (
-                                            !moveStart.current ||
-                                            !event.currentTarget.hasPointerCapture(event.pointerId)
-                                          )
-                                            return;
-                                          const lane = document
-                                            .elementFromPoint(event.clientX, event.clientY)
-                                            ?.closest<HTMLElement>('.timeline-track');
-                                          setDropTarget(lane?.dataset.trackId);
-                                        }}
-                                        onPointerUp={(event) => {
-                                          const start = moveStart.current;
-                                          moveStart.current = undefined;
-                                          setDropTarget(undefined);
-                                          if (
-                                            !start ||
-                                            Math.hypot(
-                                              event.clientX - start.x,
-                                              event.clientY - start.y,
-                                            ) < 5
-                                          )
-                                            return;
-                                          const lane = document
-                                            .elementFromPoint(event.clientX, event.clientY)
-                                            ?.closest<HTMLElement>('.timeline-track');
-                                          const target = project.tracks.find(
-                                            (track) => track.id === lane?.dataset.trackId,
-                                          );
-                                          if (lane && target)
-                                            moveClip(
-                                              item,
-                                              target,
-                                              Math.floor(
-                                                (event.clientX -
-                                                  lane.getBoundingClientRect().left -
-                                                  start.offset) /
-                                                  barWidth +
-                                                  0.5,
-                                              ) * bar,
-                                            );
-                                          setDropTarget(undefined);
-                                        }}
-                                        onPointerCancel={() => {
-                                          moveStart.current = undefined;
-                                          setDropTarget(undefined);
-                                        }}
-                                      >
-                                        ⠿
-                                      </button>
-                                      <button
-                                        type="button"
-                                        disabled={readonly}
-                                        className="clip-resize"
-                                        draggable={false}
-                                        aria-label={`Resize ${track.name} clip at ${barPosition(item.startTick, project.ppq)}`}
-                                        onPointerDown={(event) =>
-                                          event.currentTarget.setPointerCapture(event.pointerId)
-                                        }
-                                        onPointerMove={(event) => {
-                                          if (
-                                            event.currentTarget.hasPointerCapture(event.pointerId)
-                                          )
-                                            setLengthPreview({
-                                              id: item.id,
-                                              length: resizeAt(event),
-                                            });
-                                        }}
-                                        onPointerUp={(event) => {
-                                          if (lengthPreview?.id === item.id)
-                                            resize(item, pattern, resizeAt(event));
-                                          setLengthPreview(undefined);
-                                        }}
-                                        onPointerCancel={() => setLengthPreview(undefined)}
-                                        onKeyDown={(event) => {
-                                          if (
-                                            event.key !== 'ArrowLeft' &&
-                                            event.key !== 'ArrowRight'
-                                          )
-                                            return;
-                                          event.preventDefault();
-                                          resize(
-                                            item,
-                                            pattern,
-                                            item.durationTicks +
-                                              (event.key === 'ArrowLeft' ? -bar : bar),
-                                          );
-                                        }}
-                                      >
-                                        ⋮
-                                      </button>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            ))}
-                            {visible.length > VISIBLE_CLIP_LIMIT && (
-                              <span className="lane-overflow">
-                                More clips overlap in this range.
-                              </span>
-                            )}
-                          </div>
-                        )}
+                          ) : null;
+                        })}
                       </div>
-                      {expanded.has(track.id) && (
-                        <div className="lane-row automation-lane">
-                          <div className="lane-label">{audio.automation(track)}</div>
-                          <div className="lane-clips">{curve(track)}</div>
+                      {layout(visible, 0, widthTicks).map(({ items }, index) => (
+                        <div className="lane-line" key={index}>
+                          {items.map(({ item, style }) => {
+                            const pattern = project.patterns.find(
+                              ({ id }) => id === item.patternId,
+                            );
+                            if (!pattern) return null;
+                            const number = patternIndexes.get(pattern.id) ?? 1;
+                            const readonly =
+                              track.locked || pattern.notes.some(({ locked }) => locked);
+                            const preview =
+                              lengthPreview?.id === item.id
+                                ? lengthPreview.length
+                                : item.durationTicks;
+                            const resizeAt = (event: PointerEvent<HTMLButtonElement>) => {
+                              const left =
+                                event.currentTarget
+                                  .closest('.timeline-track')
+                                  ?.getBoundingClientRect().left ?? 0;
+                              const end = Math.round((event.clientX - left) / barWidth) * bar;
+                              return Math.min(
+                                project.durationTicks - item.startTick,
+                                Math.max(Math.min(bar, item.durationTicks), end - item.startTick),
+                              );
+                            };
+                            return (
+                              <div
+                                key={item.id}
+                                className="lane-clip-frame"
+                                style={
+                                  {
+                                    ...style,
+                                    width: `${(preview / widthTicks) * 100}%`,
+                                    '--pattern-color': patternColor(project, track, number),
+                                  } as CSSProperties
+                                }
+                              >
+                                <button
+                                  type="button"
+                                  className="lane-clip"
+                                  aria-pressed={clipId === item.id}
+                                  aria-label={`Select ${track.name} clip at ${barPosition(item.startTick, project.ppq)}`}
+                                  onClick={() => {
+                                    if (performance.now() - suppressClipClick.current > 400)
+                                      openNotes(item.id, track);
+                                  }}
+                                  onContextMenu={(event) => {
+                                    event.preventDefault();
+                                    cancelHold();
+                                    const bounds = event.currentTarget.getBoundingClientRect();
+                                    showMenu(
+                                      item.id,
+                                      event.clientX || bounds.left,
+                                      event.clientY || bounds.bottom,
+                                    );
+                                  }}
+                                  onPointerDown={(event) => {
+                                    if (event.pointerType !== 'touch') return;
+                                    const { clientX: x, clientY: y } = event;
+                                    cancelHold();
+                                    hold.current = {
+                                      x,
+                                      y,
+                                      timer: window.setTimeout(() => {
+                                        suppressClipClick.current = performance.now();
+                                        showMenu(item.id, x, y);
+                                        hold.current = undefined;
+                                      }, 500),
+                                    };
+                                  }}
+                                  onPointerMove={(event) => {
+                                    if (
+                                      hold.current &&
+                                      Math.hypot(
+                                        event.clientX - hold.current.x,
+                                        event.clientY - hold.current.y,
+                                      ) > 6
+                                    )
+                                      cancelHold();
+                                  }}
+                                  onPointerUp={cancelHold}
+                                  onPointerCancel={cancelHold}
+                                  onKeyDown={(event) => {
+                                    if (
+                                      (event.shiftKey && event.key === 'F10') ||
+                                      event.key === 'ContextMenu'
+                                    ) {
+                                      event.preventDefault();
+                                      const bounds = event.currentTarget.getBoundingClientRect();
+                                      showMenu(item.id, bounds.left, bounds.bottom);
+                                      return;
+                                    }
+                                    if (!event.altKey || readonly) return;
+                                    const direction =
+                                      event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1;
+                                    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                                      event.preventDefault();
+                                      moveClip(item, track, item.startTick + direction * bar);
+                                    } else if (
+                                      event.key === 'ArrowUp' ||
+                                      event.key === 'ArrowDown'
+                                    ) {
+                                      event.preventDefault();
+                                      const index = tracks.findIndex(
+                                        (candidate) => candidate.id === track.id,
+                                      );
+                                      for (
+                                        let next = index + direction;
+                                        next >= 0 && next < tracks.length;
+                                        next += direction
+                                      ) {
+                                        if (
+                                          !tracks[next].locked &&
+                                          compatible(project, pattern, tracks[next])
+                                        ) {
+                                          moveClip(item, tracks[next], item.startTick);
+                                          break;
+                                        }
+                                      }
+                                    }
+                                  }}
+                                >
+                                  <PatternArtwork pattern={pattern} clip={item} number={number} />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={readonly}
+                                  className="clip-touch-move"
+                                  aria-label={`Drag ${track.name} clip`}
+                                  onPointerDown={(event) => {
+                                    if (event.button !== 0) return;
+                                    const lane = event.currentTarget.closest('.timeline-track');
+                                    if (!lane) return;
+                                    moveStart.current = {
+                                      x: event.clientX,
+                                      y: event.clientY,
+                                      offset:
+                                        event.clientX -
+                                        lane.getBoundingClientRect().left -
+                                        (item.startTick / bar) * barWidth,
+                                    };
+                                    event.currentTarget.setPointerCapture(event.pointerId);
+                                  }}
+                                  onPointerMove={(event) => {
+                                    if (
+                                      !moveStart.current ||
+                                      !event.currentTarget.hasPointerCapture(event.pointerId)
+                                    )
+                                      return;
+                                    const lane = document
+                                      .elementFromPoint(event.clientX, event.clientY)
+                                      ?.closest<HTMLElement>('.timeline-track');
+                                    setDropTarget(lane?.dataset.trackId);
+                                  }}
+                                  onPointerUp={(event) => {
+                                    const start = moveStart.current;
+                                    moveStart.current = undefined;
+                                    setDropTarget(undefined);
+                                    if (
+                                      !start ||
+                                      Math.hypot(event.clientX - start.x, event.clientY - start.y) <
+                                        5
+                                    )
+                                      return;
+                                    const lane = document
+                                      .elementFromPoint(event.clientX, event.clientY)
+                                      ?.closest<HTMLElement>('.timeline-track');
+                                    const target = project.tracks.find(
+                                      (track) => track.id === lane?.dataset.trackId,
+                                    );
+                                    if (lane && target)
+                                      moveClip(
+                                        item,
+                                        target,
+                                        Math.floor(
+                                          (event.clientX -
+                                            lane.getBoundingClientRect().left -
+                                            start.offset) /
+                                            barWidth +
+                                            0.5,
+                                        ) * bar,
+                                      );
+                                    setDropTarget(undefined);
+                                  }}
+                                  onPointerCancel={() => {
+                                    moveStart.current = undefined;
+                                    setDropTarget(undefined);
+                                  }}
+                                >
+                                  ⠿
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={readonly}
+                                  className="clip-resize"
+                                  draggable={false}
+                                  aria-label={`Resize ${track.name} clip at ${barPosition(item.startTick, project.ppq)}`}
+                                  onPointerDown={(event) =>
+                                    event.currentTarget.setPointerCapture(event.pointerId)
+                                  }
+                                  onPointerMove={(event) => {
+                                    if (event.currentTarget.hasPointerCapture(event.pointerId))
+                                      setLengthPreview({
+                                        id: item.id,
+                                        length: resizeAt(event),
+                                      });
+                                  }}
+                                  onPointerUp={(event) => {
+                                    if (lengthPreview?.id === item.id)
+                                      resize(item, pattern, resizeAt(event));
+                                    setLengthPreview(undefined);
+                                  }}
+                                  onPointerCancel={() => setLengthPreview(undefined)}
+                                  onKeyDown={(event) => {
+                                    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')
+                                      return;
+                                    event.preventDefault();
+                                    resize(
+                                      item,
+                                      pattern,
+                                      item.durationTicks + (event.key === 'ArrowLeft' ? -bar : bar),
+                                    );
+                                  }}
+                                >
+                                  ⋮
+                                </button>
+                              </div>
+                            );
+                          })}
                         </div>
+                      ))}
+                      {visible.length > VISIBLE_CLIP_LIMIT && (
+                        <span className="lane-overflow">More clips overlap in this range.</span>
                       )}
-                    </Fragment>
-                  );
-                })}
+                    </div>
+                  )}
+                </div>
+                {expanded.has(track.id) && (
+                  <div className="lane-row automation-lane">
+                    <div className="lane-label">{audio.automation(track)}</div>
+                    <div className="lane-clips">{curve(track)}</div>
+                  </div>
+                )}
               </Fragment>
-            ))}
+            );
+          })}
         </div>
       </div>
       {menu && picked && pickedTrack && (
@@ -1104,6 +1125,15 @@ function Timeline({
           </button>
         </div>
       )}
+      <TimelineOverview
+        region={region}
+        project={project}
+        bars={canvasBars}
+        barWidth={barWidth}
+        playhead={playhead}
+        songEnd={songEnd}
+        show={showBars}
+      />
       {slot && destination && (
         <form
           className="editor-form pattern-placement"
@@ -1150,8 +1180,9 @@ export function ArrangementEditor({
   loopBars,
   setLoopBars,
   playhead,
-  bankPattern,
-  selectPattern,
+  selectedBar,
+  selectBar,
+  activeTrack,
   project,
   clip,
   edit,
@@ -1166,14 +1197,15 @@ export function ArrangementEditor({
   openNotes: (clipId: string | undefined, track: ProjectTrack) => void;
 } & LoopControls) {
   return (
-    <div className="editor-stack">
+    <section className="arrangement-panel" aria-label="Arrangement">
       <Timeline
         audio={audio}
         loopBars={loopBars}
         setLoopBars={setLoopBars}
         playhead={playhead}
-        bankPattern={bankPattern}
-        selectPattern={selectPattern}
+        selectedBar={selectedBar}
+        selectBar={selectBar}
+        activeTrack={activeTrack}
         project={project}
         clipId={clip?.id}
         select={select}
@@ -1181,6 +1213,6 @@ export function ArrangementEditor({
         openNotes={openNotes}
       />
       {!project.tracks.length && <p>Add a track to start arranging.</p>}
-    </div>
+    </section>
   );
 }

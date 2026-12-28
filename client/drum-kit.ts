@@ -1,3 +1,5 @@
+import type { ProjectTrack } from '../shared/project.js';
+
 export type Kit = 'TR-808' | 'TR-909';
 export type Samples = ReadonlyMap<number, { buffer: AudioBuffer; level: number }>;
 
@@ -10,20 +12,21 @@ interface Voice {
 
 // One unpitched one-shot per instrument, at the original tuning. The first
 // note is the sequencer row and the others accept common General MIDI aliases.
+// The order is the order of the rows, with the most used sounds first.
 export const voices: Voice[] = [
   { id: 'BD', name: 'Kick', pitches: [36, 35], levels: { 'TR-808': 0.48, 'TR-909': 1.32 } },
-  { id: 'RS', name: 'Rim', pitches: [37], levels: { 'TR-808': 0.48, 'TR-909': 0.55 } },
   { id: 'SD', name: 'Snare', pitches: [38, 40], levels: { 'TR-808': 0.82, 'TR-909': 0.9 } },
   { id: 'CP', name: 'Clap', pitches: [39], levels: { 'TR-808': 0.64, 'TR-909': 0.92 } },
-  { id: 'LT', name: 'Low tom', pitches: [41, 43], levels: { 'TR-808': 0.43, 'TR-909': 0.95 } },
   {
     id: 'CH',
     name: 'Closed hi-hat',
     pitches: [42, 44],
     levels: { 'TR-808': 0.72, 'TR-909': 0.92 },
   },
-  { id: 'MT', name: 'Mid tom', pitches: [45, 47], levels: { 'TR-808': 0.46, 'TR-909': 0.94 } },
   { id: 'OH', name: 'Open hi-hat', pitches: [46], levels: { 'TR-808': 0.25, 'TR-909': 1.14 } },
+  { id: 'RS', name: 'Rim', pitches: [37], levels: { 'TR-808': 0.48, 'TR-909': 0.55 } },
+  { id: 'LT', name: 'Low tom', pitches: [41, 43], levels: { 'TR-808': 0.43, 'TR-909': 0.95 } },
+  { id: 'MT', name: 'Mid tom', pitches: [45, 47], levels: { 'TR-808': 0.46, 'TR-909': 0.94 } },
   { id: 'HT', name: 'High tom', pitches: [48, 50], levels: { 'TR-808': 0.44, 'TR-909': 0.92 } },
   { id: 'CY', name: 'Crash', pitches: [49, 57], levels: { 'TR-808': 0.34, 'TR-909': 1.62 } },
   { id: 'RD', name: 'Ride', pitches: [51, 53, 59], levels: { 'TR-909': 2.2 } },
@@ -73,6 +76,25 @@ for (const [pitch, name] of [
   [81, 'Open triangle'],
 ] as const)
   drumNames.set(pitch, name);
+/** The pitch that names a sound. Several pitches can play the same sound. */
+export const drumSound = (pitch: number) =>
+  voices.find(({ pitches }) => pitches.includes(pitch))?.pitches[0] ?? pitch;
+
+/** The drum machine of a drum track. Tracks from before each had its own use the TR-808. */
+export const trackKit = ({ presetId }: Pick<ProjectTrack, 'presetId'>): Kit =>
+  presetId === 'tr-909' ? 'TR-909' : 'TR-808';
+
+/** A row for each sound of the kit, and below them the other pitches that the notes use */
+export function drumRows(kit: Kit, notes: readonly { pitch: number }[]) {
+  const rows = new Map(
+    voices
+      .filter(({ levels }) => levels[kit] !== undefined)
+      .map(({ pitches, name }) => [pitches[0], name]),
+  );
+  for (const pitch of [...new Set(notes.map(({ pitch }) => pitch))].sort((a, b) => a - b))
+    if (!rows.has(pitch)) rows.set(pitch, drumNames.get(pitch) ?? `Note ${pitch}`);
+  return rows;
+}
 export const isHat = (pitch: number) => [42, 44, 46].includes(pitch);
 
 // Keep the samples out of the landing bundle and load each as a lazy Vite

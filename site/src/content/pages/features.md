@@ -21,7 +21,7 @@ Each track works in one of two ways, and one song can mix both.
 
 **Timeline** tracks hold clips of any length. Drag a clip to move it and pull its right edge to resize it. Editing a clip leaves its copies as they were.
 
-**Pattern** tracks have a bank of numbered patterns and one cell for each bar, like a drum machine. Change a pattern and it changes everywhere it plays.
+**Pattern** tracks have one cell for each bar. Write notes on an empty bar to make a pattern, and drag its edge to repeat it. Change a pattern and it changes everywhere it plays.
 
 ![Pattern banks for drums, bass and lead above an arrangement where each bar shows its pattern number](../../assets/studio/patterns.webp)
 

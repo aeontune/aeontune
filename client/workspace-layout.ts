@@ -1,4 +1,4 @@
-export const PANELS = ['mixer', 'editor'] as const;
+export const PANELS = ['editor', 'mixer'] as const;
 export type PanelId = (typeof PANELS)[number];
 export type Dock = 'bottom' | 'side';
 export interface PanelPlacement {
