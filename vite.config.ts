@@ -16,7 +16,10 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       react(),
-      { name: 'analytics', transformIndexHtml: () => analyticsTags(publicLanding) },
+      {
+        name: 'analytics',
+        transformIndexHtml: () => analyticsTags(publicLanding ? env.UMAMI_WEBSITE_ID : undefined),
+      },
     ],
     base: env.BASE_HREF || '/',
     server: { host: '0.0.0.0', port: 4200, strictPort: true },

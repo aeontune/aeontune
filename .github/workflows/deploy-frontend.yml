@@ -51,9 +51,15 @@ jobs:
           BASE_HREF: /
           PR_PREVIEW: 'false'
           PUBLIC_LANDING: 'true'
+          UMAMI_WEBSITE_ID: ${{ vars.UMAMI_WEBSITE_ID }}
           COMMIT_SHA: ${{ steps.target.outputs.sha }}
         run: |
           [[ "$API_URL" == https://api.aeontune.com ]]
+          if [[ -z "$UMAMI_WEBSITE_ID" ]]; then
+            echo "::warning::UMAMI_WEBSITE_ID is not set; building without analytics."
+          else
+            [[ "$UMAMI_WEBSITE_ID" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]]
+          fi
           npm run build:client
       - name: Write production build metadata
         if: steps.target.outputs.ready == 'true'
