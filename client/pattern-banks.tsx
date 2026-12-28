@@ -75,6 +75,33 @@ export function PatternBar({
       select(track.id, first + (count - 1) * bars);
   }
 
+  /** Buttons for the patterns that the song plays, or for those that it does not */
+  function reuse(label: string, used: boolean) {
+    const items = bank
+      .map(({ id }, index) => ({ id, number: index + 1 }))
+      .filter(({ id }) => cells.some((item) => item?.patternId === id) === used);
+    return (
+      items.length > 0 && (
+        <div className="pattern-reuse" role="group" aria-label={label}>
+          <small>{label}</small>
+          {items.map(({ id, number }) => (
+            <button
+              key={id}
+              type="button"
+              className="pattern-chip"
+              aria-label={`Use pattern ${number}`}
+              data-unused={!used || undefined}
+              style={{ '--pattern-color': patternColor(project, track, number) } as CSSProperties}
+              onClick={() => place(id)}
+            >
+              {number}
+            </button>
+          ))}
+        </div>
+      )
+    );
+  }
+
   return (
     <div className="pattern-bar" role="group" aria-label={`Bar ${column + 1} of ${track.name}`}>
       <PreviewButton on={previewing} disabled={!pattern} preview={preview} />
@@ -168,24 +195,11 @@ export function PatternBar({
           <small>Edits change all {uses} places</small>
         </>
       )}
-      {!pattern && bank.length > 0 && !track.locked && (
-        <div className="pattern-reuse" role="group" aria-label="Use a pattern again">
-          <small>Add notes, or use again</small>
-          {bank.map(({ id }, index) => (
-            <button
-              key={id}
-              type="button"
-              className="pattern-chip"
-              aria-label={`Use pattern ${index + 1}`}
-              style={
-                { '--pattern-color': patternColor(project, track, index + 1) } as CSSProperties
-              }
-              onClick={() => place(id)}
-            >
-              {index + 1}
-            </button>
-          ))}
-        </div>
+      {!pattern && !track.locked && (
+        <>
+          {reuse('Add notes, or use again', true)}
+          {reuse('Unused', false)}
+        </>
       )}
     </div>
   );

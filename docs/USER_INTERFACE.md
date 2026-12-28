@@ -86,7 +86,7 @@ Every track has a workflow. Choose it when adding the track, or change it at any
 
 In the pattern workflow, the timeline is the only place to choose a pattern. Each bar shows its notes, and the number of its pattern. Click a bar to open it in the note editor. On an empty bar, the first note makes a new pattern there. Drag the arrow at the right edge of the selected pattern to repeat it over the next bars, or use **−** and **+** in the note editor. Repeats replace what those bars had, and Undo brings it back.
 
-Every repeat is the same pattern, so an edit changes all of them. **Make unique** gives the selected bar a copy of its own. The dice button writes a drum bar or an acid line in the key of the project, and the bin clears the bar. An empty bar also lists the patterns of the track, so that you can use one again. The play button loops the pattern alone, also when its track is muted, and you can edit it while you listen.
+Every repeat is the same pattern, so an edit changes all of them. **Make unique** gives the selected bar a copy of its own. The dice button writes a drum bar or an acid line in the key of the project, and the bin clears the bar. An empty bar also lists the patterns of the track, so that you can use one again. Patterns that the song does not play stay in the list under **Unused**. The play button loops the pattern alone, also when its track is muted, and you can edit it while you listen.
 
 ## Turn a knob
 

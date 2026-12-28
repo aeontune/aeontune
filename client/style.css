@@ -621,6 +621,10 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   padding: 0 4px;
   border-color: var(--control);
 }
+.pattern-chip[data-unused] {
+  border-style: dashed;
+  border-color: var(--ink);
+}
 @media (max-width: 700px) {
   .editor-bar > select {
     width: auto;

@@ -4,7 +4,7 @@
 
 ### Added
 
-- Write notes on an empty bar to make a pattern there, and drag the edge of a pattern to repeat it. **Make unique** separates one bar from the others.
+- Write notes on an empty bar to make a pattern there, and drag the edge of a pattern to repeat it. **Make unique** separates one bar from the others. An empty bar lists the patterns of the track, with the unused ones apart.
 - See the notes of each pattern on the timeline.
 - Hear the pattern of a bar alone in a loop from the note editor, while you edit it.
 - See the whole song in small below the timeline. Drag the window on it to scroll and its edges to zoom, down to 8 pixels for each bar.
