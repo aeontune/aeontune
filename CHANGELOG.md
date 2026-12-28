@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.61 – 2026-12-28
+
+### Added
+
+- The TB-303 editor saves a bar as a `.seq` pattern file for a Behringer TD-3, and tells what the TD-3 plays differently. The file has not been tried on a real TD-3 yet.
+- [A study of Behringer hardware](docs/BEHRINGER.md) lists what patterns of the TD-3, RD-6, RD-8 and RD-9 hold, and how to synchronize with them.
+
 ## 0.1.60 – 2026-12-28
 
 ### Changed

@@ -4,10 +4,12 @@ import type { NoteChange } from '../shared/project-edits.js';
 import type { ProjectNote } from '../shared/project.js';
 import { isAccented, LineEditor, MAX_PITCH } from './acid-steps.js';
 import type { LineNote, LineStep } from './acid-steps.js';
+import { download } from './download.js';
 import { PITCH_NAMES, pitchName } from './editor-controls.js';
 import { Icon } from './icons.js';
 import { PAGE_STEPS, StepNumbers, StepPages, stepsOfPage, usePlayingStep } from './step-grid.js';
 import type { StepEditorProps } from './step-grid.js';
+import { td3File } from './td3-file.js';
 
 const FIRST_OCTAVE = 36;
 const HIGHEST_KEY = 120;
@@ -88,6 +90,7 @@ export function AcidEditor({
   const locked = track.locked || !!note?.locked;
   const fixed = track.locked || editor.isLocked(first);
   const empty = steps.every((step) => !line[step].note);
+  const td3 = useMemo(() => td3File(line, first, stepTicks), [line, first, stepTicks]);
   const pitches = steps.flatMap((step) => line[step].note?.pitch ?? []);
   const low = Math.min(...pitches);
   const range = Math.max(1, Math.max(...pitches) - low);
@@ -252,6 +255,22 @@ export function AcidEditor({
               apply(editor.paste(first, [])),
             )}
         </div>
+        <button
+          type="button"
+          className="accent-button"
+          title="Save this bar as a .seq file for a Behringer TD-3. Open it in SynthTribe to send it."
+          disabled={empty}
+          onClick={() =>
+            download(
+              `${track.name}-steps-${first + 1}-${first + steps.length}`,
+              '.seq',
+              new Blob([td3.bytes], { type: 'application/octet-stream' }),
+            )
+          }
+        >
+          <Icon name="download" /> TD-3
+        </button>
+        {!empty && td3.changes.length > 0 && <small>On a TD-3, {td3.changes.join(', ')}.</small>}
         <StepPages
           pages={pages}
           page={first / PAGE_STEPS}
