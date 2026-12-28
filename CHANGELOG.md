@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.50 – 2026-12-28
+
+### Added
+
+- Show the automation of a track as a curve on the timeline. Tap to add a point, drag to move it and double tap to remove it, or use the keyboard.
+
+### Changed
+
+- Recorded automation keeps only the points that its shape needs, so that they are easier to edit.
+
 ## 0.1.49 – 2026-12-28
 
 ### Added

@@ -2,7 +2,7 @@ import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from
 import type { ReactNode, Ref } from 'react';
 import type { CompiledArrangement, ProjectTrack } from '../shared/project.js';
 import { AUTOMATION_PARAMETERS, DEFAULT_MASTER_GAIN } from '../shared/project.js';
-import type { AutomationParameter } from '../shared/project.js';
+import type { AutomationParameter, AutomationPoint } from '../shared/project.js';
 import { automationValue, recordAutomation } from '../shared/automation.js';
 import type { LoopPlace } from '../shared/automation.js';
 import type { TrackMix } from '../shared/project-edits.js';
@@ -380,6 +380,8 @@ interface Gesture {
   end?: LoopPlace;
 }
 
+const NO_POINTS: readonly AutomationPoint[] = [];
+
 const laneKey = (track: ProjectTrack, parameter: AutomationParameter) => `${track.id}:${parameter}`;
 
 function toggled(set: ReadonlySet<string>, key: string, on: boolean) {
@@ -402,6 +404,13 @@ export interface TimelineAudio {
   armed: (trackId: string) => boolean;
   toggleRecord: (track: ProjectTrack) => void;
   automation: (track: ProjectTrack) => ReactNode;
+  /** The lane that the automation row of a track shows */
+  lane: (track: ProjectTrack) => {
+    parameter: AutomationParameter;
+    points: readonly AutomationPoint[];
+    base: number;
+    bypassed: boolean;
+  };
 }
 
 export function Playback({
@@ -863,7 +872,7 @@ export function Playback({
             ? playing
               ? 'Hold and turn the knob to record.'
               : 'Start playback to record.'
-            : `${points} points · Turn on Rec to record`}
+            : `${points} ${points === 1 ? 'point' : 'points'} · Turn on Rec to record`}
           {parameter !== 'velocity' &&
             track.presetId !== 'acid' &&
             track.filter?.enabled === false &&
@@ -946,6 +955,15 @@ export function Playback({
         toggleRecord: (track) =>
           setArmed((previous) => toggled(previous, track.id, !previous.has(track.id))),
         automation,
+        lane: (track) => {
+          const parameter = parameters.get(track.id) ?? 'cutoff';
+          return {
+            parameter,
+            points: track.automation?.[parameter] ?? NO_POINTS,
+            base: baseValue(track, parameter),
+            bypassed: bypassed.has(laneKey(track, parameter)),
+          };
+        },
       })}
     </div>
   );
