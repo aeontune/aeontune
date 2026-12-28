@@ -9,9 +9,14 @@
 - Hear the pattern of a bar alone in a loop from the note editor, while you edit it.
 - See the whole song in small below the timeline. Drag the window on it to scroll and its edges to zoom, down to 8 pixels for each bar.
 - Choose a color for each track. Its patterns, notes and mixer channel use it, and patterns differ by number and shade.
+- Click the name of a drum in the note editor to hear it.
+- Set the volume of each drum sound that a track uses with knobs under **Drum volumes** in the mixer.
 
 ### Changed
 
+- Choose the drum machine only on its track. The project kit is gone, and drum tracks that followed it use the TR-808.
+- The drum editor shows only the sounds of the drum machine, with kick, snare, clap and hi-hats first.
+- The timeline no longer has heading rows for drums and instruments.
 - Choose patterns by selecting bars on the timeline. The separate pattern list is gone, and the note editor now comes before the mixer.
 - Click the name of a track to open it. Rename it in its settings.
 - The app has a new look with square controls, clear boxes and one transport bar that stays in view, in the style of a modern DAW.

@@ -151,6 +151,16 @@ describe('pattern workflow', () => {
       );
   });
 
+  it('stores the volumes of drum sounds', () => {
+    const set = (levels: Record<string, number>) =>
+      edit(song, { type: 'set-drum-levels', trackId: 'drums', levels });
+    const quiet = set({ 36: 0.5, 42: 2 });
+    expect(quiet.tracks[0].drumLevels).toEqual({ 36: 0.5, 42: 2 });
+    expect(parseProjectJson(serializeProject(quiet))).toEqual(quiet);
+    const wrong: Record<string, number>[] = [{ 36: 2.1 }, { 36: -1 }, { 128: 1 }, { '036': 1 }];
+    for (const levels of wrong) expect(() => set(levels)).toThrow(/drum volume/);
+  });
+
   it('plays one pattern alone from the start', () => {
     const pattern = song.patterns.find(({ id }) => id === 'pattern-bass-3')!;
     const alone = patternSong(song, 'bass', pattern.id)!;

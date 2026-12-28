@@ -17,7 +17,6 @@ import { ProjectCards } from './project-cards.js';
 import { ProjectEditor } from './project-editor.js';
 import type { EditProject } from './editor-controls.js';
 import { editorId } from './editor-controls.js';
-import type { Kit } from './drum-kit.js';
 import { Playback } from './playback.js';
 import type { PlaybackControls } from './playback.js';
 import {
@@ -64,7 +63,10 @@ function newProject(brief: Brief) {
   }
   return {
     ...project,
-    tracks: [{ ...drums, name: 'Drum machine', editor: 'drums' as const }, ...instruments],
+    tracks: [
+      { ...drums, name: 'Drum machine', editor: 'drums' as const, presetId: 'tr-808' },
+      ...instruments,
+    ],
     clips: [...merged.values()]
       .map((item) => item.clip)
       .concat(project.clips.filter((clip) => !drumTracks.has(clip.trackId))),
@@ -125,7 +127,6 @@ export function Studio({
     end: Math.min(loopSelection.end, endBar),
   };
   const [playhead, setPlayhead] = useState(1);
-  const [kit, setKit] = useState<Kit>('TR-808');
   const playback = useRef<PlaybackControls>(null);
 
   useEffect(() => {
@@ -632,8 +633,6 @@ export function Studio({
         {project && song ? (
           <section className="studio-arrangement" aria-labelledby="project-heading">
             <Playback
-              selected={kit}
-              setSelected={setKit}
               key={`playback-${opened}`}
               controls={playback}
               loopBars={loopBars}

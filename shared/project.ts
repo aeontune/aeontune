@@ -72,6 +72,10 @@ export interface Clip {
   readonly transpose: number;
 }
 
+/** Gain of the sounds of a drum machine by MIDI pitch. A sound without one plays at 1. */
+export type DrumLevels = Readonly<Record<string, number>>;
+export const MAX_DRUM_LEVEL = 2;
+
 /** Tracks refer to a color of the studio by its number, from 0. */
 export const TRACK_COLOR_COUNT = 12;
 
@@ -85,6 +89,7 @@ export interface ProjectTrack {
   readonly workflow?: Workflow;
   readonly automation?: TrackAutomation;
   readonly filter?: TrackFilter;
+  readonly drumLevels?: DrumLevels;
   readonly effects?: readonly ChannelEffect[];
   /** Knobs of the TB-303 sound */
   readonly tb303?: Tb303Settings;
@@ -240,6 +245,16 @@ function validateEffects(value: unknown, entityId: (value: unknown) => string): 
   });
 }
 
+function validateDrumLevels(value: unknown): DrumLevels {
+  return Object.fromEntries(
+    Object.entries(record(value, 'drum volumes')).map(([pitch, level]) => {
+      if (String(int(Number(pitch), 0, 127, 'drum volume pitch')) !== pitch)
+        invalid('drum volume pitch');
+      return [pitch, number(level, 0, MAX_DRUM_LEVEL, 'drum volume')];
+    }),
+  );
+}
+
 function validateTb303(value: unknown): Tb303Settings {
   const panel = record(value, 'TB-303 settings');
   const knob = (name: string) => number(panel[name], 0, 1, `TB-303 ${name}`);
@@ -320,6 +335,9 @@ export function validateProject(value: unknown): Project {
       ...(Object.keys(automation).length ? { automation } : {}),
       ...(effects.length ? { effects } : {}),
       ...(track.tb303 === undefined ? {} : { tb303: validateTb303(track.tb303) }),
+      ...(track.drumLevels === undefined
+        ? {}
+        : { drumLevels: validateDrumLevels(track.drumLevels) }),
       ...(filter && {
         filter: {
           enabled: boolean(filter.enabled, 'filter enabled'),

@@ -1,6 +1,6 @@
 import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode, Ref } from 'react';
-import type { CompiledArrangement, Project, ProjectTrack } from '../shared/project.js';
+import type { CompiledArrangement, DrumLevels, Project, ProjectTrack } from '../shared/project.js';
 import { patternSong } from '../shared/pattern-workflow.js';
 import {
   AUTOMATION_PARAMETERS,
@@ -12,7 +12,7 @@ import { automationValue, recordAutomation } from '../shared/automation.js';
 import type { LoopPlace } from '../shared/automation.js';
 import type { TrackMix } from '../shared/project-edits.js';
 import type { EditProject } from './editor-controls.js';
-import { decodeKit } from './drum-kit.js';
+import { decodeKit, drumSound, trackKit } from './drum-kit.js';
 import type { Kit, Samples } from './drum-kit.js';
 import { defaultArpeggio } from '../shared/articulation.js';
 import type { Arpeggio } from '../shared/articulation.js';
@@ -29,6 +29,7 @@ import { CommitSlider } from './commit-slider.js';
 import { Knob } from './knob.js';
 import { BackToAutomation, hasFilterLanes, TAKE_OVER_HINT } from './automation-lanes.js';
 import type { Lanes } from './automation-lanes.js';
+import { DrumLevelControls } from './drum-levels.js';
 import { FilterControls } from './filter-controls.js';
 import { EffectControls } from './effect-controls.js';
 import { formatDecibels, LevelMeter } from './level-meter.js';
@@ -39,16 +40,16 @@ export interface PlaybackControls {
 
 function initialChannel(track: ProjectTrack): Channel {
   const { muted, solo, gain, pan, role, presetId } = track;
-  const kit = presetId === 'tr-808' ? 'TR-808' : presetId === 'tr-909' ? 'TR-909' : undefined;
   return {
     muted,
     solo,
     gain,
     pan,
     preset: defaultPreset(role, presetId),
-    kit,
+    kit: track.channel === 9 ? trackKit(track) : undefined,
     automation: track.automation,
     filter: track.filter,
+    drumLevels: track.drumLevels,
     effects: track.effects,
     acid: track.tb303,
   };
@@ -186,6 +187,7 @@ function ArpeggioControls({
 }
 
 function Mixer({
+  project,
   tracks,
   colorOf,
   channels,
@@ -196,11 +198,13 @@ function Mixer({
   commitMaster,
   commitTb303,
   commitFilter,
+  commitDrumLevels,
   lanes,
   edit,
   peak,
   metering,
 }: {
+  project: Project;
   tracks: readonly ProjectTrack[];
   colorOf: (track: ProjectTrack) => string;
   channels: Channel[];
@@ -211,6 +215,7 @@ function Mixer({
   commitMaster: (value: number) => void;
   commitTb303: (index: number, settings: Tb303Settings) => void;
   commitFilter: (index: number, filter: TrackFilter) => void;
+  commitDrumLevels: (index: number, levels: DrumLevels) => void;
   lanes: Lanes;
   edit: EditProject;
   peak: (track: number | 'master') => number;
@@ -290,6 +295,15 @@ function Mixer({
                 preview={(filter) => change(index, { filter })}
                 change={(filter) => commitFilter(index, filter)}
               />
+              {track.channel === 9 && (
+                <DrumLevelControls
+                  project={project}
+                  track={track}
+                  levels={channel.drumLevels}
+                  preview={(drumLevels) => change(index, { drumLevels })}
+                  change={(levels) => commitDrumLevels(index, levels)}
+                />
+              )}
               <button
                 type="button"
                 className="mixer-effects"
@@ -418,7 +432,6 @@ export interface TimelineAudio {
   preview: (pattern: PatternPlace | undefined) => void;
   previewing: boolean;
   audition: (track: ProjectTrack, pitch: number) => void;
-  drumKit: ReactNode;
   mixer: ReactNode;
   armed: (trackId: string) => boolean;
   toggleRecord: (track: ProjectTrack) => void;
@@ -433,8 +446,6 @@ export interface TimelineAudio {
 }
 
 export function Playback({
-  selected,
-  setSelected,
   song: arrangement,
   project,
   masterGain = DEFAULT_MASTER_GAIN,
@@ -447,8 +458,6 @@ export function Playback({
   keyName,
   children,
 }: {
-  selected: Kit;
-  setSelected: (kit: Kit) => void;
   song: CompiledArrangement;
   project: Project;
   masterGain?: number;
@@ -511,7 +520,6 @@ export function Playback({
       }),
     [tracks, overrides, touched, bypassed],
   );
-  const samples = banks.get(selected);
   const mix: Mix = useMemo(
     () => ({
       // A pattern is heard on its own: without lanes, which belong to places in the song, and
@@ -520,10 +528,9 @@ export function Playback({
         ? channels.map((channel) => ({ ...channel, muted: false, solo: false, automation: {} }))
         : channels,
       master,
-      samples: samples ?? new Map(),
       kits: banks,
     }),
-    [channels, preview, master, samples, banks],
+    [channels, preview, master, banks],
   );
 
   function playedRange(repeat: boolean, alone: boolean, played: CompiledArrangement) {
@@ -629,7 +636,7 @@ export function Playback({
         clock,
         played,
         { start, end, loop: repeat },
-        { ...mix, samples: loaded.get(selected) ?? mix.samples, kits: loaded },
+        { ...mix, kits: loaded },
         (tick) => {
           setPosition(Math.floor(tick / song.ppq) * song.ppq);
           if (!pattern) playhead(Math.floor(tick / bar) + 1);
@@ -675,6 +682,26 @@ export function Playback({
       if (request !== generation.current || clock.state !== 'running') return;
       const channel = channels[tracks.findIndex((item) => item.id === track.id)];
       if (!channel || master === 0 || auditionSources.current.size >= 24) return;
+      if (channel.kit) {
+        const samples = banks.get(channel.kit) ?? (await decodeKit(channel.kit, clock));
+        if (!banks.has(channel.kit))
+          setBanks((previous) => new Map(previous).set(channel.kit!, samples));
+        const sample = samples.get(pitch);
+        if (request !== generation.current || !sample) return;
+        const source = clock.createBufferSource();
+        const level = clock.createGain();
+        source.buffer = sample.buffer;
+        const volume = channel.drumLevels?.[drumSound(pitch)] ?? 1;
+        level.gain.value = sample.level * volume * master * 0.75;
+        source.connect(level).connect(clock.destination);
+        auditionSources.current.add(source);
+        source.onended = () => {
+          auditionSources.current.delete(source);
+          level.disconnect();
+        };
+        source.start();
+        return;
+      }
       if (channel.preset === 'acid') await loadTb303(clock);
       if (request !== generation.current) return;
       const when = clock.currentTime;
@@ -753,6 +780,12 @@ export function Playback({
     drop(track, ['filter']);
   }
 
+  function commitDrumLevels(index: number, levels: DrumLevels) {
+    const track = tracks[index];
+    edit({ type: 'set-drum-levels', trackId: track.id, levels });
+    drop(track, ['drumLevels']);
+  }
+
   /** The filter that a recording switches on so that its lane is heard */
   function recordingFilter(track: ProjectTrack, parameter: AutomationParameter) {
     if (parameter === 'velocity' || track.presetId === 'acid' || track.filter?.enabled)
@@ -763,27 +796,6 @@ export function Playback({
   function commitMaster(gain: number) {
     edit({ type: 'set-master-gain', gain });
     setMaster(undefined);
-  }
-
-  async function selectKit(kit: Kit) {
-    if (loading || selected === kit) return;
-    setError('');
-    if (!transport.current) {
-      setSelected(kit);
-      return;
-    }
-    const request = generation.current;
-    try {
-      setLoading(true);
-      const decoded = banks.get(kit) ?? (await decodeKit(kit, audio()));
-      if (request !== generation.current) return;
-      setBanks(new Map(banks).set(kit, decoded));
-      setSelected(kit);
-    } catch {
-      if (request === generation.current) setError('Could not load ' + kit + '. Try again.');
-    } finally {
-      if (request === generation.current) setLoading(false);
-    }
   }
 
   // Lanes follow the song, so they neither move nor record while a pattern plays alone.
@@ -1050,21 +1062,9 @@ export function Playback({
           else void play(true, pattern);
         },
         previewing: !!preview && active,
-        drumKit: (
-          <label className="project-drum-kit">
-            <span>Project kit</span>
-            <select
-              value={selected}
-              disabled={loading}
-              onChange={(event) => void selectKit(event.target.value as Kit)}
-            >
-              <option>TR-808</option>
-              <option>TR-909</option>
-            </select>
-          </label>
-        ),
         mixer: (
           <Mixer
+            project={project}
             tracks={tracks}
             colorOf={(track) => trackColor(project, track)}
             channels={channels}
@@ -1075,6 +1075,7 @@ export function Playback({
             commitMaster={commitMaster}
             commitTb303={commitTb303}
             commitFilter={commitFilter}
+            commitDrumLevels={commitDrumLevels}
             lanes={lanes}
             edit={edit}
             peak={(track) => transport.current?.peak(track) ?? 0}

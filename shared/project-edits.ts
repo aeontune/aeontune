@@ -6,6 +6,7 @@ import type {
   TrackAutomation,
   Workflow,
   TrackEditor,
+  DrumLevels,
   TrackFilter,
   ProjectSection,
   Clip,
@@ -57,6 +58,7 @@ export type ProjectChange =
       filter?: TrackFilter;
     }
   | { type: 'set-track-filter'; trackId: string; filter: TrackFilter }
+  | { type: 'set-drum-levels'; trackId: string; levels: DrumLevels }
   | { type: 'set-track-effects'; trackId: string; effects: readonly ChannelEffect[] }
   | { type: 'set-track-tb303'; trackId: string; tb303: Tb303Settings }
   | { type: 'set-track-mix'; trackId: string; mix: Partial<TrackMix> }
@@ -404,6 +406,7 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
     case 'set-track-sound':
     case 'set-track-automation':
     case 'set-track-filter':
+    case 'set-drum-levels':
     case 'set-track-workflow':
     case 'set-track-color':
     case 'set-track-tb303':
@@ -416,13 +419,15 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
             ? { automation: edit.automation, ...(edit.filter && { filter: edit.filter }) }
             : edit.type === 'set-track-filter'
               ? { filter: edit.filter }
-              : edit.type === 'set-track-workflow'
-                ? { workflow: edit.workflow }
-                : edit.type === 'set-track-color'
-                  ? { color: edit.color }
-                  : edit.type === 'set-track-tb303'
-                    ? { tb303: edit.tb303 }
-                    : { effects: edit.effects };
+              : edit.type === 'set-drum-levels'
+                ? { drumLevels: edit.levels }
+                : edit.type === 'set-track-workflow'
+                  ? { workflow: edit.workflow }
+                  : edit.type === 'set-track-color'
+                    ? { color: edit.color }
+                    : edit.type === 'set-track-tb303'
+                      ? { tb303: edit.tb303 }
+                      : { effects: edit.effects };
       return validateProject({
         ...revised,
         tracks: source.tracks.map((track) =>

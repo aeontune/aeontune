@@ -659,8 +659,7 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   overflow-wrap: anywhere;
   font-size: 14px;
 }
-.track-title,
-.track-group {
+.track-title {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -668,28 +667,10 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   padding-block: 3px;
   background: var(--ruler);
 }
-.track-group-row {
-  background: var(--ruler);
-}
-.track-group {
-  white-space: nowrap;
-  color: var(--quiet);
-  font-size: 13px;
-}
-.track-title strong,
-.track-group strong {
+.track-title strong {
   font: 500 11px/1 var(--body);
   letter-spacing: 0.14em;
   text-transform: uppercase;
-}
-.project-drum-kit {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  white-space: nowrap;
-}
-.project-drum-kit select {
-  width: 98px;
 }
 .add-track-button {
   border-color: var(--lavender);
@@ -997,18 +978,6 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   }
   .track-actions button {
     flex: 1 1 0;
-  }
-  .project-drum-kit select {
-    width: 86px;
-    padding: 0 16px 0 6px;
-    background-position:
-      right 8px center,
-      right 3px center,
-      0 0;
-  }
-  .project-drum-kit span {
-    position: absolute;
-    clip-path: inset(50%);
   }
 }
 .clip-context-menu {
@@ -1892,11 +1861,10 @@ a {
   font-size: 12px;
   white-space: nowrap;
 }
-.roll-keys > span {
-  display: block;
-  overflow: hidden;
-  line-height: calc(var(--row-size) - 3px);
-  text-overflow: ellipsis;
+.roll-keys .drum-key {
+  justify-content: start;
+  background: var(--surface);
+  color: var(--ink);
 }
 .roll-keys .piano-key {
   justify-content: start;

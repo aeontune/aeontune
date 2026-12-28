@@ -1,3 +1,4 @@
+import { trackKit } from './drum-kit.js';
 import { useEffect, useRef } from 'react';
 import type { FormEvent } from 'react';
 import type { Project, ProjectTrack, TrackEditor, Workflow } from '../shared/project.js';
@@ -107,11 +108,7 @@ export function TrackSound({ track, edit }: { track: ProjectTrack; edit: EditPro
       disabled={track.locked}
       value={
         track.channel === 9
-          ? track.presetId === 'tr-909'
-            ? 'tr-909'
-            : track.presetId === 'tr-808'
-              ? 'tr-808'
-              : 'kit'
+          ? trackKit(track).toLowerCase()
           : defaultPreset(track.role, track.presetId)
       }
       onChange={(event) =>
@@ -124,7 +121,6 @@ export function TrackSound({ track, edit }: { track: ProjectTrack; edit: EditPro
     >
       {track.channel === 9 ? (
         <>
-          <option value="kit">Project kit</option>
           <option value="tr-808">TR-808</option>
           <option value="tr-909">TR-909</option>
         </>
