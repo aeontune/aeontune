@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.50 – 2026-12-28
+
+### Added
+
+- Count page views on the production site with Umami. Previews and local builds load no analytics, and query strings are left out.
+
 ## 0.1.49 – 2026-12-28
 
 ### Added
