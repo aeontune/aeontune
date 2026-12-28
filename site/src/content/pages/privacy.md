@@ -10,7 +10,7 @@ Jussi Kinnula, Helsinki, Finland, runs AeonTune and is the controller of this da
 
 ## When you read the site
 
-[Umami](https://umami.is/privacy) counts page views on www.aeontune.com. It receives the page address without its query string, the page title, the page you came from, your browser language and your screen size. As with any web request, it also receives your IP address and browser details. It sets no cookies. The purpose is to see which pages are used, based on our legitimate interest in improving the site.
+[Umami](https://umami.is/privacy) counts page views on aeontune.com. It receives the page address without its query string, the page title, the page you came from, your browser language and your screen size. As with any web request, it also receives your IP address and browser details. It sets no cookies. The purpose is to see which pages are used, based on our legitimate interest in improving the site.
 
 GitHub Pages hosts the site and processes IP addresses in its server logs. See the [GitHub privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 
@@ -31,7 +31,7 @@ The account database and API run at [Render](https://render.com/privacy) in Fran
 
 ## Your projects
 
-Projects and layout settings are saved in your browser and are not uploaded. Anyone who can use your browser profile may be able to open them. Clearing the browser data deletes them.
+Projects and layout settings are saved in your browser and are not uploaded. The browser also remembers that you have signed in, so that the menu can show it. Signing out removes that. Anyone who can use your browser profile may be able to open them. Clearing the browser data deletes them.
 
 AI features are not available. This page will be updated before any project data is sent to an AI provider.
 

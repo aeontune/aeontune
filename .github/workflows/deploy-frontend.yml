@@ -96,7 +96,7 @@ jobs:
         env:
           MAIN_SHA: ${{ needs.build.outputs.sha }}
         run: |
-          base=https://www.aeontune.com
+          base=https://aeontune.com
           meta="$RUNNER_TEMP/aeontune-pages-meta.json"
           for attempt in {1..12}; do
             if curl -fsS --max-time 10 "$base/build-meta.json?commit=$MAIN_SHA" -o "$meta" &&

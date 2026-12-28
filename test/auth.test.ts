@@ -117,7 +117,7 @@ describe('reviewed preview sign-in', () => {
     const availability = await fetch(base + '/api/v1/session', { headers: { Origin: FRONTEND } });
     expect(availability.headers.get('access-control-allow-credentials')).toBe('true');
     const production = await fetch(base + '/api/v1/session', {
-      headers: { Origin: 'https://www.aeontune.com' },
+      headers: { Origin: 'https://aeontune.com' },
     });
     expect(production.headers.has('access-control-allow-origin')).toBe(false);
     expect(await availability.json()).toMatchObject({
@@ -143,7 +143,7 @@ describe('production sign-in', () => {
     const store = mockStore();
     const saved = vi.spyOn(store, 'saveSession');
     const { begin, callback, base } = await start(store, undefined, {
-      frontendOrigin: 'https://www.aeontune.com',
+      frontendOrigin: 'https://aeontune.com',
       callbackUrl: 'https://api.aeontune.com/auth/google/callback',
     });
     const availability = await fetch(base + '/api/v1/session');
@@ -151,7 +151,7 @@ describe('production sign-in', () => {
     const login = await begin();
     const response = await callback(login.cookie, login.state);
     expect(response.status).toBe(303);
-    expect(response.headers.get('location')).toBe('https://www.aeontune.com/app/');
+    expect(response.headers.get('location')).toBe('https://aeontune.com/app/');
     expect(saved).toHaveBeenCalledWith(expect.any(String), identity, expect.any(Number));
   });
 });

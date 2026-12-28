@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { accountRequest } from './account.js';
+import { accountRequest } from './api.js';
 import { SESSION_SLOW_MS, SESSION_TIMEOUT_MS, startSessionCheck } from './session-check.js';
 
-vi.mock('./account.js', () => ({ accountRequest: vi.fn() }));
+vi.mock('./api.js', () => ({ accountRequest: vi.fn() }));
 
 const request = vi.mocked(accountRequest);
 const previewPath = '/pr-76/';
