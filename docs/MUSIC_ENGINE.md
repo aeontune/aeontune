@@ -15,4 +15,4 @@ Style defaults (not limits): progressive house 118–126 BPM, melodic house/tech
 
 Core functions: chord spelling and voicing, transpose, quantize, swing, humanize, arpeggiate, motif variation, pattern duplication, clip flattening, deterministic drum generation and MIDI validation. Humanization never violates clip limits or makes duration nonpositive. Respect user-entered and locked notes.
 
-Quality evaluation is a listening task as well as a test task: owner supplies reference descriptions and rates rhythmic coherence, harmonic coherence, variation, arrangement arc and usefulness in a DAW. Compare multiple seeds and save approved test fixtures.
+Quality evaluation is a listening task as well as a test task: owner supplies reference descriptions and rates rhythmic coherence, harmonic coherence, variation, arrangement arc and usefulness in a DAW. Compare multiple seeds and save approved test fixtures. Use the [listening review](LISTENING.md) for reference briefs, the rubric and known generator limits.

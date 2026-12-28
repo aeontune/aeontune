@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.42 – 2026-12-28
+
+### Added
+
+- Create reference MIDI and .aeon files for DAW acceptance and listening reviews with `npm run reference:midi`. CI checks the exported notes and metadata with an independent MIDI parser.
+
 ## 0.1.41 – 2026-12-28
 
 ### Changed

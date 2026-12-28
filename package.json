@@ -1,6 +1,6 @@
 {
   "name": "aeontune",
-  "version": "0.1.41",
+  "version": "0.1.42",
   "private": true,
   "type": "module",
   "engines": {
@@ -15,6 +15,7 @@
     "build:client": "vite build",
     "build:server": "tsc -p tsconfig.server.json",
     "start": "node dist-server/server/index.js",
+    "reference:midi": "tsx tools/write-reference-midi.ts",
     "auth:db": "node tools/auth-database.mjs",
     "start:app": "npm run build && node dist-server/server/index.js --serve-frontend",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
@@ -47,6 +48,7 @@
     "eslint": "9.39.5",
     "fake-indexeddb": "6.2.9",
     "globals": "17.14.0",
+    "midi-file": "1.2.4",
     "prettier": "3.10.1",
     "tsx": "^4.20.6",
     "typescript": "6.0.3",
