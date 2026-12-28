@@ -1,14 +1,13 @@
 import { useRef, useState } from 'react';
 import { ArrangementEditor } from './arrangement-editor.js';
 import { trackEditor } from './track-controls.js';
-import { PatternArranger } from './pattern-arranger.js';
+import { PatternBanks } from './pattern-banks.js';
 import { ChordEditor } from './chord-editor.js';
 import type { EditProject } from './editor-controls.js';
 import { DrumSequencer, MonoSequencer, PianoRoll } from './note-editors.js';
 import { StudioWorkspace } from './studio-workspace.js';
 import type { TimelineAudio } from './playback.js';
 import { patternBank } from '../shared/pattern-workflow.js';
-import { WORKFLOWS } from '../shared/project.js';
 import type { Pattern, Project, ProjectTrack } from '../shared/project.js';
 
 export function ProjectEditor({
@@ -38,15 +37,14 @@ export function ProjectEditor({
   const [clipId, setClipId] = useState<string>();
   // The chosen pattern of each track in the pattern workflow
   const [choices, setChoices] = useState(new Map<string, string>());
-  const workflow = project.workflow ?? 'timeline';
-  const patterns = workflow === 'pattern';
   const selectedClip = project.clips.find(({ id }) => id === clipId);
-  const track = patterns
-    ? (project.tracks.find(({ id }) => id === trackId) ?? project.tracks[0])
-    : project.tracks.find(({ id }) => id === (selectedClip?.trackId ?? trackId));
+  const track =
+    project.tracks.find(({ id }) => id === (selectedClip?.trackId ?? trackId)) ??
+    project.tracks.find(({ workflow }) => workflow === 'pattern');
+  const patterns = track?.workflow === 'pattern';
   const clip = patterns ? undefined : selectedClip;
   const pattern = patterns
-    ? track && chosen(track.id)
+    ? chosen(track.id)
     : project.patterns.find(({ id }) => id === clip?.patternId);
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -85,49 +83,30 @@ export function ProjectEditor({
         <button type="button" disabled={!redo} onClick={redo}>
           Redo
         </button>
-        <fieldset className="workflow-switch">
-          <legend>Workflow</legend>
-          {WORKFLOWS.map((value) => (
-            <label key={value}>
-              <input
-                type="radio"
-                name="workflow"
-                checked={workflow === value}
-                onChange={() => edit({ type: 'set-workflow', workflow: value })}
-              />
-              {value === 'pattern' ? 'Patterns' : 'Timeline'}
-            </label>
-          ))}
-        </fieldset>
       </div>
       <StudioWorkspace
         timeline={
           <>
-            {patterns ? (
-              <PatternArranger
-                audio={audio}
-                project={project}
-                loopBars={loopBars}
-                setLoopBars={setLoopBars}
-                playhead={playhead}
-                track={track}
-                selected={chosen}
-                select={choose}
-                edit={edit}
-              />
-            ) : (
-              <ArrangementEditor
-                audio={audio}
-                project={project}
-                loopBars={loopBars}
-                setLoopBars={setLoopBars}
-                playhead={playhead}
-                clip={clip}
-                edit={edit}
-                select={select}
-                openNotes={openNotes}
-              />
-            )}
+            <PatternBanks
+              project={project}
+              track={track}
+              selected={chosen}
+              select={choose}
+              edit={edit}
+            />
+            <ArrangementEditor
+              audio={audio}
+              project={project}
+              loopBars={loopBars}
+              setLoopBars={setLoopBars}
+              playhead={playhead}
+              bankPattern={chosen}
+              selectPattern={choose}
+              clip={clip}
+              edit={edit}
+              select={select}
+              openNotes={openNotes}
+            />
             <p className="editor-status" role="status">
               {status}
             </p>

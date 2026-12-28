@@ -490,7 +490,13 @@ export function composeRandomAcid(
   place('bass', 'mono');
   place('lead', 'mono');
 
-  const base = { kind: 'midi', muted: false, solo: false, locked: false } as const;
+  const base = {
+    workflow: 'pattern',
+    kind: 'midi',
+    muted: false,
+    solo: false,
+    locked: false,
+  } as const;
   // The base frequencies include the opening that Monolith's envelope adds to an unaccented note.
   const synth = (id: 'bass' | 'lead', hz: number, resonance: number) => {
     const cutoff = cutoffLane(song.cut[id], hz);
@@ -506,7 +512,6 @@ export function composeRandomAcid(
     projectId,
     title,
     revisionId: 0,
-    workflow: 'pattern',
     ppq: PPQ,
     durationTicks: song.total * BAR,
     tempoMap: [{ startTick: 0, bpm }],

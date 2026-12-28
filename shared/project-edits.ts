@@ -52,7 +52,7 @@ export type ProjectChange =
   | { type: 'set-track-filter'; trackId: string; filter: TrackFilter }
   | { type: 'set-track-effects'; trackId: string; effects: readonly ChannelEffect[] }
   | { type: 'set-track-mix'; trackId: string; mix: Partial<TrackMix> }
-  | { type: 'set-workflow'; workflow: Workflow }
+  | { type: 'set-track-workflow'; trackId: string; workflow: Workflow }
   | { type: 'add-pattern'; pattern: Pattern }
   | { type: 'delete-pattern'; patternId: string }
   | { type: 'place-pattern'; trackId: string; startTick: number; patternId: string | null }
@@ -379,6 +379,7 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
     case 'set-track-sound':
     case 'set-track-automation':
     case 'set-track-filter':
+    case 'set-track-workflow':
     case 'set-track-effects': {
       requireEditableTrack(source, edit.trackId);
       const patch =
@@ -388,7 +389,9 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
             ? { automation: edit.automation }
             : edit.type === 'set-track-filter'
               ? { filter: edit.filter }
-              : { effects: edit.effects };
+              : edit.type === 'set-track-workflow'
+                ? { workflow: edit.workflow }
+                : { effects: edit.effects };
       return validateProject({
         ...revised,
         tracks: source.tracks.map((track) =>
@@ -414,8 +417,6 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
         ),
       });
     }
-    case 'set-workflow':
-      return validateProject({ ...revised, workflow: edit.workflow });
     case 'add-pattern':
       if (edit.pattern.trackId === undefined) throw new Error('A new pattern needs a track');
       requireEditableTrack(source, edit.pattern.trackId);

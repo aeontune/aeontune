@@ -4,13 +4,13 @@
 
 ### Added
 
-- Choose a pattern or timeline workflow for a project and switch between them without changing the music.
+- Choose a pattern or timeline workflow for each track and switch between them without changing the music.
 - Write numbered patterns for each track and choose which one each bar plays. Edits apply everywhere a pattern plays.
 - Add a random drum bar or acid line in the key of the project to a pattern bank.
 
 ### Changed
 
-- Random Acid projects open in the pattern workflow and keep every generated pattern in the banks.
+- Random Acid tracks use the pattern workflow and keep every generated pattern in the banks.
 
 ### Fixed
 

@@ -69,14 +69,14 @@ Desktop-first DAW-like workspace; tablet editing and mobile audition/prompting a
 
 Use hash routing or a single workspace path compatible with static Pages. Avoid exposing provider secrets. Include keyboard navigation, accessible labels, high-contrast selection states and controls outside canvas.
 
-## Choose a workflow
+## Choose a workflow for each track
 
-New projects ask for a workflow, and the **Workflow** switch in the studio changes it at any time. Switching keeps the music and is an Undo step.
+Every track has a workflow. Choose it when adding the track, or change it next to the track name at any time. One song can mix both. Switching keeps the music and is an Undo step.
 
-- **Patterns** gives every track a bank of numbered patterns and a song order with one cell for each bar. Editing a pattern changes it everywhere it plays. Random Acid uses this workflow by default.
+- **Patterns** gives the track a bank of numbered patterns, and one cell for each bar on the arrangement. Editing a pattern changes it everywhere it plays. Random Acid uses this workflow for its tracks.
 - **Timeline** arranges clips freely. Editing a clip leaves its copies unchanged.
 
-In the pattern workflow, select a pattern in a bank to open it in the note editor. Select a bar in the song order to place the pattern there, and select it again to clear the bar. A placed pattern replaces what the bar had. **New** adds an empty one-bar pattern, and **Random** writes a drum bar or an acid line in the key of the project. Patterns stay in the bank when the song does not use them. A section name or bar number sets the loop range. Automation recording is available in the timeline.
+Select a pattern in a bank to open it in the note editor. Select a bar on the track to place the pattern there, and select it again to clear the bar. A placed pattern replaces what the bar had. **New** adds an empty one-bar pattern, and **Random** writes a drum bar or an acid line in the key of the project. Patterns stay in the bank when the song does not use them.
 
 ## Audition bass and arpeggios
 

@@ -23,7 +23,7 @@ const place = (project: Project, bar: number, patternId: string | null) =>
 describe('pattern workflow', () => {
   it('shows Random Acid as numbered banks and the original order', () => {
     const source = writeAcid(303);
-    expect(song.workflow).toBe('pattern');
+    expect(song.tracks.map(({ workflow }) => workflow)).toEqual(['pattern', 'pattern', 'pattern']);
     for (const id of ['drums', 'bass', 'lead'] as const) {
       expect(patternBank(song, id)).toHaveLength(source.patterns[id].length);
       expect(order(song, id)).toEqual(
@@ -93,9 +93,18 @@ describe('pattern workflow', () => {
     expect(() => place(song, 1, 'missing')).toThrow(/Unknown pattern/);
   });
 
-  it('switches workflow without changing the music', () => {
-    const timeline = edit(song, { type: 'set-workflow', workflow: 'timeline' });
-    expect(timeline.workflow).toBe('timeline');
+  it('switches the workflow of one track without changing the music', () => {
+    const timeline = edit(song, {
+      type: 'set-track-workflow',
+      trackId: 'bass',
+      workflow: 'timeline',
+    });
+    expect(timeline.tracks.map(({ workflow }) => workflow)).toEqual([
+      'pattern',
+      'timeline',
+      'pattern',
+    ]);
+    expect(parseProjectJson(serializeProject(timeline))).toEqual(timeline);
     expect(compileProject(timeline)).toEqual(compileProject(song));
   });
 

@@ -45,7 +45,7 @@ export const DEFAULT_TRACK_FILTER: TrackFilter = {
   resonance: 0,
 };
 
-/** How the studio arranges a project. Both workflows edit the same patterns and clips. */
+/** How the studio arranges a track. Both workflows edit the same patterns and clips. */
 export const WORKFLOWS = ['pattern', 'timeline'] as const;
 export type Workflow = (typeof WORKFLOWS)[number];
 
@@ -76,6 +76,8 @@ export interface ProjectTrack {
   readonly kind: 'midi';
   readonly role: string;
   readonly editor?: TrackEditor;
+  /** Tracks without it use the timeline. */
+  readonly workflow?: Workflow;
   readonly automation?: TrackAutomation;
   readonly filter?: TrackFilter;
   readonly effects?: readonly ChannelEffect[];
@@ -116,8 +118,6 @@ export interface Project {
   readonly projectId: string;
   readonly title: string;
   readonly revisionId: number;
-  /** Projects without it use the timeline. */
-  readonly workflow?: Workflow;
   readonly ppq: 480 | 960;
   readonly durationTicks: number;
   readonly songEndTick?: number;
@@ -281,6 +281,9 @@ export function validateProject(value: unknown): Project {
       ...(track.editor === undefined
         ? {}
         : { editor: option(track.editor, TRACK_EDITORS, 'track editor') }),
+      ...(track.workflow === undefined
+        ? {}
+        : { workflow: option(track.workflow, WORKFLOWS, 'track workflow') }),
       presetId: track.presetId === null ? null : id(track.presetId),
       channel: int(track.channel, 0, 15, 'MIDI channel'),
       muted: boolean(track.muted, 'track mute'),
@@ -404,9 +407,6 @@ export function validateProject(value: unknown): Project {
     projectId,
     title: text(input.title, 'title'),
     revisionId: int(input.revisionId, 0, Number.MAX_SAFE_INTEGER, 'revision'),
-    ...(input.workflow === undefined
-      ? {}
-      : { workflow: option(input.workflow, WORKFLOWS, 'workflow') }),
     ppq: option(input.ppq, [480, 960] as const, 'PPQ'),
     durationTicks,
     ...(input.songEndTick === undefined

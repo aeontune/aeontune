@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import type { Project, ProjectTrack, TrackEditor } from '../shared/project.js';
+import type { Project, ProjectTrack, TrackEditor, Workflow } from '../shared/project.js';
 import { editorId } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
 import { defaultPreset, presets } from './instruments.js';
@@ -103,6 +103,27 @@ export function TrackSound({ track, edit }: { track: ProjectTrack; edit: EditPro
   );
 }
 
+export function TrackWorkflow({ track, edit }: { track: ProjectTrack; edit: EditProject }) {
+  return (
+    <select
+      className="track-editor-select"
+      aria-label={track.name + ' workflow'}
+      disabled={track.locked}
+      value={track.workflow ?? 'timeline'}
+      onChange={(event) =>
+        edit({
+          type: 'set-track-workflow',
+          trackId: track.id,
+          workflow: event.target.value as Workflow,
+        })
+      }
+    >
+      <option value="pattern">Patterns</option>
+      <option value="timeline">Timeline</option>
+    </select>
+  );
+}
+
 export function AddTrack({
   project,
   edit,
@@ -136,6 +157,7 @@ export function AddTrack({
       role: channel === 9 ? 'drums' : 'instrument',
       editor: channel === 9 ? 'drums' : sound === 'acid' ? 'mono' : 'piano',
       presetId: sound,
+      workflow: data.get('workflow') === 'pattern' ? 'pattern' : 'timeline',
       muted: false,
       solo: false,
       gain: 1,
@@ -163,6 +185,13 @@ export function AddTrack({
                   {sound.label}
                 </option>
               ))}
+            </select>
+          </label>
+          <label>
+            Workflow
+            <select name="workflow">
+              <option value="pattern">Patterns</option>
+              <option value="timeline">Timeline</option>
             </select>
           </label>
         </div>
