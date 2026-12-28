@@ -5,6 +5,7 @@
 ### Changed
 
 - Turn the TB-303, pan, arpeggiator gate and automation recording with knobs in place of sliders. Drag up or right to raise a value and double tap to restore it.
+- Show the volume faders with a slot, a scale and a square cap, and the level meters as rows of lamps.
 
 ## 0.1.47 – 2026-12-28
 
