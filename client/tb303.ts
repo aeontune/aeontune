@@ -43,18 +43,25 @@ export interface Tb303Note {
 /** 100 kΩ and 220 nF in the pitch line */
 const SLIDE_SECONDS = 0.022;
 const AMP_DECAY_SECONDS = 1.23;
-const MIN_DECAY_SECONDS = 0.2;
-const MAX_DECAY_SECONDS = 2;
+// The panel times of 200 ms to 2 s run until the envelope has faded, like the 60 ms of a slide.
+// These are the time constants.
+const MIN_DECAY_SECONDS = 0.071;
+const MAX_DECAY_SECONDS = 0.71;
+/** An unaccented note holds its level after the gate and then falls in a straight line. */
+const RELEASE_HOLD_SECONDS = 0.008;
+const RELEASE_FALL_SECONDS = 0.008;
 const TUNING_SEMITONES = 5;
 const OUTPUT_LEVEL = 0.65;
 
-// Accent sweep: the envelope charges a 1 µF capacitor through a diode, a resistor and the
-// second half of the resonance control. The charge that is left lifts the next accent.
+// Accent sweep, after the circuit notes of Robin Whittle (firstpr.com.au/rwi/dfish). The envelope
+// feeds one end of the second half of the resonance control through a diode and 47 kΩ. A 1 µF
+// capacitor hangs from the other end, and the wiper drives the filter through 100 kΩ. The charge
+// that is left lifts the next accent.
 const SWEEP_CAPACITOR = 1e-6;
 const SWEEP_SOURCE = 47e3;
 const SWEEP_LOAD = 100e3;
 const SWEEP_POT = 100e3;
-const SWEEP_OCTAVES = 1.6;
+const SWEEP_OCTAVES = 3;
 
 const pole = (seconds: number, rate: number) => Math.exp(-1 / (seconds * rate));
 
@@ -177,13 +184,15 @@ export class Tb303 {
   private pitch = 36;
   private envelope = 0;
   private amp = 0;
-  private sweep = 0;
+  private charge = 0;
+  /** Seconds since the gate closed */
+  private released = 0;
   private level = 1;
   private readonly oversampling: number;
   private readonly smoothing: number;
   private readonly glide: number;
   private readonly ampDecay: number;
-  private readonly releases: { plain: number; accent: number };
+  private readonly accentRelease: number;
   private readonly ladder: DiodeLadder;
   private readonly input: HighPass;
   private readonly output: HighPass;
@@ -196,7 +205,7 @@ export class Tb303 {
     this.smoothing = 1 - pole(0.005, rate);
     this.glide = 1 - pole(SLIDE_SECONDS, rate);
     this.ampDecay = pole(AMP_DECAY_SECONDS, rate);
-    this.releases = { plain: pole(0.001, rate), accent: pole(0.05, rate) };
+    this.accentRelease = pole(0.05, rate);
     this.ladder = new DiodeLadder(inner);
     this.input = new HighPass(44.486, inner);
     this.output = new HighPass(24.167, rate);
@@ -247,20 +256,21 @@ export class Tb303 {
     this.current = note;
     this.level = note.level;
     this.gate = true;
+    this.released = 0;
     this.idle = false;
   }
 
-  /** Voltage of the accent sweep at the filter. Advances the capacitor by one sample. */
+  /** Voltage at the wiper of the accent sweep. Advances the capacitor by one sample. */
   private accentSweep(drive: number, resonance: number) {
-    // Fully clockwise joins the capacitor and the output, which smooths the sweep.
-    const pot = 1 / (1e3 + SWEEP_POT * (1 - resonance));
-    const open = this.sweep * pot;
-    let volts = open / (pot + 1 / SWEEP_LOAD);
-    if (drive > volts) {
-      volts = (open + drive / SWEEP_SOURCE) / (pot + 1 / SWEEP_LOAD + 1 / SWEEP_SOURCE);
-    }
-    this.sweep += ((volts - this.sweep) * pot) / (SWEEP_CAPACITOR * this.rate);
-    return volts;
+    const load = 1 / SWEEP_LOAD;
+    // 1 kΩ keeps the wiper apart from the capacitor at the end of the travel.
+    const lag = 1 / (1e3 + SWEEP_POT * (1 - resonance));
+    const feed = 1 / (SWEEP_SOURCE + SWEEP_POT * resonance);
+    let wiper = (this.charge * lag) / (lag + load);
+    // The diode conducts only while the envelope is above the wiper.
+    if (drive > wiper) wiper = (this.charge * lag + drive * feed) / (lag + load + feed);
+    this.charge += ((wiper - this.charge) * lag) / (SWEEP_CAPACITOR * this.rate);
+    return wiper;
   }
 
   /** Render into `out`, whose first sample is at `time` seconds. */
@@ -302,9 +312,21 @@ export class Tb303 {
         resonance,
       );
 
-      this.amp *= this.gate ? this.ampDecay : accented ? this.releases.accent : this.releases.plain;
-      const punch = this.gate ? (0.45 + (accented ? 4 * accent : 0)) * this.envelope : 0;
-      const gain = this.declick.next((this.amp + punch) * this.level);
+      // The voice is accented until the next note, so its release is too.
+      let fade = 1;
+      if (this.gate) this.amp *= this.ampDecay;
+      else if (accented) this.amp *= this.accentRelease;
+      else {
+        this.released += 1 / this.rate;
+        fade = 1 - (this.released - RELEASE_HOLD_SECONDS) / RELEASE_FALL_SECONDS;
+        fade = Math.min(1, Math.max(0, fade));
+      }
+      const punch = accented
+        ? this.gate
+          ? (0.45 + 3.5 * accent) * this.envelope + swept
+          : 0
+        : 0.45 * this.envelope;
+      const gain = this.declick.next((this.amp + punch) * fade * this.level);
 
       const step = Math.min(0.45, hz / (this.rate * oversampling));
       let sample = 0;
@@ -322,7 +344,7 @@ export class Tb303 {
       // 10 dB, so that turning the knob does not overload the mixer.
       const trim = 0.35 + 0.65 * (1 - Math.exp(-4 * resonance));
       out[i] = OUTPUT_LEVEL * trim * gain * this.output.next(sample);
-      if (!this.gate && this.amp < 1e-6 && Math.abs(gain) < 1e-6) this.idle = true;
+      if (!this.gate && this.amp * fade < 1e-6 && Math.abs(gain) < 1e-6) this.idle = true;
     }
   }
 }

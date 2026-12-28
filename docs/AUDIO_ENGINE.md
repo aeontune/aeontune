@@ -30,14 +30,14 @@ Playback and note audition request a media audio session, so an iPhone or iPad w
 
 - The oscillator gives a band-limited saw, or a square shaped from that saw with uneven edges. It runs at four times the sample rate, as does the filter.
 - The filter is a four-pole diode ladder with a highpass in its feedback path. It rings at full resonance and does not oscillate by itself.
-- Cutoff covers 314 Hz to 2.4 kHz before modulation. Env mod raises the peak and lowers the resting point. Decay runs from 200 ms to 2 s.
-- An accent shortens the decay to 200 ms, raises the level and adds a sweep to the cutoff. The sweep comes from a modelled capacitor. Its charge remains for the next step, so consecutive accents open the filter further, mostly at high resonance.
-- A slide moves the pitch with a time constant of 22 ms and strikes neither envelope. It needs a note that is still held.
+- Cutoff covers 314 Hz to 2.4 kHz before modulation. Env mod raises the peak and lowers the resting point. Decay runs from 200 ms to 2 s, measured until the envelope has faded. The time constants are 71 to 710 ms.
+- An accent shortens the decay to 200 ms, raises the level and adds a sweep to the cutoff. The sweep comes from a modelled capacitor. The resonance knob is part of that circuit. At low resonance the sweep is a sharp pulse. At full resonance it rises over 40 to 60 ms, and the charge that is left lifts the next accent by about a third.
+- A slide moves the pitch with a time constant of 22 ms and strikes neither envelope. It needs a note that is still held. An unaccented note sounds for 8 ms after its gate and then falls to silence in another 8 ms.
 - Notes with a velocity of 110 or more are accented. The TB-303 has no other velocity.
 
 The cutoff and resonance lanes of a TB-303 track turn the knobs of the voice. The channel filter keeps its own settings. The seven panel settings are saved with the track.
 
-The ladder, the envelope modulation curve and the coupling filters follow [Open303](https://github.com/RobinSchmidt/Open303) by Robin Schmidt, under the MIT licence quoted in the source. The slide time constant follows published circuit analysis. The resistor values and the depth of the accent sweep are estimates. Two choices differ from the instrument: the level drops less as resonance rises, and tuning covers five semitones each way. The model has not been compared with recordings of a TB-303.
+The ladder, the envelope modulation curve and the coupling filters follow [Open303](https://github.com/RobinSchmidt/Open303) by Robin Schmidt, under the MIT licence quoted in the source. The accent circuit, the slide and the envelope times follow [Robin Whittle's circuit notes](https://www.firstpr.com.au/rwi/dfish/303-unique.html) and his [Devil Fish manual](https://www.firstpr.com.au/rwi/dfish/Devil-Fish-Manual.pdf). The depth of the accent sweep, the added level of an accent and the release of an accented note are estimates. Two choices differ from the instrument: the level drops less as resonance rises, and tuning covers five semitones each way. The model has not been compared with recordings of a TB-303.
 
 ## Listening checks
 

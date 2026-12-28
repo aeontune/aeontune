@@ -162,6 +162,11 @@ describe('TB-303 voice', () => {
     expect(growth(1)).toBeGreaterThan(1.05);
     expect(growth(1)).toBeGreaterThan(growth(0));
   });
+  it('holds an unaccented note for 8 ms after the gate and then ends it', () => {
+    const audio = render([note(0, 0.2, { pitch: 57 })], 0.3);
+    expect(peak(audio, 0.201, 0.208)).toBeGreaterThan(peak(audio, 0.19, 0.2) * 0.8);
+    expect(decibels(peak(audio, 0.225, 0.3) / peak(audio, 0.19, 0.2))).toBeLessThan(-40);
+  });
   it('drops notes that have not started and can release the held one', () => {
     const synth = new Tb303(RATE);
     synth.add([note(0, 5), note(0.1, 0.2)]);
