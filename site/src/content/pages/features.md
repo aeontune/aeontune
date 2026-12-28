@@ -39,7 +39,7 @@ The **drum sequencer** has a row of 16 large steps for each drum. Tap or swipe t
 
 ![Drum sequencer with rows of steps for kick, snare, clap, hi-hats and rim, and accents on the kick and snare](../../assets/studio/drums.webp)
 
-The **TB-303 sequencer** writes acid lines step by step with keys, ties, slides and accents. Notes can slide into the next one, and accents make them hit harder.
+The **TB-303 sequencer** writes acid lines step by step with keys, ties, slides and accents. Notes can slide into the next one, and accents make them hit harder. A bar can be saved as a pattern file for a Behringer TD-3.
 
 ![TB-303 sequencer with notes at their pitch, two accents, a slide and three octaves of keys](../../assets/studio/tb303-steps.webp)
 

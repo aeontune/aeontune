@@ -1,3 +1,4 @@
+import { download } from './download.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { composeProject, DEFAULT_BRIEF, GENRES } from '../shared/music.js';
 import type { Brief } from '../shared/music.js';
@@ -72,16 +73,6 @@ function newProject(brief: Brief) {
       .concat(project.clips.filter((clip) => !drumTracks.has(clip.trackId))),
     patterns: [...patterns.values(), ...[...merged.values()].map((item) => item.pattern)],
   };
-}
-
-function downloadFile(project: Project, extension: string, blob: Blob) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  const name = project.title.replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '') || 'aeontune';
-  anchor.href = url;
-  anchor.download = name + extension;
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function Studio({
@@ -307,8 +298,8 @@ export function Studio({
 
   function exportProject(current: Project) {
     try {
-      downloadFile(
-        current,
+      download(
+        current.title,
         PROJECT_FILE_EXTENSION,
         new Blob([projectFileJson(current)], { type: 'application/json' }),
       );
@@ -721,8 +712,8 @@ export function Studio({
                       aria-label="Export MIDI"
                       title="Export MIDI"
                       onClick={() =>
-                        downloadFile(
-                          project,
+                        download(
+                          project.title,
                           '.mid',
                           new Blob([new Uint8Array(exportMidi(project)).buffer], {
                             type: 'audio/midi',
