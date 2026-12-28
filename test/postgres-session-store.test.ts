@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PostgresAccessStore } from '../server/access.js';
 import type { Identity } from '../server/auth.js';
 import { PostgresSessionStore } from '../server/postgres-session-store.js';
 
@@ -108,6 +109,70 @@ describe.skipIf(!connectionString)('PostgreSQL authentication storage', () => {
       store.saveSession(session, { ...user, email: 'updated@example.com' }, future()),
     ).rejects.toMatchObject({ code: '23505' });
     expect(await store.getSession(session)).toEqual(user);
+  });
+
+  it('lets only an active administrator block an account, ending its sessions until sign-in is restored', async () => {
+    const access = new PostgresAccessStore(pool);
+    const [administrator, user, other] = [identity(), identity(), identity()];
+    const [first, second, otherSession] = [digest(), digest(), digest()];
+    await store.saveSession(digest(), administrator, future());
+    await store.saveSession(first, user, future());
+    await store.saveSession(second, user, future());
+    await store.saveSession(otherSession, other, future());
+    await pool.query(
+      'INSERT INTO auth_user_access (google_subject, administrator) VALUES ($1, true)',
+      [administrator.subject],
+    );
+
+    expect(await access.setLoginBlocked(other.subject, user.subject, true)).toBe('forbidden');
+    expect(await store.getSession(first)).toEqual(user);
+    expect(await access.setLoginBlocked(administrator.subject, user.subject, true)).toBe('updated');
+    expect(await store.getSession(first)).toBeUndefined();
+    expect(await store.getSession(second)).toBeUndefined();
+    expect(await store.getSession(otherSession)).toEqual(other);
+    expect(await store.saveSession(digest(), user, future())).toBe(false);
+
+    expect(await access.setLoginBlocked(administrator.subject, user.subject, false)).toBe(
+      'updated',
+    );
+    expect(await store.getSession(first)).toBeUndefined();
+    const fresh = digest();
+    expect(await store.saveSession(fresh, user, future())).toBe(true);
+    expect(await store.getSession(fresh)).toEqual(user);
+  });
+
+  it('grants and removes administrator rights without allowing self-changes or blocked targets', async () => {
+    const access = new PostgresAccessStore(pool);
+    const [administrator, user] = [identity(), identity()];
+    await store.saveSession(digest(), administrator, future());
+    await store.saveSession(digest(), user, future());
+    await pool.query(
+      'INSERT INTO auth_user_access (google_subject, administrator) VALUES ($1, true)',
+      [administrator.subject],
+    );
+    // The access store calls the function in public; this suite installs it in a private schema.
+    const setAdministrator = async (actor: string, target: string, enabled: boolean) =>
+      (
+        await pool.query<{ result: string }>(
+          `SELECT ${schema}.set_account_administrator($1, $2, $3) AS result`,
+          [actor, target, enabled],
+        )
+      ).rows[0].result;
+
+    expect(await setAdministrator(user.subject, user.subject, true)).toBe('forbidden');
+    expect(await setAdministrator(administrator.subject, administrator.subject, false)).toBe(
+      'protected',
+    );
+    expect(await access.listAccounts(user.subject)).toBeUndefined();
+    expect(await setAdministrator(administrator.subject, user.subject, true)).toBe('updated');
+    expect(await access.getAccess(user.subject)).toEqual({ administrator: true, aiBeta: false });
+    expect(await access.setLoginBlocked(administrator.subject, user.subject, true)).toBe(
+      'protected',
+    );
+    expect(await setAdministrator(administrator.subject, user.subject, false)).toBe('updated');
+    expect(await access.listAccounts(user.subject)).toBeUndefined();
+    expect(await access.setLoginBlocked(administrator.subject, user.subject, true)).toBe('updated');
+    expect(await setAdministrator(administrator.subject, user.subject, true)).toBe('protected');
   });
 
   it('purges expired logins and sessions without deleting users or valid entries', async () => {
