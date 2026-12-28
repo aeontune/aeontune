@@ -15,4 +15,12 @@ Style defaults (not limits): progressive house 118–126 BPM, melodic house/tech
 
 Core functions: chord spelling and voicing, transpose, quantize, swing, humanize, arpeggiate, motif variation, pattern duplication, clip flattening, deterministic drum generation and MIDI validation. Humanization never violates clip limits or makes duration nonpositive. Respect user-entered and locked notes.
 
+## Random Acid
+
+`shared/random-acid.ts` ports the Random Acid Song generator of the Monolith Player. A seed determines the scale, patterns, arrangement and bar-by-bar filter positions. The port keeps the original order of random draws, so a seed gives the same patterns as Monolith. Repeated bars become repeating clips of shared patterns, split at section boundaries. Slides move from the target note to the note they leave, and filter positions become cutoff automation on the channel filter.
+
+The sound is not a copy of Monolith. AeonTune retriggers its envelope on a slide, has no per-channel drive or delay set by default, and uses one Acid bass preset for both lines.
+
+## Quality evaluation
+
 Quality evaluation is a listening task as well as a test task: owner supplies reference descriptions and rates rhythmic coherence, harmonic coherence, variation, arrangement arc and usefulness in a DAW. Compare multiple seeds and save approved test fixtures.
