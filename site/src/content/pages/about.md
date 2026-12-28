@@ -15,4 +15,4 @@ The code is public under the AGPL-3.0 license. You can [read it, run it and foll
 
 ## Get in touch
 
-Report a problem or suggest an idea in [GitHub issues](https://github.com/aeontune/aeontune/issues). Issues are public, so leave out personal details.
+Write to [aeontune@aeontune.com](mailto:aeontune@aeontune.com). You can also report a problem or suggest an idea in [GitHub issues](https://github.com/aeontune/aeontune/issues), which are public.

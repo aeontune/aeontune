@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.53 – 2026-12-28
+
+### Added
+
+- Pictures from the studio and fuller text on the features and guide pages.
+
+### Fixed
+
+- The features page no longer mentions track locking, which has no control in the studio yet.
+
+### Changed
+
+- Privacy requests and other messages go to aeontune@aeontune.com instead of public GitHub issues.
+
 ## 0.1.52 – 2026-12-28
 
 ### Added

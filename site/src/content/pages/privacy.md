@@ -6,7 +6,7 @@ updated: 2026-12-28
 
 AeonTune stores your email address and Google account ID when you sign in. Your music stays in your browser. There are no ads, and your data is not sold.
 
-Jussi Kinnula, Helsinki, Finland, runs AeonTune and is the controller of this data.
+Jussi Kinnula, Helsinki, Finland, runs AeonTune and is the controller of this data. Contact: [aeontune@aeontune.com](mailto:aeontune@aeontune.com).
 
 ## When you read the site
 
@@ -37,6 +37,6 @@ AI features are not available. This page will be updated before any project data
 
 ## Your rights
 
-You can ask to see, correct or delete your data, to receive a copy of it, or to object to its use. Open a [GitHub issue](https://github.com/aeontune/aeontune/issues) that says you have a privacy request. Issues are public, so leave out your email address and other details, and we will agree on a private way to continue.
+You can ask to see, correct or delete your data, to receive a copy of it, or to object to its use. Write to [aeontune@aeontune.com](mailto:aeontune@aeontune.com) from the email address of your account, so that we can find your data. If you write, your message is used to answer you.
 
 You can also complain to your data protection authority. In Finland it is the [Data Protection Ombudsman](https://tietosuoja.fi/en).
