@@ -2,13 +2,14 @@ import { useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { ArrangementEditor } from './arrangement-editor.js';
 import { trackColor, trackEditor } from './track-controls.js';
-import { newPattern, PatternBar, PreviewButton } from './pattern-banks.js';
+import { newPattern, PatternBar, PreviewButton, randomBar } from './pattern-banks.js';
 import { ChordEditor } from './chord-editor.js';
 import type { EditProject } from './editor-controls.js';
 import { DrumGrid, MonoSequencer, PianoRoll } from './note-editors.js';
 import { StudioWorkspace } from './studio-workspace.js';
 import type { TimelineAudio } from './playback.js';
 import { patternCells } from '../shared/pattern-workflow.js';
+import { AcidEditor } from './acid-editor.js';
 import { DrumEditor } from './drum-editor.js';
 import type { Pattern, Project, ProjectTrack } from '../shared/project.js';
 
@@ -51,8 +52,8 @@ export function ProjectEditor({
   const pattern = patterns
     ? (patternAt(track.id, column) ?? draft)
     : project.patterns.find(({ id }) => id === clip?.patternId);
-  // Drums open as steps. The grid is for notes between them.
-  const [freeDrums, setFreeDrums] = useState(false);
+  // Drums and mono lines open as steps. The grid is for notes between them.
+  const [freeNotes, setFreeNotes] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
 
   function patternAt(id: string, column: number): Pattern | undefined {
@@ -138,6 +139,21 @@ export function ProjectEditor({
   const trackType = track && trackEditor(track);
   const editor = patterns && trackType === 'chords' ? 'piano' : trackType;
   const Editor = editor === 'drums' ? DrumGrid : editor === 'mono' ? MonoSequencer : PianoRoll;
+  const editorKey = clip?.id ?? `${track?.id}-${column}`;
+  const noteProps = (pattern: Pattern) => ({
+    target: clip ? { clipId: clip.id } : { patternId: pattern.id },
+    track,
+    pattern,
+    ppq: project.ppq,
+    edit: editNotes,
+    audition: (pitch: number) => audio.audition(track, pitch),
+  });
+  const stepProps = (pattern: Pattern) => ({
+    ...noteProps(pattern),
+    playing: audio.playing,
+    playedTick,
+    bar: patterns ? patternBar(track.id, pattern) : 0,
+  });
   return (
     <fieldset className="project-editor" disabled={busy}>
       <legend>Project editor</legend>
@@ -202,17 +218,19 @@ export function ProjectEditor({
                       {editor === 'drums'
                         ? 'Drum sequencer'
                         : editor === 'mono'
-                          ? 'Mono sequencer'
+                          ? track.presetId === 'acid'
+                            ? 'TB-303 sequencer'
+                            : 'Mono sequencer'
                           : editor === 'chords'
                             ? 'Chords'
                             : 'Piano roll'}
                     </h3>
-                    {editor === 'drums' && pattern && (
+                    {(editor === 'drums' || editor === 'mono') && pattern && (
                       <button
                         type="button"
-                        aria-pressed={freeDrums}
+                        aria-pressed={freeNotes}
                         title="Move and resize notes freely on a grid"
-                        onClick={() => setFreeDrums(!freeDrums)}
+                        onClick={() => setFreeNotes(!freeNotes)}
                       >
                         Note grid
                       </button>
@@ -226,29 +244,16 @@ export function ProjectEditor({
                       pattern={pattern}
                       edit={edit}
                     />
-                  ) : pattern && editor === 'drums' && !freeDrums ? (
-                    <DrumEditor
-                      key={clip?.id ?? `${track.id}-${column}`}
-                      target={clip ? { clipId: clip.id } : { patternId: pattern.id }}
-                      track={track}
-                      pattern={pattern}
-                      ppq={project.ppq}
-                      edit={editNotes}
-                      audition={(pitch: number) => audio.audition(track, pitch)}
-                      playing={audio.playing}
-                      playedTick={playedTick}
-                      bar={patterns ? patternBar(track.id, pattern) : 0}
+                  ) : pattern && editor === 'drums' && !freeNotes ? (
+                    <DrumEditor key={editorKey} {...stepProps(pattern)} />
+                  ) : pattern && editor === 'mono' && !freeNotes ? (
+                    <AcidEditor
+                      key={editorKey}
+                      {...stepProps(pattern)}
+                      random={() => randomBar(project, track)}
                     />
                   ) : pattern ? (
-                    <Editor
-                      key={clip?.id ?? `${track.id}-${column}`}
-                      target={clip ? { clipId: clip.id } : { patternId: pattern.id }}
-                      track={track}
-                      pattern={pattern}
-                      ppq={project.ppq}
-                      edit={editNotes}
-                      audition={(pitch: number) => audio.audition(track, pitch)}
-                    />
+                    <Editor key={editorKey} {...noteProps(pattern)} />
                   ) : (
                     <p>Select a clip of this track on the timeline to edit its notes.</p>
                   )}

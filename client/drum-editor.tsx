@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
 import type { NoteChange } from '../shared/project-edits.js';
 import { drumRows, trackKit } from './drum-kit.js';
 import {
   copySteps,
-  PAGE_STEPS,
   paintFor,
   paintSteps,
   randomSteps,
@@ -13,7 +12,8 @@ import {
 } from './drum-steps.js';
 import type { CopiedStep, StepPaint } from './drum-steps.js';
 import { Icon } from './icons.js';
-import type { PatternEditorProps } from './note-editors.js';
+import { PAGE_STEPS, StepNumbers, StepPages, stepsOfPage, usePlayingStep } from './step-grid.js';
+import type { StepEditorProps } from './step-grid.js';
 
 /** Sounds that are always in view: kick, snare, clap and the hi-hats */
 const MAIN_SOUNDS = 5;
@@ -37,48 +37,6 @@ interface Swipe {
 
 const stepOf = (cell: HTMLElement) => Number(cell.dataset.step);
 
-/** Marks the step that plays, without rendering the grid again. */
-function usePlayingStep(
-  playing: boolean,
-  playedTick: () => number | undefined,
-  stepTicks: number,
-  page: number,
-) {
-  const grid = useRef<HTMLDivElement>(null);
-  const read = useRef(playedTick);
-  useEffect(() => {
-    read.current = playedTick;
-  });
-  useEffect(() => {
-    const element = grid.current;
-    if (!playing || !element) return;
-    let shown: number | undefined;
-    let frame = 0;
-    const mark = (step: number | undefined) => {
-      if (step === shown) return;
-      shown = step;
-      for (const cell of element.querySelectorAll('[data-playing]'))
-        cell.removeAttribute('data-playing');
-      if (step === undefined) return;
-      for (const cell of element.querySelectorAll(
-        `[data-step="${step}"], [data-page="${Math.floor(step / PAGE_STEPS)}"]`,
-      ))
-        cell.setAttribute('data-playing', '');
-    };
-    const paint = () => {
-      const tick = read.current();
-      mark(tick === undefined ? undefined : Math.floor(tick / stepTicks));
-      frame = requestAnimationFrame(paint);
-    };
-    paint();
-    return () => {
-      cancelAnimationFrame(frame);
-      mark(undefined);
-    };
-  }, [playing, stepTicks, page]);
-  return grid;
-}
-
 /** Rows of sixteen steps, as on a drum machine */
 export function DrumEditor({
   target,
@@ -90,13 +48,7 @@ export function DrumEditor({
   playing,
   playedTick,
   bar = 0,
-}: PatternEditorProps & {
-  playing: boolean;
-  /** Where the pattern plays, or undefined when it does not */
-  playedTick: () => number | undefined;
-  /** The bar of the pattern to open first */
-  bar?: number;
-}) {
+}: StepEditorProps) {
   const stepTicks = ppq / 4;
   const count = Math.ceil(pattern.lengthTicks / stepTicks);
   const pages = Math.ceil(count / PAGE_STEPS);
@@ -130,7 +82,7 @@ export function DrumEditor({
   }
 
   function cellAt(target: Element | null) {
-    const cell = target?.closest<HTMLElement>('.drum-step');
+    const cell = target?.closest<HTMLElement>('.step-cell');
     return cell && grid.current?.contains(cell) ? cell : undefined;
   }
   function press(event: PointerEvent<HTMLElement>) {
@@ -209,18 +161,15 @@ export function DrumEditor({
     event.preventDefault();
   }
 
-  const pageSteps = Array.from(
-    { length: Math.min(PAGE_STEPS, count - first) },
-    (_, index) => first + index,
-  );
+  const pageSteps = stepsOfPage(first, count);
   const tab = pageSteps.includes(cursor) ? cursor : first;
   return (
-    <div className="drum-editor" ref={grid}>
+    <div className="step-editor" ref={grid}>
       {(pages > 1 || track.workflow !== 'pattern') && (
-        <div className="drum-tools">
+        <div className="step-tools">
           {/* A bar of the pattern workflow has these in its own bar. */}
           {track.workflow !== 'pattern' && (
-            <div className="drum-all" role="group" aria-label="All sounds of the bar">
+            <div className="step-all" role="group" aria-label="All sounds of the bar">
               <strong>All</strong>
               <div className="button-group">
                 <button
@@ -262,28 +211,11 @@ export function DrumEditor({
               </div>
             </div>
           )}
-          {pages > 1 && (
-            <div className="button-group drum-pages" role="group" aria-label="Bars of the pattern">
-              {Array.from({ length: pages }, (_, index) => (
-                <button
-                  key={index}
-                  type="button"
-                  className="icon-button"
-                  data-page={index}
-                  aria-label={`Steps of bar ${index + 1}`}
-                  title={`Steps of bar ${index + 1}`}
-                  aria-pressed={index * PAGE_STEPS === first}
-                  onClick={() => setPage(index)}
-                >
-                  {index + 1}
-                </button>
-              ))}
-            </div>
-          )}
+          <StepPages pages={pages} page={first / PAGE_STEPS} open={setPage} />
         </div>
       )}
-      <div className="drum-ruler">
-        <div className="drum-corner">
+      <div className="step-ruler">
+        <div className="step-corner">
           <span>Sound</span>
           <button
             type="button"
@@ -297,16 +229,10 @@ export function DrumEditor({
             Accent
           </button>
         </div>
-        <div className="drum-numbers" aria-hidden="true">
-          {pageSteps.map((step) => (
-            <span key={step} data-step={step}>
-              {(step % PAGE_STEPS) + 1}
-            </span>
-          ))}
-        </div>
+        <StepNumbers steps={pageSteps} />
       </div>
       <div
-        className="drum-rows"
+        className="step-rows"
         role="group"
         aria-label="Drum steps"
         onPointerDown={press}
@@ -328,12 +254,12 @@ export function DrumEditor({
           return (
             <div
               key={sound}
-              className="drum-row"
+              className="step-row"
               role="group"
               aria-label={label}
               data-selected={sound === pitch || undefined}
             >
-              <div className="drum-heading">
+              <div className="step-heading">
                 <button
                   type="button"
                   className="drum-key"
@@ -394,7 +320,7 @@ export function DrumEditor({
                   </div>
                 )}
               </div>
-              <div className="drum-steps">
+              <div className="step-cells">
                 {pageSteps.map((step) => {
                   const notes = steps.get(step);
                   const change = active?.steps.has(step) ? active.paint : undefined;
@@ -408,7 +334,7 @@ export function DrumEditor({
                     <button
                       key={step}
                       type="button"
-                      className="drum-step"
+                      className="step-cell"
                       data-pitch={sound}
                       data-step={step}
                       data-number={(step % PAGE_STEPS) + 1}

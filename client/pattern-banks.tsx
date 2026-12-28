@@ -16,6 +16,12 @@ function acidPart(track: ProjectTrack) {
   return low ? 'bass' : 'lead';
 }
 
+/** New notes for one bar of a track, in the key of the project */
+export function randomBar(project: Project, track: ProjectTrack) {
+  const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+  return randomAcidNotes(acidPart(track), seed, project.key, project.ppq);
+}
+
 /** What the selected bar of a track plays. The bar on the timeline is the only selection. */
 export function PatternBar({
   project,
@@ -153,13 +159,7 @@ export function PatternBar({
           title="Random pattern for this bar"
           disabled={track.locked}
           onClick={() => {
-            const seed = crypto.getRandomValues(new Uint32Array(1))[0];
-            placeNew(
-              randomAcidNotes(acidPart(track), seed, project.key, project.ppq).map((note) => ({
-                ...note,
-                id: '',
-              })),
-            );
+            placeNew(randomBar(project, track).map((note) => ({ ...note, id: '' })));
           }}
         >
           <Icon name="random" />

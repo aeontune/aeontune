@@ -33,7 +33,7 @@ The **piano roll** is for melodies, bass lines and chords. Click to add a note, 
 
 ![Piano roll with a lead melody](../../assets/studio/piano-roll.webp)
 
-The **drum sequencer** has a row of 16 large steps for each drum. Tap or swipe to write a beat, and add accents with a button. The **mono sequencer** is for acid lines. Notes can slide into the next one, and accents make them hit harder.
+The **drum sequencer** has a row of 16 large steps for each drum. Tap or swipe to write a beat, and add accents with a button. The **TB-303 sequencer** writes acid lines step by step with keys, ties, slides and accents. Notes can slide into the next one, and accents make them hit harder.
 
 ![Drum sequencer with kick, rim, snare and closed hi-hat steps](../../assets/studio/drums.webp)
 ![Mono sequencer with a short acid bass line and one accented note](../../assets/studio/mono.webp)
