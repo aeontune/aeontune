@@ -1486,6 +1486,14 @@ a {
   background: #a7192c;
   border-color: #a7192c;
 }
+.curve-icon {
+  width: 24px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2px;
+  vertical-align: middle;
+}
 .track-actions [data-writing='true'] {
   color: #a7192c;
 }
@@ -1949,4 +1957,86 @@ a {
   .mixer-master {
     position: relative;
   }
+}
+
+.automation-curve {
+  position: relative;
+  height: 100%;
+  min-height: 160px;
+  max-width: 100%;
+  cursor: copy;
+  touch-action: manipulation;
+}
+.automation-curve[data-locked] {
+  cursor: inherit;
+}
+.automation-curve svg {
+  position: absolute;
+  inset: var(--edge) 0;
+  width: 100%;
+  height: calc(100% - 2 * var(--edge));
+  overflow: visible;
+  pointer-events: none;
+}
+.automation-curve path {
+  fill: none;
+  stroke: var(--focus);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+.automation-curve .curve-base,
+.automation-curve[data-bypassed] path {
+  stroke: var(--quiet);
+  stroke-dasharray: 4 4;
+}
+.curve-point,
+.curve-readout {
+  position: absolute;
+  top: calc(var(--edge) + var(--level) * (100% - 2 * var(--edge)));
+}
+.curve-point {
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0 3px, var(--focus) 3.5px 5.5px, transparent 6px);
+  transform: translate(-50%, -50%);
+  cursor: move;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+@media (pointer: coarse) {
+  .curve-point {
+    width: 40px;
+    height: 40px;
+  }
+}
+.automation-curve[data-bypassed] .curve-point {
+  background: radial-gradient(circle, #fff 0 3px, var(--quiet) 3.5px 5.5px, transparent 6px);
+}
+.curve-readout {
+  z-index: 2;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #171717;
+  color: #f2f2ec;
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 26px));
+}
+.curve-readout[data-below] {
+  transform: translate(-50%, 26px);
+}
+.automation-curve small {
+  position: sticky;
+  left: calc(var(--track-heading-width) + 8px);
+  display: inline-block;
+  margin: 8px;
+  color: var(--quiet);
+  pointer-events: none;
 }

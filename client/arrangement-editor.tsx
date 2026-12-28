@@ -20,6 +20,7 @@ import {
   trackEditor,
 } from './track-controls.js';
 import { useDragScroll } from './drag-scroll.js';
+import { AutomationCurve } from './automation-curve.js';
 import type { TimelineAudio } from './playback.js';
 
 const BAR_WIDTH = 64;
@@ -151,7 +152,7 @@ function Timeline({
   const panning = useDragScroll(
     (target) =>
       !target.closest(
-        '.lane-label, .timeline-marker, .section-marker, .section-resize, .clip-resize, .clip-touch-move',
+        '.lane-label, .timeline-marker, .section-marker, .section-resize, .clip-resize, .clip-touch-move, .curve-point',
       ),
     'x',
   );
@@ -233,6 +234,30 @@ function Timeline({
   const inView = ({ startTick, durationTicks }: { startTick: number; durationTicks: number }) =>
     startTick < viewport.end * bar && startTick + durationTicks > viewport.start * bar;
   const widthTicks = canvasBars * bar;
+  function curve(track: ProjectTrack) {
+    const { parameter, points, base, bypassed } = audio.lane(track);
+    return (
+      <AutomationCurve
+        key={parameter}
+        label={`${track.name} ${parameter}`}
+        points={points}
+        base={base}
+        bypassed={bypassed}
+        locked={track.locked}
+        ppq={project.ppq}
+        duration={project.durationTicks}
+        ticksPerPixel={bar / BAR_WIDTH}
+        view={{ start: viewport.start * bar, end: viewport.end * bar }}
+        commit={(next) =>
+          edit({
+            type: 'set-track-automation',
+            trackId: track.id,
+            automation: { ...track.automation, [parameter]: next.length ? next : undefined },
+          })
+        }
+      />
+    );
+  }
   function openAutomation(id: string) {
     setExpanded((previous) => new Set(previous).add(id));
   }
@@ -662,12 +687,17 @@ function Timeline({
                               title="Show track automation"
                               onClick={() => toggleAutomation(track.id)}
                             >
-                              <strong
+                              <svg
+                                className="curve-icon"
+                                viewBox="0 0 24 18"
                                 aria-hidden="true"
                                 data-writing={audio.armed(track.id) && !track.locked}
                               >
-                                W
-                              </strong>
+                                <path d="M5 12.8L10 6.2M13.8 5.6L18.4 10.4" />
+                                <circle cx="3.5" cy="14.5" r="2.2" />
+                                <circle cx="12" cy="4" r="2.2" />
+                                <circle cx="20" cy="12" r="2.2" />
+                              </svg>
                             </button>
                             <button
                               type="button"
@@ -991,7 +1021,7 @@ function Timeline({
                       {expanded.has(track.id) && (
                         <div className="lane-row automation-lane">
                           <div className="lane-label">{audio.automation(track)}</div>
-                          <div className="lane-clips" aria-hidden="true" />
+                          <div className="lane-clips">{curve(track)}</div>
                         </div>
                       )}
                     </Fragment>

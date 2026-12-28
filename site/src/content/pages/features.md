@@ -54,7 +54,7 @@ Every channel has volume, pan, mute, solo and a level meter. Add a low-pass or h
 
 ![Mixer with channels for drums, bass, lead and master](../../assets/studio/mixer.webp)
 
-Arm a track and turn a knob while the song plays to record the movement. On the TB-303, turn cutoff or resonance to take over from recorded automation, then return to it with one button.
+Arm a track and turn a knob while the song plays to record the movement. On the TB-303, turn cutoff or resonance to take over from recorded automation, then return to it with one button. Add, move and remove the points of the curve on the timeline.
 
 ## Save and export
 

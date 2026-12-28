@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { automationValue, recordAutomation } from './automation.js';
+import {
+  automationValue,
+  moveAutomationPoint,
+  putAutomationPoint,
+  recordAutomation,
+  simplifyAutomation,
+} from './automation.js';
 import { composeProject, DEFAULT_BRIEF } from './music.js';
 import {
   applyProjectEdit,
@@ -165,6 +171,40 @@ describe('timeline patterns and track automation', () => {
       [45, 240, 40],
     ]);
     expect(edited.patterns[0].notes[0].durationTicks).toBe(240);
+  });
+
+  it('adds, replaces and moves points in order', () => {
+    const lane = [
+      { tick: 100, value: 0.1 },
+      { tick: 200, value: 0.2 },
+    ];
+    expect(putAutomationPoint(lane, { tick: 150, value: 1 }).map(({ tick }) => tick)).toEqual([
+      100, 150, 200,
+    ]);
+    expect(putAutomationPoint(lane, { tick: 200, value: 1 })).toEqual([
+      lane[0],
+      { tick: 200, value: 1 },
+    ]);
+    expect(putAutomationPoint([], lane[0])).toEqual([lane[0]]);
+    expect(moveAutomationPoint(lane, 0, { tick: 900, value: 0.5 }, 1000)[0]).toEqual({
+      tick: 199,
+      value: 0.5,
+    });
+    expect(moveAutomationPoint(lane, 1, { tick: 5000, value: 0 }, 1000)[1].tick).toBe(999);
+    expect(moveAutomationPoint(lane, 0, { tick: -5, value: 0 }, 1000)[0].tick).toBe(0);
+  });
+
+  it('thins a sweep without changing its shape', () => {
+    const sweep = Array.from({ length: 101 }, (_, index) => ({
+      tick: index * 10,
+      value: Math.round(50 + 50 * Math.sin(index / 16)) / 100,
+    }));
+    const thin = simplifyAutomation(sweep, 0.01);
+    expect(thin.length).toBeLessThan(30);
+    for (const { tick, value } of sweep)
+      expect(Math.abs(automationValue(thin, tick, 0) - value)).toBeLessThanOrEqual(0.0101);
+    expect(simplifyAutomation([], 0.01)).toEqual([]);
+    expect(simplifyAutomation(sweep.slice(0, 1), 0.01)).toHaveLength(1);
   });
 
   describe('recording', () => {

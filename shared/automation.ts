@@ -26,6 +26,53 @@ export function automationValue(
     : from.value;
 }
 
+/** Add a point, or replace the one at the same tick. */
+export function putAutomationPoint(points: readonly AutomationPoint[], point: AutomationPoint) {
+  const next = nextAutomationPoint(points, point.tick);
+  const before = points.slice(0, points[next - 1]?.tick === point.tick ? next - 1 : next);
+  return [...before, point, ...points.slice(next)];
+}
+
+/** Move a point. It stays between its neighbours. */
+export function moveAutomationPoint(
+  points: readonly AutomationPoint[],
+  index: number,
+  { tick, value }: AutomationPoint,
+  duration: number,
+) {
+  const least = index ? points[index - 1].tick + 1 : 0;
+  const most = (points[index + 1]?.tick ?? duration) - 1;
+  const moved = { tick: Math.max(least, Math.min(most, tick)), value };
+  return points.map((point, other) => (other === index ? moved : point));
+}
+
+/** Drop the points that a straight line replaces within a tolerance. The ends stay. */
+export function simplifyAutomation(points: readonly AutomationPoint[], tolerance: number) {
+  const kept = new Set([0, points.length - 1]);
+  const spans: [number, number][] = [[0, points.length - 1]];
+  for (let span = spans.pop(); span; span = spans.pop()) {
+    const [from, to] = span;
+    const line = [points[from], points[to]];
+    let farthest = 0;
+    let error = tolerance;
+    for (let index = from + 1; index < to; index++) {
+      const { tick, value } = points[index];
+      const distance = Math.abs(value - automationValue(line, tick, value));
+      if (distance > error) {
+        farthest = index;
+        error = distance;
+      }
+    }
+    if (!farthest) continue;
+    kept.add(farthest);
+    spans.push([from, farthest], [farthest, to]);
+  }
+  return points.filter((_, index) => kept.has(index));
+}
+
+/** Largest change that thinning makes to a recording: one step of a knob */
+const RECORDING_TOLERANCE = 0.01 + 1e-9;
+
 /** A position in looped playback */
 export interface LoopPlace {
   readonly cycle: number;
@@ -59,8 +106,6 @@ export function recordAutomation(
 
   function replace(from: number, to: number, points: readonly AutomationPoint[]) {
     const written = new Map<number, number>();
-    if (from > 0) written.set(from - 1, automationValue(result, from - 1, base));
-    if (to + 1 < duration) written.set(to + 1, automationValue(result, to + 1, base));
     let previous: AutomationPoint | undefined;
     for (const point of points) {
       if (previous && point.tick - previous.tick > ramp)
@@ -69,10 +114,21 @@ export function recordAutomation(
       previous = point;
     }
     if (previous) written.set(to, previous.value);
-    const kept = result.filter(({ tick }) => (tick < from || tick > to) && !written.has(tick));
-    result = [...kept, ...[...written].map(([tick, value]) => ({ tick, value }))].sort(
-      (a, b) => a.tick - b.tick,
+    const take = simplifyAutomation(
+      [...written].map(([tick, value]) => ({ tick, value })).sort((a, b) => a.tick - b.tick),
+      RECORDING_TOLERANCE,
     );
+    // Points next to the take keep the rest of the lane in shape.
+    const joints = [from - 1, to + 1]
+      .filter((tick) => tick >= 0 && tick < duration)
+      .map((tick) => ({ tick, value: automationValue(result, tick, base) }));
+    result = [
+      ...result.filter(({ tick }) => tick < from - 1),
+      ...joints.filter(({ tick }) => tick < from),
+      ...take,
+      ...joints.filter(({ tick }) => tick > to),
+      ...result.filter(({ tick }) => tick > to + 1),
+    ];
   }
 
   let cycle = samples[0].cycle;
