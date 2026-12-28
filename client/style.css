@@ -1405,7 +1405,7 @@ a {
   display: grid;
   flex: 1 0 134px;
   max-width: 220px;
-  grid-template-rows: minmax(36px, auto) 44px auto auto auto;
+  grid-template-rows: minmax(36px, auto) 92px auto auto auto;
   align-content: start;
   justify-items: center;
   gap: 6px;
@@ -1496,58 +1496,172 @@ a {
   width: 100%;
   text-align: center;
 }
-.mixer-pan input {
-  width: 84px;
-  max-width: 100%;
+/* A silver cap on a wider skirt, after the knobs of the Monolith Player */
+.knobs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(58px, 1fr));
+  gap: 10px 4px;
+  margin-block: 8px;
 }
+.knob {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  font-size: 12px;
+  line-height: 1.3;
+  text-align: center;
+}
+.knob-value {
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+.knob-dial {
+  position: relative;
+  width: 40px;
+  aspect-ratio: 1;
+  margin: 7px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, transparent 0 56%, #55554f 57% 61%, transparent 62%),
+    radial-gradient(circle at 38% 30%, #fbfbf6, #cfcfc8 45%, #8f8f88 100%);
+  box-shadow:
+    inset 0 0 0 2px #3c3c38,
+    0 2px 0 var(--ink);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.knob-dial:active {
+  cursor: grabbing;
+}
+.knob-dial::before {
+  content: '';
+  position: absolute;
+  top: 6%;
+  left: calc(50% - 2px);
+  width: 4px;
+  height: 44%;
+  background: #111;
+  transform: rotate(calc(var(--turn) * 270deg - 135deg));
+  transform-origin: 50% 100%;
+}
+.knob-dial::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    from -136.5deg,
+    var(--control) 0 3deg,
+    transparent 3deg 27deg
+  );
+  -webkit-mask:
+    radial-gradient(closest-side, transparent 86%, #000 88%),
+    conic-gradient(from -137deg, #000 274deg, transparent 0);
+  -webkit-mask-composite: source-in;
+  mask:
+    radial-gradient(closest-side, transparent 86%, #000 88%),
+    conic-gradient(from -137deg, #000 274deg, transparent 0);
+  mask-composite: intersect;
+  pointer-events: none;
+}
+.knob-dial:has(:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 8px;
+}
+.knob-dial:has(:disabled) {
+  opacity: 0.5;
+  cursor: default;
+}
+.playback .knob-dial input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.sound-controls {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  padding: 5px;
+  font-size: 12px;
+}
+.sound-controls label {
+  display: grid;
+  gap: 3px;
+}
+.sound-controls select {
+  width: 100%;
+  min-width: 0;
+}
+/* A black slot, a scale and a square cap, after the faders of the Monolith Player and Jukebox */
 .mixer-fader {
   display: grid;
-  grid-template-columns: 30px 10px;
+  grid-template-columns: 44px 12px;
   justify-content: center;
   justify-items: center;
-  gap: 5px;
+  gap: 6px;
   padding: 8px;
-  border: 1px solid var(--grid);
-  border-radius: 4px;
-  background:
-    repeating-linear-gradient(to bottom, transparent 0 10px, var(--grid) 10px 11px), var(--ruler);
+  border: 1px solid var(--control);
+  border-radius: 2px;
+  background: var(--ruler);
 }
 .mixer-fader input[type='range'] {
   writing-mode: vertical-lr;
   direction: rtl;
-  width: 30px;
-  height: 118px;
+  width: 44px;
+  height: 140px;
   padding: 0;
   appearance: none;
-  background: transparent;
+  background:
+    linear-gradient(#000, #000) center / 6px 100% no-repeat,
+    repeating-linear-gradient(
+        to bottom,
+        var(--control) 0 2px,
+        transparent 2px calc((100% - 2px) / 8)
+      )
+      center / 28px 100% no-repeat;
   border: 0;
+  border-radius: 0;
   cursor: ns-resize;
+  touch-action: none;
+}
+.mixer-fader input:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.mixer-fader input:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
 }
 .mixer-fader input::-webkit-slider-runnable-track {
-  width: 5px;
-  border-radius: 3px;
-  background: var(--control);
+  width: 100%;
+  background: none;
 }
 .mixer-fader input::-webkit-slider-thumb {
+  box-sizing: border-box;
   appearance: none;
-  width: 24px;
-  height: 11px;
-  margin-left: -9px;
-  border: 1px solid var(--focus);
-  border-radius: 2px;
-  background: var(--lavender);
+  width: 36px;
+  height: 22px;
+  margin-left: 4px;
+  border: 2px solid #000;
+  border-radius: 0;
+  background: linear-gradient(to bottom, #ccc 42%, #000 42% 58%, #ccc 58%);
 }
 .mixer-fader input::-moz-range-track {
-  width: 5px;
-  border-radius: 3px;
-  background: var(--control);
+  background: none;
 }
 .mixer-fader input::-moz-range-thumb {
-  width: 24px;
-  height: 11px;
-  border: 1px solid var(--focus);
-  border-radius: 2px;
-  background: var(--lavender);
+  box-sizing: border-box;
+  width: 36px;
+  height: 22px;
+  border: 2px solid #000;
+  border-radius: 0;
+  background: linear-gradient(to bottom, #ccc 42%, #000 42% 58%, #ccc 58%);
 }
 .mixer-fader .mixer-level {
   grid-column: 1 / -1;
@@ -1948,23 +2062,21 @@ a {
   font-size: 14px;
 }
 
+/* Twenty lamps */
 .level-meter {
   --level: 0;
-  width: 10px;
-  height: 118px;
-  border: 1px solid var(--control);
-  border-radius: 2px;
-  background: linear-gradient(to top, #2f8a78 0 70%, #c9a227 70% 90%, #b3423a 90%);
   position: relative;
-  overflow: hidden;
+  width: 12px;
+  height: 140px;
+  background: #2f2f2f;
+  mask: repeating-linear-gradient(to top, #000 0 5px, transparent 5px 7px);
 }
 .level-meter::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: var(--inset);
-  transform: scaleY(calc(1 - var(--level)));
-  transform-origin: top;
+  background: linear-gradient(to top, #3ecf6a 0 70%, #ffb000 70% 90%, #ff4a3d 90%);
+  clip-path: inset(calc(100% - var(--level) * 100%) 0 0);
 }
 .studio-workspace {
   display: grid;

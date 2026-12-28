@@ -12,7 +12,7 @@ From **Projects**, choose **New project** and select **Blank project** or **Loca
 
 Use **Play song** to start from bar 1 or **Play loop** to repeat between the loop markers. Drag a marker or use Left and Right when it has focus. **End** limits playback and MIDI export. Clips beyond it stay editable. Use **+** in the Sections row to add a marker, and select an existing marker to edit or remove it.
 
-Use **Add automation** on a track and choose a parameter. Arm that track with **Rec**, then move the slider during playback. You can arm several tracks independently. **Save recording** adds its points to the project and Undo removes that edit. Cutoff and resonance use the track's filter mode and base settings. An explicitly bypassed filter keeps the points and resumes using them when enabled again. Velocity scales existing note velocities on playback. Save the project to keep the lanes across sessions. MIDI export uses the underlying notes and excludes browser automation.
+Use **Add automation** on a track and choose a parameter. Arm that track with **Rec**, then turn the knob during playback. You can arm several tracks independently. **Save recording** adds its points to the project and Undo removes that edit. Cutoff and resonance use the track's filter mode and base settings. An explicitly bypassed filter keeps the points and resumes using them when enabled again. Velocity scales existing note velocities on playback. Save the project to keep the lanes across sessions. MIDI export uses the underlying notes and excludes browser automation.
 
 ## Visual direction
 
@@ -77,6 +77,10 @@ Every track has a workflow. Choose it when adding the track, or change it next t
 - **Timeline** arranges clips freely. Editing a clip leaves its copies unchanged.
 
 Select a pattern in a bank to open it in the note editor. Select a bar on the track to place the pattern there, and select it again to clear the bar. A placed pattern replaces what the bar had. **New** adds an empty one-bar pattern, and **Random** writes a drum bar or an acid line in the key of the project. Patterns stay in the bank when the song does not use them.
+
+## Turn a knob
+
+Drag a knob up or to the right to raise its value, and down or to the left to lower it. A double tap restores the initial value. With the keyboard, use the arrow keys, Home and End. The project saves the value when you release the knob, as one Undo step. Pan, the TB-303, the arpeggiator gate and automation recording use knobs. Volume uses faders.
 
 ## Audition bass and arpeggios
 

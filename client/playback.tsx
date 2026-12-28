@@ -18,6 +18,7 @@ import { Transport } from './preview.js';
 import type { Channel, Mix } from './preview.js';
 import { playAsMedia } from './audio-session.js';
 import { CommitSlider } from './commit-slider.js';
+import { Knob } from './knob.js';
 import { FilterControls } from './filter-controls.js';
 import { EffectControls } from './effect-controls.js';
 import { formatDecibels, LevelMeter } from './level-meter.js';
@@ -81,18 +82,21 @@ function Tb303Controls({
           <option value="square">Square</option>
         </select>
       </label>
-      {tb303Knobs.map(([key, label, min]) => (
-        <label key={key}>
-          {label} · {Math.round(settings[key] * 100)}
-          <CommitSlider
+      <div className="knobs">
+        {tb303Knobs.map(([key, label, min]) => (
+          <Knob
+            key={key}
+            label={label}
             min={min}
             value={settings[key]}
+            text={String(Math.round(settings[key] * 100))}
+            initial={DEFAULT_TB303[key]}
             disabled={track.locked}
             change={(value) => change({ ...settings, [key]: value })}
             commit={(value) => commit({ ...settings, [key]: value })}
           />
-        </label>
-      ))}
+        ))}
+      </div>
       <p>
         {automated.length
           ? `The ${automated.join(' and ')} automation of this track overrides the knob.`
@@ -149,17 +153,16 @@ function ArpeggioControls({
           ))}
         </select>
       </label>
-      <label>
-        Gate · {arp.gate}%
-        <input
-          type="range"
-          min="10"
-          max="100"
-          step="5"
-          value={arp.gate}
-          onChange={(e) => change({ arp: { ...arp, gate: e.target.valueAsNumber } })}
-        />
-      </label>
+      <Knob
+        label="Gate"
+        min={0.1}
+        step={0.05}
+        value={arp.gate / 100}
+        text={arp.gate + '%'}
+        initial={defaultArpeggio.gate / 100}
+        disabled={locked}
+        change={(gate) => change({ arp: { ...arp, gate: Math.round(gate * 100) } })}
+      />
       <p>Hold notes or chords to arpeggiate them. MIDI exports the original notes.</p>
     </fieldset>
   );
@@ -205,19 +208,22 @@ function Mixer({
           return (
             <div key={track.id} className="mixer-strip" role="group" aria-label={track.name}>
               <strong>{track.name}</strong>
-              <label className="mixer-pan">
-                Pan ·{' '}
-                {channel.pan === 0
-                  ? 'Center'
-                  : (channel.pan < 0 ? 'L' : 'R') + Math.round(Math.abs(channel.pan) * 100)}
-                <CommitSlider
+              <div className="mixer-pan">
+                <Knob
+                  label="Pan"
                   min={-1}
                   value={channel.pan}
+                  text={
+                    channel.pan === 0
+                      ? 'Center'
+                      : (channel.pan < 0 ? 'L' : 'R') + Math.round(Math.abs(channel.pan) * 100)
+                  }
+                  initial={0}
                   disabled={track.locked}
                   change={(pan) => change(index, { pan })}
                   commit={(pan) => commit(index, { pan })}
                 />
-              </label>
+              </div>
               <Fader
                 label="Volume"
                 value={channel.gain}
@@ -747,18 +753,13 @@ export function Playback({
         </label>
         {take ? (
           <>
-            <label>
-              Record {parameter} · {Math.round(take.value * 100)}%
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.01}
-                value={take.value}
-                disabled={!take.armed || track.locked || mode !== 'playing' || loading}
-                onChange={(event) => recordValue(track, event.target.valueAsNumber)}
-              />
-            </label>
+            <Knob
+              label={'Record ' + parameter}
+              value={take.value}
+              text={Math.round(take.value * 100) + '%'}
+              disabled={!take.armed || track.locked || mode !== 'playing' || loading}
+              change={(value) => recordValue(track, value)}
+            />
             <div className="editor-actions">
               <button
                 type="button"
