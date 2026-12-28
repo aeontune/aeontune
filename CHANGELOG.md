@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.49 – 2026-12-28
+
+### Added
+
+- Take over cutoff or resonance automation by turning the TB-303 knob, and return to it with one button. Any lane can be bypassed for the session.
+- Knobs follow their automation during playback and show whether it is active, bypassed or armed.
+
+### Changed
+
+- Record automation straight from the TB-303 knobs or the knob in the lane. The recording is saved when the knob is released.
+- A recording replaces the lane while the knob is held, instead of mixing its points with the earlier ones.
+
 ## 0.1.48 – 2026-12-28
 
 ### Changed

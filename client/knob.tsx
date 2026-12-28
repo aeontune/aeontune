@@ -1,10 +1,12 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent } from 'react';
 import { CommitSlider } from './commit-slider.js';
 
 /** Share of the range for each pixel, the same as in the Monolith Player */
 const TURN_PER_PIXEL = 0.007;
 const DOUBLE_TAP_MS = 350;
+/** A run of key presses ends after this pause. */
+const KEY_RUN_MS = 500;
 
 export function turnKnob(
   { start, min, step }: { start: number; min: number; step: number },
@@ -15,6 +17,9 @@ export function turnKnob(
   return Number((min + steps * step).toFixed(4));
 }
 
+/** How automation relates to a knob */
+export type KnobAutomation = 'automated' | 'bypassed' | 'armed';
+
 /**
  * A rotary control. Drag up or right to turn it, or use the keyboard on the slider inside it.
  * A double tap restores the initial value. It previews while it turns and commits once.
@@ -22,84 +27,134 @@ export function turnKnob(
 export function Knob({
   label,
   value,
-  text,
+  format,
   min = 0,
   step = 0.01,
   initial,
   disabled,
+  automation,
+  follow,
+  moving,
   change,
   commit,
 }: {
   label: string;
   value: number;
-  text: string;
+  format: (value: number) => string;
   min?: number;
   step?: number;
   initial?: number;
   disabled?: boolean;
+  automation?: KnobAutomation;
+  /** Reads the automated value, which the knob shows in place of its own */
+  follow?: () => number | undefined;
+  /** Whether the automated value changes by itself */
+  moving?: boolean;
   change: (value: number) => void;
   commit?: (value: number) => void;
 }) {
-  const drag = useRef<{ x: number; y: number; start: number; value: number } | undefined>(
-    undefined,
-  );
+  const drag = useRef<
+    { x: number; y: number; start: number; value: number; moved?: boolean } | undefined
+  >(undefined);
   const tapped = useRef(-Infinity);
+  const keys = useRef<{ timer: number; value: number } | undefined>(undefined);
+  const [turned, setTurned] = useState<number>();
+  const [live, setLive] = useState<number>();
+  const latest = useRef({ follow, commit });
+  useEffect(() => {
+    latest.current = { follow, commit };
+  });
+  useEffect(() => () => window.clearTimeout(keys.current?.timer), []);
+  useEffect(() => {
+    if (!moving) return;
+    let frame = 0;
+    const read = () => {
+      const next = latest.current.follow?.();
+      setLive(next === undefined ? undefined : Math.round(next * 100) / 100);
+      frame = requestAnimationFrame(read);
+    };
+    read();
+    return () => cancelAnimationFrame(frame);
+  }, [moving]);
+  const shown = turned ?? (moving ? live : undefined) ?? follow?.() ?? value;
+
+  function turn(next: number) {
+    setTurned(next);
+    change(next);
+  }
+  function finish(next: number) {
+    setTurned(undefined);
+    latest.current.commit?.(next);
+  }
+  function finishKeys() {
+    if (!keys.current) return;
+    window.clearTimeout(keys.current.timer);
+    const { value } = keys.current;
+    keys.current = undefined;
+    finish(value);
+  }
 
   function press(event: PointerEvent<HTMLElement>) {
     const input = event.currentTarget.querySelector('input');
     if (!input || input.matches(':disabled') || event.button !== 0 || drag.current) return;
+    finishKeys();
     event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { x: event.clientX, y: event.clientY, start: value, value };
+    drag.current = { x: event.clientX, y: event.clientY, start: shown, value: shown };
     input.focus({ preventScroll: true });
     event.preventDefault();
   }
   function move(event: PointerEvent<HTMLElement>) {
     const from = drag.current;
     if (!from || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
-    const next = turnKnob(
-      { start: from.start, min, step },
-      event.clientX - from.x + from.y - event.clientY,
-    );
+    const pixels = event.clientX - from.x + from.y - event.clientY;
+    if (!pixels && !from.moved) return;
+    const next = turnKnob({ start: from.start, min, step }, pixels);
     if (next === from.value) return;
+    from.moved = true;
     from.value = next;
-    change(next);
+    turn(next);
   }
   function release(event: PointerEvent<HTMLElement>) {
     const from = drag.current;
     if (!from) return;
     drag.current = undefined;
-    if (from.value !== from.start) {
+    if (from.moved) {
       tapped.current = -Infinity;
-      commit?.(from.value);
+      finish(from.value);
     } else if (event.timeStamp - tapped.current < DOUBLE_TAP_MS) {
       tapped.current = -Infinity;
-      if (initial !== undefined && initial !== value) (commit ?? change)(initial);
+      if (initial !== undefined && initial !== shown) (commit ?? change)(initial);
     } else tapped.current = event.timeStamp;
   }
 
   return (
-    <div className="knob">
+    <div className="knob" data-automation={automation}>
       <span
         className="knob-dial"
-        style={{ '--turn': (value - min) / (1 - min) } as CSSProperties}
+        style={{ '--turn': (shown - min) / (1 - min) } as CSSProperties}
         onPointerDown={press}
         onPointerMove={move}
         onLostPointerCapture={release}
+        onBlur={finishKeys}
       >
         <CommitSlider
           min={min}
           step={step}
-          value={value}
+          value={shown}
           disabled={disabled}
           label={label}
-          valueText={text}
-          change={change}
-          commit={(next) => commit?.(next)}
+          valueText={format(shown) + (automation ? ', ' + automation : '')}
+          change={(next) => {
+            window.clearTimeout(keys.current?.timer);
+            keys.current = { value: next, timer: window.setTimeout(finishKeys, KEY_RUN_MS) };
+            turn(next);
+          }}
+          commit={() => {}}
         />
       </span>
       <span aria-hidden="true">{label}</span>
       <span aria-hidden="true" className="knob-value">
-        {text}
+        {format(shown)}
       </span>
     </div>
   );

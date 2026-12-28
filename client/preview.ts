@@ -553,6 +553,14 @@ export class Transport {
     return this.range.start + Math.floor(offset / this.secondsPerTick);
   }
 
+  /** Loop pass and tick of the playhead. The end of the song counts as its last tick. */
+  place() {
+    const cycle = this.currentCycle();
+    return cycle > this.lastCycle
+      ? { cycle: this.lastCycle, tick: this.range.end - 1 }
+      : { cycle, tick: this.position() };
+  }
+
   // Timers refill a short queue. Every onset and loop is anchored to the audio clock.
   private pump = () => {
     const now = this.context.currentTime;

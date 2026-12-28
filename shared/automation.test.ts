@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { automationValue, mergeAutomation } from './automation.js';
+import { automationValue, recordAutomation } from './automation.js';
 import { composeProject, DEFAULT_BRIEF } from './music.js';
 import {
   applyProjectEdit,
@@ -167,24 +167,52 @@ describe('timeline patterns and track automation', () => {
     expect(edited.patterns[0].notes[0].durationTicks).toBe(240);
   });
 
-  it('merges takes by tick and interpolates between points', () => {
-    const points = mergeAutomation(
-      [
-        { tick: 480, value: 0.2 },
-        { tick: 900, value: 0.8 },
-      ],
-      new Map([
-        [120, 0.2],
-        [480, 0.6],
-      ]),
-    );
-    expect(points).toEqual([
-      { tick: 120, value: 0.2 },
-      { tick: 480, value: 0.6 },
-      { tick: 900, value: 0.8 },
-    ]);
-    expect(automationValue(points, 100, 1)).toBe(1);
-    expect(automationValue(points, 300, 1)).toBeCloseTo(0.4);
-    expect(automationValue(points, 1000, 1)).toBe(0.8);
+  describe('recording', () => {
+    const options = { range: { start: 0, end: 1000 }, duration: 2000, base: 0.5, ramp: 60 };
+    const lane = [
+      { tick: 0, value: 0 },
+      { tick: 500, value: 0.9 },
+      { tick: 1000, value: 1 },
+    ];
+    const at = (tick: number, value: number, cycle = 0) => ({ tick, value, cycle });
+
+    it('replaces only the part that was held', () => {
+      const next = recordAutomation(
+        lane,
+        [at(400, 0.2), at(440, 0.3)],
+        { cycle: 0, tick: 600 },
+        options,
+      );
+      expect(next.some(({ value }) => value === 0.9)).toBe(false);
+      expect(automationValue(next, 420, 1)).toBeCloseTo(0.25);
+      expect(automationValue(next, 600, 1)).toBe(0.3);
+      for (const tick of [200, 399, 601, 800, 1500])
+        expect(automationValue(next, tick, 1)).toBeCloseTo(automationValue(lane, tick, 1));
+    });
+
+    it('holds a still control instead of gliding to its next value', () => {
+      const next = recordAutomation(
+        [],
+        [at(100, 0.2), at(500, 0.8)],
+        { cycle: 0, tick: 510 },
+        options,
+      );
+      expect(automationValue(next, 490, 1)).toBeCloseTo(0.2);
+      expect(automationValue(next, 500, 1)).toBe(0.8);
+      expect(automationValue(next, 50, 0.5)).toBe(0.5);
+      expect(automationValue(next, 1800, 1)).toBe(0.5);
+    });
+
+    it('continues over the loop boundary and covers a full pass', () => {
+      const wrapped = recordAutomation(lane, [at(900, 0.3)], { cycle: 1, tick: 100 }, options);
+      expect(automationValue(wrapped, 950, 1)).toBe(0.3);
+      expect(automationValue(wrapped, 50, 1)).toBe(0.3);
+      expect(automationValue(wrapped, 500, 1)).toBeCloseTo(0.9);
+      expect(automationValue(wrapped, 1500, 0)).toBe(1);
+      const full = recordAutomation(lane, [at(900, 0.3)], { cycle: 3, tick: 100 }, options);
+      expect(automationValue(full, 500, 1)).toBe(0.3);
+      const ticks = full.map(({ tick }) => tick);
+      expect(ticks).toEqual([...new Set(ticks)].sort((a, b) => a - b));
+    });
   });
 });
