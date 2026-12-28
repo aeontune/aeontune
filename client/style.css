@@ -1606,10 +1606,9 @@ a {
   justify-items: center;
   gap: 6px;
   padding: 8px;
-  border: 2px solid #333;
+  border: 1px solid var(--control);
   border-radius: 2px;
-  background: #171717;
-  color: #f2f2ec;
+  background: var(--ruler);
 }
 .mixer-fader input[type='range'] {
   writing-mode: vertical-lr;
@@ -1620,7 +1619,11 @@ a {
   appearance: none;
   background:
     linear-gradient(#000, #000) center / 6px 100% no-repeat,
-    repeating-linear-gradient(to bottom, #666 0 2px, transparent 2px calc((100% - 2px) / 8))
+    repeating-linear-gradient(
+        to bottom,
+        var(--control) 0 2px,
+        transparent 2px calc((100% - 2px) / 8)
+      )
       center / 28px 100% no-repeat;
   border: 0;
   border-radius: 0;
@@ -1632,7 +1635,7 @@ a {
   cursor: default;
 }
 .mixer-fader input:focus-visible {
-  outline: 3px solid var(--lavender);
+  outline: 3px solid var(--focus);
   outline-offset: 1px;
 }
 .mixer-fader input::-webkit-slider-runnable-track {
