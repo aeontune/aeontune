@@ -12,7 +12,7 @@ const STEPS_PER_BAR = 16;
 const NORMAL_VELOCITY = 96;
 type Mode = 'piano' | 'mono' | 'drums';
 
-interface PatternEditorProps {
+export interface PatternEditorProps {
   target: NoteTarget;
   track: ProjectTrack;
   pattern: Pattern;
@@ -419,7 +419,7 @@ function NoteRoll({
 export function PianoRoll(props: PatternEditorProps) {
   return <NoteRoll {...props} mode="piano" />;
 }
-export function DrumSequencer(props: PatternEditorProps) {
+export function DrumGrid(props: PatternEditorProps) {
   return <NoteRoll {...props} mode="drums" />;
 }
 export function MonoSequencer(props: PatternEditorProps) {

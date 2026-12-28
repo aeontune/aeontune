@@ -1944,6 +1944,119 @@ a {
   cursor: ew-resize;
   background: color-mix(in srgb, var(--track-color, var(--teal)), #000 35%);
 }
+/* Rows of steps, as on a drum machine */
+.drum-editor {
+  container-type: inline-size;
+  display: grid;
+  gap: 8px;
+  padding: 8px 10px 10px;
+}
+.drum-tools,
+.drum-sound-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap) 8px;
+}
+.drum-tools {
+  gap: var(--gap) 16px;
+}
+.accent-button[aria-pressed='true'] {
+  background: var(--amber);
+}
+.drum-pages > button[aria-pressed='true'] {
+  background: var(--track-color);
+}
+.drum-pages > button[data-playing] {
+  box-shadow: inset 0 -4px var(--green);
+}
+.drum-row {
+  display: grid;
+  grid-template-columns: 124px 1fr;
+  gap: 4px 8px;
+  padding: 2px;
+  border-radius: 2px;
+}
+.drum-row[data-selected] {
+  background: var(--ruler);
+}
+.drum-row .drum-key {
+  justify-content: start;
+  min-height: 0;
+  padding: 0 8px;
+  text-align: left;
+}
+.drum-row[data-selected] .drum-key {
+  box-shadow: inset 4px 0 var(--track-color);
+  font-weight: 700;
+}
+.drum-steps {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  /* A sideways swipe paints and an upright one scrolls the page. */
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.drum-step {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  height: 44px;
+  margin-inline: 2px;
+  padding: 0;
+  background: var(--field);
+}
+.drum-step:nth-child(8n + 5),
+.drum-step:nth-child(8n + 6),
+.drum-step:nth-child(8n + 7),
+.drum-step:nth-child(8n + 8) {
+  background: var(--grid);
+}
+.drum-step[aria-pressed='true'] {
+  background: var(--track-color);
+}
+.drum-step[data-accent] {
+  background: linear-gradient(var(--ink) 0 6px, var(--amber) 6px);
+}
+.drum-step[data-playing]::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 5px;
+  background: var(--green);
+  box-shadow: 0 -1px var(--ink);
+}
+.drum-more {
+  justify-self: start;
+}
+@container (max-width: 680px) {
+  .drum-row {
+    grid-template-columns: 104px 1fr;
+  }
+  .drum-row .drum-key {
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+  .drum-step {
+    margin-inline: 1px;
+  }
+  .drum-row:not([data-selected]) .drum-step {
+    border-width: 0;
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  /* The selected sound gets two lines of large steps. */
+  .drum-row[data-selected] {
+    grid-template-columns: 1fr;
+  }
+  .drum-row[data-selected] .drum-key {
+    min-height: 32px;
+  }
+  .drum-row[data-selected] .drum-steps {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    row-gap: 4px;
+  }
+}
 /* Twenty lamps */
 .level-meter {
   --level: 0;

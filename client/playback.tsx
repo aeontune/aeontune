@@ -431,6 +431,9 @@ export interface TimelineAudio {
   /** Play one pattern alone in a loop, or stop with undefined */
   preview: (pattern: PatternPlace | undefined) => void;
   previewing: boolean;
+  playing: boolean;
+  /** The tick that plays, in the song or in the previewed pattern */
+  position: () => number | undefined;
   audition: (track: ProjectTrack, pitch: number) => void;
   mixer: ReactNode;
   armed: (trackId: string) => boolean;
@@ -1062,6 +1065,8 @@ export function Playback({
           else void play(true, pattern);
         },
         previewing: !!preview && active,
+        playing: mode === 'playing' && !loading,
+        position: () => transport.current?.position(),
         mixer: (
           <Mixer
             project={project}

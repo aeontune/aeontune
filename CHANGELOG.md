@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.58 – 2026-12-28
+
+### Added
+
+- Write drums on rows of 16 large steps. Tap a step to switch it on or off, or swipe across steps to paint or clear them.
+- Accent drum steps with the **Accent** button, by tap or swipe. No right-click is needed.
+- See the step that plays in the drum editor.
+- Clear, copy, paste and randomize the steps of one drum sound.
+
+### Changed
+
+- The drum editor shows the main sounds and the used ones. **All sounds** shows the rest. On a phone, the selected sound has large steps and the others show their rhythm in small.
+- The earlier drum grid is under **Note grid**, for notes between the steps.
+
 ## 0.1.57 – 2026-12-28
 
 ### Added
