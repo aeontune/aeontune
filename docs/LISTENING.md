@@ -32,7 +32,7 @@ Proposed acceptance: every genre averages at least 3, with no score of 1. The ow
 
 These follow from the code and need no listening to confirm:
 
-- Progressive House and Melodic House & Techno produce identical notes for otherwise equal settings. Only Trance differs, and only in its bass pattern and octave.
+- Progressive House and Melodic House & Techno produce identical notes for otherwise equal settings. Only Trance differs, and only in its bass pattern.
 - The seed changes hi-hat and lead velocities only. Pitches, rhythm and structure stay the same, so different seeds are not real alternatives.
 - The lead repeats one eight-step motif in every bar regardless of the current chord. The final section starts it two steps later.
 - Chords are root-position triads held for almost a bar, with no voice leading or inversions.

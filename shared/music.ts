@@ -143,7 +143,7 @@ export function compose(input: Brief): Song {
   const chords = track('chords', 'Chords / Pad', 1);
   const lead = track('lead', 'Lead / Arpeggio', 2);
   const tracks = [kick, hats, clap, bass, chords, lead];
-  const bassRoot = (brief.genre === 'Trance' ? 36 : 24) + brief.root;
+  const bassRoot = 24 + brief.root;
   const add = (t: Track, pitch: number, tick: number, duration: number, velocity: number) => {
     t.notes.push({ pitch, tick, duration, velocity });
   };
