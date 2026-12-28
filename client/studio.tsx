@@ -4,7 +4,7 @@ import type { Brief } from '../shared/music.js';
 import { composeRandomAcid, MAX_ACID_SEED } from '../shared/random-acid.js';
 import { exportMidi } from '../shared/midi.js';
 import { compileProject } from '../shared/project.js';
-import type { Project } from '../shared/project.js';
+import type { Project, Workflow } from '../shared/project.js';
 import {
   commitProjectEdit,
   createProjectHistory,
@@ -93,6 +93,8 @@ export function Studio({
   const [creation, setCreation] = useState<'blank' | 'local' | 'acid'>();
   const [brief, setBrief] = useState<Brief>(DEFAULT_BRIEF);
   const [acid, setAcid] = useState(() => ({ title: '', bpm: 120, seed: randomSeed() }));
+  const [workflowChoice, setWorkflow] = useState<Workflow>();
+  const workflow = workflowChoice ?? (creation === 'acid' ? 'pattern' : 'timeline');
   const [blankTitle, setBlankTitle] = useState('');
   const [blankBpm, setBlankBpm] = useState(DEFAULT_BRIEF.bpm);
   const [blankBars, setBlankBars] = useState(8);
@@ -207,6 +209,7 @@ export function Studio({
         blank
           ? {
               ...next,
+              workflow,
               durationTicks: next.ppq * 4 * blankBars,
               tracks: [],
               patterns: [],
@@ -214,7 +217,7 @@ export function Studio({
               harmony: [],
               sections: [],
             }
-          : next,
+          : { ...next, workflow },
         null,
       );
       setFileStatus('');
@@ -228,7 +231,7 @@ export function Studio({
       const title = acid.title.trim() || `Random Acid ${acid.seed}`;
       const next = composeRandomAcid({ ...acid, title }, editorId('project'));
       if (!confirmDiscard()) return;
-      showProject(next, null);
+      showProject({ ...next, workflow }, null);
       setFileStatus(`Random Acid generated from seed ${acid.seed}.`);
       setAcid((old) => ({ ...old, seed: randomSeed() }));
     } catch {
@@ -584,6 +587,27 @@ export function Studio({
                   ) : (
                     composeControls
                   )}
+                  <fieldset>
+                    <legend>Workflow</legend>
+                    <div className="project-start-options">
+                      {(['pattern', 'timeline'] as const).map((value) => (
+                        <label key={value}>
+                          <input
+                            type="radio"
+                            name="workflow-choice"
+                            checked={workflow === value}
+                            onChange={() => setWorkflow(value)}
+                          />
+                          {value === 'pattern' ? 'Patterns' : 'Timeline'}
+                        </label>
+                      ))}
+                    </div>
+                    <p>
+                      {workflow === 'pattern'
+                        ? 'Write numbered patterns and choose which one each bar plays.'
+                        : 'Arrange clips freely. Editing a clip leaves its copies unchanged.'}
+                    </p>
+                  </fieldset>
                   <div className="editor-actions">
                     <button type="submit" className="button-primary" disabled={busy}>
                       {creation === 'blank'

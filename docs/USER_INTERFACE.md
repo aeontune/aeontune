@@ -69,6 +69,15 @@ Desktop-first DAW-like workspace; tablet editing and mobile audition/prompting a
 
 Use hash routing or a single workspace path compatible with static Pages. Avoid exposing provider secrets. Include keyboard navigation, accessible labels, high-contrast selection states and controls outside canvas.
 
+## Choose a workflow
+
+New projects ask for a workflow, and the **Workflow** switch in the studio changes it at any time. Switching keeps the music and is an Undo step.
+
+- **Patterns** gives every track a bank of numbered patterns and a song order with one cell for each bar. Editing a pattern changes it everywhere it plays. Random Acid uses this workflow by default.
+- **Timeline** arranges clips freely. Editing a clip leaves its copies unchanged.
+
+In the pattern workflow, select a pattern in a bank to open it in the note editor. Select a bar in the song order to place the pattern there, and select it again to clear the bar. A placed pattern replaces what the bar had. **New** adds an empty one-bar pattern, and **Random** writes a drum bar or an acid line in the key of the project. Patterns stay in the bank when the song does not use them. A section name or bar number sets the loop range. Automation recording is available in the timeline.
+
 ## Audition bass and arpeggios
 
 In the default arrangement, set the loop to bars 9–12 and press **Play loop**. Change **Sound** in the timeline header on the Bass track to compare **Sub bass**, **Deep sub** and **Acid bass** with either drum kit. Overlap notes in the piano roll to hear Slide. Increase velocity above 80 to hear Accent. Adjust Cutoff, Resonance and Decay while listening.

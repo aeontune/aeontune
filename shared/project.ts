@@ -45,12 +45,18 @@ export const DEFAULT_TRACK_FILTER: TrackFilter = {
   resonance: 0,
 };
 
+/** How the studio arranges a project. Both workflows edit the same patterns and clips. */
+export const WORKFLOWS = ['pattern', 'timeline'] as const;
+export type Workflow = (typeof WORKFLOWS)[number];
+
 export const DEFAULT_MASTER_GAIN = 0.7;
 
 export interface Pattern {
   readonly id: string;
   readonly lengthTicks: number;
   readonly type?: PatternType;
+  /** The track whose pattern bank keeps this pattern while it is not placed */
+  readonly trackId?: string;
   readonly notes: readonly ProjectNote[];
 }
 
@@ -110,6 +116,8 @@ export interface Project {
   readonly projectId: string;
   readonly title: string;
   readonly revisionId: number;
+  /** Projects without it use the timeline. */
+  readonly workflow?: Workflow;
   readonly ppq: 480 | 960;
   readonly durationTicks: number;
   readonly songEndTick?: number;
@@ -304,6 +312,7 @@ export function validateProject(value: unknown): Project {
       ...(pattern.type === undefined
         ? {}
         : { type: option(pattern.type, PATTERN_TYPES, 'pattern type') }),
+      ...(pattern.trackId === undefined ? {} : { trackId: id(pattern.trackId) }),
       notes: notes.map((value): ProjectNote => {
         const note = record(value, 'note');
         return {
@@ -321,6 +330,13 @@ export function validateProject(value: unknown): Project {
   });
   const tracksById = new Map(tracks.map((track) => [track.id, track]));
   const patternIndex = new Map(patterns.map((pattern) => [pattern.id, pattern]));
+  const fits = (pattern: Pattern, trackId: string) =>
+    !pattern.type || (pattern.type === 'drums') === (tracksById.get(trackId)?.channel === 9);
+  for (const pattern of patterns) {
+    if (pattern.trackId === undefined) continue;
+    if (!tracksById.has(pattern.trackId)) invalid('pattern track');
+    if (!fits(pattern, pattern.trackId)) invalid('pattern and track type');
+  }
   let estimatedNotes = 0;
   const clips = list(input.clips, 'clips').map((value): Clip => {
     const clip = record(value, 'clip');
@@ -328,9 +344,7 @@ export function validateProject(value: unknown): Project {
     const patternId = id(clip.patternId);
     const pattern = patternIndex.get(patternId);
     if (!pattern || !tracksById.has(trackId)) invalid('clip reference');
-    if (pattern.type && (pattern.type === 'drums') !== (tracksById.get(trackId)?.channel === 9)) {
-      invalid('pattern and track type');
-    }
+    if (!fits(pattern, trackId)) invalid('pattern and track type');
     const placement = span(clip, durationTicks, 'clip');
     const repeat = boolean(clip.repeat, 'clip repeat');
     const transpose = int(clip.transpose, -127, 127, 'clip transpose');
@@ -390,6 +404,9 @@ export function validateProject(value: unknown): Project {
     projectId,
     title: text(input.title, 'title'),
     revisionId: int(input.revisionId, 0, Number.MAX_SAFE_INTEGER, 'revision'),
+    ...(input.workflow === undefined
+      ? {}
+      : { workflow: option(input.workflow, WORKFLOWS, 'workflow') }),
     ppq: option(input.ppq, [480, 960] as const, 'PPQ'),
     durationTicks,
     ...(input.songEndTick === undefined

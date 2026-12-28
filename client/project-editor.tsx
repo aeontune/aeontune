@@ -1,11 +1,15 @@
 import { useRef, useState } from 'react';
-import { ArrangementEditor, trackEditor } from './arrangement-editor.js';
+import { ArrangementEditor } from './arrangement-editor.js';
+import { trackEditor } from './track-controls.js';
+import { PatternArranger } from './pattern-arranger.js';
 import { ChordEditor } from './chord-editor.js';
 import type { EditProject } from './editor-controls.js';
 import { DrumSequencer, MonoSequencer, PianoRoll } from './note-editors.js';
 import { StudioWorkspace } from './studio-workspace.js';
 import type { TimelineAudio } from './playback.js';
-import type { Project, ProjectTrack } from '../shared/project.js';
+import { patternBank } from '../shared/pattern-workflow.js';
+import { WORKFLOWS } from '../shared/project.js';
+import type { Pattern, Project, ProjectTrack } from '../shared/project.js';
 
 export function ProjectEditor({
   audio,
@@ -32,11 +36,30 @@ export function ProjectEditor({
 }) {
   const [trackId, setTrackId] = useState('');
   const [clipId, setClipId] = useState<string>();
+  // The chosen pattern of each track in the pattern workflow
+  const [choices, setChoices] = useState(new Map<string, string>());
+  const workflow = project.workflow ?? 'timeline';
+  const patterns = workflow === 'pattern';
   const selectedClip = project.clips.find(({ id }) => id === clipId);
-  const track = project.tracks.find(({ id }) => id === (selectedClip?.trackId ?? trackId));
-  const clip = selectedClip;
-  const pattern = project.patterns.find(({ id }) => id === clip?.patternId);
+  const track = patterns
+    ? (project.tracks.find(({ id }) => id === trackId) ?? project.tracks[0])
+    : project.tracks.find(({ id }) => id === (selectedClip?.trackId ?? trackId));
+  const clip = patterns ? undefined : selectedClip;
+  const pattern = patterns
+    ? track && chosen(track.id)
+    : project.patterns.find(({ id }) => id === clip?.patternId);
   const heading = useRef<HTMLHeadingElement>(null);
+
+  function chosen(id: string): Pattern | undefined {
+    const bank = patternBank(project, id);
+    return bank.find((item) => item.id === choices.get(id)) ?? bank[0];
+  }
+
+  function choose(id: string, patternId?: string) {
+    setTrackId(id);
+    setClipId(undefined);
+    if (patternId !== undefined) setChoices((previous) => new Map(previous).set(id, patternId));
+  }
 
   function select(id?: string, destination?: string) {
     setTrackId(destination ?? project.clips.find((item) => item.id === id)?.trackId ?? '');
@@ -48,7 +71,9 @@ export function ProjectEditor({
     requestAnimationFrame(() => heading.current?.focus());
   }
 
-  const editor = track && trackEditor(track);
+  // Chord events have a place on the timeline, so patterns use the piano roll instead.
+  const trackType = track && trackEditor(track);
+  const editor = patterns && trackType === 'chords' ? 'piano' : trackType;
   const Editor = editor === 'drums' ? DrumSequencer : editor === 'mono' ? MonoSequencer : PianoRoll;
   return (
     <fieldset className="project-editor" disabled={busy}>
@@ -60,21 +85,49 @@ export function ProjectEditor({
         <button type="button" disabled={!redo} onClick={redo}>
           Redo
         </button>
+        <fieldset className="workflow-switch">
+          <legend>Workflow</legend>
+          {WORKFLOWS.map((value) => (
+            <label key={value}>
+              <input
+                type="radio"
+                name="workflow"
+                checked={workflow === value}
+                onChange={() => edit({ type: 'set-workflow', workflow: value })}
+              />
+              {value === 'pattern' ? 'Patterns' : 'Timeline'}
+            </label>
+          ))}
+        </fieldset>
       </div>
       <StudioWorkspace
         timeline={
           <>
-            <ArrangementEditor
-              audio={audio}
-              project={project}
-              loopBars={loopBars}
-              setLoopBars={setLoopBars}
-              playhead={playhead}
-              clip={clip}
-              edit={edit}
-              select={select}
-              openNotes={openNotes}
-            />
+            {patterns ? (
+              <PatternArranger
+                audio={audio}
+                project={project}
+                loopBars={loopBars}
+                setLoopBars={setLoopBars}
+                playhead={playhead}
+                track={track}
+                selected={chosen}
+                select={choose}
+                edit={edit}
+              />
+            ) : (
+              <ArrangementEditor
+                audio={audio}
+                project={project}
+                loopBars={loopBars}
+                setLoopBars={setLoopBars}
+                playhead={playhead}
+                clip={clip}
+                edit={edit}
+                select={select}
+                openNotes={openNotes}
+              />
+            )}
             <p className="editor-status" role="status">
               {status}
             </p>
@@ -105,10 +158,10 @@ export function ProjectEditor({
                       pattern={pattern}
                       edit={edit}
                     />
-                  ) : clip && pattern ? (
+                  ) : pattern ? (
                     <Editor
-                      key={clip.id}
-                      clip={clip}
+                      key={clip?.id ?? pattern.id}
+                      target={clip ? { clipId: clip.id } : { patternId: pattern.id }}
                       track={track}
                       pattern={pattern}
                       ppq={project.ppq}
