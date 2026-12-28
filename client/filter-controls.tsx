@@ -44,18 +44,21 @@ export function FilterControls({
           />
           Filter enabled
         </label>
-        <label>
-          Mode
-          <select
-            value={filter.mode}
-            onChange={(event) =>
-              change(withMode(filter, event.target.value === 'highpass' ? 'highpass' : 'lowpass'))
-            }
-          >
-            <option value="lowpass">Low-pass</option>
-            <option value="highpass">High-pass</option>
-          </select>
-        </label>
+        <button
+          type="button"
+          role="switch"
+          className="mode-switch"
+          aria-label="High-pass"
+          aria-checked={filter.mode === 'highpass'}
+          title="Low-pass or high-pass"
+          onClick={() =>
+            change(withMode(filter, filter.mode === 'highpass' ? 'lowpass' : 'highpass'))
+          }
+        >
+          <span className="mode-slot" aria-hidden="true" />
+          <span aria-hidden="true">LPF</span>
+          <span aria-hidden="true">HPF</span>
+        </button>
         <div className="knobs">
           <Knob
             label="Cutoff"
