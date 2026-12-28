@@ -11,6 +11,8 @@ Patterns can specify a drum, mono or piano editor. Typed drum patterns belong on
 
 The optional song-end marker bounds playback and MIDI export. The arrangement can extend past that marker, and moving it leaves patterns and clips intact. Section markers use the same section metadata as generated projects. A manually resized section can end before the next marker. Pattern notes can carry an accent that raises playback and MIDI velocity, and a slide flag that glides to the next connected mono note.
 
+The optional `color` of a track is a number from 0 to 11 that refers to a color of the studio. A track without it gets a color from its place in the project.
+
 The optional `workflow` of a track selects how the studio arranges it: `pattern` or `timeline`. An omitted value means `timeline`. Both workflows edit the same patterns and clips, so switching does not change the music. A pattern can name a `trackId`, the track whose pattern bank keeps it while no clip uses it.
 
 IDs are stable and unique across entities. The runtime validates schema version, IDs, references, timing, MIDI ranges and transposed pitches. Validation limits both stored and expanded note counts to 200,000. Use `parseProjectJson` to validate project JSON and `serializeProject` to write the current schema. Future schema versions will need explicit migrations.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { patternBank, patternCells } from './pattern-workflow.js';
+import { patternBank, patternSong, patternCells } from './pattern-workflow.js';
 import { applyProjectEdit } from './project-edits.js';
 import type { ProjectChange } from './project-edits.js';
 import { compileProject, parseProjectJson, serializeProject } from './project.js';
@@ -106,6 +106,28 @@ describe('pattern workflow', () => {
     ]);
     expect(parseProjectJson(serializeProject(timeline))).toEqual(timeline);
     expect(compileProject(timeline)).toEqual(compileProject(song));
+  });
+
+  it('stores the color of a track', () => {
+    const colored = edit(song, { type: 'set-track-color', trackId: 'bass', color: 11 });
+    expect(colored.tracks.map(({ color }) => color)).toEqual([undefined, 11, undefined]);
+    expect(parseProjectJson(serializeProject(colored))).toEqual(colored);
+    for (const color of [-1, 1.5, 12])
+      expect(() => edit(song, { type: 'set-track-color', trackId: 'bass', color })).toThrow(
+        /track color/,
+      );
+  });
+
+  it('plays one pattern alone from the start', () => {
+    const pattern = song.patterns.find(({ id }) => id === 'pattern-bass-3')!;
+    const alone = patternSong(song, 'bass', pattern.id)!;
+    expect(alone.duration).toBe(pattern.lengthTicks);
+    expect(alone.tracks.map(({ id }) => id)).toEqual(song.tracks.map(({ id }) => id));
+    expect(alone.tracks.map(({ notes }) => notes.length > 0)).toEqual([false, true, false]);
+    expect(alone.tracks[1].notes[0].tick).toBe(
+      Math.min(...pattern.notes.map(({ startTick }) => startTick)),
+    );
+    expect(patternSong(song, 'bass', 'missing')).toBeUndefined();
   });
 
   it('writes random patterns in the key of the project', () => {

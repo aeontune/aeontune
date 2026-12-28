@@ -17,6 +17,8 @@ import {
   AddTrack,
   TrackName,
   TrackSound,
+  TrackColor,
+  trackColor,
   patternColor,
   trackEditor,
 } from './track-controls.js';
@@ -112,6 +114,8 @@ const PatternArtwork = memo(function PatternArtwork({
 interface LoopControls {
   bankPattern: (trackId: string) => Pattern | undefined;
   selectPattern: (trackId: string, patternId?: string) => void;
+  /** The track that the note editor shows */
+  activeTrack?: string;
   loopBars: { start: number; end: number };
   setLoopBars: (range: { start: number; end: number }) => void;
   playhead: number;
@@ -123,6 +127,7 @@ function Timeline({
   playhead,
   bankPattern,
   selectPattern,
+  activeTrack,
   project,
   clipId,
   select,
@@ -724,10 +729,21 @@ function Timeline({
                       <div className="lane-row">
                         <div
                           className="lane-label track-heading"
+                          style={{ '--track-color': trackColor(project, track) } as CSSProperties}
+                          data-active={activeTrack === track.id || undefined}
                           data-open={settingsOpen === track.id || undefined}
                           data-armed={(audio.armed(track.id) && !track.locked) || undefined}
                         >
-                          <TrackName track={track} edit={edit} />
+                          <button
+                            type="button"
+                            className="track-name"
+                            title={`Edit ${track.name}`}
+                            aria-pressed={activeTrack === track.id}
+                            onClick={() => selectPattern(track.id)}
+                          >
+                            {track.name}
+                            {track.locked && ' · Locked'}
+                          </button>
                           <button
                             type="button"
                             className="icon-button track-settings-toggle"
@@ -779,6 +795,7 @@ function Timeline({
                           </div>
                           <div className="track-settings" id={`settings-${track.id}`}>
                             <TrackSound track={track} edit={edit} />
+                            <TrackName key={track.name} track={track} edit={edit} />
                             <select
                               className="track-editor-select"
                               aria-label={track.name + ' editor'}
@@ -802,6 +819,7 @@ function Timeline({
                               ))}
                             </select>
                             <TrackWorkflow track={track} edit={edit} />
+                            <TrackColor project={project} track={track} edit={edit} />
                           </div>
                         </div>
                         {track.workflow === 'pattern' ? (
@@ -814,6 +832,7 @@ function Timeline({
                               playhead={playhead}
                               selected={bankPattern(track.id)}
                               select={selectPattern}
+                              active={activeTrack === track.id}
                               edit={edit}
                             />
                           </div>
@@ -880,7 +899,7 @@ function Timeline({
                                         {
                                           ...style,
                                           width: `${(preview / widthTicks) * 100}%`,
-                                          '--pattern-color': patternColor(number),
+                                          '--pattern-color': patternColor(project, track, number),
                                         } as CSSProperties
                                       }
                                     >
@@ -1213,6 +1232,7 @@ export function ArrangementEditor({
   playhead,
   bankPattern,
   selectPattern,
+  activeTrack,
   project,
   clip,
   edit,
@@ -1235,6 +1255,7 @@ export function ArrangementEditor({
         playhead={playhead}
         bankPattern={bankPattern}
         selectPattern={selectPattern}
+        activeTrack={activeTrack}
         project={project}
         clipId={clip?.id}
         select={select}

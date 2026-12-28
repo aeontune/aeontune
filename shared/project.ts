@@ -72,6 +72,9 @@ export interface Clip {
   readonly transpose: number;
 }
 
+/** Tracks refer to a color of the studio by its number, from 0. */
+export const TRACK_COLOR_COUNT = 12;
+
 export interface ProjectTrack {
   readonly id: string;
   readonly name: string;
@@ -85,6 +88,8 @@ export interface ProjectTrack {
   readonly effects?: readonly ChannelEffect[];
   /** Knobs of the TB-303 sound */
   readonly tb303?: Tb303Settings;
+  /** Tracks without it get a color from their place in the project. */
+  readonly color?: number;
   readonly presetId: string | null;
   readonly channel: number;
   readonly muted: boolean;
@@ -302,6 +307,9 @@ export function validateProject(value: unknown): Project {
       ...(track.workflow === undefined
         ? {}
         : { workflow: option(track.workflow, WORKFLOWS, 'track workflow') }),
+      ...(track.color === undefined
+        ? {}
+        : { color: int(track.color, 0, TRACK_COLOR_COUNT - 1, 'track color') }),
       presetId: track.presetId === null ? null : id(track.presetId),
       channel: int(track.channel, 0, 15, 'MIDI channel'),
       muted: boolean(track.muted, 'track mute'),

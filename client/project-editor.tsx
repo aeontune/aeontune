@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { ArrangementEditor } from './arrangement-editor.js';
-import { trackEditor } from './track-controls.js';
-import { PatternBanks } from './pattern-banks.js';
+import { trackColor, trackEditor } from './track-controls.js';
+import { PatternBank, PreviewButton } from './pattern-banks.js';
 import { ChordEditor } from './chord-editor.js';
 import type { EditProject } from './editor-controls.js';
 import { DrumSequencer, MonoSequencer, PianoRoll } from './note-editors.js';
@@ -36,7 +37,8 @@ export function ProjectEditor({
   const selectedClip = project.clips.find(({ id }) => id === clipId);
   const track =
     project.tracks.find(({ id }) => id === (selectedClip?.trackId ?? trackId)) ??
-    project.tracks.find(({ workflow }) => workflow === 'pattern');
+    project.tracks.find(({ workflow }) => workflow === 'pattern') ??
+    project.tracks[0];
   const patterns = track?.workflow === 'pattern';
   const clip = patterns ? undefined : selectedClip;
   const pattern = patterns
@@ -53,9 +55,22 @@ export function ProjectEditor({
     setTrackId(id);
     setClipId(undefined);
     if (patternId !== undefined) setChoices((previous) => new Map(previous).set(id, patternId));
+    const next = patternId ?? chosen(id)?.id;
+    const workflow = project.tracks.find((item) => item.id === id)?.workflow;
+    if (audio.previewing)
+      audio.preview(
+        next !== undefined && workflow === 'pattern' ? { trackId: id, patternId: next } : undefined,
+      );
+  }
+
+  function hear(on: boolean) {
+    audio.preview(
+      on && track && pattern ? { trackId: track.id, patternId: pattern.id } : undefined,
+    );
   }
 
   function select(id?: string, destination?: string) {
+    if (audio.previewing) audio.preview(undefined);
     setTrackId(destination ?? project.clips.find((item) => item.id === id)?.trackId ?? '');
     setClipId(id);
   }
@@ -75,13 +90,6 @@ export function ProjectEditor({
       <StudioWorkspace
         timeline={
           <>
-            <PatternBanks
-              project={project}
-              track={track}
-              selected={chosen}
-              select={choose}
-              edit={edit}
-            />
             <ArrangementEditor
               audio={audio}
               project={project}
@@ -90,6 +98,7 @@ export function ProjectEditor({
               playhead={playhead}
               bankPattern={chosen}
               selectPattern={choose}
+              activeTrack={track?.id}
               clip={clip}
               edit={edit}
               select={select}
@@ -106,17 +115,45 @@ export function ProjectEditor({
             editor: {
               title: 'Note editor',
               content: (
-                <div className="editor-stack">
-                  <h3 ref={heading} tabIndex={-1} className="editor-heading">
-                    {track.name} ·{' '}
-                    {editor === 'drums'
-                      ? 'Drum sequencer'
-                      : editor === 'mono'
-                        ? 'Mono sequencer'
-                        : editor === 'chords'
-                          ? 'Chords'
-                          : 'Piano roll'}
-                  </h3>
+                <div
+                  className="editor-stack"
+                  style={{ '--track-color': trackColor(project, track) } as CSSProperties}
+                >
+                  <div className="editor-bar">
+                    <select
+                      aria-label="Track to edit"
+                      value={track.id}
+                      onChange={(event) => choose(event.target.value)}
+                    >
+                      {project.tracks.map(({ id, name }) => (
+                        <option key={id} value={id}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                    {patterns ? (
+                      <PatternBank
+                        project={project}
+                        track={track}
+                        pattern={pattern}
+                        select={choose}
+                        previewing={audio.previewing}
+                        preview={hear}
+                        edit={edit}
+                      />
+                    ) : (
+                      pattern && <PreviewButton on={audio.previewing} preview={hear} />
+                    )}
+                    <h3 ref={heading} tabIndex={-1} className="editor-heading">
+                      {editor === 'drums'
+                        ? 'Drum sequencer'
+                        : editor === 'mono'
+                          ? 'Mono sequencer'
+                          : editor === 'chords'
+                            ? 'Chords'
+                            : 'Piano roll'}
+                    </h3>
+                  </div>
                   {editor === 'chords' ? (
                     <ChordEditor
                       project={project}
@@ -136,7 +173,11 @@ export function ProjectEditor({
                       audition={(pitch: number) => audio.audition(track, pitch)}
                     />
                   ) : (
-                    <p>Add a pattern to this track to enter notes.</p>
+                    <p>
+                      {patterns
+                        ? 'Add a pattern to this track to enter notes.'
+                        : 'Select a clip of this track on the timeline to edit its notes.'}
+                    </p>
                   )}
                 </div>
               ),

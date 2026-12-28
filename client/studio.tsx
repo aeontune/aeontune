@@ -640,7 +640,7 @@ export function Studio({
               playhead={setPlayhead}
               edit={edit}
               song={song}
-              tracks={project.tracks}
+              project={project}
               masterGain={project.masterGain}
               title={
                 <div className="project-title">

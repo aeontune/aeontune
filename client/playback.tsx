@@ -1,6 +1,7 @@
 import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import type { ReactNode, Ref } from 'react';
-import type { CompiledArrangement, ProjectTrack } from '../shared/project.js';
+import type { CSSProperties, ReactNode, Ref } from 'react';
+import type { CompiledArrangement, Project, ProjectTrack } from '../shared/project.js';
+import { patternSong } from '../shared/pattern-workflow.js';
 import {
   AUTOMATION_PARAMETERS,
   DEFAULT_MASTER_GAIN,
@@ -23,6 +24,7 @@ import { Transport } from './preview.js';
 import type { Channel, Mix } from './preview.js';
 import { playAsMedia } from './audio-session.js';
 import { Icon } from './icons.js';
+import { trackColor } from './track-controls.js';
 import { CommitSlider } from './commit-slider.js';
 import { Knob } from './knob.js';
 import { BackToAutomation, hasFilterLanes, TAKE_OVER_HINT } from './automation-lanes.js';
@@ -185,6 +187,7 @@ function ArpeggioControls({
 
 function Mixer({
   tracks,
+  colorOf,
   channels,
   change,
   master,
@@ -199,6 +202,7 @@ function Mixer({
   metering,
 }: {
   tracks: readonly ProjectTrack[];
+  colorOf: (track: ProjectTrack) => string;
   channels: Channel[];
   change: (index: number, patch: Partial<Channel>) => void;
   master: number;
@@ -225,7 +229,13 @@ function Mixer({
         {order.map(({ track, index }) => {
           const channel = channels[index];
           return (
-            <div key={track.id} className="mixer-strip" role="group" aria-label={track.name}>
+            <div
+              key={track.id}
+              className="mixer-strip"
+              role="group"
+              aria-label={track.name}
+              style={{ '--track-color': colorOf(track) } as CSSProperties}
+            >
               <strong>{track.name}</strong>
               <div className="mixer-pan">
                 <Knob
@@ -398,7 +408,15 @@ function baseValue(track: ProjectTrack, parameter: AutomationParameter) {
   return track.filter?.[parameter] ?? (parameter === 'cutoff' ? 1 : 0);
 }
 
+interface PatternPlace {
+  trackId: string;
+  patternId: string;
+}
+
 export interface TimelineAudio {
+  /** Play one pattern alone in a loop, or stop with undefined */
+  preview: (pattern: PatternPlace | undefined) => void;
+  previewing: boolean;
   audition: (track: ProjectTrack, pitch: number) => void;
   drumKit: ReactNode;
   mixer: ReactNode;
@@ -417,8 +435,8 @@ export interface TimelineAudio {
 export function Playback({
   selected,
   setSelected,
-  song,
-  tracks,
+  song: arrangement,
+  project,
   masterGain = DEFAULT_MASTER_GAIN,
   controls,
   edit,
@@ -432,7 +450,7 @@ export function Playback({
   selected: Kit;
   setSelected: (kit: Kit) => void;
   song: CompiledArrangement;
-  tracks: readonly ProjectTrack[];
+  project: Project;
   masterGain?: number;
   /** Shown in the transport bar */
   title: ReactNode;
@@ -444,6 +462,14 @@ export function Playback({
   playhead: (bar: number) => void;
   children: (audio: TimelineAudio) => ReactNode;
 }) {
+  const { tracks } = project;
+  // The pattern that plays alone in place of the song
+  const [preview, setPreview] = useState<PatternPlace>();
+  const patternOnly = useMemo(
+    () => preview && patternSong(project, preview.trackId, preview.patternId),
+    [preview, project],
+  );
+  const song = patternOnly ?? arrangement;
   const context = useRef<AudioContext | null>(null);
   const transport = useRef<Transport | null>(null);
   const generation = useRef(0);
@@ -487,9 +513,24 @@ export function Playback({
   );
   const samples = banks.get(selected);
   const mix: Mix = useMemo(
-    () => ({ channels, master, samples: samples ?? new Map(), kits: banks }),
-    [channels, master, samples, banks],
+    () => ({
+      // A pattern is heard on its own: without lanes, which belong to places in the song, and
+      // even when its track is muted.
+      channels: preview
+        ? channels.map((channel) => ({ ...channel, muted: false, solo: false, automation: {} }))
+        : channels,
+      master,
+      samples: samples ?? new Map(),
+      kits: banks,
+    }),
+    [channels, preview, master, samples, banks],
   );
+
+  function playedRange(repeat: boolean, alone: boolean, played: CompiledArrangement) {
+    return repeat && !alone
+      ? { start: (loopBars.start - 1) * bar, end: Math.min(loopBars.end * bar, played.duration) }
+      : { start: 0, end: played.duration };
+  }
 
   useEffect(() => {
     transport.current?.update(mix, song);
@@ -497,8 +538,11 @@ export function Playback({
 
   useEffect(() => {
     if (mode === 'stopped' || loading || !transport.current) return;
-    const start = loop ? (loopBars.start - 1) * bar : 0;
-    const end = loop ? Math.min(loopBars.end * bar, song.duration) : song.duration;
+    if (preview && !patternOnly) {
+      stop();
+      return;
+    }
+    const { start, end } = playedRange(loop, !!preview, song);
     if (!loop && transport.current.position() >= end) {
       stop();
       return;
@@ -509,7 +553,7 @@ export function Playback({
     } catch {
       setError('Too many notes in this playback range.');
     }
-  }, [bar, loop, loopBars.start, loopBars.end, mode, loading, song.duration]);
+  }, [bar, loop, loopBars.start, loopBars.end, mode, loading, song.duration, preview, patternOnly]);
 
   function audio() {
     playAsMedia();
@@ -529,6 +573,7 @@ export function Playback({
     auditionSources.current.clear();
     setLoading(false);
     setMode('stopped');
+    setPreview(undefined);
     setPosition(tick);
     playhead(Math.floor(tick / bar) + 1);
   }
@@ -548,11 +593,13 @@ export function Playback({
     };
   }, []);
 
-  async function play(repeat: boolean) {
+  async function play(repeat: boolean, pattern?: PatternPlace) {
     if (loading) return;
-    const start = repeat ? (loopBars.start - 1) * bar : 0;
-    const end = repeat ? Math.min(loopBars.end * bar, song.duration) : song.duration;
+    const played = pattern ? patternSong(project, pattern.trackId, pattern.patternId) : arrangement;
+    if (!played) return;
+    const { start, end } = playedRange(repeat, !!pattern, played);
     stop(start);
+    setPreview(pattern);
     setLoop(repeat);
     setRange({ start, end });
     setError('');
@@ -580,12 +627,12 @@ export function Playback({
       };
       const player = new Transport(
         clock,
-        song,
+        played,
         { start, end, loop: repeat },
         { ...mix, samples: loaded.get(selected) ?? mix.samples, kits: loaded },
         (tick) => {
           setPosition(Math.floor(tick / song.ppq) * song.ppq);
-          playhead(Math.floor(tick / bar) + 1);
+          if (!pattern) playhead(Math.floor(tick / bar) + 1);
         },
         (message) => {
           stop();
@@ -739,7 +786,8 @@ export function Playback({
     }
   }
 
-  const playing = mode === 'playing' && !loading;
+  // Lanes follow the song, so they neither move nor record while a pattern plays alone.
+  const playing = mode === 'playing' && !loading && !preview;
 
   function bypass(track: ProjectTrack, parameter: AutomationParameter, on: boolean) {
     setBypassed((previous) => toggled(previous, laneKey(track, parameter), on));
@@ -806,7 +854,8 @@ export function Playback({
       return {
         automation: lanes.state(track, parameter),
         follow: followed
-          ? () => automationValue(points, transport.current?.position() ?? position, 0)
+          ? () =>
+              automationValue(points, (!preview && transport.current?.position()) || position, 0)
           : undefined,
         moving: followed && playing,
         change(value) {
@@ -939,7 +988,7 @@ export function Playback({
             className="icon-button transport-loop"
             aria-label="Play loop"
             title="Play loop"
-            data-on={(mode === 'playing' && loop) || undefined}
+            data-on={(mode === 'playing' && loop && !preview) || undefined}
             disabled={loading || !tracks.length}
             onClick={() => void play(true)}
           >
@@ -969,7 +1018,7 @@ export function Playback({
         </div>
         <dl className="transport-display">
           <div>
-            <dt>{active && loop ? 'Loop' : 'Bar'}</dt>
+            <dt>{preview ? 'Pattern' : active && loop ? 'Loop' : 'Bar'}</dt>
             <dd>
               {barNumber(position)}.{(Math.floor(position / song.ppq) % 4) + 1}
             </dd>
@@ -994,6 +1043,13 @@ export function Playback({
       </div>
       {children({
         audition: (track, pitch) => void audition(track, pitch),
+        preview: (pattern) => {
+          if (!pattern) stop();
+          // A running preview moves to the other pattern without a gap.
+          else if (preview && active) setPreview(pattern);
+          else void play(true, pattern);
+        },
+        previewing: !!preview && active,
         drumKit: (
           <label className="project-drum-kit">
             <span>Project kit</span>
@@ -1010,6 +1066,7 @@ export function Playback({
         mixer: (
           <Mixer
             tracks={tracks}
+            colorOf={(track) => trackColor(project, track)}
             channels={channels}
             change={change}
             master={master}

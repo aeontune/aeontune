@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent, ReactNode } from 'react';
 import { Icon } from './icons.js';
-import { layoutRows, loadLayout, movePanel, saveLayout } from './workspace-layout.js';
+import { layoutRows, loadLayout, movePanel, PANELS, saveLayout } from './workspace-layout.js';
 import type { Dock, PanelId, WorkspaceLayout } from './workspace-layout.js';
 
 interface Drop {
@@ -89,7 +89,7 @@ export function StudioWorkspace({
       <div className="workspace-timeline" style={{ gridRow: `1 / span ${timelineRows}` }}>
         {timeline}
       </div>
-      {(['mixer', 'editor'] as const).map((id) => {
+      {PANELS.map((id) => {
         const panel = panels[id];
         const placement = layout.find((item) => item.id === id);
         if (!panel || !placement) return null;

@@ -2,8 +2,15 @@
 
 ## 0.1.57 – 2026-12-28
 
+### Added
+
+- Hear the chosen pattern alone in a loop from the note editor, while you edit it or switch to another one.
+- Choose a color for each track. Its patterns, notes and mixer channel use it, and patterns differ by number and shade.
+
 ### Changed
 
+- Choose the track first and then its pattern in the note editor, which now comes before the mixer. The first click on a bar of another track opens that track.
+- Click the name of a track to open it. Rename it under **⋯**.
 - The app has a new look with square controls, clear boxes and one transport bar that stays in view, in the style of a modern DAW.
 - Playback, Undo, Redo, Save and pattern actions are icon buttons with names and tooltips.
 - Sections, bar numbers and the loop and end markers share one ruler. The markers are pins: **L**, **R** and **E**. Drag the name of a section to move it.

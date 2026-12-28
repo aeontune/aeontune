@@ -61,6 +61,7 @@ export type ProjectChange =
   | { type: 'set-track-tb303'; trackId: string; tb303: Tb303Settings }
   | { type: 'set-track-mix'; trackId: string; mix: Partial<TrackMix> }
   | { type: 'set-track-workflow'; trackId: string; workflow: Workflow }
+  | { type: 'set-track-color'; trackId: string; color: number }
   | { type: 'add-pattern'; pattern: Pattern }
   | { type: 'delete-pattern'; patternId: string }
   | { type: 'place-pattern'; trackId: string; startTick: number; patternId: string | null }
@@ -388,6 +389,7 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
     case 'set-track-automation':
     case 'set-track-filter':
     case 'set-track-workflow':
+    case 'set-track-color':
     case 'set-track-tb303':
     case 'set-track-effects': {
       requireEditableTrack(source, edit.trackId);
@@ -400,9 +402,11 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
               ? { filter: edit.filter }
               : edit.type === 'set-track-workflow'
                 ? { workflow: edit.workflow }
-                : edit.type === 'set-track-tb303'
-                  ? { tb303: edit.tb303 }
-                  : { effects: edit.effects };
+                : edit.type === 'set-track-color'
+                  ? { color: edit.color }
+                  : edit.type === 'set-track-tb303'
+                    ? { tb303: edit.tb303 }
+                    : { effects: edit.effects };
       return validateProject({
         ...revised,
         tracks: source.tracks.map((track) =>

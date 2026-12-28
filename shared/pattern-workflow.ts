@@ -1,4 +1,5 @@
-import type { Clip, Pattern, Project } from './project.js';
+import { compileProject } from './project.js';
+import type { Clip, CompiledArrangement, Pattern, Project } from './project.js';
 
 /** The patterns that a track can use, in the order that gives them their numbers */
 export function patternBank(project: Project, trackId: string): Pattern[] {
@@ -124,4 +125,31 @@ export function placePattern(
     } else merged.push(clip);
   }
   return [...others, ...merged];
+}
+
+/** One pattern from the start of an otherwise empty song, for hearing it alone */
+export function patternSong(
+  project: Project,
+  trackId: string,
+  patternId: string,
+): CompiledArrangement | undefined {
+  const pattern = project.patterns.find(({ id }) => id === patternId);
+  if (!pattern || !project.tracks.some(({ id }) => id === trackId)) return undefined;
+  const { lengthTicks } = pattern;
+  return compileProject({
+    ...project,
+    durationTicks: Math.max(project.durationTicks, lengthTicks),
+    songEndTick: lengthTicks,
+    clips: [
+      {
+        id: 'pattern-preview',
+        trackId,
+        patternId,
+        startTick: 0,
+        durationTicks: lengthTicks,
+        repeat: false,
+        transpose: 0,
+      },
+    ],
+  });
 }

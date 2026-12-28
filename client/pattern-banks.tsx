@@ -16,28 +16,28 @@ function acidPart(track: ProjectTrack) {
   return low ? 'bass' : 'lead';
 }
 
-/** Numbered pattern banks of the tracks that use the pattern workflow */
-export function PatternBanks({
+/** The patterns of one track: hear, choose, add, copy and delete */
+export function PatternBank({
   project,
-  track: activeTrack,
-  selected,
+  track,
+  pattern: activePattern,
   select,
+  previewing,
+  preview,
   edit,
 }: {
   project: Project;
-  track?: ProjectTrack;
-  selected: (trackId: string) => Pattern | undefined;
+  track: ProjectTrack;
+  pattern?: Pattern;
   select: (trackId: string, patternId?: string) => void;
+  previewing: boolean;
+  preview: (on: boolean) => void;
   edit: EditProject;
 }) {
   const bar = project.ppq * 4;
-  const tracks = project.tracks.filter(({ workflow }) => workflow === 'pattern');
-  const banks = useMemo(
-    () => new Map(project.tracks.map(({ id }) => [id, patternBank(project, id)])),
-    [project],
-  );
+  const bank = useMemo(() => patternBank(project, track.id), [project, track.id]);
 
-  function add(track: ProjectTrack, notes: Pattern['notes'], lengthTicks = bar) {
+  function add(notes: Pattern['notes'], lengthTicks = bar) {
     const pattern: Pattern = {
       id: editorId('pattern'),
       lengthTicks,
@@ -48,10 +48,9 @@ export function PatternBanks({
     if (edit({ type: 'add-pattern', pattern })) select(track.id, pattern.id);
   }
 
-  function randomize(track: ProjectTrack) {
+  function randomize() {
     const seed = crypto.getRandomValues(new Uint32Array(1))[0];
     add(
-      track,
       randomAcidNotes(acidPart(track), seed, project.key, project.ppq).map((note) => ({
         ...note,
         id: '',
@@ -59,107 +58,107 @@ export function PatternBanks({
     );
   }
 
-  const activePattern = activeTrack?.workflow === 'pattern' && selected(activeTrack.id);
   const uses = project.clips.some(
     ({ patternId }) => activePattern && patternId === activePattern.id,
   );
 
-  if (!tracks.length) return null;
   return (
-    <section className="pattern-banks" aria-label="Pattern banks">
-      <header className="panel-bar">
-        <h3>Patterns</h3>
-        {activeTrack && activePattern && (
-          <div className="panel-tools" role="group" aria-label="Selected pattern">
-            <span>
-              {activeTrack.name} · Pattern{' '}
-              {(banks.get(activeTrack.id)?.indexOf(activePattern) ?? 0) + 1}
-              {!uses && ' · Not in the song'}
-            </span>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label="Duplicate pattern"
-              title="Duplicate pattern"
-              disabled={activeTrack.locked}
-              onClick={() =>
-                add(
-                  activeTrack,
-                  activePattern.notes.map((note) => ({ ...note, locked: false })),
-                  activePattern.lengthTicks,
-                )
-              }
-            >
-              <Icon name="copy" />
-            </button>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label="Delete pattern"
-              title="Delete pattern"
-              disabled={activeTrack.locked}
-              onClick={() => {
-                if (uses && !window.confirm('Delete this pattern from the bank and the song?'))
-                  return;
-                edit({ type: 'delete-pattern', patternId: activePattern.id });
-              }}
-            >
-              <Icon name="remove" />
-            </button>
-          </div>
-        )}
-      </header>
-      {tracks.map((track) => {
-        const bank = banks.get(track.id)!;
-        const active = track.id === activeTrack?.id;
-        return (
-          <div
-            key={track.id}
-            className="pattern-bank"
-            role="group"
-            aria-label={`${track.name} patterns`}
-            data-active={active || undefined}
-          >
-            <strong>{track.name}</strong>
-            <div className="pattern-bank-list">
-              {bank.map((pattern, index) => (
-                <button
-                  key={pattern.id}
-                  type="button"
-                  className="pattern-chip"
-                  aria-label={`Pattern ${index + 1}`}
-                  aria-pressed={selected(track.id)?.id === pattern.id}
-                  style={{ '--pattern-color': patternColor(index + 1) } as CSSProperties}
-                  onClick={() => select(track.id, pattern.id)}
-                >
-                  {index + 1}
-                </button>
-              ))}
-              <button
-                type="button"
-                disabled={track.locked}
-                className="icon-button"
-                aria-label={`New pattern for ${track.name}`}
-                title="New pattern"
-                onClick={() => add(track, [])}
-              >
-                <Icon name="plus" />
-              </button>
-              <button
-                type="button"
-                disabled={track.locked}
-                className="icon-button"
-                aria-label={`Random pattern for ${track.name}`}
-                title="Random pattern"
-                onClick={() => randomize(track)}
-              >
-                <Icon name="random" />
-              </button>
-            </div>
-          </div>
-        );
-      })}
-    </section>
+    <div className="pattern-bank" role="group" aria-label={`${track.name} patterns`}>
+      <PreviewButton on={previewing} disabled={!activePattern} preview={preview} />
+      {bank.map((pattern, index) => (
+        <button
+          key={pattern.id}
+          type="button"
+          className="pattern-chip"
+          aria-label={`Pattern ${index + 1}`}
+          aria-pressed={activePattern?.id === pattern.id}
+          style={{ '--pattern-color': patternColor(project, track, index + 1) } as CSSProperties}
+          onClick={() => select(track.id, pattern.id)}
+        >
+          {index + 1}
+        </button>
+      ))}
+      <div className="button-group" role="group" aria-label="Pattern actions">
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={`New pattern for ${track.name}`}
+          title="New pattern"
+          disabled={track.locked}
+          onClick={() => add([])}
+        >
+          <Icon name="plus" />
+        </button>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={`Random pattern for ${track.name}`}
+          title="Random pattern"
+          disabled={track.locked}
+          onClick={randomize}
+        >
+          <Icon name="random" />
+        </button>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label="Duplicate pattern"
+          title="Duplicate pattern"
+          disabled={track.locked || !activePattern}
+          onClick={() =>
+            activePattern &&
+            add(
+              activePattern.notes.map((note) => ({ ...note, locked: false })),
+              activePattern.lengthTicks,
+            )
+          }
+        >
+          <Icon name="copy" />
+        </button>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label="Delete pattern"
+          title="Delete pattern"
+          disabled={track.locked || !activePattern}
+          onClick={() => {
+            if (
+              !activePattern ||
+              (uses && !window.confirm('Delete this pattern from the bank and the song?'))
+            )
+              return;
+            edit({ type: 'delete-pattern', patternId: activePattern.id });
+          }}
+        >
+          <Icon name="remove" />
+        </button>
+      </div>
+      {activePattern && !uses && <small>Not in the song</small>}
+    </div>
+  );
+}
+
+export function PreviewButton({
+  on,
+  disabled,
+  preview,
+}: {
+  on: boolean;
+  disabled?: boolean;
+  preview: (on: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="icon-button preview-button"
+      aria-label={on ? 'Stop pattern' : 'Hear pattern'}
+      title={on ? 'Stop pattern' : 'Hear pattern'}
+      data-on={on || undefined}
+      disabled={disabled}
+      onClick={() => preview(!on)}
+    >
+      <Icon name={on ? 'stop' : 'play'} />
+    </button>
   );
 }
 
@@ -170,6 +169,7 @@ export function PatternLane({
   columns,
   width,
   playhead,
+  active,
   selected,
   select,
   edit,
@@ -179,8 +179,10 @@ export function PatternLane({
   columns: readonly number[];
   width: number;
   playhead: number;
+  /** Whether the note editor shows this track */
+  active: boolean;
   selected?: Pattern;
-  select: (trackId: string, patternId: string) => void;
+  select: (trackId: string, patternId?: string) => void;
   edit: EditProject;
 }) {
   const { cells, numbers } = useMemo(
@@ -191,6 +193,11 @@ export function PatternLane({
     [project, track.id],
   );
   function place(column: number) {
+    // The first click on another track only opens it, with the pattern of that bar.
+    if (!active) {
+      select(track.id, cells[column]?.patternId);
+      return;
+    }
     if (!selected) return;
     edit({
       type: 'place-pattern',
@@ -210,14 +217,14 @@ export function PatternLane({
           key={column}
           type="button"
           className="pattern-cell"
-          disabled={track.locked || !selected}
+          disabled={active && (track.locked || !selected)}
           aria-label={`${track.name}, bar ${column + 1}, ${number ? `pattern ${number}` : 'empty'}`}
           data-playing={column + 1 === playhead || undefined}
           style={
             {
               left: column * width,
               width,
-              ...(number && { '--pattern-color': patternColor(number) }),
+              ...(number && { '--pattern-color': patternColor(project, track, number) }),
             } as CSSProperties
           }
           onClick={() => place(column)}
