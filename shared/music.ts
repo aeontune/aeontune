@@ -143,6 +143,7 @@ export function compose(input: Brief): Song {
   const chords = track('chords', 'Chords / Pad', 1);
   const lead = track('lead', 'Lead / Arpeggio', 2);
   const tracks = [kick, hats, clap, bass, chords, lead];
+  const bassRoot = (brief.genre === 'Trance' ? 36 : 24) + brief.root;
   const add = (t: Track, pitch: number, tick: number, duration: number, velocity: number) => {
     t.notes.push({ pitch, tick, duration, velocity });
   };
@@ -164,9 +165,9 @@ export function compose(input: Brief): Song {
           if (beat % 2 === 1) add(clap, 39, t, 120, 94);
         }
         if (section !== 0 || localBar >= 4) {
-          add(bass, 36 + brief.root + degree(chord), t + PPQ / 2, 205, 91);
+          add(bass, bassRoot + degree(chord), t + PPQ / 2, 205, 91);
           if (brief.genre !== 'Trance' && beat % 2 === 1) {
-            add(bass, 36 + brief.root + degree(chord), t + (3 * PPQ) / 4, 95, 78);
+            add(bass, bassRoot + degree(chord), t + (3 * PPQ) / 4, 95, 78);
             // Keep the first bass note from overlapping the second.
             bass.notes[bass.notes.length - 2].duration = 110;
           }

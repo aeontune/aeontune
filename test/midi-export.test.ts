@@ -102,6 +102,15 @@ describe.each(Object.entries(REFERENCE_BRIEFS))(
   },
 );
 
+it.each([
+  ['progressive-house', [29, 37, 32, 39]],
+  ['melodic-house-techno', [33, 38, 41, 40]],
+  ['trance', [38, 46, 48, 45]],
+])('plays the %s bass in its intended octave', (id, pitches) => {
+  const bass = compose(REFERENCE_BRIEFS[id]).tracks.find((track) => track.id === 'bass')!;
+  expect([...new Set(bass.notes.map(({ pitch }) => pitch))]).toEqual(pitches);
+});
+
 describe('MIDI export edge cases', () => {
   it('ends a repeated pitch before restarting it, and keeps UTF-8 names', () => {
     const song: Song = {

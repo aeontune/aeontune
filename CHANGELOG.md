@@ -6,6 +6,10 @@
 
 - Create reference MIDI and .aeon files for DAW acceptance and listening reviews with `npm run reference:midi`. CI checks the exported notes and metadata with an independent MIDI parser.
 
+### Fixed
+
+- Generated Progressive House and Melodic House & Techno songs play the bass one octave lower. Existing projects keep their notes.
+
 ## 0.1.53 – 2026-12-28
 
 ### Added
