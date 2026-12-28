@@ -2,7 +2,7 @@
 
 ## Current hosted workspace
 
-The studio is at `/app/`. Choose **App** or **Sign in** in the top menu, which is the same on content pages, the sign-in page and in the studio. **Sign out** is in the same place once you have signed in. The studio pages are in a second menu below it.
+The studio is at `/app/`. Choose **App** or **Sign in** in the top menu of the content pages. The app has a bar of its own with its pages, the guide and **Sign out**. The logo leads back to the front page.
 
 After signing in, use **Home** for recent projects, **Projects** to create, import and open projects saved on this browser, **Studio** to return to the open arrangement, **Account** for your email and role, and **Administration** for authorized account management. The same studio runs offline in local development.
 
@@ -14,7 +14,7 @@ From **Projects**, choose **New project** and select **Blank project** or **Loca
 
 Use **Play song** to start from bar 1 or **Play loop** to repeat between the loop markers. Drag a marker or use Left and Right when it has focus. **End** limits playback and MIDI export. Clips beyond it stay editable. Use **+** in the Sections row to add a marker, and select an existing marker to edit or remove it.
 
-Use **Add automation** on a track and choose a parameter. Arm that track with **Rec**, start playback, then hold and turn the knob in the lane. The Cutoff and Resonance knobs in the mixer record too: those of the TB-303 on its tracks, and those of the channel filter on other tracks. Recording switches a channel filter on if it is off. A recording replaces the lane for as long as you hold the knob, and the rest of the lane stays. Release the knob to add the recording to the project as one Undo step. You can arm several tracks independently.
+Use the curve button on a track to show its automation and choose a parameter. Arm that track with the round recording button beside it, start playback, then hold and turn the knob in the lane. The Cutoff and Resonance knobs in the mixer record too: those of the TB-303 on its tracks, and those of the channel filter on other tracks. Recording switches a channel filter on if it is off. A recording replaces the lane for as long as you hold the knob, and the rest of the lane stays. Release the knob to add the recording to the project as one Undo step. You can arm several tracks independently.
 
 A knob follows its automation and shows a filled dot. Turn an automated Cutoff or Resonance knob to take over: the dot becomes a ring and the knob stays where you leave it. **Back to cutoff automation** or **Back to resonance automation** returns to the lane. **Bypass** in the lane does the same for every parameter. Bypassing lasts for the session and keeps the points. The dot is red while the track is armed.
 
@@ -22,9 +22,11 @@ The lane shows the automation as a curve. Tap an empty place to add a point, dra
 
 ## Visual direction
 
-The full-width studio uses compact controls, aligned track headers and a bar ruler. The public site and studio use Vector ([#64](https://github.com/aeontune/aeontune/issues/64)). Layered cool grays and near-black text keep dense grids readable. Lavender marks primary actions, and teal identifies selected editor controls and notes. Rounded ends and accent bands frame navigation and transport. Space Grotesk heads the interface, IBM Plex Sans is used for controls and body copy, and musical positions use tabular figures. Both fonts are self-hosted under the SIL Open Font License.
+The app is one flat, light surface with square controls in clear boxes ([#100](https://github.com/aeontune/aeontune/issues/100)). A box has a black edge, a title strip with its tools, and the content below it. All controls share one height: 32 px with a mouse and 44 px on touch. Icon buttons are square, and each has a name for screen readers and a tooltip. Black marks what is on. Other colours carry a meaning: green plays, amber loops, red records, and violet marks the selection and the main action. Pattern colours are used only for patterns. The controls are defined with their colours at the top of `client/style.css`.
 
-On wide screens, project files and composition controls sit alongside the arrangement. On narrow screens, the same controls stack, and the arrangement and note grids scroll inside the editor.
+One bar at the top holds the pages of the app. The transport bar below it holds playback, the position, tempo and key, the project name, Undo and Redo, and the project files. It stays in view while the studio scrolls. A track is one row: its name, sound, recording, automation and **⋯** for the other menus.
+
+The content site keeps the Vector look ([#64](https://github.com/aeontune/aeontune/issues/64)) with layered cool grays, lavender and teal. Space Grotesk heads the interface, IBM Plex Sans is used for controls and body copy, and musical positions use tabular figures. Both fonts are self-hosted under the SIL Open Font License.
 
 ## Homepage teaser
 
@@ -46,7 +48,7 @@ The drum-machine track uses named General MIDI drum rows on channel 10. Assign a
 
 The **Mixer** panel shows vertical volume faders in dB, peak meters, pan, mute and solo for each channel, and the master. Channel meters read the signal after the fader and pan, and the master meter reads the output after the limiter. Fader, pan, mute, solo and master changes are part of the project. A fader or pan move becomes one Undo step when you release it. A locked track keeps its level and pan, but can still be muted and soloed.
 
-Drag the Mixer or Note editor header to the right edge to dock it beside the timeline, or lower down to dock it below. Drop a panel above or below another to change their order. The **Dock** menu does the same without dragging. Playback continues while panels move. This browser remembers panel positions. On screens up to 900 px wide, panels stack below the timeline.
+Drag the Mixer or Note editor header to the right edge to dock it beside the timeline, or lower down to dock it below. Drop a panel above or below another to change their order. The dock button in the header does the same without dragging. Playback continues while panels move. This browser remembers panel positions. On screens up to 900 px wide, panels stack below the timeline.
 
 Open **Filter** on the mixer channel and enable it, or turn one of its knobs to switch it on. Set the switch to **LPF** (low-pass) to soften high frequencies or **HPF** (high-pass) to remove low frequencies. Turn **Cutoff** and **Resonance**, which show Hz and dB. A double tap opens the filter or removes the resonance. The filter settings travel with the project and support Undo and Redo. When opening a project with existing filter automation, editing the filter controls switches that track from its original voice filter to the mixer channel filter.
 
@@ -77,12 +79,12 @@ Use hash routing or a single workspace path compatible with static Pages. Avoid 
 
 ## Choose a workflow for each track
 
-Every track has a workflow. Choose it when adding the track, or change it next to the track name at any time. On a phone, **⋯** opens the sound, editor and workflow menus of a track. One song can mix both. Switching keeps the music and is an Undo step.
+Every track has a workflow. Choose it when adding the track, or change it at any time: **⋯** on the track opens the editor and workflow menus. On a phone, it also opens the sound menu and the recording and automation buttons. One song can mix both. Switching keeps the music and is an Undo step.
 
 - **Patterns** gives the track a bank of numbered patterns, and one cell for each bar on the arrangement. Editing a pattern changes it everywhere it plays. Random Acid uses this workflow for its tracks.
 - **Timeline** arranges clips freely. Editing a clip leaves its copies unchanged.
 
-Select a pattern in a bank to open it in the note editor. Select a bar on the track to place the pattern there, and select it again to clear the bar. A placed pattern replaces what the bar had. **New** adds an empty one-bar pattern, and **Random** writes a drum bar or an acid line in the key of the project. Patterns stay in the bank when the song does not use them.
+Select a pattern in a bank to open it in the note editor. Select a bar on the track to place the pattern there, and select it again to clear the bar. A placed pattern replaces what the bar had. **+** adds an empty one-bar pattern, and the dice button writes a drum bar or an acid line in the key of the project. Patterns stay in the bank when the song does not use them.
 
 ## Turn a knob
 

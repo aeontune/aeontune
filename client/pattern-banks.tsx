@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react';
 import { patternBank, patternCells } from '../shared/pattern-workflow.js';
 import type { Pattern, Project, ProjectTrack } from '../shared/project.js';
 import { randomAcidNotes } from '../shared/random-acid.js';
+import { Icon } from './icons.js';
 import { patternColor, trackEditor } from './track-controls.js';
 import { editorId } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
@@ -66,9 +67,48 @@ export function PatternBanks({
   if (!tracks.length) return null;
   return (
     <section className="pattern-banks" aria-label="Pattern banks">
-      <div className="pattern-banks-header">
+      <header className="panel-bar">
         <h3>Patterns</h3>
-      </div>
+        {activeTrack && activePattern && (
+          <div className="panel-tools" role="group" aria-label="Selected pattern">
+            <span>
+              {activeTrack.name} · Pattern{' '}
+              {(banks.get(activeTrack.id)?.indexOf(activePattern) ?? 0) + 1}
+              {!uses && ' · Not in the song'}
+            </span>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Duplicate pattern"
+              title="Duplicate pattern"
+              disabled={activeTrack.locked}
+              onClick={() =>
+                add(
+                  activeTrack,
+                  activePattern.notes.map((note) => ({ ...note, locked: false })),
+                  activePattern.lengthTicks,
+                )
+              }
+            >
+              <Icon name="copy" />
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Delete pattern"
+              title="Delete pattern"
+              disabled={activeTrack.locked}
+              onClick={() => {
+                if (uses && !window.confirm('Delete this pattern from the bank and the song?'))
+                  return;
+                edit({ type: 'delete-pattern', patternId: activePattern.id });
+              }}
+            >
+              <Icon name="remove" />
+            </button>
+          </div>
+        )}
+      </header>
       {tracks.map((track) => {
         const bank = banks.get(track.id)!;
         const active = track.id === activeTrack?.id;
@@ -98,56 +138,27 @@ export function PatternBanks({
               <button
                 type="button"
                 disabled={track.locked}
+                className="icon-button"
                 aria-label={`New pattern for ${track.name}`}
+                title="New pattern"
                 onClick={() => add(track, [])}
               >
-                New
+                <Icon name="plus" />
               </button>
               <button
                 type="button"
                 disabled={track.locked}
+                className="icon-button"
                 aria-label={`Random pattern for ${track.name}`}
+                title="Random pattern"
                 onClick={() => randomize(track)}
               >
-                Random
+                <Icon name="random" />
               </button>
             </div>
           </div>
         );
       })}
-      {activeTrack && activePattern && (
-        <div className="editor-actions" role="group" aria-label="Selected pattern">
-          <span>
-            {activeTrack.name} · Pattern{' '}
-            {(banks.get(activeTrack.id)?.indexOf(activePattern) ?? 0) + 1}
-            {!uses && ' · Not in the song'}
-          </span>
-          <button
-            type="button"
-            disabled={activeTrack.locked}
-            onClick={() =>
-              add(
-                activeTrack,
-                activePattern.notes.map((note) => ({ ...note, locked: false })),
-                activePattern.lengthTicks,
-              )
-            }
-          >
-            Duplicate pattern
-          </button>
-          <button
-            type="button"
-            disabled={activeTrack.locked}
-            onClick={() => {
-              if (uses && !window.confirm('Delete this pattern from the bank and the song?'))
-                return;
-              edit({ type: 'delete-pattern', patternId: activePattern.id });
-            }}
-          >
-            Delete pattern
-          </button>
-        </div>
-      )}
     </section>
   );
 }

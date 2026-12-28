@@ -17,8 +17,6 @@ export function ProjectEditor({
   setLoopBars,
   playhead,
   edit,
-  undo,
-  redo,
   status,
   busy,
 }: {
@@ -28,8 +26,6 @@ export function ProjectEditor({
   setLoopBars: (range: { start: number; end: number }) => void;
   playhead: number;
   edit: EditProject;
-  undo?: () => void;
-  redo?: () => void;
   status: string;
   busy: boolean;
 }) {
@@ -76,14 +72,6 @@ export function ProjectEditor({
   return (
     <fieldset className="project-editor" disabled={busy}>
       <legend>Project editor</legend>
-      <div className="editor-actions editor-tools" role="group" aria-label="Project history">
-        <button type="button" disabled={!undo} onClick={undo}>
-          Undo
-        </button>
-        <button type="button" disabled={!redo} onClick={redo}>
-          Redo
-        </button>
-      </div>
       <StudioWorkspace
         timeline={
           <>

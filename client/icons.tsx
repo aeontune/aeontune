@@ -1,0 +1,28 @@
+const paths = {
+  play: 'M4 2v12l10-6z',
+  // A play mark inside a returning arrow
+  loop: 'M3 3h8V1l4 3-4 3V5H4v3H2V3zM13 13H5v2l-4-3 4-3v2h7V8h2v5z',
+  pause: 'M3 2h4v12H3zM9 2h4v12H9z',
+  stop: 'M3 3h10v10H3z',
+  undo: 'M6 2v3h4a4 4 0 0 1 0 9H4v-2h6a2 2 0 0 0 0-5H6v3L1 6z',
+  redo: 'M10 2v3H6a4 4 0 0 0 0 9h6v-2H6a2 2 0 0 1 0-5h4v3l5-4z',
+  save: 'M2 2h10l2 2v10H2zm3 1v3h5V3zm0 6v4h6V9z',
+  download: 'M7 1h2v7h3l-4 4-4-4h3zM2 13h12v2H2z',
+  plus: 'M7 2h2v5h5v2H9v5H7V9H2V7h5z',
+  minus: 'M2 7h12v2H2z',
+  random: 'M2 2h12v12H2zm2 2v2h2V4zm6 0v2h2V4zM7 7v2h2V7zm-3 3v2h2v-2zm6 0v2h2v-2z',
+  copy: 'M1 1h9v3H8V3H3v5h1v2H1zM6 6h9v9H6zm2 2v5h5V8z',
+  remove: 'M6 1h4v1h4v2H2V2h4zM3 5h10v10H3zm2 2v6h2V7zm4 0v6h2V7z',
+  more: 'M2 7h3v3H2zM6.5 7h3v3h-3zM11 7h3v3h-3z',
+  side: 'M1 2h14v12H1zm2 2v8h6V4z',
+  bottom: 'M1 2h14v12H1zm2 2v4h10V4z',
+} as const;
+
+/** A flat icon on a 16 px grid. The button around it carries the name. */
+export function Icon({ name }: { name: keyof typeof paths }) {
+  return (
+    <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
+      <path fillRule="evenodd" d={paths[name]} />
+    </svg>
+  );
+}

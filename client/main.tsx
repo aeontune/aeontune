@@ -81,7 +81,6 @@ function SessionGate() {
   const canRetry = check.state === 'timeout' || check.state === 'unavailable';
   return (
     <SignIn
-      checking={check.state === 'checking' || check.state === 'slow'}
       loginAvailable={session?.loginAvailable === true}
       status={sessionMessage[check.state]}
       retry={
@@ -96,18 +95,16 @@ function SessionGate() {
 }
 
 function SignIn({
-  checking,
   loginAvailable,
   status,
   retry,
 }: {
-  checking: boolean;
   loginAvailable: boolean;
   status: string;
   retry?: () => void;
 }) {
   return (
-    <AppPage session={checking ? undefined : { signedIn: false }}>
+    <AppPage>
       <main className="sign-in">
         <section aria-labelledby="sign-in-heading">
           <h1 id="sign-in-heading">Sign in</h1>

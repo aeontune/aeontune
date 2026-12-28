@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.57 – 2026-12-28
+
+### Changed
+
+- The app has a new look with square controls, clear boxes and one transport bar that stays in view, in the style of a modern DAW.
+- Playback, Undo, Redo, Save and pattern actions are icon buttons with names and tooltips.
+- A track takes one row. Its editor and workflow menus open with **⋯**. On a phone, its sound, recording and automation open there too.
+- The app has one bar for its pages in place of the menu of the content site.
+
 ## 0.1.56 – 2026-12-28
 
 ### Added

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent, ReactNode } from 'react';
+import { Icon } from './icons.js';
 import { layoutRows, loadLayout, movePanel, saveLayout } from './workspace-layout.js';
 import type { Dock, PanelId, WorkspaceLayout } from './workspace-layout.js';
 
@@ -93,6 +94,7 @@ export function StudioWorkspace({
         const placement = layout.find((item) => item.id === id);
         if (!panel || !placement) return null;
         const { dock, collapsed } = placement;
+        const other: Dock = dock === 'side' ? 'bottom' : 'side';
         return (
           <section
             key={id}
@@ -106,23 +108,22 @@ export function StudioWorkspace({
             data-moving={drop?.id === id || undefined}
             style={{ gridRow: rows.get(id), order: rows.get(id) }}
           >
-            <header className="workspace-panel-header">
+            <header className="panel-bar workspace-panel-header">
               <span className="workspace-panel-grip" title="Drag to move" {...handle(id)}>
                 <span aria-hidden="true">⠿</span> {panel.title}
               </span>
-              <label>
-                <span>Dock</span>
-                <select
-                  aria-label={`Dock ${panel.title}`}
-                  value={dock}
-                  onChange={(event) => change(movePanel(layout, id, event.target.value as Dock))}
-                >
-                  <option value="bottom">Bottom</option>
-                  <option value="side">Side</option>
-                </select>
-              </label>
               <button
                 type="button"
+                className="icon-button dock-button"
+                aria-label={`Dock ${panel.title} ${other === 'side' ? 'beside' : 'below'} the timeline`}
+                title={other === 'side' ? 'Dock beside the timeline' : 'Dock below the timeline'}
+                onClick={() => change(movePanel(layout, id, other))}
+              >
+                <Icon name={other} />
+              </button>
+              <button
+                type="button"
+                className="icon-button"
                 aria-expanded={!collapsed}
                 aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${panel.title}`}
                 onClick={() =>
@@ -133,7 +134,7 @@ export function StudioWorkspace({
                   )
                 }
               >
-                {collapsed ? '+' : '–'}
+                <Icon name={collapsed ? 'plus' : 'minus'} />
               </button>
             </header>
             <div className="workspace-panel-body" hidden={collapsed}>

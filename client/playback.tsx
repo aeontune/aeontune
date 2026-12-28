@@ -22,6 +22,7 @@ import type { Tb303Settings } from '../shared/tb303-settings.js';
 import { Transport } from './preview.js';
 import type { Channel, Mix } from './preview.js';
 import { playAsMedia } from './audio-session.js';
+import { Icon } from './icons.js';
 import { CommitSlider } from './commit-slider.js';
 import { Knob } from './knob.js';
 import { BackToAutomation, hasFilterLanes, TAKE_OVER_HINT } from './automation-lanes.js';
@@ -251,17 +252,25 @@ function Mixer({
               <div className="mix-switches">
                 <button
                   type="button"
+                  className="icon-button"
+                  aria-label="Mute"
+                  title="Mute"
+                  data-switch="mute"
                   aria-pressed={channel.muted}
                   onClick={() => commit(index, { muted: !channel.muted })}
                 >
-                  Mute
+                  M
                 </button>
                 <button
                   type="button"
+                  className="icon-button"
+                  aria-label="Solo"
+                  title="Solo"
+                  data-switch="solo"
                   aria-pressed={channel.solo}
                   onClick={() => commit(index, { solo: !channel.solo })}
                 >
-                  Solo
+                  S
                 </button>
               </div>
               <FilterControls
@@ -273,6 +282,7 @@ function Mixer({
               />
               <button
                 type="button"
+                className="mixer-effects"
                 aria-expanded={effectTrack === track.id}
                 aria-controls={effectTrack === track.id ? effectsId : undefined}
                 onClick={() => selectEffectTrack(effectTrack === track.id ? undefined : track.id)}
@@ -414,6 +424,9 @@ export function Playback({
   edit,
   loopBars,
   playhead,
+  title,
+  tools,
+  keyName,
   children,
 }: {
   selected: Kit;
@@ -421,6 +434,10 @@ export function Playback({
   song: CompiledArrangement;
   tracks: readonly ProjectTrack[];
   masterGain?: number;
+  /** Shown in the transport bar */
+  title: ReactNode;
+  tools: ReactNode;
+  keyName: string;
   controls: Ref<PlaybackControls>;
   edit: EditProject;
   loopBars: { start: number; end: number };
@@ -904,44 +921,82 @@ export function Playback({
 
   return (
     <div className="playback" role="group" aria-label="Playback">
-      <div className={active ? 'transport live-transport' : 'transport'}>
-        <button
-          type="button"
-          className="button-primary"
-          disabled={loading || !tracks.length}
-          onClick={() => void play(false)}
-        >
-          Play song
-        </button>
-        <button type="button" disabled={loading || !tracks.length} onClick={() => void play(true)}>
-          Play loop
-        </button>
-        {active && (
-          <button type="button" disabled={loading} onClick={() => void pauseOrResume()}>
-            {mode === 'paused' ? 'Resume' : 'Pause'}
+      <div className="transport">
+        <div className="button-group" role="group" aria-label="Transport">
+          <button
+            type="button"
+            className="icon-button transport-play"
+            aria-label="Play song"
+            title="Play song"
+            data-on={(mode === 'playing' && !loop) || undefined}
+            disabled={loading || !tracks.length}
+            onClick={() => void play(false)}
+          >
+            <Icon name="play" />
           </button>
-        )}
-        <button type="button" disabled={!active} onClick={() => stop()}>
-          Stop
-        </button>
-        {active && (
-          <div className="transport-range">
-            <strong>
-              {loop ? 'Loop' : 'Song'} · {barNumber(range.start)}–{Math.ceil(range.end / bar)}
-            </strong>
-            <span>
-              {barNumber(position)} · {(Math.floor(position / song.ppq) % 4) + 1}
-            </span>
+          <button
+            type="button"
+            className="icon-button transport-loop"
+            aria-label="Play loop"
+            title="Play loop"
+            data-on={(mode === 'playing' && loop) || undefined}
+            disabled={loading || !tracks.length}
+            onClick={() => void play(true)}
+          >
+            <Icon name="loop" />
+          </button>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={mode === 'paused' ? 'Resume' : 'Pause'}
+            title={mode === 'paused' ? 'Resume' : 'Pause'}
+            data-on={mode === 'paused' || undefined}
+            disabled={loading || !active}
+            onClick={() => void pauseOrResume()}
+          >
+            <Icon name="pause" />
+          </button>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Stop"
+            title="Stop"
+            disabled={!active}
+            onClick={() => stop()}
+          >
+            <Icon name="stop" />
+          </button>
+        </div>
+        <dl className="transport-display">
+          <div>
+            <dt>{active && loop ? 'Loop' : 'Bar'}</dt>
+            <dd>
+              {barNumber(position)}.{(Math.floor(position / song.ppq) % 4) + 1}
+            </dd>
           </div>
-        )}
+          <div>
+            <dt>BPM</dt>
+            <dd>{song.bpm}</dd>
+          </div>
+          <div className="transport-extra">
+            <dt>Key</dt>
+            <dd>{keyName}</dd>
+          </div>
+          <div className="transport-extra">
+            <dt>Bars</dt>
+            <dd>{Number((song.duration / bar).toFixed(2))}</dd>
+          </div>
+        </dl>
+        {title}
+        {tools}
+        {error && <p role="alert">{error}</p>}
+        {loading && <p role="status">Loading audio…</p>}
       </div>
-      {error && <p role="alert">{error}</p>}
-      {loading && <p role="status">Loading audio…</p>}
       {children({
         audition: (track, pitch) => void audition(track, pitch),
         drumKit: (
           <label className="project-drum-kit">
-            Project kit
+            <span>Project kit</span>
             <select
               value={selected}
               disabled={loading}

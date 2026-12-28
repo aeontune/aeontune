@@ -10,6 +10,7 @@ import type {
 } from '../shared/project.js';
 import { barPosition, editorId } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
+import { Icon } from './icons.js';
 import { PatternLane } from './pattern-banks.js';
 import {
   TrackWorkflow,
@@ -403,6 +404,32 @@ function Timeline({
 
   return (
     <>
+      <header className="panel-bar">
+        <h3>Arrangement</h3>
+        <div className="panel-tools timeline-zoom" role="group" aria-label="Timeline zoom">
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Zoom out"
+            title="Zoom out"
+            disabled={barWidth <= MIN_BAR_WIDTH}
+            onClick={() => zoom(0.5)}
+          >
+            <Icon name="minus" />
+          </button>
+          <output>{Math.round((barWidth / DEFAULT_BAR_WIDTH) * 100)}%</output>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Zoom in"
+            title="Zoom in"
+            disabled={barWidth >= MAX_BAR_WIDTH}
+            onClick={() => zoom(2)}
+          >
+            <Icon name="plus" />
+          </button>
+        </div>
+      </header>
       {addingTrack && (
         <AddTrack project={project} edit={edit} close={() => setAddingTrack(false)} />
       )}
@@ -464,25 +491,6 @@ function Timeline({
           </div>
         </form>
       )}
-      <div className="timeline-zoom" role="group" aria-label="Timeline zoom">
-        <button
-          type="button"
-          aria-label="Zoom out"
-          disabled={barWidth <= MIN_BAR_WIDTH}
-          onClick={() => zoom(0.5)}
-        >
-          −
-        </button>
-        <output>{Math.round((barWidth / DEFAULT_BAR_WIDTH) * 100)}%</output>
-        <button
-          type="button"
-          aria-label="Zoom in"
-          disabled={barWidth >= MAX_BAR_WIDTH}
-          onClick={() => zoom(2)}
-        >
-          +
-        </button>
-      </div>
       <div
         ref={region}
         className="editor-scroll timeline-scroll"
@@ -519,7 +527,9 @@ function Timeline({
               <strong>Sections</strong>
               <button
                 type="button"
+                className="icon-button"
                 aria-label="Add section marker"
+                title="Add section marker"
                 onClick={() =>
                   setMarker({
                     id: editorId('section'),
@@ -529,7 +539,7 @@ function Timeline({
                   })
                 }
               >
-                +
+                <Icon name="plus" />
               </button>
             </div>
             <div className="section-marker-lane">
@@ -622,12 +632,13 @@ function Timeline({
               <strong>Track</strong>
               <button
                 type="button"
-                className="add-track-button"
+                className="icon-button add-track-button"
+                title="Add a track"
                 aria-label="Add a track"
                 aria-expanded={addingTrack}
                 onClick={() => setAddingTrack(!addingTrack)}
               >
-                +
+                <Icon name="plus" />
               </button>
             </div>
             <div className="lane-ruler">
@@ -663,13 +674,62 @@ function Timeline({
                   return (
                     <Fragment key={track.id}>
                       <div className="lane-row">
-                        <div className="lane-label track-heading">
+                        <div
+                          className="lane-label track-heading"
+                          data-open={settingsOpen === track.id || undefined}
+                          data-armed={(audio.armed(track.id) && !track.locked) || undefined}
+                        >
                           <TrackName track={track} edit={edit} />
-                          <div
-                            className="track-settings"
-                            id={`settings-${track.id}`}
-                            data-open={settingsOpen === track.id || undefined}
+                          <button
+                            type="button"
+                            className="icon-button track-settings-toggle"
+                            aria-expanded={settingsOpen === track.id}
+                            aria-controls={`settings-${track.id}`}
+                            aria-label={`Settings for ${track.name}`}
+                            title="Track settings"
+                            onClick={() =>
+                              setSettingsOpen(settingsOpen === track.id ? undefined : track.id)
+                            }
                           >
+                            <Icon name="more" />
+                          </button>
+                          <div className="track-actions">
+                            <button
+                              type="button"
+                              className="icon-button"
+                              aria-label={`Arm automation recording for ${track.name}`}
+                              title="Arm recording"
+                              aria-pressed={audio.armed(track.id) && !track.locked}
+                              disabled={track.locked}
+                              onClick={() => {
+                                openAutomation(track.id);
+                                audio.toggleRecord(track);
+                              }}
+                            >
+                              <span className="record-dot" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              className="icon-button"
+                              aria-expanded={expanded.has(track.id)}
+                              aria-label={`Add automation for ${track.name}`}
+                              title="Show track automation"
+                              onClick={() => toggleAutomation(track.id)}
+                            >
+                              <svg
+                                className="curve-icon"
+                                viewBox="0 0 24 18"
+                                aria-hidden="true"
+                                data-writing={audio.armed(track.id) && !track.locked}
+                              >
+                                <path d="M5 12.8L10 6.2M13.8 5.6L18.4 10.4" />
+                                <circle cx="3.5" cy="14.5" r="2.2" />
+                                <circle cx="12" cy="4" r="2.2" />
+                                <circle cx="20" cy="12" r="2.2" />
+                              </svg>
+                            </button>
+                          </div>
+                          <div className="track-settings" id={`settings-${track.id}`}>
                             <TrackSound track={track} edit={edit} />
                             <select
                               className="track-editor-select"
@@ -694,53 +754,6 @@ function Timeline({
                               ))}
                             </select>
                             <TrackWorkflow track={track} edit={edit} />
-                          </div>
-                          <div className="track-actions">
-                            <button
-                              type="button"
-                              aria-label={`Arm automation recording for ${track.name}`}
-                              title="Arm recording"
-                              aria-pressed={audio.armed(track.id) && !track.locked}
-                              disabled={track.locked}
-                              onClick={() => {
-                                openAutomation(track.id);
-                                audio.toggleRecord(track);
-                              }}
-                            >
-                              <span className="record-dot" aria-hidden="true" />
-                            </button>
-                            <button
-                              type="button"
-                              aria-expanded={expanded.has(track.id)}
-                              aria-label={`Add automation for ${track.name}`}
-                              title="Show track automation"
-                              onClick={() => toggleAutomation(track.id)}
-                            >
-                              <svg
-                                className="curve-icon"
-                                viewBox="0 0 24 18"
-                                aria-hidden="true"
-                                data-writing={audio.armed(track.id) && !track.locked}
-                              >
-                                <path d="M5 12.8L10 6.2M13.8 5.6L18.4 10.4" />
-                                <circle cx="3.5" cy="14.5" r="2.2" />
-                                <circle cx="12" cy="4" r="2.2" />
-                                <circle cx="20" cy="12" r="2.2" />
-                              </svg>
-                            </button>
-                            <button
-                              type="button"
-                              className="track-settings-toggle"
-                              aria-expanded={settingsOpen === track.id}
-                              aria-controls={`settings-${track.id}`}
-                              aria-label={`Settings for ${track.name}`}
-                              title="Track settings"
-                              onClick={() =>
-                                setSettingsOpen(settingsOpen === track.id ? undefined : track.id)
-                              }
-                            >
-                              <span aria-hidden="true">⋯</span>
-                            </button>
                           </div>
                         </div>
                         {track.workflow === 'pattern' ? (
@@ -1166,7 +1179,7 @@ export function ArrangementEditor({
   openNotes: (clipId: string | undefined, track: ProjectTrack) => void;
 } & LoopControls) {
   return (
-    <div className="editor-stack">
+    <section className="arrangement-panel" aria-label="Arrangement">
       <Timeline
         audio={audio}
         loopBars={loopBars}
@@ -1181,6 +1194,6 @@ export function ArrangementEditor({
         openNotes={openNotes}
       />
       {!project.tracks.length && <p>Add a track to start arranging.</p>}
-    </div>
+    </section>
   );
 }
