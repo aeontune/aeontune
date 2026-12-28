@@ -980,6 +980,25 @@ a {
 
 .timeline-scroll {
   background: var(--inset);
+  /* Two fingers zoom the timeline, not the page. */
+  touch-action: pan-x pan-y;
+}
+.timeline-zoom {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.timeline-zoom output {
+  min-width: 5ch;
+  text-align: center;
+  font-size: 14px;
+}
+.timeline-zoom button {
+  min-width: 44px;
+  min-height: 36px;
+  padding: 0;
 }
 .arrangement-lanes {
   width: max(100%, calc(var(--track-heading-width) + var(--timeline-width)));
@@ -2010,14 +2029,18 @@ a {
   max-width: 100%;
   cursor: copy;
   touch-action: manipulation;
+  background: repeating-linear-gradient(
+    to right,
+    transparent 0 calc(var(--grid-step, 100%) - 1px),
+    rgb(80 84 98 / 14%) calc(var(--grid-step, 100%) - 1px) var(--grid-step, 100%)
+  );
 }
 .automation-curve[data-locked] {
   cursor: inherit;
 }
 .automation-curve svg {
   position: absolute;
-  inset: var(--edge) 0;
-  width: 100%;
+  top: var(--edge);
   height: calc(100% - 2 * var(--edge));
   overflow: visible;
   pointer-events: none;

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.56 – 2026-12-28
+
+### Added
+
+- Zoom the timeline from 50% to 800% with buttons, a two-finger pinch, the mouse wheel with Ctrl, or the keyboard. Automation lanes show beats and sixteenth notes when they have room.
+
 ## 0.1.55 – 2026-12-28
 
 ### Changed
