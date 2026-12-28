@@ -1,4 +1,10 @@
-import { patternBank, placePattern, repeatPattern } from './pattern-workflow.js';
+import {
+  patternBank,
+  placePattern,
+  removePattern,
+  repeatPattern,
+  resizePattern,
+} from './pattern-workflow.js';
 import { validateProject } from './project.js';
 import type { ChannelEffect } from './channel-effects.js';
 import type { Tb303Settings } from './tb303-settings.js';
@@ -66,6 +72,13 @@ export type ProjectChange =
   | { type: 'set-track-color'; trackId: string; color: number }
   | { type: 'add-pattern'; pattern: Pattern }
   | { type: 'delete-pattern'; patternId: string }
+  | {
+      type: 'set-pattern-length';
+      patternId: string;
+      lengthTicks: number;
+      /** Notes that an earlier cut removed. Those that fit come back. */
+      restored?: readonly ProjectNote[];
+    }
   /** With a pattern, add it and place it in one step */
   | {
       type: 'place-pattern';
@@ -259,6 +272,7 @@ function resizeOrDuplicate(
         {
           ...pattern,
           id: patternId,
+          number: undefined,
           notes: pattern.notes.map((note) => ({ ...note, id: noteId() })),
         },
       ],
@@ -279,6 +293,7 @@ function resizeOrDuplicate(
   const trimmed: Pattern = {
     ...pattern,
     id: patternId,
+    ...(patternId !== pattern.id && { number: undefined }),
     lengthTicks,
     notes: pattern.notes
       .filter((note) => note.startTick < lengthTicks)
@@ -465,8 +480,22 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
       for (const track of patternTracks(source, pattern)) requireEditableTrack(source, track);
       return validateProject({
         ...revised,
-        patterns: source.patterns.filter(({ id }) => id !== pattern.id),
-        clips: source.clips.filter(({ patternId }) => patternId !== pattern.id),
+        ...removePattern(source, pattern),
+      });
+    }
+    case 'set-pattern-length': {
+      const pattern = source.patterns.find(({ id }) => id === edit.patternId);
+      if (!pattern) throw new Error('Unknown pattern');
+      for (const track of patternTracks(source, pattern)) requireEditableTrack(source, track);
+      if (
+        pattern.notes.some(
+          (note) => note.locked && note.startTick + note.durationTicks > edit.lengthTicks,
+        )
+      )
+        throw new Error('A shorter pattern would cut a locked note.');
+      return validateProject({
+        ...revised,
+        ...resizePattern(source, pattern, edit.lengthTicks, edit.restored),
       });
     }
     case 'place-pattern': {
@@ -625,6 +654,7 @@ function editNotes(source: Project, edit: Extract<ProjectChange, { type: 'edit-n
     const copied = {
       ...edited,
       id: newPatternId(),
+      number: undefined,
       notes: edited.notes.map((note) =>
         originalIds.has(note.id) ? { ...note, id: newNoteId() } : note,
       ),

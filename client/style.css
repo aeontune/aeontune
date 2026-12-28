@@ -575,6 +575,9 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   border-block: 1px solid var(--control);
   font-variant-numeric: tabular-nums;
 }
+.pattern-bar select {
+  width: auto;
+}
 .pattern-place,
 .pattern-reuse {
   display: flex;
@@ -2061,6 +2064,9 @@ a {
   touch-action: pan-y;
   user-select: none;
   -webkit-touch-callout: none;
+}
+.step-after {
+  background: var(--page);
 }
 .step-editor .step-cell {
   position: relative;

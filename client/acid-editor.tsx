@@ -7,7 +7,14 @@ import type { LineNote, LineStep } from './acid-steps.js';
 import { download } from './download.js';
 import { PITCH_NAMES, pitchName } from './editor-controls.js';
 import { Icon } from './icons.js';
-import { PAGE_STEPS, StepNumbers, StepPages, stepsOfPage, usePlayingStep } from './step-grid.js';
+import {
+  PAGE_STEPS,
+  StepNumbers,
+  StepPages,
+  StepsAfterEnd,
+  stepsOfPage,
+  usePlayingStep,
+} from './step-grid.js';
 import type { StepEditorProps } from './step-grid.js';
 import { td3File } from './td3-file.js';
 
@@ -199,6 +206,7 @@ export function AcidEditor({
             </button>
           );
         })}
+        <StepsAfterEnd steps={steps} />
       </div>
     </div>
   );
@@ -340,6 +348,7 @@ export function AcidEditor({
               </button>
             );
           })}
+          <StepsAfterEnd steps={steps} />
         </div>
       </div>
       {row('Accent')}
