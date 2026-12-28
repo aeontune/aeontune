@@ -1435,6 +1435,36 @@ a {
   align-items: center;
   gap: 4px;
 }
+.channel-effects,
+.channel-effect {
+  min-width: 0;
+  border: 1px solid var(--control);
+  border-radius: 5px;
+}
+.channel-effect-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  align-items: start;
+  gap: 8px;
+  padding: 0;
+  margin: 8px 0 0;
+  list-style: none;
+}
+.channel-effect-controls {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.channel-effect {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+.channel-effect input[type='number'] {
+  display: block;
+  width: 100%;
+}
 .mixer-pan {
   font-size: 12px;
   width: 100%;

@@ -16,7 +16,9 @@ Bright arp plays held notes on the project eighth- or sixteenth-note grid. Up / 
 
 Track gain, pan, mute and solo use the saved project settings as their starting point. Mixer changes, master gain and kit selection are audition settings. MIDI export uses the original notes.
 
-Each configured channel sums its voices into a mixer filter before gain and pan. The filter can run in low-pass or high-pass mode, with a dry path for bypass. Future channel effects can follow this stage before the fader. Cutoff and resonance automation follow the audio clock continuously across notes and reset at the loop boundary. The saved settings apply before the first automation point. A bypassed filter retains its automation lanes for later use. A track with automation and no explicit channel filter keeps the original per-voice low-pass processing.
+Each configured channel sums its voices into a mixer filter before gain and pan. The filter can run in low-pass or high-pass mode, with a dry path for bypass. Cutoff and resonance automation follow the audio clock continuously across notes and reset at the loop boundary. The saved settings apply before the first automation point. A bypassed filter retains its automation lanes for later use. A track with automation and no explicit channel filter keeps the original per-voice low-pass processing.
+
+The channel has up to six serial inserts between the filter output and the fader. Delay uses feedback capped at 70% and Overdrive uses waveshaping. Each insert has a wet mix and bypass. Enabling or bypassing an insert ramps the dry and wet gains. Reordering retains the existing effect nodes, including delay tails. Moving the playback range clears those tails, and removing an insert or stopping playback disconnects its graph. Mute, solo, pan and level apply to the combined output of the inserts.
 
 ## Listening checks
 

@@ -199,6 +199,48 @@ describe('versioned projects', () => {
 });
 
 describe('project transactions', () => {
+  it('preserves ordered channel inserts through project files and validates edits', () => {
+    const project = projectFixture();
+    const trackId = project.tracks[0].id;
+    const delay = {
+      id: 'echo',
+      type: 'delay',
+      timeMs: 333,
+      feedback: 45,
+      mix: 60,
+      bypass: false,
+    } as const;
+    const drive = { id: 'drive', type: 'overdrive', driveDb: 12, mix: 20, bypass: true } as const;
+    const change = {
+      type: 'set-track-effects',
+      expectedRevision: 0,
+      trackId,
+      effects: [drive, delay],
+    } as const;
+    const saved = applyProjectEdit(project, change);
+    expect(parseProjectJson(serializeProject(saved)).tracks[0].effects).toEqual([drive, delay]);
+    expect(saved.tracks[1]).toEqual(project.tracks[1]);
+    expect(compileProject(saved)).toEqual(compileProject(project));
+    expect(
+      applyProjectEdit(saved, { ...change, expectedRevision: 1, effects: [] }).tracks[0].effects,
+    ).toBeUndefined();
+    expect(() => applyProjectEdit(project, { ...change, effects: [delay, delay] })).toThrow(
+      /duplicate ID/,
+    );
+    expect(() =>
+      applyProjectEdit(project, { ...change, effects: [{ ...delay, feedback: 100 }] }),
+    ).toThrow(/Feedback/);
+    const locked = applyProjectEdit(project, {
+      type: 'set-track-lock',
+      expectedRevision: 0,
+      trackId,
+      locked: true,
+    });
+    expect(() => applyProjectEdit(locked, { ...change, expectedRevision: 1 })).toThrow(
+      /locked track/,
+    );
+  });
+
   it('saves and validates channel filters without changing existing automation or other tracks', () => {
     const project = projectFixture();
     const trackId = project.tracks[0].id;

@@ -8,45 +8,7 @@ import {
   MIN_CUTOFF_HZ,
 } from './filter-values.js';
 
-function FilterNumber({
-  label,
-  value,
-  min,
-  max,
-  change,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  change: (value: number) => void;
-}) {
-  return (
-    <label>
-      {label}
-      <input
-        key={value}
-        type="number"
-        min={min}
-        max={max}
-        defaultValue={value}
-        onBlur={({ currentTarget: input }) => {
-          if (!Number.isFinite(input.valueAsNumber) || !input.validity.valid) {
-            input.value = String(value);
-            return;
-          }
-          if (input.valueAsNumber !== value) change(input.valueAsNumber);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') {
-            event.preventDefault();
-            event.currentTarget.blur();
-          }
-        }}
-      />
-    </label>
-  );
-}
+import { NumberSetting } from './number-setting.js';
 
 export function FilterControls({
   track,
@@ -85,14 +47,14 @@ export function FilterControls({
             <option value="highpass">High-pass</option>
           </select>
         </label>
-        <FilterNumber
+        <NumberSetting
           label="Cutoff (Hz)"
           value={Math.round(filterFrequency(filter.cutoff))}
           min={MIN_CUTOFF_HZ}
           max={MAX_CUTOFF_HZ}
           change={(hz) => change({ ...filter, cutoff: cutoffPosition(hz) })}
         />
-        <FilterNumber
+        <NumberSetting
           label="Resonance (dB)"
           value={Math.round(filter.resonance * MAX_RESONANCE_DB)}
           min={0}

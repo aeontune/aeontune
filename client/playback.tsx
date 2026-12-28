@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { ReactNode, Ref } from 'react';
 import type { CompiledArrangement, ProjectTrack } from '../shared/project.js';
 import { AUTOMATION_PARAMETERS } from '../shared/project.js';
@@ -13,6 +13,7 @@ import { defaultAcid, defaultPreset, presets, synthVoice } from './instruments.j
 import { Transport } from './preview.js';
 import type { Channel, Mix } from './preview.js';
 import { FilterControls } from './filter-controls.js';
+import { EffectControls } from './effect-controls.js';
 
 export interface PlaybackControls {
   stop: () => void;
@@ -30,6 +31,7 @@ function initialChannel(track: ProjectTrack): Channel {
     kit,
     automation: track.automation,
     filter: track.filter,
+    effects: track.effects,
   };
 }
 
@@ -144,6 +146,9 @@ function Mixer({
   setMaster: (value: number) => void;
   edit: EditProject;
 }) {
+  const [effectTrack, selectEffectTrack] = useState<string>();
+  const effectsId = useId();
+  const selectedTrack = tracks.find((track) => track.id === effectTrack);
   if (!tracks.length) return null;
   const order = tracks
     .map((track, index) => ({ track, index }))
@@ -196,6 +201,14 @@ function Mixer({
                 track={track}
                 change={(filter) => edit({ type: 'set-track-filter', trackId: track.id, filter })}
               />
+              <button
+                type="button"
+                aria-expanded={effectTrack === track.id}
+                aria-controls={effectTrack === track.id ? effectsId : undefined}
+                onClick={() => selectEffectTrack(effectTrack === track.id ? undefined : track.id)}
+              >
+                Effects{track.effects?.length ? ` (${track.effects.length})` : ''}
+              </button>
               {track.channel !== 9 && (channel.preset === 'acid' || channel.preset === 'arp') && (
                 <details>
                   <summary>Sound settings</summary>
@@ -214,9 +227,19 @@ function Mixer({
           <Fader label="Master volume" value={master} change={setMaster} />
         </div>
       </div>
+      {selectedTrack && (
+        <EffectControls
+          key={selectedTrack.id}
+          id={effectsId}
+          track={selectedTrack}
+          change={(effects) =>
+            edit({ type: 'set-track-effects', trackId: selectedTrack.id, effects })
+          }
+        />
+      )}
       <p>
-        Channel filters are saved with the project. Level, pan and sound controls are for this
-        session.
+        Channel filters and effects are saved with the project. Level, pan and sound controls are
+        for this session.
       </p>
     </details>
   );

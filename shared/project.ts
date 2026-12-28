@@ -1,4 +1,6 @@
 import { monophonic } from './articulation.js';
+import { EFFECT_SETTINGS, EFFECT_TYPES, MAX_CHANNEL_EFFECTS } from './channel-effects.js';
+import type { ChannelEffect } from './channel-effects.js';
 
 export const PROJECT_SCHEMA_VERSION = 1;
 const MAX_TICK = 0x0fffffff;
@@ -68,6 +70,7 @@ export interface ProjectTrack {
   readonly editor?: TrackEditor;
   readonly automation?: TrackAutomation;
   readonly filter?: TrackFilter;
+  readonly effects?: readonly ChannelEffect[];
   readonly presetId: string | null;
   readonly channel: number;
   readonly muted: boolean;
@@ -197,6 +200,25 @@ function timeOrder<T extends { startTick: number }>(items: readonly T[]): T[] {
   return [...items].sort((a, b) => a.startTick - b.startTick);
 }
 
+function validateEffects(value: unknown, entityId: (value: unknown) => string): ChannelEffect[] {
+  return list(value, 'channel effects', MAX_CHANNEL_EFFECTS).map((value) => {
+    const effect = record(value, 'channel effect');
+    const type = option(effect.type, EFFECT_TYPES, 'effect type');
+    const setting = (key: keyof typeof EFFECT_SETTINGS) => {
+      const { min, max, label } = EFFECT_SETTINGS[key];
+      return int(effect[key], min, max, label);
+    };
+    const base = {
+      id: entityId(effect.id),
+      bypass: boolean(effect.bypass, 'effect bypass'),
+      mix: setting('mix'),
+    };
+    return type === 'delay'
+      ? { ...base, type, timeMs: setting('timeMs'), feedback: setting('feedback') }
+      : { ...base, type, driveDb: setting('driveDb') };
+  });
+}
+
 /** Validate an untrusted snapshot and return only the fields supported by this schema. */
 export function validateProject(value: unknown): Project {
   const input = record(value, 'snapshot');
@@ -225,6 +247,7 @@ export function validateProject(value: unknown): Project {
     const track = record(value, 'track');
     const automation: TrackAutomation = {};
     const filter = track.filter === undefined ? undefined : record(track.filter, 'channel filter');
+    const effects = track.effects === undefined ? [] : validateEffects(track.effects, entityId);
     if (track.automation !== undefined) {
       const lanes = record(track.automation, 'track automation');
       for (const parameter of AUTOMATION_PARAMETERS) {
@@ -254,6 +277,7 @@ export function validateProject(value: unknown): Project {
       pan: number(track.pan, -1, 1, 'track pan'),
       locked: boolean(track.locked, 'track lock'),
       ...(Object.keys(automation).length ? { automation } : {}),
+      ...(effects.length ? { effects } : {}),
       ...(filter && {
         filter: {
           enabled: boolean(filter.enabled, 'filter enabled'),
