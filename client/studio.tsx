@@ -681,6 +681,7 @@ export function Studio({
               edit={edit}
               song={song}
               tracks={project.tracks}
+              masterGain={project.masterGain}
             >
               {(audio) => (
                 <ProjectEditor

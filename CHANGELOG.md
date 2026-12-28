@@ -5,6 +5,7 @@
 ### Added
 
 - Drag the Mixer and Note editor to the bottom or side of the timeline without interrupting playback. The browser remembers the layout.
+- Save volume, pan, mute, solo and master level with the project, with Undo and Redo. Moving a fader is one Undo step.
 - See fader levels in dB and peak meters for every channel and the master.
 
 ## 0.1.43 – 2026-12-28

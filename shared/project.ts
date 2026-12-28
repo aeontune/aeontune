@@ -45,6 +45,8 @@ export const DEFAULT_TRACK_FILTER: TrackFilter = {
   resonance: 0,
 };
 
+export const DEFAULT_MASTER_GAIN = 0.7;
+
 export interface Pattern {
   readonly id: string;
   readonly lengthTicks: number;
@@ -111,6 +113,8 @@ export interface Project {
   readonly ppq: 480 | 960;
   readonly durationTicks: number;
   readonly songEndTick?: number;
+  /** Output level. Projects without it play at DEFAULT_MASTER_GAIN. */
+  readonly masterGain?: number;
   readonly tempoMap: readonly [{ startTick: 0; bpm: number }];
   readonly meterMap: readonly [{ startTick: 0; numerator: 4; denominator: 4 }];
   readonly key: { readonly root: number; readonly mode: 'major' | 'minor' };
@@ -391,6 +395,9 @@ export function validateProject(value: unknown): Project {
     ...(input.songEndTick === undefined
       ? {}
       : { songEndTick: int(input.songEndTick, 1, durationTicks, 'song end') }),
+    ...(input.masterGain === undefined
+      ? {}
+      : { masterGain: number(input.masterGain, 0, 1, 'master gain') }),
     tempoMap: [{ startTick: 0, bpm: number(tempo.bpm, 20, 300, 'tempo BPM') }],
     meterMap: [{ startTick: 0, numerator: 4, denominator: 4 }],
     key: {

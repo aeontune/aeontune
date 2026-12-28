@@ -29,6 +29,8 @@ export type ClipPlacement = Pick<
   'trackId' | 'startTick' | 'durationTicks' | 'repeat' | 'transpose'
 >;
 
+export type TrackMix = Pick<ProjectTrack, 'gain' | 'pan' | 'muted' | 'solo'>;
+
 export type ProjectChange =
   | { type: 'add-track'; track: ProjectTrack }
   | { type: 'rename-track'; trackId: string; name: string }
@@ -43,6 +45,8 @@ export type ProjectChange =
   | { type: 'set-track-automation'; trackId: string; automation: TrackAutomation }
   | { type: 'set-track-filter'; trackId: string; filter: TrackFilter }
   | { type: 'set-track-effects'; trackId: string; effects: readonly ChannelEffect[] }
+  | { type: 'set-track-mix'; trackId: string; mix: Partial<TrackMix> }
+  | { type: 'set-master-gain'; gain: number }
   | { type: 'add-clip'; clip: Clip; pattern?: Pattern }
   | { type: 'update-clip'; clipId: string; placement: ClipPlacement }
   | { type: 'delete-clip'; clipId: string }
@@ -376,6 +380,26 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
         ),
       });
     }
+    case 'set-track-mix': {
+      const track = source.tracks.find(({ id }) => id === edit.trackId);
+      if (!track) throw new Error('Unknown track');
+      const {
+        gain = track.gain,
+        pan = track.pan,
+        muted = track.muted,
+        solo = track.solo,
+      } = edit.mix;
+      // Muting and soloing are for listening, so a lock only protects level and pan.
+      if (gain !== track.gain || pan !== track.pan) requireEditableTrack(source, track.id);
+      return validateProject({
+        ...revised,
+        tracks: source.tracks.map((item) =>
+          item.id === track.id ? { ...track, gain, pan, muted, solo } : item,
+        ),
+      });
+    }
+    case 'set-master-gain':
+      return validateProject({ ...revised, masterGain: edit.gain });
     case 'add-clip':
       requireEditableTrack(source, edit.clip.trackId);
       if (edit.pattern && edit.clip.patternId !== edit.pattern.id) {

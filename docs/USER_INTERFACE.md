@@ -38,7 +38,7 @@ Steps is a five-square mark based on a tracker pattern. Use the lavender-and-tea
 
 The drum-machine track uses named General MIDI drum rows on channel 10. Assign a kit to the track or let it follow **Project kit** in the Drums header. Choose **Piano roll**, **Mono sequencer** or **Chords** for a melodic track. Click the piano keys to audition its sound.
 
-The **Mixer** panel shows vertical volume faders in dB, peak meters, pan, mute and solo for each channel, and the master. Channel meters read the signal after the fader and pan, and the master meter reads the output after the limiter. Fader, pan, mute and solo changes apply to the current listening session.
+The **Mixer** panel shows vertical volume faders in dB, peak meters, pan, mute and solo for each channel, and the master. Channel meters read the signal after the fader and pan, and the master meter reads the output after the limiter. Fader, pan, mute, solo and master changes are part of the project. A fader or pan move becomes one Undo step when you release it. A locked track keeps its level and pan, but can still be muted and soloed.
 
 Drag the Mixer or Note editor header to the right edge to dock it beside the timeline, or lower down to dock it below. Drop a panel above or below another to change their order. The **Dock** menu does the same without dragging. Playback continues while panels move. This browser remembers panel positions. On screens up to 900 px wide, panels stack below the timeline.
 
@@ -73,4 +73,4 @@ Use hash routing or a single workspace path compatible with static Pages. Avoid 
 
 In the default arrangement, set the loop to bars 9–12 and press **Play loop**. Change **Sound** in the timeline header on the Bass track to compare **Sub bass**, **Deep sub** and **Acid bass** with either drum kit. Overlap notes in the piano roll to hear Slide. Increase velocity above 80 to hear Accent. Adjust Cutoff, Resonance and Decay while listening.
 
-Try **Bright arp** on Chords / Pad. Choose a direction, rate, octave range and gate length. The arpeggiator follows notes in the clip. Use **Write chord to clip** for harmony events. Adjust the arpeggiator controls in **Mixer**. Locked tracks keep their current sound. The selected sound is saved with the project. Mixer adjustments and synth controls are for the current listening session. Saving the project and exporting MIDI preserve the original notes.
+Try **Bright arp** on Chords / Pad. Choose a direction, rate, octave range and gate length. The arpeggiator follows notes in the clip. Use **Write chord to clip** for harmony events. Adjust the arpeggiator controls in **Mixer**. Locked tracks keep their current sound. The selected sound and mixer adjustments are saved with the project. Synth controls are for the current listening session. Saving the project and exporting MIDI preserve the original notes.
