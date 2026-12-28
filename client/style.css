@@ -2288,14 +2288,12 @@ a {
   .acid-editor .acid-range {
     display: none;
   }
-  .acid-editor {
-    --lane: 78px;
-    --top: 20px;
-  }
   .acid-editor .step-row {
     grid-template-columns: minmax(0, 1fr);
   }
   .acid-editor .acid-line {
+    --lane: 88px;
+    --top: 20px;
     grid-template-columns: repeat(8, minmax(0, 1fr));
   }
   .acid-editor .acid-step {
