@@ -26,11 +26,71 @@ export function automationValue(
     : from.value;
 }
 
-export function mergeAutomation(
-  existing: readonly AutomationPoint[],
-  recording: ReadonlyMap<number, number>,
-) {
-  const points = new Map(existing.map(({ tick, value }) => [tick, value]));
-  for (const [tick, value] of recording) points.set(tick, value);
-  return [...points].sort(([a], [b]) => a - b).map(([tick, value]) => ({ tick, value }));
+/** A position in looped playback */
+export interface LoopPlace {
+  readonly cycle: number;
+  readonly tick: number;
+}
+
+/**
+ * Replace the part of a lane that a control was held over. The lane keeps its earlier shape on
+ * both sides. A hold can pass the loop boundary, and later passes replace earlier ones.
+ */
+export function recordAutomation(
+  lane: readonly AutomationPoint[],
+  samples: readonly (LoopPlace & { value: number })[],
+  end: LoopPlace,
+  {
+    range,
+    duration,
+    base,
+    ramp,
+  }: {
+    range: { start: number; end: number };
+    duration: number;
+    /** Value of the control where the lane is empty */
+    base: number;
+    /** Longest gap in ticks to glide over. A longer one was a control held still. */
+    ramp: number;
+  },
+): AutomationPoint[] {
+  let result = [...lane];
+  if (!samples.length) return result;
+
+  function replace(from: number, to: number, points: readonly AutomationPoint[]) {
+    const written = new Map<number, number>();
+    if (from > 0) written.set(from - 1, automationValue(result, from - 1, base));
+    if (to + 1 < duration) written.set(to + 1, automationValue(result, to + 1, base));
+    let previous: AutomationPoint | undefined;
+    for (const point of points) {
+      if (previous && point.tick - previous.tick > ramp)
+        written.set(point.tick - 1, previous.value);
+      written.set(point.tick, point.value);
+      previous = point;
+    }
+    if (previous) written.set(to, previous.value);
+    const kept = result.filter(({ tick }) => (tick < from || tick > to) && !written.has(tick));
+    result = [...kept, ...[...written].map(([tick, value]) => ({ tick, value }))].sort(
+      (a, b) => a.tick - b.tick,
+    );
+  }
+
+  let cycle = samples[0].cycle;
+  let points: AutomationPoint[] = [];
+  function advance(place: LoopPlace) {
+    const held = points[points.length - 1];
+    if (place.cycle === cycle && place.tick >= held.tick) return;
+    const last = range.end - 1;
+    replace(points[0].tick, Math.max(last, held.tick), points);
+    points = [{ tick: range.start, value: held.value }];
+    if (place.cycle - cycle > 1) replace(range.start, last, points);
+    cycle = place.cycle;
+  }
+  for (const { value, ...place } of samples) {
+    if (points.length) advance(place);
+    points.push({ tick: place.tick, value });
+  }
+  advance(end);
+  replace(points[0].tick, end.tick, points);
+  return result;
 }

@@ -3,7 +3,8 @@ import type { ReactNode, Ref } from 'react';
 import type { CompiledArrangement, ProjectTrack } from '../shared/project.js';
 import { AUTOMATION_PARAMETERS, DEFAULT_MASTER_GAIN } from '../shared/project.js';
 import type { AutomationParameter } from '../shared/project.js';
-import { automationValue, mergeAutomation } from '../shared/automation.js';
+import { automationValue, recordAutomation } from '../shared/automation.js';
+import type { LoopPlace } from '../shared/automation.js';
 import type { TrackMix } from '../shared/project-edits.js';
 import type { EditProject } from './editor-controls.js';
 import { decodeKit } from './drum-kit.js';
@@ -19,6 +20,7 @@ import type { Channel, Mix } from './preview.js';
 import { playAsMedia } from './audio-session.js';
 import { CommitSlider } from './commit-slider.js';
 import { Knob } from './knob.js';
+import type { KnobAutomation } from './knob.js';
 import { FilterControls } from './filter-controls.js';
 import { EffectControls } from './effect-controls.js';
 import { formatDecibels, LevelMeter } from './level-meter.js';
@@ -53,20 +55,36 @@ const tb303Knobs = [
   ['accent', 'Accent', 0],
 ] as const;
 
+const percent = (value: number) => String(Math.round(value * 100));
+
+/** Connects the controls of a track to its automation lanes */
+interface Lanes {
+  state: (track: ProjectTrack, parameter: AutomationParameter) => KnobAutomation | undefined;
+  /** Knob settings that show, bypass or record a lane. `preview` and `save` set the base value. */
+  knob: (
+    track: ProjectTrack,
+    parameter: AutomationParameter,
+    preview?: (value: number) => void,
+    save?: (value: number) => void,
+  ) => Pick<Parameters<typeof Knob>[0], 'automation' | 'follow' | 'moving' | 'change' | 'commit'>;
+  bypass: (track: ProjectTrack, parameter: AutomationParameter, on: boolean) => void;
+}
+
 function Tb303Controls({
   track,
+  lanes,
   settings,
   change,
   commit,
 }: {
   track: ProjectTrack;
+  lanes: Lanes;
   settings: Tb303Settings;
   change: (settings: Tb303Settings) => void;
   commit: (settings: Tb303Settings) => void;
 }) {
-  const automated = (['cutoff', 'resonance'] as const).filter(
-    (name) => track.automation?.[name]?.length,
-  );
+  const parameters = ['cutoff', 'resonance'] as const;
+  const bypassed = parameters.filter((name) => lanes.state(track, name) === 'bypassed');
   return (
     <fieldset className="sound-controls" disabled={track.locked}>
       <legend>{presets.acid.label}</legend>
@@ -83,23 +101,33 @@ function Tb303Controls({
         </select>
       </label>
       <div className="knobs">
-        {tb303Knobs.map(([key, label, min]) => (
-          <Knob
-            key={key}
-            label={label}
-            min={min}
-            value={settings[key]}
-            text={String(Math.round(settings[key] * 100))}
-            initial={DEFAULT_TB303[key]}
-            disabled={track.locked}
-            change={(value) => change({ ...settings, [key]: value })}
-            commit={(value) => commit({ ...settings, [key]: value })}
-          />
-        ))}
+        {tb303Knobs.map(([key, label, min]) => {
+          const preview = (value: number) => change({ ...settings, [key]: value });
+          const save = (value: number) => commit({ ...settings, [key]: value });
+          return (
+            <Knob
+              key={key}
+              label={label}
+              min={min}
+              value={settings[key]}
+              format={percent}
+              initial={DEFAULT_TB303[key]}
+              disabled={track.locked}
+              {...(key === 'cutoff' || key === 'resonance'
+                ? lanes.knob(track, key, preview, save)
+                : { change: preview, commit: save })}
+            />
+          );
+        })}
       </div>
+      {bypassed.map((name) => (
+        <button key={name} type="button" onClick={() => lanes.bypass(track, name, false)}>
+          Back to {name} automation
+        </button>
+      ))}
       <p>
-        {automated.length
-          ? `The ${automated.join(' and ')} automation of this track overrides the knob.`
+        {parameters.some((name) => lanes.state(track, name))
+          ? 'Turn an automated knob to take over. With Rec on, it records during playback.'
           : 'Use Accent and Slide on notes. Consecutive accents open the filter further.'}
       </p>
     </fieldset>
@@ -158,7 +186,7 @@ function ArpeggioControls({
         min={0.1}
         step={0.05}
         value={arp.gate / 100}
-        text={arp.gate + '%'}
+        format={(value) => percent(value) + '%'}
         initial={defaultArpeggio.gate / 100}
         disabled={locked}
         change={(gate) => change({ arp: { ...arp, gate: Math.round(gate * 100) } })}
@@ -177,6 +205,7 @@ function Mixer({
   commit,
   commitMaster,
   commitTb303,
+  lanes,
   edit,
   peak,
   metering,
@@ -189,6 +218,7 @@ function Mixer({
   commit: (index: number, mix: Partial<TrackMix>) => void;
   commitMaster: (value: number) => void;
   commitTb303: (index: number, settings: Tb303Settings) => void;
+  lanes: Lanes;
   edit: EditProject;
   peak: (track: number | 'master') => number;
   metering: boolean;
@@ -213,10 +243,8 @@ function Mixer({
                   label="Pan"
                   min={-1}
                   value={channel.pan}
-                  text={
-                    channel.pan === 0
-                      ? 'Center'
-                      : (channel.pan < 0 ? 'L' : 'R') + Math.round(Math.abs(channel.pan) * 100)
+                  format={(pan) =>
+                    pan === 0 ? 'Center' : (pan < 0 ? 'L' : 'R') + percent(Math.abs(pan))
                   }
                   initial={0}
                   disabled={track.locked}
@@ -266,6 +294,7 @@ function Mixer({
                   {channel.preset === 'acid' ? (
                     <Tb303Controls
                       track={track}
+                      lanes={lanes}
                       settings={channel.acid ?? DEFAULT_TB303}
                       change={(acid) => change(index, { acid })}
                       commit={(acid) => commitTb303(index, acid)}
@@ -304,8 +333,8 @@ function Mixer({
         />
       )}
       <p>
-        Mixer changes are part of the project and support Undo. Bright arp settings are for this
-        session.
+        Mixer changes are part of the project and support Undo. Bright arp settings and bypassed
+        automation are for this session.
       </p>
     </div>
   );
@@ -343,11 +372,27 @@ function Fader({
   );
 }
 
-interface AutomationTake {
-  armed: boolean;
-  parameter: AutomationParameter;
-  points: ReadonlyMap<number, number>;
-  value: number;
+/** A knob that is held while its track records */
+interface Gesture {
+  samples: (LoopPlace & { value: number })[];
+  range: { start: number; end: number };
+  /** Set when playback stops before the knob is released */
+  end?: LoopPlace;
+}
+
+const laneKey = (track: ProjectTrack, parameter: AutomationParameter) => `${track.id}:${parameter}`;
+
+function toggled(set: ReadonlySet<string>, key: string, on: boolean) {
+  const next = new Set(set);
+  if (on) next.add(key);
+  else next.delete(key);
+  return next;
+}
+
+function baseValue(track: ProjectTrack, parameter: AutomationParameter) {
+  if (parameter === 'velocity') return 0.5;
+  if (track.presetId === 'acid') return (track.tb303 ?? DEFAULT_TB303)[parameter];
+  return track.filter?.[parameter] ?? (parameter === 'cutoff' ? 1 : 0);
 }
 
 export interface TimelineAudio {
@@ -394,7 +439,12 @@ export function Playback({
   const [error, setError] = useState('');
   const [overrides, setOverrides] = useState(new Map<string, Partial<Channel>>());
   const [parameters, setParameters] = useState(new Map<string, AutomationParameter>());
-  const [takes, setTakes] = useState(new Map<string, AutomationTake>());
+  const [armed, setArmed] = useState<ReadonlySet<string>>(new Set());
+  // Lanes that a knob has taken over in this session
+  const [bypassed, setBypassed] = useState<ReadonlySet<string>>(new Set());
+  const gestures = useRef(new Map<string, Gesture>());
+  // Values of the knobs that record, which are heard in place of their lanes
+  const [touched, setTouched] = useState<ReadonlyMap<string, number>>(new Map());
   // The level while the master fader moves. The project holds the released value.
   const [masterDraft, setMaster] = useState<number>();
   const master = masterDraft ?? masterGain;
@@ -407,20 +457,16 @@ export function Playback({
     () =>
       tracks.map((track) => {
         const current = { ...initialChannel(track), ...overrides.get(track.id) };
-        const take = takes.get(track.id);
-        if (take?.points.size) {
-          const { parameter, points } = take;
-          return {
-            ...current,
-            automation: {
-              ...track.automation,
-              [parameter]: mergeAutomation(track.automation?.[parameter] ?? [], points),
-            },
-          };
+        const automation = { ...track.automation };
+        for (const parameter of AUTOMATION_PARAMETERS) {
+          const key = laneKey(track, parameter);
+          const value = touched.get(key);
+          if (value !== undefined) automation[parameter] = [{ tick: 0, value }];
+          else if (bypassed.has(key)) delete automation[parameter];
         }
-        return current;
+        return { ...current, automation };
       }),
-    [tracks, overrides, takes],
+    [tracks, overrides, touched, bypassed],
   );
   const samples = banks.get(selected);
   const mix: Mix = useMemo(
@@ -456,6 +502,10 @@ export function Playback({
 
   function stop(tick = 0) {
     generation.current++;
+    if (transport.current) {
+      const end = transport.current.place();
+      for (const gesture of gestures.current.values()) gesture.end ??= end;
+    }
     transport.current?.stop();
     transport.current = null;
     for (const source of auditionSources.current) source.stop();
@@ -658,82 +708,101 @@ export function Playback({
     }
   }
 
-  function discardRecording(track: ProjectTrack) {
-    setTakes((previous) => {
-      const next = new Map(previous);
-      next.delete(track.id);
-      return next;
-    });
+  const playing = mode === 'playing' && !loading;
+
+  function bypass(track: ProjectTrack, parameter: AutomationParameter, on: boolean) {
+    setBypassed((previous) => toggled(previous, laneKey(track, parameter), on));
   }
 
-  function toggleRecord(track: ProjectTrack) {
-    if (track.locked) return;
-    const parameter = parameters.get(track.id) ?? 'cutoff';
-    const fallback =
-      parameter === 'velocity'
-        ? 0.5
-        : track.presetId === 'acid'
-          ? (track.tb303 ?? DEFAULT_TB303)[parameter]
-          : (track.filter?.[parameter] ?? (parameter === 'cutoff' ? 1 : 0));
-    const value = automationValue(
-      track.automation?.[parameter] ?? [],
-      transport.current?.position() ?? 0,
-      fallback,
-    );
-    setTakes((previous) => {
-      const next = new Map(previous);
-      const take = next.get(track.id);
-      if (take?.armed && take.points.size === 0) next.delete(track.id);
-      else
-        next.set(
-          track.id,
-          take
-            ? { ...take, armed: !take.armed }
-            : { armed: true, parameter, points: new Map(), value },
-        );
-      return next;
-    });
+  function turn(track: ProjectTrack, parameter: AutomationParameter, value: number) {
+    const key = laneKey(track, parameter);
+    let gesture = gestures.current.get(key);
+    const player = transport.current;
+    if (!gesture && armed.has(track.id) && playing && player) {
+      gesture = { samples: [], range };
+      gestures.current.set(key, gesture);
+    }
+    if (!gesture) return false;
+    if (player && !gesture.end) {
+      gesture.samples.push({ ...player.place(), value });
+      setTouched((previous) => new Map(previous).set(key, value));
+    }
+    return true;
   }
 
-  function saveRecording(track: ProjectTrack, take: AutomationTake) {
-    if (track.locked) return;
-    if (
-      !take.points.size ||
-      edit({
-        type: 'set-track-automation',
-        trackId: track.id,
-        automation: {
-          ...track.automation,
-          [take.parameter]: mergeAutomation(track.automation?.[take.parameter] ?? [], take.points),
+  /** Write a recorded gesture to the lane as one edit. */
+  function record(track: ProjectTrack, parameter: AutomationParameter) {
+    const key = laneKey(track, parameter);
+    const gesture = gestures.current.get(key);
+    if (!gesture) return false;
+    gestures.current.delete(key);
+    setTouched((previous) => {
+      const next = new Map(previous);
+      next.delete(key);
+      return next;
+    });
+    const end = gesture.end ?? transport.current?.place();
+    if (!end || track.locked) return true;
+    const lane = recordAutomation(track.automation?.[parameter] ?? [], gesture.samples, end, {
+      range: gesture.range,
+      duration: song.duration,
+      base: baseValue(track, parameter),
+      ramp: song.ppq / 8,
+    });
+    edit({
+      type: 'set-track-automation',
+      trackId: track.id,
+      automation: { ...track.automation, [parameter]: lane },
+    });
+    bypass(track, parameter, false);
+    return true;
+  }
+
+  const lanes: Lanes = {
+    state(track, parameter) {
+      if (armed.has(track.id) && !track.locked) return 'armed';
+      if (!track.automation?.[parameter]?.length) return undefined;
+      return bypassed.has(laneKey(track, parameter)) ? 'bypassed' : 'automated';
+    },
+    bypass,
+    knob(track, parameter, preview, save) {
+      const points = track.automation?.[parameter] ?? [];
+      const followed = points.length > 0 && !bypassed.has(laneKey(track, parameter));
+      return {
+        automation: lanes.state(track, parameter),
+        follow: followed
+          ? () => automationValue(points, transport.current?.position() ?? position, 0)
+          : undefined,
+        moving: followed && playing,
+        change(value) {
+          if (turn(track, parameter, value) || !preview) return;
+          if (followed) bypass(track, parameter, true);
+          preview(value);
         },
-      })
-    )
-      discardRecording(track);
-  }
-
-  function recordValue(track: ProjectTrack, value: number) {
-    if (track.locked || mode !== 'playing' || loading || !transport.current) return;
-    const tick = Math.min(song.duration - 1, transport.current.position());
-    setTakes((previous) => {
-      const take = previous.get(track.id);
-      if (!take?.armed || (!take.points.has(tick) && take.points.size >= 4096)) return previous;
-      return new Map(previous).set(track.id, {
-        ...take,
-        value,
-        points: new Map(take.points).set(tick, value),
-      });
-    });
-  }
+        commit(value) {
+          // A double tap has no length, so it does not record.
+          if (record(track, parameter) || (armed.has(track.id) && playing) || !save) return;
+          if (followed) bypass(track, parameter, true);
+          save(value);
+        },
+      };
+    },
+  };
 
   function automation(track: ProjectTrack) {
-    const take = takes.get(track.id);
-    const parameter = take?.parameter ?? parameters.get(track.id) ?? 'cutoff';
+    const parameter = parameters.get(track.id) ?? 'cutoff';
+    const points = track.automation?.[parameter]?.length ?? 0;
+    const on = armed.has(track.id);
+    const index = tracks.indexOf(track);
+    const settings = channels[index]?.acid ?? DEFAULT_TB303;
+    const own = track.presetId === 'acid' && parameter !== 'velocity';
+    const isBypassed = bypassed.has(laneKey(track, parameter));
     return (
       <div className="track-automation" role="group" aria-label={track.name + ' automation'}>
         <label>
           Parameter
           <select
-            disabled={!!take || track.locked}
+            disabled={track.locked || touched.size > 0}
             value={parameter}
             onChange={(event) => {
               const next = event.target.value as AutomationParameter;
@@ -751,56 +820,55 @@ export function Playback({
             ))}
           </select>
         </label>
-        {take ? (
-          <>
-            <Knob
-              label={'Record ' + parameter}
-              value={take.value}
-              text={Math.round(take.value * 100) + '%'}
-              disabled={!take.armed || track.locked || mode !== 'playing' || loading}
-              change={(value) => recordValue(track, value)}
-            />
-            <div className="editor-actions">
-              <button
-                type="button"
-                disabled={track.locked || !take.points.size}
-                onClick={() => saveRecording(track, take)}
-              >
-                Save recording
-              </button>
-              <button type="button" onClick={() => discardRecording(track)}>
-                Discard recording
-              </button>
-            </div>
-            <small role="status">
-              {take.points.size} points recorded
-              {take.armed && mode !== 'playing' && ' · Start playback to record'}
-              {parameter !== 'velocity' &&
-                track.presetId !== 'acid' &&
-                track.filter?.enabled === false &&
-                ' · Filter bypassed'}
-            </small>
-          </>
-        ) : (
-          <>
-            <button
-              type="button"
-              disabled={track.locked || !track.automation?.[parameter]?.length}
-              onClick={() =>
-                edit({
-                  type: 'set-track-automation',
-                  trackId: track.id,
-                  automation: { ...track.automation, [parameter]: undefined },
-                })
-              }
-            >
-              Clear lane
-            </button>
-            <small>
-              {track.automation?.[parameter]?.length ?? 0} points · Arm Record to capture changes
-            </small>
-          </>
-        )}
+        <Knob
+          key={parameter}
+          label={parameter[0].toUpperCase() + parameter.slice(1)}
+          value={own ? settings[parameter] : baseValue(track, parameter)}
+          format={(value) => percent(value) + '%'}
+          disabled={track.locked || (!own && !(on && playing))}
+          {...(own
+            ? lanes.knob(
+                track,
+                parameter,
+                (value) => change(index, { acid: { ...settings, [parameter]: value } }),
+                (value) => commitTb303(index, { ...settings, [parameter]: value }),
+              )
+            : lanes.knob(track, parameter))}
+        />
+        <div className="editor-actions">
+          <button
+            type="button"
+            disabled={!points}
+            aria-pressed={points > 0 && isBypassed}
+            onClick={() => bypass(track, parameter, !isBypassed)}
+          >
+            Bypass
+          </button>
+          <button
+            type="button"
+            disabled={track.locked || !points}
+            onClick={() =>
+              edit({
+                type: 'set-track-automation',
+                trackId: track.id,
+                automation: { ...track.automation, [parameter]: undefined },
+              })
+            }
+          >
+            Clear lane
+          </button>
+        </div>
+        <small role="status">
+          {on
+            ? playing
+              ? 'Hold and turn the knob to record.'
+              : 'Start playback to record.'
+            : `${points} points · Turn on Rec to record`}
+          {parameter !== 'velocity' &&
+            track.presetId !== 'acid' &&
+            track.filter?.enabled === false &&
+            ' · Filter bypassed'}
+        </small>
       </div>
     );
   }
@@ -868,13 +936,15 @@ export function Playback({
             commit={commit}
             commitMaster={commitMaster}
             commitTb303={commitTb303}
+            lanes={lanes}
             edit={edit}
             peak={(track) => transport.current?.peak(track) ?? 0}
             metering={mode === 'playing' && !loading}
           />
         ),
-        armed: (trackId) => takes.get(trackId)?.armed === true,
-        toggleRecord,
+        armed: (trackId) => armed.has(trackId),
+        toggleRecord: (track) =>
+          setArmed((previous) => toggled(previous, track.id, !previous.has(track.id))),
         automation,
       })}
     </div>

@@ -1405,7 +1405,7 @@ a {
   display: grid;
   flex: 1 0 134px;
   max-width: 220px;
-  grid-template-rows: minmax(36px, auto) 92px auto auto auto;
+  grid-template-rows: minmax(36px, auto) 101px auto auto auto;
   align-content: start;
   justify-items: center;
   gap: 6px;
@@ -1531,6 +1531,23 @@ a {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+}
+.knob::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin-bottom: 2px;
+  border: 1px solid transparent;
+  border-radius: 50%;
+}
+.knob[data-automation='automated']::before {
+  background: var(--focus);
+}
+.knob[data-automation='bypassed']::before {
+  border-color: var(--quiet);
+}
+.knob[data-automation='armed']::before {
+  background: #a7192c;
 }
 .knob-dial:active {
   cursor: grabbing;
