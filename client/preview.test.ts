@@ -84,6 +84,8 @@ describe('Web Audio playback', () => {
     const starts: number[] = [];
     const stops: number[][] = [];
     const peaks: number[] = [];
+    const filters: ReturnType<typeof node>[] = [];
+    const sourceNodes: ReturnType<typeof node>[] = [];
     function node() {
       const stopTimes: number[] = [];
       const parameter = {
@@ -96,14 +98,14 @@ describe('Web Audio playback', () => {
       return {
         gain: parameter,
         pan: parameter,
-        frequency: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
-        Q: {},
+        frequency: { ...parameter, setValueAtTime: vi.fn() },
+        Q: { ...parameter, setValueAtTime: vi.fn() },
         threshold: {},
         knee: {},
         ratio: {},
         attack: {},
         release: {},
-        connect: (destination: unknown) => destination,
+        connect: vi.fn((destination: unknown) => destination),
         disconnect: vi.fn(),
         start: (when: number) => {
           starts.push(when);
@@ -114,11 +116,19 @@ describe('Web Audio playback', () => {
     }
     const clock = {
       currentTime: 3,
-      sampleRate: 100,
+      sampleRate: 48_000,
       createGain: node,
       createOscillator: node,
-      createBiquadFilter: node,
-      createBufferSource: node,
+      createBiquadFilter: () => {
+        const filter = node();
+        filters.push(filter);
+        return filter;
+      },
+      createBufferSource: () => {
+        const source = node();
+        sourceNodes.push(source);
+        return source;
+      },
       createStereoPanner: node,
       createDynamicsCompressor: node,
       createBuffer: () => ({ getChannelData: () => new Float32Array(100) }),
@@ -149,8 +159,90 @@ describe('Web Audio playback', () => {
       vi.fn(),
       finished,
     );
-    return { player, clock, song, mix, finished, starts, stops, peaks };
+    return { player, clock, song, mix, finished, starts, stops, peaks, filters, sourceNodes };
   }
+
+  it('filters only the configured channel and bypasses it without replacing playing notes', () => {
+    const { player, clock, mix, filters, sourceNodes } = fixture();
+    const filter = { enabled: true, mode: 'highpass', cutoff: 0.5, resonance: 0.25 } as const;
+    player.update({ ...mix, channels: [{ ...channel, filter }, channel] });
+    player.start();
+    clock.currentTime = 3.2;
+    vi.advanceTimersByTime(30);
+    expect(filters).toHaveLength(1);
+    expect(filters[0]).toHaveProperty('type', 'highpass');
+    type Node = (typeof sourceNodes)[number];
+    const connected = (node: Node) => node.connect.mock.calls.map(([target]) => target as Node);
+    const inputs = sourceNodes.map((source) => connected(connected(source)[0])[0]);
+    expect(connected(inputs[0])).toContain(filters[0]);
+    expect(connected(inputs[1])).not.toContain(filters[0]);
+    expect(filters[0].frequency.setValueAtTime).toHaveBeenCalledWith(
+      expect.closeTo(Math.sqrt(80 * 20_000)),
+      3.05,
+    );
+    const dry = connected(inputs[0])[0];
+    const wet = connected(filters[0])[0];
+    const sourceCount = sourceNodes.length;
+    player.update({
+      ...mix,
+      channels: [{ ...channel, filter: { ...filter, enabled: false } }, channel],
+    });
+    expect(dry.gain.setTargetAtTime).toHaveBeenLastCalledWith(1, 3.2, 0.006);
+    expect(wet.gain.setTargetAtTime).toHaveBeenLastCalledWith(0, 3.2, 0.006);
+    expect(sourceNodes).toHaveLength(sourceCount);
+    player.stop();
+  });
+
+  it('restarts channel filter automation at the loop boundary and resolves a new range', () => {
+    const { player, clock, mix, song, filters } = fixture();
+    const automation = {
+      cutoff: [{ tick: song.ppq / 2, value: 0.5 }],
+      resonance: [
+        { tick: 0, value: 0 },
+        { tick: song.ppq / 2, value: 0.5 },
+      ],
+    };
+    player.update({
+      ...mix,
+      channels: [
+        {
+          ...channel,
+          automation,
+          filter: { enabled: true, mode: 'lowpass', cutoff: 0, resonance: 0 },
+        },
+        channel,
+      ],
+    });
+    player.start();
+    const { frequency, Q } = filters[0];
+    expect(frequency.setValueAtTime).toHaveBeenCalledWith(80, 3.05);
+    expect(frequency.setValueAtTime).toHaveBeenCalledWith(expect.closeTo(1264.91), 3.3);
+    expect(Q.linearRampToValueAtTime).toHaveBeenCalledWith(9, 3.3);
+    clock.currentTime = 3.5;
+    vi.advanceTimersByTime(30);
+    expect(frequency.setValueAtTime).toHaveBeenCalledWith(80, 3.55);
+    clock.currentTime = 3.6;
+    player.changeLoopRange(song.ppq / 2, song.ppq);
+    expect(frequency.cancelScheduledValues).toHaveBeenLastCalledWith(3.6);
+    expect(frequency.setValueAtTime).toHaveBeenLastCalledWith(expect.closeTo(1264.91), 3.625);
+    expect(Q.setValueAtTime).toHaveBeenLastCalledWith(9, 3.625);
+    player.stop();
+  });
+
+  it('keeps legacy filter automation on individual voices', () => {
+    const { player, mix, filters, sourceNodes } = fixture();
+    player.update({
+      ...mix,
+      channels: [{ ...channel, automation: { resonance: [{ tick: 0, value: 1 }] } }, channel],
+    });
+    player.start();
+    expect(filters).toHaveLength(1);
+    expect(sourceNodes[0].connect).toHaveBeenCalledWith(filters[0]);
+    expect(filters[0]).toHaveProperty('type', 'lowpass');
+    expect(filters[0].frequency.setValueAtTime).toHaveBeenCalledWith(20_000, 3.05);
+    expect(filters[0].Q.setValueAtTime).toHaveBeenCalledWith(18, 3.05);
+    player.stop();
+  });
 
   it('moves a live loop boundary and replaces queued notes from the old range', () => {
     const { player, song, clock, starts, stops } = fixture();

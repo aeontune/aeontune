@@ -16,6 +16,8 @@ Bright arp plays held notes on the project eighth- or sixteenth-note grid. Up / 
 
 Track gain, pan, mute and solo use the saved project settings as their starting point. Mixer changes, master gain and kit selection are audition settings. MIDI export uses the original notes.
 
+Each configured channel sums its voices into a mixer filter before gain and pan. The filter can run in low-pass or high-pass mode, with a dry path for bypass. Future channel effects can follow this stage before the fader. Cutoff and resonance automation follow the audio clock continuously across notes and reset at the loop boundary. The saved settings apply before the first automation point. A bypassed filter retains its automation lanes for later use. A track with automation and no explicit channel filter keeps the original per-voice low-pass processing.
+
 ## Listening checks
 
 Use the default Afterglow settings (seed 42, F minor, 124 BPM, eight bars per section) with each of the three genres. Compare bars 9–12 with each kit at 70% master volume. Check kick and bass balance, hat decay, clap attack, melodic clarity and loop timing. Test an open hat followed by a closed hat across two drum tracks. Compare the same notes at different velocities. Physical iOS startup, extended playback and subjective listening remain part of [#4](https://github.com/aeontune/aeontune/issues/4).
