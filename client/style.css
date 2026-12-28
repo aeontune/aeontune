@@ -1621,6 +1621,24 @@ a {
   line-height: 1.3;
   text-align: center;
 }
+/* The value covers the label, so that the row keeps its height. */
+.knob-label {
+  position: relative;
+}
+.knob-label[data-value] {
+  color: transparent;
+}
+.knob-label[data-value]::after {
+  content: attr(data-value);
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .knob-value {
   color: var(--quiet);
   font-variant-numeric: tabular-nums;

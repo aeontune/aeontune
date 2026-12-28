@@ -4,8 +4,9 @@ import { MAX_DRUM_LEVEL } from '../shared/project.js';
 import type { DrumLevels, Project, ProjectTrack } from '../shared/project.js';
 import { drumRows, drumSound, trackKit } from './drum-kit.js';
 import { Knob } from './knob.js';
+import { formatDecibels } from './level-meter.js';
 
-const format = (value: number) => `${Math.round(value * MAX_DRUM_LEVEL * 100)}%`;
+const format = (value: number) => formatDecibels(value * MAX_DRUM_LEVEL);
 
 /** A volume knob for each sound that the patterns of a drum track use */
 export function DrumLevelControls({
@@ -42,6 +43,7 @@ export function DrumLevelControls({
                 label={name}
                 value={(levels[pitch] ?? 1) / MAX_DRUM_LEVEL}
                 format={format}
+                brief
                 initial={1 / MAX_DRUM_LEVEL}
                 disabled={track.locked}
                 change={(value) => preview(set(value))}
