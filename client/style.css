@@ -607,7 +607,7 @@ button[aria-expanded='true']:not(.workspace-panel button) {
 .lane-label {
   position: sticky;
   left: 0;
-  z-index: 1;
+  z-index: 6;
   padding: 6px 6px 6px 10px;
   border-inline-end: 1px solid var(--control);
   background: var(--surface);
@@ -615,8 +615,7 @@ button[aria-expanded='true']:not(.workspace-panel button) {
   font-size: 14px;
 }
 .track-title,
-.track-group,
-.end-marker-row .lane-label {
+.track-group {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -627,8 +626,7 @@ button[aria-expanded='true']:not(.workspace-panel button) {
 .track-group-row {
   background: var(--ruler);
 }
-.track-group,
-.end-marker-row .lane-label {
+.track-group {
   white-space: nowrap;
   color: var(--quiet);
   font-size: 13px;
@@ -647,8 +645,7 @@ button[aria-expanded='true']:not(.workspace-panel button) {
   background: var(--lavender);
   color: #000;
 }
-.lane-clips,
-.section-marker-lane {
+.lane-clips {
   background: repeating-linear-gradient(
     to right,
     var(--inset) 0 calc(var(--bar-width) - 1px),
@@ -658,27 +655,38 @@ button[aria-expanded='true']:not(.workspace-panel button) {
 .lane-clips {
   min-height: 48px;
 }
-.section-marker-lane {
-  position: relative;
-  min-height: 34px;
-}
+/* One ruler: the sections above, and the bars with the pins for the loop and the end below */
 .lane-ruler {
+  --band: 22px;
   position: relative;
-  min-height: 68px;
+  height: calc(var(--band) * 2 + 4px);
   background: var(--ruler);
   font-variant-numeric: tabular-nums;
+}
+@media (pointer: coarse) {
+  .lane-ruler {
+    --band: 28px;
+  }
 }
 .timeline-bar {
   position: absolute;
   inset-block: 0;
   width: var(--bar-width);
-  padding: 46px 6px 0;
+  padding: calc(var(--band) + 4px) 0 0 5px;
+  overflow: hidden;
   border-right: 1px solid var(--line);
   color: var(--quiet);
   font-size: 13px;
+  line-height: calc(var(--band) - 2px);
+}
+.timeline-bar[data-pin='true'] {
+  padding-left: 22px;
+}
+.timeline-bar[data-outside] {
+  background: var(--page);
 }
 .timeline-bar[data-loop='true'] {
-  background: #f8dda8;
+  background: linear-gradient(#f8dda8, #f8dda8) bottom / 100% calc(var(--band) + 2px) no-repeat;
   color: var(--ink);
 }
 .timeline-bar[aria-current='location'] {
@@ -686,73 +694,70 @@ button[aria-expanded='true']:not(.workspace-panel button) {
   color: var(--ink);
   font-weight: 700;
 }
-.section-marker,
 .timeline-marker {
   position: absolute;
-  z-index: 1;
-  top: 2px;
+  z-index: 3;
+  bottom: 0;
+  width: 18px;
+  height: calc(var(--band) + 2px);
   min-height: 0;
-  height: 20px;
-  padding: 0 6px;
+  padding: 0;
   border: 0;
+  background: var(--amber);
   color: #000;
-  font-size: 12px;
-  font-weight: 650;
-}
-.timeline-marker {
+  font-size: 13px;
+  font-weight: 700;
   touch-action: none;
   cursor: ew-resize;
-  background: var(--amber);
 }
-/* A larger target than the flag that is drawn */
+/* A larger target than the pin that is drawn */
 .timeline-marker::after {
   content: '';
   position: absolute;
-  inset: -2px -8px;
+  inset: 0 -8px;
 }
-.marker-end,
-.marker-song {
+.marker-end {
   transform: translateX(-100%);
 }
 .marker-song {
-  height: 28px;
   background: var(--ink);
   color: var(--surface);
-}
-.marker-end {
-  top: 24px;
 }
 .section-span {
   position: absolute;
-  top: 2px;
-  height: 30px;
+  z-index: 2;
+  top: 0;
+  height: var(--band);
   min-width: 24px;
-  background: var(--ink);
+  border-bottom: 2px solid var(--ink);
+  pointer-events: none;
 }
 .section-span > button {
-  position: absolute;
-  inset-block: 0;
-  height: auto;
+  height: 100%;
   min-height: 0;
   border: 0;
-  color: var(--surface);
+  pointer-events: auto;
 }
-.section-span .section-marker {
-  inset-inline: 0;
+.section-marker {
   display: block;
-  width: 100%;
-  padding: 0 22px 0 6px;
+  max-width: calc(100% - 16px);
+  padding: 0 8px;
   overflow: hidden;
-  background: none;
-  text-align: left;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 12px;
+  font-weight: 650;
   text-overflow: ellipsis;
+  touch-action: none;
+  cursor: grab;
 }
-.section-span .section-resize {
-  z-index: 2;
+.section-resize {
+  position: absolute;
+  top: 0;
   right: 0;
-  width: 20px;
+  width: 14px;
   padding: 0;
-  background: #ffffff33;
+  background: none;
   cursor: ew-resize;
   touch-action: none;
 }
@@ -1536,15 +1541,6 @@ a {
 .sound-controls select {
   width: 100%;
   min-width: 0;
-}
-.section-marker-lane {
-  position: relative;
-  min-height: 38px;
-  background: repeating-linear-gradient(
-    to right,
-    var(--ruler) 0 calc(var(--bar-width) - 1px),
-    var(--grid) calc(var(--bar-width) - 1px) var(--bar-width)
-  );
 }
 .record-dot {
   display: inline-block;

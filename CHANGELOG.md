@@ -6,6 +6,7 @@
 
 - The app has a new look with square controls, clear boxes and one transport bar that stays in view, in the style of a modern DAW.
 - Playback, Undo, Redo, Save and pattern actions are icon buttons with names and tooltips.
+- Sections, bar numbers and the loop and end markers share one ruler. The markers are pins: **L**, **R** and **E**. Drag the name of a section to move it.
 - A track takes one row. Its editor and workflow menus open with **⋯**. On a phone, its sound, recording and automation open there too.
 - The app has one bar for its pages in place of the menu of the content site.
 

@@ -169,6 +169,8 @@ function Timeline({
   const hold = useRef<{ timer: number; x: number; y: number } | undefined>(undefined);
   const suppressClipClick = useRef(-Infinity);
   const [sectionPreview, setSectionPreview] = useState<{ id: string; durationTicks: number }>();
+  const [sectionMove, setSectionMove] = useState<{ id: string; tick: number }>();
+  const sectionGrip = useRef<{ x: number; moved: boolean } | undefined>(undefined);
   const moveStart = useRef<{ x: number; y: number; offset: number } | undefined>(undefined);
 
   function cancelHold() {
@@ -291,12 +293,21 @@ function Timeline({
         : { ...loopBars, end: Math.max(loopBars.start, Math.min(songEnd, value)) };
     if (next.start !== loopBars.start || next.end !== loopBars.end) setLoopBars(next);
   }
+  function moveSection(section: Project['sections'][number], tick: number) {
+    if (tick !== section.startTick)
+      edit({ type: 'set-section-marker', id: section.id, label: section.label, tick });
+  }
   function boundary(edge: 'start' | 'end' | 'song', value: number, label: string) {
     const start = edge === 'start';
     function barAt(event: PointerEvent<HTMLButtonElement>) {
       const left = event.currentTarget.parentElement?.getBoundingClientRect().left ?? 0;
       const column = (event.clientX - left) / barWidth;
-      return start ? Math.floor(column) + 1 : Math.ceil(column);
+      // The end pin stands after its bar line, and the pin of the loop end before it.
+      return start
+        ? Math.floor(column) + 1
+        : edge === 'song'
+          ? Math.floor(column)
+          : Math.ceil(column);
     }
     return (
       <button
@@ -304,7 +315,7 @@ function Timeline({
         className={`timeline-marker marker-${edge}`}
         aria-label={`${label} at bar ${value}`}
         style={{ left: (value - (start ? 1 : 0)) * barWidth }}
-        title="Drag or use Left and Right"
+        title={`${label}: drag, or use Left and Right`}
         onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
         onPointerMove={(event) => {
           if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
@@ -324,7 +335,7 @@ function Timeline({
           setBoundary(edge, value + (event.key === 'ArrowRight' ? 1 : -1));
         }}
       >
-        {label}
+        {edge === 'start' ? 'L' : edge === 'end' ? 'R' : 'E'}
       </button>
     );
   }
@@ -522,27 +533,52 @@ function Timeline({
             } as CSSProperties
           }
         >
-          <div className="lane-row section-marker-row">
+          <div className="lane-row ruler-row">
             <div className="lane-label track-title">
-              <strong>Sections</strong>
-              <button
-                type="button"
-                className="icon-button"
-                aria-label="Add section marker"
-                title="Add section marker"
-                onClick={() =>
-                  setMarker({
-                    id: editorId('section'),
-                    label: '',
-                    tick: Math.min(playhead - 1, barCount - 1) * bar,
-                    existing: false,
-                  })
-                }
-              >
-                <Icon name="plus" />
-              </button>
+              <strong>Track</strong>
+              <div className="button-group">
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Add section marker"
+                  title="Add section marker"
+                  onClick={() =>
+                    setMarker({
+                      id: editorId('section'),
+                      label: '',
+                      tick: Math.min(playhead - 1, barCount - 1) * bar,
+                      existing: false,
+                    })
+                  }
+                >
+                  <Icon name="flag" />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button add-track-button"
+                  title="Add a track"
+                  aria-label="Add a track"
+                  aria-expanded={addingTrack}
+                  onClick={() => setAddingTrack(!addingTrack)}
+                >
+                  <Icon name="plus" />
+                </button>
+              </div>
             </div>
-            <div className="section-marker-lane">
+            <div className="lane-ruler">
+              {columns.map((column) => (
+                <span
+                  key={column}
+                  className="timeline-bar"
+                  style={{ left: column * barWidth }}
+                  data-loop={column + 1 >= loopBars.start && column + 1 <= loopBars.end}
+                  data-pin={column + 1 === loopBars.start || column === (endPreview ?? songEnd)}
+                  data-outside={column >= (endPreview ?? songEnd) || undefined}
+                  aria-current={column + 1 === playhead ? 'location' : undefined}
+                >
+                  {column + 1}
+                </span>
+              ))}
               {project.sections.filter(inView).map((item) => {
                 const next = Math.min(
                   project.durationTicks,
@@ -561,34 +597,79 @@ function Timeline({
                     ? sectionPreview.durationTicks
                     : item.durationTicks;
                 function atPointer(event: PointerEvent<HTMLButtonElement>) {
-                  const lane = event.currentTarget.closest('.section-marker-lane');
+                  const lane = event.currentTarget.closest('.lane-ruler');
                   const x = event.clientX - (lane?.getBoundingClientRect().left ?? 0);
                   return Math.max(
                     Math.min(bar, limit),
                     Math.min(limit, Math.round(x / barWidth) * bar - item.startTick),
                   );
                 }
+                const first = Math.max(
+                  0,
+                  ...project.sections
+                    .filter((section) => section.startTick < item.startTick)
+                    .map((section) => section.startTick + bar),
+                );
+                const last = Math.max(item.startTick, next - bar);
+                const within = (tick: number) => Math.max(first, Math.min(last, tick));
+                const startTick = sectionMove?.id === item.id ? sectionMove.tick : item.startTick;
                 return (
                   <div
                     key={item.id}
                     className="section-span"
                     style={{
-                      left: (item.startTick / bar) * barWidth,
-                      width: (current / bar) * barWidth,
+                      left: (startTick / bar) * barWidth,
+                      width: (Math.min(current, next - startTick) / bar) * barWidth,
                     }}
                   >
                     <button
                       type="button"
                       className="section-marker"
-                      title={item.label}
-                      onClick={() =>
+                      title={`${item.label}: drag to move, click to edit`}
+                      onPointerDown={(event) => {
+                        if (event.button !== 0) return;
+                        event.currentTarget.setPointerCapture(event.pointerId);
+                        sectionGrip.current = { x: event.clientX, moved: false };
+                      }}
+                      onPointerMove={(event) => {
+                        const grip = sectionGrip.current;
+                        if (!grip || !event.currentTarget.hasPointerCapture(event.pointerId))
+                          return;
+                        const distance = event.clientX - grip.x;
+                        if (Math.abs(distance) > 5) grip.moved = true;
+                        if (grip.moved)
+                          setSectionMove({
+                            id: item.id,
+                            tick: within(item.startTick + Math.round(distance / barWidth) * bar),
+                          });
+                      }}
+                      onPointerUp={() => {
+                        if (sectionMove?.id === item.id) moveSection(item, sectionMove.tick);
+                        setSectionMove(undefined);
+                      }}
+                      onPointerCancel={() => {
+                        sectionGrip.current = undefined;
+                        setSectionMove(undefined);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+                        event.preventDefault();
+                        moveSection(
+                          item,
+                          within(item.startTick + (event.key === 'ArrowRight' ? bar : -bar)),
+                        );
+                      }}
+                      onClick={() => {
+                        const moved = sectionGrip.current?.moved;
+                        sectionGrip.current = undefined;
+                        if (moved) return;
                         setMarker({
                           id: item.id,
                           label: item.label,
                           tick: item.startTick,
                           existing: true,
-                        })
-                      }
+                        });
+                      }}
                     >
                       {item.label}
                     </button>
@@ -619,42 +700,9 @@ function Timeline({
                   </div>
                 );
               })}
-            </div>
-          </div>
-          <div className="lane-row end-marker-row">
-            <span className="lane-label">Song end</span>
-            <div className="section-marker-lane">
-              {boundary('song', endPreview ?? songEnd, 'End')}
-            </div>
-          </div>
-          <div className="lane-row">
-            <div className="lane-label track-title">
-              <strong>Track</strong>
-              <button
-                type="button"
-                className="icon-button add-track-button"
-                title="Add a track"
-                aria-label="Add a track"
-                aria-expanded={addingTrack}
-                onClick={() => setAddingTrack(!addingTrack)}
-              >
-                <Icon name="plus" />
-              </button>
-            </div>
-            <div className="lane-ruler">
-              {columns.map((column) => (
-                <span
-                  key={column}
-                  className="timeline-bar"
-                  style={{ left: column * barWidth }}
-                  data-loop={column + 1 >= loopBars.start && column + 1 <= loopBars.end}
-                  aria-current={column + 1 === playhead ? 'location' : undefined}
-                >
-                  {column + 1}
-                </span>
-              ))}
               {boundary('start', loopBars.start, 'Loop start')}
               {boundary('end', loopBars.end, 'Loop end')}
+              {boundary('song', endPreview ?? songEnd, 'End')}
             </div>
           </div>
           {groups

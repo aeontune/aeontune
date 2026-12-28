@@ -9,6 +9,7 @@ const paths = {
   save: 'M2 2h10l2 2v10H2zm3 1v3h5V3zm0 6v4h6V9z',
   download: 'M7 1h2v7h3l-4 4-4-4h3zM2 13h12v2H2z',
   plus: 'M7 2h2v5h5v2H9v5H7V9H2V7h5z',
+  flag: 'M3 1h2v1h9l-3 4 3 4H5v5H3z',
   minus: 'M2 7h12v2H2z',
   random: 'M2 2h12v12H2zm2 2v2h2V4zm6 0v2h2V4zM7 7v2h2V7zm-3 3v2h2v-2zm6 0v2h2v-2z',
   copy: 'M1 1h9v3H8V3H3v5h1v2H1zM6 6h9v9H6zm2 2v5h5V8z',
