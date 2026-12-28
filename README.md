@@ -12,7 +12,8 @@ Progressive House, Melodic House & Techno, and Trance. The first release include
 
 Follow the simple single-repository layout of [SCORCH](https://github.com/jussikinnula/scorch) and [Sirad Morse](https://github.com/sissiradistikilta/sirad-web-app).
 
-- `client/`: React, TypeScript, Vite, Web Audio.
+- `site/`: Astro content site with Markdown pages, served from the root.
+- `client/`: the studio app in React, TypeScript, Vite and Web Audio, served from `/app/`.
 - `server/`: Node.js, TypeScript, Express, AI provider adapters.
 - `shared/`: portable project schema, composition engine, validation and API contracts.
 - `test/`: test helpers and integration fixtures.
@@ -23,7 +24,7 @@ Initial hosting: GitHub Pages for the non-commercial development frontend and tw
 
 ## Local development
 
-Use Node 22 and npm 10. See [Foundation setup and limitations](docs/FOUNDATION.md). Run `npm ci`, then `npm run dev` (client 4200, server 4201). The offline composer works without an API key.
+Use Node 22 and npm 10. See [Foundation setup and limitations](docs/FOUNDATION.md). Run `npm ci`, then `npm run dev`. Open the site at http://localhost:4200 and the app at http://localhost:4200/app/. The API runs on port 4201. The offline composer works without an API key.
 
 ## Beta access and security
 

@@ -2,6 +2,8 @@
 
 ## Current hosted workspace
 
+The studio is at `/app/`. Choose **Open studio** on any content page and sign in there. The logo on the sign-in page leads back to the front page.
+
 After signing in, use **Home** for recent projects, **Projects** to create, import and open projects saved on this browser, **Studio** to return to the open arrangement, **Account** for your email, role and sign-out, and **Administration** for authorized account management. The same studio runs offline in local development.
 
 If the sign-in service is slow, the page shows a startup message after four seconds. If the check fails or reaches its 20-second limit, choose **Retry** to check the session again.
@@ -24,7 +26,7 @@ On wide screens, project files and composition controls sit alongside the arrang
 
 ## Homepage teaser
 
-The public page pairs a generated light product photograph of a DJ controller and laptop with an actual AeonTune screenshot. The screenshot shows the offline Afterglow demo arrangement. It contains no account or private project data and opens at full size from the teaser. The layout preserves both devices on mobile and distinguishes current MIDI tools from planned AI assistance.
+The front page pairs a generated light product photograph of a DJ controller and laptop with an actual AeonTune screenshot. The screenshot shows the offline Afterglow demo arrangement. It contains no account or private project data and opens at full size from the teaser. The layout preserves both devices on mobile and distinguishes current MIDI tools from planned AI assistance.
 
 ## Steps logo
 

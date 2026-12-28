@@ -10,7 +10,7 @@ The .aeon extension uses the versioned AeonTune JSON document. Existing .json fi
 
 ## Run locally
 
-Use Node 22 and npm 10. Use `npm ci` with the committed lockfile for repeatable installs. Copy .env.example to .env and run `npm run dev`. Frontend port 4200, API port 4201. `npm run start:app` builds both and serves the UI at port 4201. The offline generator needs no API key. Do not configure live provider credentials yet. The shared access-token prototype is retired; use local offline composition and mocked tests. See SECURITY.md.
+Use Node 22 and npm 10. Use `npm ci` with the committed lockfile for repeatable installs. Copy .env.example to .env and run `npm run dev`. Site and app port 4200, API port 4201. `npm run start:app` builds both and serves the site and app at port 4201. The offline generator needs no API key. Do not configure live provider credentials yet. The shared access-token prototype is retired; use local offline composition and mocked tests. See SECURITY.md.
 
 Run npm run format:fix, lint, format, typecheck, test and build before merge. Tests use a mock provider; no paid AI calls are made. A live provider call is prohibited before the security gate. Target DAW import remains a manual acceptance check. The draft Render Blueprint is not usable until a lockfile is committed. Pages deployment must remain opt-in and private assets must not be published. The owner is preparing separate production and test services. See DEPLOYMENT.md for the smoke test and manual suspend procedure.
 

@@ -1,0 +1,58 @@
+---
+import { getEntry, render } from 'astro:content';
+import arrangement from '../assets/arrangement.png';
+import photo from '../assets/studio-photo.webp';
+import Layout from '../layouts/Layout.astro';
+import { base } from '../site';
+
+const home = await getEntry('home', 'home');
+if (!home) throw new Error('Missing site/src/content/home.md');
+const { title, description, heading, lead, action, features } = home.data;
+const { Content } = await render(home);
+---
+
+<Layout title={title} description={description}>
+  <section class="hero">
+    <div class="hero-text">
+      <h1>{heading}</h1>
+      <p>{lead}</p>
+      <a class="button" href={`${base}app/`}>
+        {action}
+      </a>
+    </div>
+    <figure>
+      <div class="hero-frame">
+        <div class="hero-shot">
+          <img
+            src={photo.src}
+            alt="DJ controller with lavender and teal pads beside a laptop running AeonTune."
+            width={photo.width}
+            height={photo.height}
+            fetchpriority="high"
+          />
+          <img
+            class="hero-screen"
+            src={arrangement.src}
+            alt=""
+            width={arrangement.width}
+            height={arrangement.height}
+          />
+        </div>
+      </div>
+      <figcaption>
+        <a href={arrangement.src}>View the AeonTune arrangement</a>
+      </figcaption>
+    </figure>
+  </section>
+  <section class="features">
+    {features.map((feature) => (
+      <div>
+        <h2>{feature.title}</h2>
+        <p>{feature.text}</p>
+      </div>
+    ))}
+  </section>
+  <div class="prose">
+    <Content />
+  </div>
+</Layout>
