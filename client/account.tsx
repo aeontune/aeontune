@@ -1,16 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { AccessAccount, UserAccess } from '../server/access.js';
-
-export async function accountRequest(path: string, init?: RequestInit) {
-  const response = await fetch(__API_URL__ + path, {
-    ...init,
-    credentials: init?.credentials ?? 'include',
-    cache: 'no-store',
-  });
-  if (!response.ok) throw new Error('Account request failed');
-  return response;
-}
+import { accountRequest } from './api.js';
 
 function post(path: string, body: object, signal?: AbortSignal) {
   return accountRequest(path, {
@@ -25,27 +16,11 @@ export function AccountPanel({
   email,
   access,
   accessFailed,
-  signOut,
 }: {
   email: string;
   access?: UserAccess;
   accessFailed: boolean;
-  signOut: () => void;
 }) {
-  const [signingOut, setSigningOut] = useState(false);
-  const [notice, setNotice] = useState('');
-
-  async function logout() {
-    setSigningOut(true);
-    try {
-      await accountRequest('/auth/logout', { method: 'POST' });
-      signOut();
-    } catch {
-      setNotice('Could not sign out. Try again.');
-      setSigningOut(false);
-    }
-  }
-
   return (
     <section>
       <h2>Account</h2>
@@ -62,10 +37,6 @@ export function AccountPanel({
         )}
       </dl>
       {accessFailed && <p role="status">Account access information is unavailable.</p>}
-      <button disabled={signingOut} onClick={() => void logout()}>
-        Sign out
-      </button>
-      {notice && <p role="status">{notice}</p>}
     </section>
   );
 }

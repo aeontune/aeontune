@@ -34,7 +34,7 @@ describe('hosted production authentication configuration', () => {
   it('uses the production callback and origin without a preview path or email allowlist', () => {
     const config = readProductionAuthSettings(production);
     expect(config).toMatchObject({
-      frontendOrigin: 'https://www.aeontune.com',
+      frontendOrigin: 'https://aeontune.com',
       callbackUrl: 'https://api.aeontune.com/auth/google/callback',
       database: 'aeontune_production',
     });

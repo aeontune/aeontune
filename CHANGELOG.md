@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.52 – 2026-12-28
+
+### Added
+
+- Sign out from the top menu on every page. Signing out with unsaved changes asks for confirmation first.
+
+### Changed
+
+- The production address is https://aeontune.com. The API, sign-in return and Umami use it. Projects saved in the browser at www.aeontune.com do not appear at the new address.
+- The content pages, the sign-in page and the studio share the same top menu and footer. The studio's own menu is below it.
+
 ## 0.1.51 – 2026-12-28
 
 ### Added

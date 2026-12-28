@@ -1,13 +1,17 @@
 @import '../../../client/theme.css';
+@import '../../../client/site-chrome.css';
 
 * {
   box-sizing: border-box;
 }
 body {
+  margin: 0;
+  line-height: 1.6;
+}
+main {
   max-width: 1340px;
   margin: auto;
-  padding: clamp(12px, 3vw, 24px);
-  line-height: 1.6;
+  padding-inline: clamp(12px, 3vw, 24px);
 }
 a {
   color: var(--link);
@@ -36,74 +40,11 @@ h3 {
 .skip:focus {
   inset-block-start: 12px;
 }
-.button {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 8px 20px;
-  border: 1px solid var(--focus);
-  border-radius: 22px;
-  color: var(--ink);
-  background: var(--lavender);
-  font-weight: 600;
-  text-decoration: none;
-}
-.button:hover {
-  background: color-mix(in srgb, var(--lavender), var(--focus) 15%);
-}
-
-.site-header,
-.site-header nav,
-.site-footer,
-.site-footer nav {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 20px;
-}
-.site-header,
-.site-footer {
-  justify-content: space-between;
-}
-.site-header nav a:not(.button),
-.site-footer a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-}
-.site-header nav a:not(.button) {
-  color: var(--ink);
-  text-decoration: none;
-}
-.site-header nav a:not(.button):is(:hover, [aria-current]) {
-  text-decoration: underline;
-  text-decoration-thickness: 3px;
-  text-decoration-color: var(--focus);
-  text-underline-offset: 7px;
-}
-.brand {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-}
-.brand img {
-  display: block;
-  height: 34px;
-}
-.site-footer {
-  margin-block-start: 32px;
-  padding-block-start: 12px;
-  border-block-start: 1px solid var(--line);
-  color: var(--quiet);
-  font-size: 14px;
-}
-
 .hero {
   display: grid;
   grid-template-columns: minmax(0, 0.89fr) minmax(0, 1.36fr);
   align-items: center;
   gap: clamp(18px, 3.5vw, 56px);
-  margin-block-start: 20px;
   padding: clamp(16px, 3.6vw, 54px) clamp(14px, 3vw, 40px);
   border: 1px solid var(--line);
   border-radius: 18px;

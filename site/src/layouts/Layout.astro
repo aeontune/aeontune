@@ -1,17 +1,10 @@
 ---
 import '../styles/site.css';
-import lockup from '../../../client/brand/aeontune.svg?url&no-inline';
 import mark from '../../../client/brand/steps.svg?url&no-inline';
-import {
-  analytics,
-  base,
-  footer,
-  indexable,
-  navigation,
-  publicSite,
-  sourceUrl,
-  version,
-} from '../site';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { SiteFooter, SiteHeader } from '../../../client/site-chrome';
+import { analytics, base, indexable, publicSite, sha, version } from '../site';
 
 interface Props {
   title: string;
@@ -19,7 +12,16 @@ interface Props {
 }
 
 const { title, description } = Astro.props;
-const path = Astro.url.pathname;
+const header = renderToStaticMarkup(
+  createElement(SiteHeader, {
+    base,
+    current: Astro.url.pathname.slice(base.length),
+    session: { signedIn: false },
+  }),
+);
+const pageFooter = renderToStaticMarkup(
+  createElement(SiteFooter, { base, version, sha, previews: !publicSite }),
+);
 ---
 
 <!doctype html>
@@ -42,33 +44,13 @@ const path = Astro.url.pathname;
     <a class="skip" href="#content">
       Skip to content
     </a>
-    <header class="site-header">
-      <a class="brand" href={base}>
-        <img src={lockup} alt="AeonTune home" height="34" />
-      </a>
-      <nav aria-label="Main">
-        {navigation.map((item) => (
-          <a href={base + item.path} aria-current={path === base + item.path ? 'page' : undefined}>
-            {item.label}
-          </a>
-        ))}
-        <a class="button" href={`${base}app/`}>
-          Open studio
-        </a>
-      </nav>
-    </header>
+    <Fragment set:html={header} />
     <main id="content">
       <slot />
     </main>
-    <footer class="site-footer">
-      <nav aria-label="Footer">
-        {footer.map((item) => (
-          <a href={base + item.path}>{item.label}</a>
-        ))}
-        <a href={sourceUrl}>Source code</a>
-        {!publicSite && <a href="https://previews.aeontune.com/">Development previews</a>}
-      </nav>
-      <span>{version}</span>
-    </footer>
+    <Fragment set:html={pageFooter} />
+    <script>
+      import '../session';
+    </script>
   </body>
 </html>

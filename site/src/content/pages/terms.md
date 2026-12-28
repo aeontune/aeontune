@@ -4,7 +4,7 @@ description: The terms for using the AeonTune website and studio.
 updated: 2026-12-28
 ---
 
-These terms cover the website and the studio at www.aeontune.com. By signing in to the studio you accept them.
+These terms cover the website and the studio at aeontune.com. By signing in to the studio you accept them.
 
 ## The service
 

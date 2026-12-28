@@ -9,7 +9,7 @@ export function analyticsTags(websiteId: string | undefined) {
         defer: true,
         src: 'https://cloud.umami.is/script.js',
         'data-website-id': websiteId,
-        'data-domains': 'www.aeontune.com',
+        'data-domains': 'aeontune.com',
         'data-exclude-search': 'true',
       },
     },

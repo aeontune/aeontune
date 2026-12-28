@@ -85,10 +85,12 @@ export function Studio({
   subject,
   page,
   onOpen,
+  onUnsavedChange,
 }: {
   subject?: string;
   page: 'home' | 'projects' | 'studio' | 'hidden';
   onOpen: () => void;
+  onUnsavedChange: (unsaved: boolean) => void;
 }) {
   const [creation, setCreation] = useState<'blank' | 'local' | 'acid'>();
   const [brief, setBrief] = useState<Brief>(DEFAULT_BRIEF);
@@ -144,6 +146,8 @@ export function Studio({
     );
     return () => controller.abort();
   }, [library]);
+
+  useEffect(() => onUnsavedChange(dirty), [dirty, onUnsavedChange]);
 
   useEffect(() => {
     if (!dirty) return;

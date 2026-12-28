@@ -139,7 +139,7 @@ def assemble():
         '<!doctype html><html lang="en"><meta charset="utf-8">'
         '<meta name="robots" content="noindex"><meta name="viewport" content="width=device-width">'
         '<title>AeonTune previews</title><h1>AeonTune development previews</h1>'
-        '<p><a href="https://www.aeontune.com/">Back to AeonTune</a></p>'
+        '<p><a href="https://aeontune.com/">Back to AeonTune</a></p>'
         '<p>Same-repository PR builds for development and testing.</p>'
         '<ul>' + "".join(links) + '</ul></html>\n'
     )

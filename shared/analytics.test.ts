@@ -13,7 +13,7 @@ describe('analytics', () => {
     expect(script.attrs).toMatchObject({
       src: 'https://cloud.umami.is/script.js',
       'data-website-id': 'test-website-id',
-      'data-domains': 'www.aeontune.com',
+      'data-domains': 'aeontune.com',
       'data-exclude-search': 'true',
     });
   });

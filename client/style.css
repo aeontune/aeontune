@@ -1,4 +1,5 @@
 @import './theme.css';
+@import './site-chrome.css';
 
 * {
   box-sizing: border-box;
@@ -7,9 +8,9 @@ body {
   margin: 0;
 }
 main {
-  max-width: 1440px;
+  max-width: 1340px;
   margin: auto;
-  padding: clamp(12px, 4vw, 24px);
+  padding: 0 clamp(12px, 3vw, 24px);
 }
 header,
 .arrangement-title,
@@ -146,44 +147,11 @@ a {
   color: var(--link);
 }
 
-.workspace-header {
-  padding: 10px clamp(12px, 3vw, 24px);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 17px 17px 8px 8px;
-}
-.brand-heading {
-  margin: 0;
-  min-width: 0;
-}
-.brand-heading img {
-  display: block;
-  width: auto;
-  height: 35px;
-  max-width: 100%;
-}
-.workspace-topbar {
-  display: grid;
-  grid-template-areas: 'brand navigation version';
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  gap: 12px;
-  padding: 0;
-  background: transparent;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
-}
-.workspace-topbar .brand-heading {
-  grid-area: brand;
-}
-.workspace-topbar .brand-heading img {
-  height: 30px;
-}
 .workspace-nav {
-  grid-area: navigation;
   display: flex;
   flex-wrap: wrap;
-  gap: 4px clamp(8px, 2vw, 26px);
+  gap: 0 clamp(8px, 2vw, 26px);
+  border-block-end: 1px solid var(--line);
 }
 .workspace-nav a {
   min-height: 48px;
@@ -209,28 +177,13 @@ a {
 .workspace-nav a:focus-visible {
   outline-offset: -2px;
 }
-.workspace-version {
-  grid-area: version;
-  justify-self: end;
-  color: var(--quiet);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-@media (max-width: 580px) {
-  .workspace-topbar {
-    grid-template-areas:
-      'brand version'
-      'navigation navigation';
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0 8px;
-  }
-  .workspace-topbar .brand-heading,
-  .workspace-version {
-    padding-block: 4px;
-  }
-  .workspace-nav a {
-    min-height: 44px;
-  }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .workspace section > :last-child {
   margin-bottom: 0;
@@ -620,30 +573,12 @@ a {
   }
 }
 
-/* Sign-in page */
-.landing {
+.sign-in {
   max-width: 720px;
-}
-.landing .brand-heading a {
-  display: block;
 }
 .studio-empty p {
   margin-bottom: 0;
 }
-.landing-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin-block-start: 10px;
-  padding-inline: 8px;
-  font-size: 14px;
-}
-.landing-links a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 36px;
-}
-
 .studio-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -684,11 +619,6 @@ a {
 .editor-pages,
 .editor-timing input {
   font-variant-numeric: tabular-nums;
-}
-@media (max-width: 690px) {
-  .brand-heading img {
-    height: 30px;
-  }
 }
 .playback {
   display: contents;
