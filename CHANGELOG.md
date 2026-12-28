@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.43 – 2026-12-28
+
+### Added
+
+- Start a project with Random Acid: seeded drum, bass and lead patterns with accents, slides, sections and filter automation. The same seed recreates the same song.
+
 ## 0.1.41 – 2026-12-28
 
 ### Changed
