@@ -1,9 +1,10 @@
 import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { ReactNode, Ref } from 'react';
 import type { CompiledArrangement, ProjectTrack } from '../shared/project.js';
-import { AUTOMATION_PARAMETERS } from '../shared/project.js';
+import { AUTOMATION_PARAMETERS, DEFAULT_MASTER_GAIN } from '../shared/project.js';
 import type { AutomationParameter } from '../shared/project.js';
 import { automationValue, mergeAutomation } from '../shared/automation.js';
+import type { TrackMix } from '../shared/project-edits.js';
 import type { EditProject } from './editor-controls.js';
 import { decodeKit } from './drum-kit.js';
 import type { Kit, Samples } from './drum-kit.js';
@@ -12,8 +13,11 @@ import type { Arpeggio } from '../shared/articulation.js';
 import { defaultAcid, defaultPreset, presets, synthVoice } from './instruments.js';
 import { Transport } from './preview.js';
 import type { Channel, Mix } from './preview.js';
+import { playAsMedia } from './audio-session.js';
+import { CommitSlider } from './commit-slider.js';
 import { FilterControls } from './filter-controls.js';
 import { EffectControls } from './effect-controls.js';
+import { formatDecibels, LevelMeter } from './level-meter.js';
 
 export interface PlaybackControls {
   stop: () => void;
@@ -137,14 +141,22 @@ function Mixer({
   change,
   master,
   setMaster,
+  commit,
+  commitMaster,
   edit,
+  peak,
+  metering,
 }: {
   tracks: readonly ProjectTrack[];
   channels: Channel[];
   change: (index: number, patch: Partial<Channel>) => void;
   master: number;
   setMaster: (value: number) => void;
+  commit: (index: number, mix: Partial<TrackMix>) => void;
+  commitMaster: (value: number) => void;
   edit: EditProject;
+  peak: (track: number | 'master') => number;
+  metering: boolean;
 }) {
   const [effectTrack, selectEffectTrack] = useState<string>();
   const effectsId = useId();
@@ -154,8 +166,7 @@ function Mixer({
     .map((track, index) => ({ track, index }))
     .sort((a, b) => Number(b.track.channel === 9) - Number(a.track.channel === 9));
   return (
-    <details className="mixer channel-mixer">
-      <summary>Mixer</summary>
+    <div className="channel-mixer">
       <div className="mixer-channels" role="region" aria-label="Mixer channels" tabIndex={0}>
         {order.map(({ track, index }) => {
           const channel = channels[index];
@@ -167,32 +178,34 @@ function Mixer({
                 {channel.pan === 0
                   ? 'Center'
                   : (channel.pan < 0 ? 'L' : 'R') + Math.round(Math.abs(channel.pan) * 100)}
-                <input
-                  type="range"
+                <CommitSlider
                   min={-1}
-                  max={1}
-                  step={0.01}
                   value={channel.pan}
-                  onChange={(event) => change(index, { pan: event.target.valueAsNumber })}
+                  disabled={track.locked}
+                  change={(pan) => change(index, { pan })}
+                  commit={(pan) => commit(index, { pan })}
                 />
               </label>
               <Fader
                 label="Volume"
                 value={channel.gain}
+                disabled={track.locked}
                 change={(gain) => change(index, { gain })}
+                commit={(gain) => commit(index, { gain })}
+                meter={<LevelMeter active={metering} read={() => peak(index)} />}
               />
               <div className="mix-switches">
                 <button
                   type="button"
                   aria-pressed={channel.muted}
-                  onClick={() => change(index, { muted: !channel.muted })}
+                  onClick={() => commit(index, { muted: !channel.muted })}
                 >
                   Mute
                 </button>
                 <button
                   type="button"
                   aria-pressed={channel.solo}
-                  onClick={() => change(index, { solo: !channel.solo })}
+                  onClick={() => commit(index, { solo: !channel.solo })}
                 >
                   Solo
                 </button>
@@ -224,7 +237,13 @@ function Mixer({
         })}
         <div className="mixer-strip mixer-master" role="group" aria-label="Master">
           <strong>Master</strong>
-          <Fader label="Master volume" value={master} change={setMaster} />
+          <Fader
+            label="Master volume"
+            value={master}
+            change={setMaster}
+            commit={commitMaster}
+            meter={<LevelMeter active={metering} read={() => peak('master')} />}
+          />
         </div>
       </div>
       {selectedTrack && (
@@ -238,35 +257,40 @@ function Mixer({
         />
       )}
       <p>
-        Channel filters and effects are saved with the project. Level, pan and sound controls are
-        for this session.
+        Mixer changes are part of the project and support Undo. Sound settings are for this session.
       </p>
-    </details>
+    </div>
   );
 }
 
 function Fader({
   label,
   value,
+  disabled,
   change,
+  commit,
+  meter,
 }: {
   label: string;
   value: number;
+  disabled?: boolean;
   change: (n: number) => void;
+  commit: (n: number) => void;
+  meter: ReactNode;
 }) {
   return (
     <label className="mixer-fader">
-      <input
-        type="range"
+      <CommitSlider
         min={0}
-        max={1}
-        step={0.01}
         value={value}
-        aria-label={label}
-        aria-valuetext={Math.round(value * 100) + '%'}
-        onChange={(event) => change(event.target.valueAsNumber)}
+        disabled={disabled}
+        label={label}
+        valueText={formatDecibels(value)}
+        change={change}
+        commit={commit}
       />
-      <span>{Math.round(value * 100)}%</span>
+      {meter}
+      <span className="mixer-level">{formatDecibels(value)}</span>
     </label>
   );
 }
@@ -292,6 +316,7 @@ export function Playback({
   setSelected,
   song,
   tracks,
+  masterGain = DEFAULT_MASTER_GAIN,
   controls,
   edit,
   loopBars,
@@ -302,6 +327,7 @@ export function Playback({
   setSelected: (kit: Kit) => void;
   song: CompiledArrangement;
   tracks: readonly ProjectTrack[];
+  masterGain?: number;
   controls: Ref<PlaybackControls>;
   edit: EditProject;
   loopBars: { start: number; end: number };
@@ -321,7 +347,9 @@ export function Playback({
   const [overrides, setOverrides] = useState(new Map<string, Partial<Channel>>());
   const [parameters, setParameters] = useState(new Map<string, AutomationParameter>());
   const [takes, setTakes] = useState(new Map<string, AutomationTake>());
-  const [master, setMaster] = useState(0.7);
+  // The level while the master fader moves. The project holds the released value.
+  const [masterDraft, setMaster] = useState<number>();
+  const master = masterDraft ?? masterGain;
 
   const [banks, setBanks] = useState<ReadonlyMap<Kit, Samples>>(new Map());
   const [loading, setLoading] = useState(false);
@@ -373,6 +401,7 @@ export function Playback({
   }, [bar, loop, loopBars.start, loopBars.end, mode, loading, song.duration]);
 
   function audio() {
+    playAsMedia();
     context.current ??= new AudioContext();
     return context.current;
   }
@@ -473,6 +502,7 @@ export function Playback({
   useImperativeHandle(controls, () => ({ stop }));
 
   async function audition(track: ProjectTrack, pitch: number) {
+    playAsMedia();
     auditionContext.current ??= new AudioContext();
     const clock = auditionContext.current;
     const request = generation.current;
@@ -511,6 +541,22 @@ export function Playback({
     if (tracks[index].locked && (patch.preset || patch.acid || patch.arp)) return;
     const channel = { ...overrides.get(tracks[index].id), ...patch };
     setOverrides(new Map(overrides).set(tracks[index].id, channel));
+  }
+
+  /** Save a mixer change and drop its preview so that Undo and Redo control the channel. */
+  function commit(index: number, mix: Partial<TrackMix>) {
+    const track = tracks[index];
+    edit({ type: 'set-track-mix', trackId: track.id, mix });
+    setOverrides((previous) => {
+      const rest = { ...previous.get(track.id) };
+      for (const key of Object.keys(mix) as (keyof TrackMix)[]) delete rest[key];
+      return new Map(previous).set(track.id, rest);
+    });
+  }
+
+  function commitMaster(gain: number) {
+    edit({ type: 'set-master-gain', gain });
+    setMaster(undefined);
   }
 
   async function selectKit(kit: Kit) {
@@ -741,7 +787,11 @@ export function Playback({
             change={change}
             master={master}
             setMaster={setMaster}
+            commit={commit}
+            commitMaster={commitMaster}
             edit={edit}
+            peak={(track) => transport.current?.peak(track) ?? 0}
+            metering={mode === 'playing' && !loading}
           />
         ),
         armed: (trackId) => takes.get(trackId)?.armed === true,

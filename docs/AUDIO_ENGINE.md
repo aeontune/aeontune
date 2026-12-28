@@ -14,11 +14,15 @@ Acid bass gives the highest simultaneous pitch priority. A new onset ends the pr
 
 Bright arp plays held notes on the project eighth- or sixteenth-note grid. Up / down avoids repeating the endpoints. Octave expansion deduplicates pitches and stays within MIDI bounds. A new phrase resets the pattern. Seeking into a held chord retains the original phase. Gate length never extends beyond the source note or loop boundary. The playback queue is limited to 200,000 events after expansion.
 
-Track gain, pan, mute and solo use the saved project settings as their starting point. Mixer changes, master gain and kit selection are audition settings. MIDI export uses the original notes.
+Track gain, pan, mute, solo and master gain are saved with the project. Kit selection for tracks that follow the project kit is an audition setting. MIDI export uses the original notes.
 
 Each configured channel sums its voices into a mixer filter before gain and pan. The filter can run in low-pass or high-pass mode, with a dry path for bypass. Cutoff and resonance automation follow the audio clock continuously across notes and reset at the loop boundary. The saved settings apply before the first automation point. A bypassed filter retains its automation lanes for later use. A track with automation and no explicit channel filter keeps the original per-voice low-pass processing.
 
 The channel has up to six serial inserts between the filter output and the fader. Delay uses feedback capped at 70% and Overdrive uses waveshaping. Each insert has a wet mix and bypass. Enabling or bypassing an insert ramps the dry and wet gains. Reordering retains the existing effect nodes, including delay tails. Moving the playback range clears those tails, and removing an insert or stopping playback disconnects its graph. Mute, solo, pan and level apply to the combined output of the inserts.
+
+Peak meters tap the signal with analyser nodes that are created when the mixer first reads them. They do not change the audio path.
+
+Playback and note audition request a media audio session, so an iPhone or iPad with iOS 16.4 or newer also plays in silent mode. Starting playback can stop audio from other apps.
 
 ## Listening checks
 
