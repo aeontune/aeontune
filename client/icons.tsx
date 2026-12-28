@@ -13,6 +13,7 @@ const paths = {
   minus: 'M2 7h12v2H2z',
   random: 'M2 2h12v12H2zm2 2v2h2V4zm6 0v2h2V4zM7 7v2h2V7zm-3 3v2h2v-2zm6 0v2h2v-2z',
   copy: 'M1 1h9v3H8V3H3v5h1v2H1zM6 6h9v9H6zm2 2v5h5V8z',
+  paste: 'M5 1h6v2h3v12H2V3h3zm2 2v1h2V3zM4 6v7h8V6z',
   remove: 'M6 1h4v1h4v2H2V2h4zM3 5h10v10H3zm2 2v6h2V7zm4 0v6h2V7z',
   chevron: 'M5 2l7 6-7 6V11l3.5-3L5 5z',
   repeat: 'M1 2h2v12H1zM5 7h5V4l5 4-5 4V9H5z',

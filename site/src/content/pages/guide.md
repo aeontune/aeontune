@@ -37,7 +37,7 @@ Select a clip to open it in the note editor.
 
 - Click an empty cell to add a note. Click the note again to remove it.
 - Drag a note to move it. Pull its right edge to make it longer or shorter.
-- Right-click a note to accent it.
+- Right-click a note to accent it. For drums, turn on **Accent** and tap the steps.
 - Click the piano keys to hear a pitch.
 
 Try moving a few notes of the lead first. If you don’t like the result, choose **Undo**.

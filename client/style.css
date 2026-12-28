@@ -1944,6 +1944,242 @@ a {
   cursor: ew-resize;
   background: color-mix(in srgb, var(--track-color, var(--teal)), #000 35%);
 }
+/* Rows of steps, as on a drum machine, in the form of the timeline */
+.drum-editor {
+  --drum-heading: 268px;
+  --beat-line: #96968f;
+  container-type: inline-size;
+}
+.drum-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap) 16px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.drum-all {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.drum-pages > button[aria-pressed='true'] {
+  background: var(--track-color);
+  color: var(--ink);
+}
+.drum-pages > button[data-playing] {
+  box-shadow: inset 0 -4px var(--green);
+}
+.drum-ruler,
+.drum-row {
+  display: grid;
+  grid-template-columns: var(--drum-heading) minmax(0, 1fr);
+  border-bottom: 1px solid var(--line);
+}
+.drum-ruler {
+  background: var(--ruler);
+}
+.drum-corner,
+.drum-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 6px 0 10px;
+  border-right: 1px solid var(--control);
+}
+.drum-corner {
+  min-height: calc(var(--size) + 8px);
+}
+.drum-corner > span {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.drum-editor .accent-button[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--amber);
+  color: #000;
+}
+/* The accent sign of written music */
+.accent-mark {
+  width: 9px;
+  height: 9px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 40%, 100% 60%, 0 100%, 0 78%, 68% 50%, 0 22%);
+}
+.drum-numbers,
+.drum-steps {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+}
+.drum-numbers > span {
+  display: flex;
+  align-items: end;
+  padding: 0 0 4px 5px;
+  border-left: 1px solid transparent;
+  color: var(--quiet);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.drum-numbers > span:nth-child(4n + 1) {
+  border-left-color: var(--beat-line);
+  color: var(--ink);
+  font-weight: 700;
+}
+.drum-numbers > span[data-playing] {
+  box-shadow: inset 0 -3px var(--green);
+}
+.drum-heading {
+  background: var(--surface);
+  box-shadow: inset 5px 0 color-mix(in srgb, var(--track-color) 45%, var(--surface));
+}
+.drum-row[data-selected] .drum-heading {
+  background: color-mix(in srgb, var(--track-color) 35%, var(--surface));
+  box-shadow: inset 5px 0 var(--track-color);
+}
+.drum-heading .drum-key {
+  flex: 1 1 0;
+  justify-content: start;
+  align-self: stretch;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 4px;
+  overflow: hidden;
+  border-color: transparent;
+  background: none;
+  text-align: left;
+}
+.drum-row[data-selected] .drum-key {
+  font-weight: 700;
+}
+.drum-steps {
+  background: var(--inset);
+  /* A sideways swipe paints and an upright one scrolls the page. */
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.drum-editor .drum-step {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  height: 44px;
+  padding: 3px;
+  border: 0;
+  border-left: 1px solid var(--grid);
+  background: none content-box;
+}
+.drum-editor .drum-step:nth-child(4n + 1) {
+  border-left-color: var(--beat-line);
+}
+.drum-editor
+  .drum-step:not([aria-pressed='true']):is(
+    :nth-child(8n + 5),
+    :nth-child(8n + 6),
+    :nth-child(8n + 7),
+    :nth-child(8n + 8)
+  ) {
+  box-shadow: inset 0 0 0 50px rgb(0 0 0 / 0.045);
+}
+.drum-editor .drum-step[aria-pressed='true'] {
+  background-color: var(--track-color);
+  color: var(--ink);
+}
+.drum-editor .drum-step[data-accent] {
+  background-color: color-mix(in srgb, var(--track-color), #000 14%);
+  box-shadow:
+    inset 0 0 0 3px var(--inset),
+    inset 0 0 0 5px var(--ink);
+}
+@media (hover: hover) {
+  .drum-editor .drum-step:hover:not(:disabled) {
+    border-color: var(--grid);
+  }
+  .drum-editor .drum-step:hover:not(:disabled, [aria-pressed='true']) {
+    background-color: color-mix(in srgb, var(--track-color) 35%, transparent);
+  }
+}
+.drum-step[data-playing]::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--green);
+}
+.drum-editor .drum-more,
+.drum-editor .drum-more[aria-expanded='true'] {
+  justify-content: space-between;
+  width: 100%;
+  min-height: 36px;
+  border: 0;
+  background: var(--surface);
+  color: var(--ink);
+}
+.drum-more .icon {
+  transition: rotate 0.15s;
+}
+.drum-more[aria-expanded='true'] .icon {
+  rotate: 90deg;
+}
+@media (prefers-reduced-motion: reduce) {
+  .drum-more .icon {
+    transition: none;
+  }
+}
+@container (max-width: 760px) {
+  .drum-ruler,
+  .drum-row {
+    grid-template-columns: 112px minmax(0, 1fr);
+  }
+  .drum-corner > span:first-child,
+  .drum-numbers > span:not(:nth-child(4n + 1)) {
+    font-size: 0;
+  }
+  .drum-corner > span:first-child {
+    display: none;
+  }
+  .drum-key {
+    font-size: 13px;
+  }
+  .drum-editor .drum-step {
+    padding: 3px 1px;
+  }
+  .drum-row:not([data-selected]) .accent-mark {
+    display: none;
+  }
+  /* The selected sound gets two lines of large steps. */
+  .drum-row[data-selected] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .drum-row[data-selected] .drum-heading {
+    min-height: calc(var(--size) + 6px);
+    border-right: 0;
+  }
+  .drum-row[data-selected] .drum-key {
+    font-size: 14px;
+  }
+  .drum-row[data-selected] .drum-steps {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+  .drum-editor .drum-row[data-selected] .drum-step {
+    height: 48px;
+    padding: 3px;
+    border-top: 1px solid var(--grid);
+  }
+  .drum-row[data-selected] .drum-step::before {
+    content: attr(data-number);
+    position: absolute;
+    top: 4px;
+    left: 6px;
+    color: var(--quiet);
+    font-size: 11px;
+  }
+  .drum-row[data-selected] .drum-step[aria-pressed='true']::before {
+    color: var(--ink);
+  }
+}
 /* Twenty lamps */
 .level-meter {
   --level: 0;

@@ -5,10 +5,11 @@ import { trackColor, trackEditor } from './track-controls.js';
 import { newPattern, PatternBar, PreviewButton } from './pattern-banks.js';
 import { ChordEditor } from './chord-editor.js';
 import type { EditProject } from './editor-controls.js';
-import { DrumSequencer, MonoSequencer, PianoRoll } from './note-editors.js';
+import { DrumGrid, MonoSequencer, PianoRoll } from './note-editors.js';
 import { StudioWorkspace } from './studio-workspace.js';
 import type { TimelineAudio } from './playback.js';
 import { patternCells } from '../shared/pattern-workflow.js';
+import { DrumEditor } from './drum-editor.js';
 import type { Pattern, Project, ProjectTrack } from '../shared/project.js';
 
 export function ProjectEditor({
@@ -50,11 +51,19 @@ export function ProjectEditor({
   const pattern = patterns
     ? (patternAt(track.id, column) ?? draft)
     : project.patterns.find(({ id }) => id === clip?.patternId);
+  // Drums open as steps. The grid is for notes between them.
+  const [freeDrums, setFreeDrums] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
 
   function patternAt(id: string, column: number): Pattern | undefined {
     const patternId = patternCells(project, id)[column]?.patternId;
     return project.patterns.find((item) => item.id === patternId);
+  }
+
+  /** The bar inside its pattern that the selected bar of the timeline plays */
+  function patternBar(id: string, { lengthTicks }: Pattern) {
+    const start = patternCells(project, id)[column]?.start ?? column;
+    return (column - start) % Math.ceil(lengthTicks / (project.ppq * 4));
   }
 
   function selectedBar(id: string) {
@@ -92,6 +101,22 @@ export function ProjectEditor({
     });
   };
 
+  function playedTick() {
+    const tick = audio.position();
+    if (tick === undefined || !track || !pattern) return undefined;
+    if (audio.previewing) return tick % pattern.lengthTicks;
+    const played = project.clips.find(
+      (item) =>
+        item.trackId === track.id &&
+        item.patternId === pattern.id &&
+        tick >= item.startTick &&
+        tick < item.startTick + item.durationTicks,
+    );
+    if (!played) return undefined;
+    const offset = tick - played.startTick;
+    return played.repeat || offset < pattern.lengthTicks ? offset % pattern.lengthTicks : undefined;
+  }
+
   function hear(on: boolean) {
     audio.preview(
       on && track && pattern ? { trackId: track.id, patternId: pattern.id } : undefined,
@@ -112,7 +137,7 @@ export function ProjectEditor({
   // Chord events have a place on the timeline, so patterns use the piano roll instead.
   const trackType = track && trackEditor(track);
   const editor = patterns && trackType === 'chords' ? 'piano' : trackType;
-  const Editor = editor === 'drums' ? DrumSequencer : editor === 'mono' ? MonoSequencer : PianoRoll;
+  const Editor = editor === 'drums' ? DrumGrid : editor === 'mono' ? MonoSequencer : PianoRoll;
   return (
     <fieldset className="project-editor" disabled={busy}>
       <legend>Project editor</legend>
@@ -182,6 +207,16 @@ export function ProjectEditor({
                             ? 'Chords'
                             : 'Piano roll'}
                     </h3>
+                    {editor === 'drums' && pattern && (
+                      <button
+                        type="button"
+                        aria-pressed={freeDrums}
+                        title="Move and resize notes freely on a grid"
+                        onClick={() => setFreeDrums(!freeDrums)}
+                      >
+                        Note grid
+                      </button>
+                    )}
                   </div>
                   {editor === 'chords' ? (
                     <ChordEditor
@@ -190,6 +225,19 @@ export function ProjectEditor({
                       track={track}
                       pattern={pattern}
                       edit={edit}
+                    />
+                  ) : pattern && editor === 'drums' && !freeDrums ? (
+                    <DrumEditor
+                      key={clip?.id ?? `${track.id}-${column}`}
+                      target={clip ? { clipId: clip.id } : { patternId: pattern.id }}
+                      track={track}
+                      pattern={pattern}
+                      ppq={project.ppq}
+                      edit={editNotes}
+                      audition={(pitch: number) => audio.audition(track, pitch)}
+                      playing={audio.playing}
+                      playedTick={playedTick}
+                      bar={patterns ? patternBar(track.id, pattern) : 0}
                     />
                   ) : pattern ? (
                     <Editor
