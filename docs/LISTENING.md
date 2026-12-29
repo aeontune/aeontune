@@ -42,5 +42,7 @@ These follow from the code and need no listening to confirm:
 
 2026-12-29: The owner listened to all three songs in GarageBand and AeonTune. The bass was an octave too high in every genre. The owner found the songs good otherwise and asked for no other generator changes. The bass was then lowered, with E1 as its lowest note. No rubric scores were given, and the owner did not ask to hear the songs again with the E1 limit.
 
+2026-12-29, version 0.1.68: The owner got a song from the test generator for each genre and an edit of bars 49–56 in each song: a busier bass (Progressive House), a new lead (Melodic House & Techno) and new chords with bass, pad and lead (Trance). The owner found them OK and asked for no changes. No rubric scores were given. This reviews the rule-based test generator, not AI.
+
 | Date | Brief | Groove | Harmony | Motif | Variation | Arrangement | Genre | DAW usefulness | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

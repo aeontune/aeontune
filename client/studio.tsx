@@ -10,7 +10,6 @@ import { exportMidi } from '../shared/midi.js';
 import { compileProject } from '../shared/project.js';
 import type { Project } from '../shared/project.js';
 import {
-  applyProjectEdit,
   commitProjectEdit,
   createProjectHistory,
   redoProjectEdit,
@@ -18,7 +17,8 @@ import {
 } from '../shared/project-edits.js';
 import type { ProjectHistory } from '../shared/project-edits.js';
 import { accountRequest } from './api.js';
-import type { AiEditing, Proposal } from './ai-panel.js';
+import type { AiEditing } from './ai-panel.js';
+import type { Proposal } from './ai-versions.js';
 import { Icon } from './icons.js';
 import { ProjectCards } from './project-cards.js';
 import { ProjectEditor } from './project-editor.js';
@@ -125,11 +125,14 @@ export function Studio({
   // A proposal belongs to its prompt.
   const songProposal =
     songAnswer?.request.prompt === songPrompt.trim() ? songAnswer.proposal : undefined;
-  const [latestProposal, setProposal] = useState<Proposal>();
+  const [latestProposals, setProposals] = useState<readonly Proposal[]>([]);
+  const [chosenVariation, setChosenVariation] = useState(0);
   const [showProposal, setShowProposal] = useState(false);
-  // An edit of the project makes the proposal out of date.
-  const proposal =
-    latestProposal?.plan.expectedRevision === project?.revisionId ? latestProposal : undefined;
+  // An edit of the project makes the proposals out of date.
+  const proposals = latestProposals.filter(
+    ({ plan }) => plan.expectedRevision === project?.revisionId,
+  );
+  const proposal = proposals.find(({ variation }) => variation === chosenVariation);
   const comparing = !!proposal && showProposal;
   const shown = comparing ? proposal.project : project;
   const song = useMemo(() => shown && compileProject(shown), [shown]);
@@ -208,7 +211,7 @@ export function Studio({
     setLoopBars({ start: 1, end: Math.min(4, Math.ceil(next.durationTicks / (4 * next.ppq))) });
     setPlayhead(1);
     setHistory(createProjectHistory(next));
-    setProposal(undefined);
+    setProposals([]);
     setOpened((value) => value + 1);
     setEditStatus('');
     setSavedJson(json);
@@ -221,7 +224,7 @@ export function Studio({
   function changeArrangement(commit: (previous: ProjectHistory) => ProjectHistory) {
     if (!history || busy) return;
     if (comparing) {
-      setEditStatus('Accept or reject the proposal, or choose Current, before you edit.');
+      setEditStatus('Accept or reject the proposals, or choose Current, before you edit.');
       return;
     }
     try {
@@ -245,33 +248,32 @@ export function Studio({
     aiEdits && project
       ? {
           current: project,
-          proposal,
-          outdated: !!latestProposal && !proposal,
+          proposals,
+          chosen: proposal,
+          outdated: latestProposals.length > 0 && !proposals.length,
           shown: comparing,
-          propose(plan) {
-            const { change, expectedRevision } = plan;
-            setProposal({
-              plan,
-              project: applyProjectEdit(project, { ...change, expectedRevision }),
-            });
+          propose(next, variation) {
+            setProposals(next);
+            setChosenVariation(variation);
             setShowProposal(true);
             setEditStatus('');
           },
-          show(on) {
-            setShowProposal(on);
+          show(variation) {
+            if (variation !== undefined) setChosenVariation(variation);
+            setShowProposal(variation !== undefined);
             setEditStatus('');
           },
           accept() {
             if (!proposal || !history) return;
             const { change, expectedRevision } = proposal.plan;
             setHistory(commitProjectEdit(history, { ...change, expectedRevision }));
-            setProposal(undefined);
+            setProposals([]);
             setDirty(true);
             setFileStatus('');
             setEditStatus('');
           },
           reject() {
-            setProposal(undefined);
+            setProposals([]);
             setEditStatus('');
           },
         }
