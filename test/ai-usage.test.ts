@@ -1,8 +1,14 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
+import type { AddressInfo } from 'node:net';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PostgresAiUsageStore } from '../server/ai-usage.js';
+import { createApp } from '../server/app.js';
+import { mockSongProvider } from '../server/mock-song-provider.js';
+import { AI_SONG_VERSION } from '../shared/ai-song.js';
+import type { SongRequest } from '../shared/ai-song.js';
+import { FRONTEND, hostedAuth } from './fixtures/hosted-ai.js';
 
 const connectionString = process.env.AUTH_TEST_DATABASE_URL;
 
@@ -163,6 +169,49 @@ describe.skipIf(!connectionString)('AI usage limits in PostgreSQL', () => {
     await limits({ monthly_cost_micros: 1_000_000 });
     const quota = await Promise.all(Array.from({ length: 20 }, () => claim()));
     expect(tally(quota)).toEqual({ claimed: 7, 'daily-limit': 13 });
+  });
+
+  it('calls the provider only as often as the budget allows, whatever arrives at once', async () => {
+    await limits({ request_cost_micros: 20_000, monthly_cost_micros: 50_000 });
+    const cookie = 'a'.repeat(43);
+    const sessions = new Map([[createHash('sha256').update(cookie).digest('hex'), 'tester']]);
+    const ask = vi.fn(async (request: SongRequest, { signal }: { signal: AbortSignal }) => ({
+      proposal: await mockSongProvider(request, signal),
+    }));
+    const app = createApp({
+      origins: [FRONTEND],
+      auth: hostedAuth(sessions, () => true, usage).auth,
+      // Each song reserves its 1200 tokens of output, or 12 000 micros.
+      mockSong: { price: { input: 0, output: 10_000_000 }, maxInputTokens: () => 0, ask },
+    });
+    const server = app.listen(0, '127.0.0.1');
+    try {
+      await new Promise((resolve) => server.once('listening', resolve));
+      const { port } = server.address() as AddressInfo;
+      const post = () =>
+        fetch(`http://127.0.0.1:${port}/api/v1/song`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Origin: FRONTEND,
+            Cookie: '__Host-aeontune-session=' + cookie,
+          },
+          body: JSON.stringify({ version: AI_SONG_VERSION, prompt: 'Trance', variation: 0 }),
+        });
+      const answers = await Promise.all(Array.from({ length: 12 }, post));
+      expect(tally(answers.map(({ status }) => String(status)))).toEqual({ '200': 4, '503': 8 });
+      expect(ask).toHaveBeenCalledTimes(4);
+      await usage.stop('admin');
+      expect(await (await post()).json()).toMatchObject({ reason: 'disabled' });
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+    const { rows } = await pool.query(
+      'SELECT DISTINCT google_subject, operation, cost_micros, settled_at IS NOT NULL AS settled FROM ai_usage',
+    );
+    expect(rows).toEqual([
+      { google_subject: 'tester', operation: 'song', cost_micros: '12000', settled: true },
+    ]);
   });
 
   it('counts the real cost once, and the reservation when the cost is unknown', async () => {

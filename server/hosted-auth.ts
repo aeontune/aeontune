@@ -1,5 +1,6 @@
 import { Pool } from 'pg';
 import { PostgresAccessStore } from './access.js';
+import { PostgresAiUsageStore } from './ai-usage.js';
 import { createGoogleIdentityProvider } from './google-oidc.js';
 import { PostgresSessionStore } from './postgres-session-store.js';
 import { startSessionCleanup } from './session-cleanup.js';
@@ -149,6 +150,7 @@ export async function createHostedAuth(env: NodeJS.ProcessEnv) {
       provider,
       store,
       access: new PostgresAccessStore(pool),
+      usage: new PostgresAiUsageStore(pool),
       loginRequestsPerMinute: 60,
     };
   } catch (error) {

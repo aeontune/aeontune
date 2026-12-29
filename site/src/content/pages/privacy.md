@@ -1,7 +1,7 @@
 ---
 title: Privacy
 description: What AeonTune stores about you, where it is kept and how to have it removed.
-updated: 2026-12-28
+updated: 2026-12-29
 ---
 
 AeonTune stores your email address and Google account ID when you sign in. Your music stays in your browser. There are no ads, and your data is not sold.
@@ -33,7 +33,9 @@ The account database and API run at [Render](https://render.com/privacy) in Fran
 
 Projects and layout settings are saved in your browser and are not uploaded. The browser also remembers that you have signed in, so that the menu can show it. Signing out removes that. Anyone who can use your browser profile may be able to open them. Clearing the browser data deletes them.
 
-AI features are not available. This page will be updated before any project data is sent to an AI provider.
+AI features are not available on aeontune.com. This page will be updated before any project data is sent to an AI provider.
+
+Invited testers can try the AI features with a test generator on our separate test service. It runs on our own server, and nothing is sent to an AI provider. The server receives your text and, for an edit, the notes and chords of the bars you chose. It uses them to answer you and does not store them. For each request it stores your account, the time, the type of request and its cost, to keep usage within limits. These records stay until the account is removed. After that, the time, type and cost remain without a link to you.
 
 ## Your rights
 

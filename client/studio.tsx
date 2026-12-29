@@ -16,6 +16,7 @@ import {
   undoProjectEdit,
 } from '../shared/project-edits.js';
 import type { ProjectHistory } from '../shared/project-edits.js';
+import { AiRefused, askAi } from './ai-request.js';
 import { accountRequest } from './api.js';
 import type { AiEditing } from './ai-panel.js';
 import type { Proposal } from './ai-versions.js';
@@ -117,6 +118,7 @@ export function Studio({
     return createProjectLibrary(scope);
   }, [subject]);
   const [aiEdits, setAiEdits] = useState(false);
+  const signedIn = subject !== undefined;
   const [aiSongs, setAiSongs] = useState(false);
   const [songPrompt, setSongPrompt] = useState('');
   const [songAnswer, setSongAnswer] = useState<{ request: SongRequest; proposal: SongProposal }>();
@@ -173,7 +175,8 @@ export function Studio({
   useEffect(() => {
     const controller = new AbortController();
     void accountRequest('/api/v1/capabilities', {
-      credentials: 'omit',
+      // The hosted server tells only allowed users about AI. The local one has no accounts.
+      credentials: signedIn ? 'include' : 'omit',
       signal: controller.signal,
     })
       .then((response) => response.json() as Promise<{ mockEdit?: boolean; mockSong?: boolean }>)
@@ -187,7 +190,7 @@ export function Studio({
         },
       );
     return () => controller.abort();
-  }, []);
+  }, [signedIn]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -252,6 +255,7 @@ export function Studio({
           chosen: proposal,
           outdated: latestProposals.length > 0 && !proposals.length,
           shown: comparing,
+          ask: (request, signal) => askAi('/api/v1/edit', request, signal, signedIn),
           propose(next, variation) {
             setProposals(next);
             setChosenVariation(variation);
@@ -329,20 +333,15 @@ export function Studio({
     setAskingSong(true);
     setStatus('Writing a proposal…');
     try {
-      const response = await accountRequest('/api/v1/song', {
-        method: 'POST',
-        // Only the local mock answers, and it has no accounts.
-        credentials: 'omit',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(request),
-        signal,
-      });
-      const proposal = parseSongProposal(await response.json());
+      const proposal = parseSongProposal(await askAi('/api/v1/song', request, signal, signedIn));
       if (signal.aborted) return;
       setSongAnswer({ request, proposal });
       setStatus('');
-    } catch {
-      if (!signal.aborted) setStatus('Could not get a proposal. Try again.');
+    } catch (error) {
+      if (!signal.aborted)
+        setStatus(
+          error instanceof AiRefused ? error.message : 'Could not get a proposal. Try again.',
+        );
     } finally {
       if (songQuestion.current === controller) setAskingSong(false);
     }
@@ -657,8 +656,8 @@ export function Studio({
                         />
                       </label>
                       <p>
-                        Test generator in local development. It understands genres, keys, tempo and
-                        words such as short, long and calm, and is not AI.
+                        Test generator. It understands genres, keys, tempo and words such as short,
+                        long and calm, and is not AI.
                       </p>
                       {songProposal && <SongOutline proposal={songProposal} />}
                     </>

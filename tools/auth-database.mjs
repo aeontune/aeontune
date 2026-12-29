@@ -150,6 +150,12 @@ async function check(client, label = 'Test') {
     ), false) AND NOT EXISTS (
       SELECT 1 FROM (VALUES ('ai_limits'), ('ai_usage')) AS usage(table_name)
       WHERE has_table_privilege(to_regclass('public.' || table_name), 'INSERT, UPDATE, DELETE, TRUNCATE')
+    ) AND NOT EXISTS (
+      SELECT 1 FROM (VALUES
+        ('public.claim_ai_usage(text,text,bigint,integer)'), ('public.settle_ai_usage(uuid,bigint)'),
+        ('public.stop_ai(text)')
+      ) AS usage(signature)
+      WHERE NOT has_function_privilege(to_regprocedure(signature), 'EXECUTE')
     ) AS ready
     FROM (VALUES
       ('auth_users', 'SELECT'), ('auth_users', 'INSERT'), ('auth_users', 'UPDATE'),
@@ -226,6 +232,12 @@ async function bootstrapAdministrator(client, email, label) {
   }
 }
 
+async function switchTestAi(client, enabled) {
+  const { rowCount } = await client.query('UPDATE public.ai_limits SET enabled = $1', [enabled]);
+  if (rowCount !== 1) throw new SetupError('The AI limits are missing.');
+  console.log(`AI requests are ${enabled ? 'on' : 'off'} in the test database.`);
+}
+
 async function main() {
   const operation = process.argv[2];
   const productionBootstrap = operation === 'bootstrap-production-administrator';
@@ -238,16 +250,18 @@ async function main() {
   const checkProduction = operation === 'check-production-runtime';
   const prepare = operation === 'prepare-test-runtime' || productionPrepare;
   const bootstrap = operation === 'bootstrap-test-administrator' || productionBootstrap;
+  const testAi = operation === 'enable-test-ai' || operation === 'disable-test-ai';
   if (
     operation !== 'migrate' &&
     operation !== 'check' &&
     !production &&
     !checkProduction &&
     !prepare &&
-    !bootstrap
+    !bootstrap &&
+    !testAi
   ) {
     throw new SetupError(
-      'Usage: npm run auth:db -- migrate [directory] | check | prepare-test-runtime | bootstrap-test-administrator | create-production | migrate-production | check-production-runtime | prepare-production-runtime | bootstrap-production-administrator',
+      'Usage: npm run auth:db -- migrate [directory] | check | prepare-test-runtime | bootstrap-test-administrator | enable-test-ai | disable-test-ai | create-production | migrate-production | check-production-runtime | prepare-production-runtime | bootstrap-production-administrator',
     );
   }
   const renderService = process.env.RENDER_SERVICE_ID;
@@ -256,6 +270,9 @@ async function main() {
   }
   if ((prepare || bootstrap) && renderService) {
     throw new SetupError('Prepare the test runtime outside Render web services.');
+  }
+  if (testAi && renderService) {
+    throw new SetupError('Switch the test AI outside Render web services.');
   }
   const expectedRenderService = checkProduction
     ? RENDER_PRODUCTION_SERVICE_ID
@@ -307,6 +324,8 @@ async function main() {
       console.log(
         `The ${target} service runtime credential is ${changed ? 'configured' : 'current'}.`,
       );
+    } else if (testAi) {
+      await switchTestAi(client, operation === 'enable-test-ai');
     } else if (operation === 'check') {
       await check(client);
     } else {

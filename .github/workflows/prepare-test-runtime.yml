@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Prepare database runtime credentials or grant the first test administrator
+        description: Prepare database runtime credentials, grant the first test administrator, or switch AI requests in the test database
         type: choice
-        options: [prepare-runtime, bootstrap-administrator]
+        options: [prepare-runtime, bootstrap-administrator, enable-ai, disable-ai]
         default: prepare-runtime
 permissions:
   contents: read
@@ -39,3 +39,9 @@ jobs:
           AUTH_MIGRATION_DATABASE_URL: ${{ secrets.DATABASE_URL_TESTING }}
           ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
         run: npm run auth:db -- bootstrap-test-administrator
+      - name: Switch AI requests in the test database
+        if: inputs.operation == 'enable-ai' || inputs.operation == 'disable-ai'
+        env:
+          AUTH_MIGRATION_DATABASE_URL: ${{ secrets.DATABASE_URL_TESTING }}
+          OPERATION: ${{ inputs.operation == 'enable-ai' && 'enable-test-ai' || 'disable-test-ai' }}
+        run: npm run auth:db -- "$OPERATION"

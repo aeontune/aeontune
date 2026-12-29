@@ -21,7 +21,7 @@ The first working part of [#39](https://github.com/aeontune/aeontune/issues/39) 
 5. The studio shows and plays the result without changing the project. Accepting commits one `replace-range` edit for all tracks and chords against the revision that the request was made from. Any other edit makes the proposal out of date.
 6. The browser asks for three versions at once, each as its own request with its own version number, and can add more up to six. All start from the same revision and only one can be accepted. Versions with the same result are shown once, and one failed request does not drop the others. A live provider would be paid for each version, so quotas ([#44](https://github.com/aeontune/aeontune/issues/44)) must count versions, not clicks.
 
-Only the mock provider exists. It runs with `npm run dev`, or with `AI_MOCK=true` where hosted sign-in is off, and it makes no network calls. The server refuses to start with both hosted sign-in and the mock. The hosted `/api/v1/edit` answers 503 until the session check, beta access, quotas and rate limits of [#44](https://github.com/aeontune/aeontune/issues/44) are in front of it.
+Only the mock provider exists, and it makes no network calls. It runs with `npm run dev`, or with `AI_MOCK=true` where hosted sign-in is off. The test service offers it to signed-in beta testers behind the session, permission and limit checks in [SECURITY.md](SECURITY.md). In production `/api/v1/edit` answers 503.
 
 The panel names the tracks that keep old notes under new chords. It does not change them.
 
@@ -31,17 +31,17 @@ A provider writes a plan, not notes: title, genre, tempo, key, four chord degree
 
 The user sees the plan before it becomes a project, and can ask for another version. The user can then change the notes with edits of chosen bars. The request holds only the prompt and the number of the version.
 
-`/api/v1/song` exists for the local mock and follows the same rules as `/api/v1/edit`. `/api/v1/compose` stays closed until live AI is approved.
+`/api/v1/song` follows the same rules as `/api/v1/edit`. `/api/v1/compose` stays closed until live AI is approved.
 
 The owner listened to songs and edits from the test generator and found them OK. See the results in [LISTENING.md](LISTENING.md). The quality of a live provider needs a review of its own.
 
 ## Proposed API v1
 
 - GET /health: lightweight health status, no paid provider call.
-- GET /api/v1/capabilities: protocol version and supported features. `ai` stays `false` until live AI is approved. `mockEdit` and `mockSong` are present only with the local mocks.
+- GET /api/v1/capabilities: protocol version and supported features. `ai` stays `false` until live AI is approved. `mockEdit` and `mockSong` are present only where the mock is offered, and on the test service only for signed-in beta testers.
 - POST /api/v1/compose: brief and optional context -> composition proposal.
-- POST /api/v1/edit: revision, context, prompt -> notes for the chosen tracks and, if allowed, chords. Format version 2. Implemented for the local mock. 400 invalid request, 413 too large, 502 no usable proposal, 503 disabled.
-- POST /api/v1/song: prompt -> song plan. Implemented for the local mock, with the same errors as edit.
+- POST /api/v1/edit: revision, context, prompt -> notes for the chosen tracks and, if allowed, chords. Format version 2. Implemented for the mock. 400 invalid request, 401 not signed in, 403 no permission or wrong origin, 413 too large, 429 a limit of the user or of running requests, 502 no usable proposal, 503 disabled or out of budget. Refusals by a limit have a `reason`.
+- POST /api/v1/song: prompt -> song plan. Implemented for the mock, with the same errors as edit.
 - Later: job endpoints for long-running generation, cancellation and vocals.
 
 Use schema-checked JSON requests/responses, bounded payload and event counts, predictable error codes, request IDs, timeout/cancellation and explicit retry policy. Rate-limit and authorize every AI route before invoking a paid provider. CORS is not authentication. Never accept arbitrary model-generated code or URLs for execution. Do not log prompts or musical content by default.

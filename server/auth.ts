@@ -3,6 +3,7 @@ import { Router } from 'express';
 import type { ErrorRequestHandler, Request, Response } from 'express';
 import { ACCOUNT_PAGE_SIZE } from './access.js';
 import type { AccessStore } from './access.js';
+import type { AiUsageStore } from './ai-usage.js';
 
 export interface Identity {
   subject: string;
@@ -35,11 +36,14 @@ export interface SessionStore {
 
 export interface AuthConfig {
   frontendOrigin: string;
+  /** Path of the reviewed preview. Only the test service has one. */
   frontendPath?: string;
   callbackUrl: string;
   provider: IdentityProvider;
   store: SessionStore;
   access?: AccessStore;
+  /** Limits for AI requests. No AI route works without them. */
+  usage?: AiUsageStore;
   allowedEmails?: ReadonlySet<string>;
   loginRequestsPerMinute?: number;
 }
@@ -65,7 +69,7 @@ function clearLogin(res: Response) {
   res.clearCookie(LOGIN_COOKIE, COOKIE);
 }
 
-async function sessionIdentity(req: Request, config: AuthConfig) {
+export async function sessionIdentity(req: Request, config: AuthConfig) {
   const id = cookie(req, SESSION_COOKIE);
   if (!id) return undefined;
   const identity = await config.store.getSession(id);

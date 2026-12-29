@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MAX_EDIT_BARS, MAX_PROMPT_LENGTH } from '../shared/ai-edit.js';
+import type { EditRequest } from '../shared/ai-edit.js';
 import { isProtected, rangeChords, rangeNotes } from '../shared/range-edits.js';
 import type { RangeNote } from '../shared/range-edits.js';
 import type { Project, ProjectTrack } from '../shared/project.js';
 import { askVersions, FIRST_VERSIONS, MAX_VERSIONS } from './ai-versions.js';
 import type { Proposal, Question } from './ai-versions.js';
-import { accountRequest } from './api.js';
 import { chordNames } from './editor-controls.js';
 
 export interface AiEditing {
@@ -19,6 +19,8 @@ export interface AiEditing {
   outdated: boolean;
   /** Whether the studio shows and plays the chosen version in place of the project */
   shown: boolean;
+  /** Send one request to the server */
+  ask: (request: EditRequest, signal: AbortSignal) => Promise<unknown>;
   propose: (proposals: readonly Proposal[], variation: number) => void;
   /** Show a version, or the current project without a number */
   show: (variation?: number) => void;
@@ -173,19 +175,7 @@ export function AiPanel({
         question,
         Array.from({ length: amount }, (_, index) => first + index),
         known,
-        async (request) => {
-          const response = await accountRequest('/api/v1/edit', {
-            method: 'POST',
-            // Only the local mock answers, and it has no accounts.
-            credentials: 'omit',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(request),
-            signal,
-          }).catch(() => {
-            throw new Error('Could not get a proposal. Try again.');
-          });
-          return response.json();
-        },
+        (request) => ai.ask(request, signal),
       );
       if (signal.aborted) return;
       last.current = { question, next: first + amount };
@@ -378,8 +368,8 @@ export function AiPanel({
       )}
       <p className="ai-note">Your own and locked notes always stay.</p>
       <p className="ai-note">
-        Test generator in local development. It understands words such as busier, sparse, higher,
-        lower and bass, and is not AI.
+        Test generator. It understands words such as busier, sparse, higher, lower and bass, and is
+        not AI.
       </p>
     </form>
   );

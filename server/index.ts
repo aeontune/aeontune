@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { freeProvider } from './ai-provider.js';
 import { createApp } from './app.js';
 import { createHostedAuth } from './hosted-auth.js';
 import { mockEditProvider } from './mock-edit-provider.js';
@@ -14,11 +15,12 @@ try {
   process.exit(1);
 }
 const port = Number(process.env.PORT || 4201);
-const mock = !auth && process.env.AI_MOCK === 'true';
+// The test service offers the mock to beta testers within the limits. Production never does.
+const mock = auth ? auth.frontendPath !== undefined : process.env.AI_MOCK === 'true';
 const app = createApp({
   auth,
-  mockEdit: mock ? mockEditProvider : undefined,
-  mockSong: mock ? mockSongProvider : undefined,
+  mockEdit: mock ? freeProvider(mockEditProvider) : undefined,
+  mockSong: mock ? freeProvider(mockSongProvider) : undefined,
   origins: auth
     ? [auth.frontendOrigin]
     : (process.env.ALLOWED_ORIGINS || 'http://localhost:4200').split(',').map((s) => s.trim()),

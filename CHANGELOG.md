@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.71 – 2026-12-29
+
+### Added
+
+- The test service can offer **AI edit** and **Describe a song** with the test generator to signed-in beta testers. The server checks the session, the permission and every limit before each request, and the studio says which limit was reached. Production still has no AI.
+- Output token limits and the highest cost of each AI request, for the budget of a later live provider.
+- Database operations that turn AI requests on and off in the test database.
+
+### Changed
+
+- Deployment checks fail if the server may not call the AI limit functions.
+- The privacy page describes what the test service records about AI requests.
+
 ## 0.1.70 – 2026-12-29
 
 ### Added

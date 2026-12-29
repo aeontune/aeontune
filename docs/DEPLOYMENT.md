@@ -87,6 +87,10 @@ The runtime cannot directly write the administrator column or delete access reco
 
 Migration 0004 adds the AI limits and usage. It grants its three functions to the dedicated Render runtime roles of both databases if they exist, and gives them no access to the tables. `prepare-runtime` grants the same to new roles. For other roles, grant EXECUTE on `claim_ai_usage(text, text, bigint, integer)`, `settle_ai_usage(uuid, bigint)` and `stop_ai(text)`. The runtime checks fail if the role can write to `ai_limits` or `ai_usage`.
 
+`npm run auth:db -- check` and the production check fail if the runtime role cannot call the three functions. A production deployment then stops before the new version goes live. Fix it with the grant above.
+
+To try the test generator on the test service, dispatch `prepare-test-runtime.yml` from `main` with `operation=enable-ai`, and `disable-ai` to turn it off. The operations change only the test database, and they do not enable a live provider. Testers also need beta access from an administrator.
+
 The database owner changes limits with SQL, for example `UPDATE public.ai_limits SET user_daily_requests = 30;`. Set `enabled` to true only after the release gate in [SECURITY.md](SECURITY.md) and the owner's approval.
 
 ## Production database and deploy
