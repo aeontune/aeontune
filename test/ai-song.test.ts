@@ -4,6 +4,7 @@ import { AI_SONG_VERSION, parseSongProposal, parseSongRequest } from '../shared/
 import { exportMidi } from '../shared/midi.js';
 import { BAR, compose, composeProject, validateSongPlan } from '../shared/music.js';
 import type { SongPlan } from '../shared/music.js';
+import { freeProvider } from '../server/ai-provider.js';
 import { createApp } from '../server/app.js';
 import type { Config } from '../server/app.js';
 import { mockSongProvider } from '../server/mock-song-provider.js';
@@ -166,19 +167,15 @@ describe('song endpoint', () => {
       body: typeof body === 'string' ? body : JSON.stringify(body),
     });
 
-  it('stays disabled without the local mock and cannot join hosted sign-in', async () => {
+  it('stays disabled without the local mock', async () => {
     const url = await start({ apiKey: 'test-key', model: 'test-model' });
     expect((await post(url, request('Trance'))).status).toBe(503);
     expect((await post(url, '{')).status).toBe(503);
-    const auth = {} as NonNullable<Config['auth']>;
-    expect(() => createApp({ origins: [], auth, mockSong: mockSongProvider })).toThrow(
-      'local development only',
-    );
   });
 
   it('returns a checked plan, refuses bad requests and hides failures', async () => {
     const provider = vi.fn<SongProvider>(mockSongProvider);
-    const url = await start({ mockSong: provider, mockTimeoutMs: 30 });
+    const url = await start({ mockSong: freeProvider(provider), mockTimeoutMs: 30 });
     expect(await (await fetch(url + 'capabilities')).json()).toEqual({
       apiVersion: 1,
       ai: false,

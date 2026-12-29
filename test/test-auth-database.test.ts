@@ -41,6 +41,19 @@ describe('test authentication database command', () => {
     });
   });
 
+  it('never switches AI in production', async () => {
+    await expect(
+      run('enable-test-ai', {
+        AUTH_MIGRATION_DATABASE_URL:
+          'postgresql://test:test-password@127.0.0.1/aeontune_production',
+        RENDER_SERVICE_ID: '',
+      }),
+    ).rejects.toMatchObject({
+      stderr:
+        'AUTH_MIGRATION_DATABASE_URL must target aeontune_testing and contain a username and password.\n',
+    });
+  });
+
   it('rejects a testing URL for production operations before connecting', async () => {
     await expect(
       run('create-production', {
@@ -125,6 +138,13 @@ describe('test authentication database command', () => {
         await target.query(`
           GRANT EXECUTE ON FUNCTION public.set_account_administrator(text, text, boolean)
             TO aeontune_ci_production;
+        `);
+        await expect(check(runtimeUrl)).rejects.toMatchObject({
+          stderr: 'Production authentication tables or runtime grants are missing.\n',
+        });
+        await target.query(`
+          GRANT EXECUTE ON FUNCTION public.claim_ai_usage(text, text, bigint, integer),
+            public.settle_ai_usage(uuid, bigint), public.stop_ai(text) TO aeontune_ci_production;
         `);
         expect((await check(runtimeUrl)).stdout.trim()).toBe(
           'Production authentication database and runtime grants verified.',
@@ -242,11 +262,24 @@ describe('test authentication database command', () => {
         GRANT SELECT, INSERT, DELETE ON auth_login_transactions, auth_sessions TO aeontune_ci_runtime;
         GRANT SELECT, INSERT (google_subject, ai_beta), UPDATE (ai_beta)
           ON auth_user_access TO aeontune_ci_runtime;
-        GRANT EXECUTE ON FUNCTION public.set_account_administrator(text, text, boolean) TO aeontune_ci_runtime
+        GRANT EXECUTE ON FUNCTION public.set_account_administrator(text, text, boolean),
+          public.claim_ai_usage(text, text, bigint, integer),
+          public.settle_ai_usage(uuid, bigint), public.stop_ai(text) TO aeontune_ci_runtime
       `);
       expect((await run('check', runtime)).stdout.trim()).toBe(
         'Test authentication database and runtime grants verified.',
       );
+
+      const enabled = async () =>
+        (await target.query('SELECT enabled FROM ai_limits')).rows.map((row) => row.enabled);
+      expect((await run('enable-test-ai', migration)).stdout.trim()).toBe(
+        'AI requests are on in the test database.',
+      );
+      expect(await enabled()).toEqual([true]);
+      expect((await run('disable-test-ai', migration)).stdout.trim()).toBe(
+        'AI requests are off in the test database.',
+      );
+      expect(await enabled()).toEqual([false]);
 
       const helper = new URL('../tools/render-runtime-database.mjs', import.meta.url).href;
       const verification = await execute(

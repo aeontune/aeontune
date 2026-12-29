@@ -1,17 +1,13 @@
 import express from 'express';
-import type { RequestHandler } from 'express';
 import cors from 'cors';
 import { resolve } from 'node:path';
 import { GENRES, validateBrief } from '../shared/music.js';
 import type { Brief } from '../shared/music.js';
+import { createAiRouter } from './ai-routes.js';
+import type { AiConfig } from './ai-routes.js';
 import { createAuthRouter } from './auth.js';
-import type { AuthConfig } from './auth.js';
-import { parseEditProposal, parseEditRequest } from '../shared/ai-edit.js';
-import { parseSongProposal, parseSongRequest } from '../shared/ai-song.js';
-import type { EditProvider } from './mock-edit-provider.js';
-import type { SongProvider } from './mock-song-provider.js';
 
-export interface Config {
+export interface Config extends AiConfig {
   origins: string[];
   apiKey?: string;
   model?: string;
@@ -19,11 +15,6 @@ export interface Config {
   frontendHost?: string;
   commitSha?: string;
   serviceName?: string;
-  auth?: AuthConfig;
-  /** Providers without network calls, for local development and tests only */
-  mockEdit?: EditProvider;
-  mockSong?: SongProvider;
-  mockTimeoutMs?: number;
 }
 
 export type Provider = (prompt: string, config: Config) => Promise<Brief>;
@@ -83,38 +74,7 @@ export const openAIProvider: Provider = async (prompt, config) => {
   return validateBrief(JSON.parse(output));
 };
 
-/** Ask a mock provider. Its answer reaches the browser only if it passes the check. */
-function mockHandler<Request, Proposal>(
-  provider: (request: Request, signal: AbortSignal) => Promise<unknown>,
-  parseRequest: (value: unknown) => Request,
-  parseProposal: (value: unknown, request: Request) => Proposal,
-  timeoutMs = 45_000,
-): RequestHandler {
-  return async (req, res) => {
-    res.set('Cache-Control', 'no-store');
-    let request: Request;
-    try {
-      request = parseRequest(req.body);
-    } catch {
-      res.status(400).json({ error: 'Invalid request' });
-      return;
-    }
-    try {
-      const signal = AbortSignal.timeout(timeoutMs);
-      const timeout = new Promise<never>((_resolve, reject) => {
-        signal.addEventListener('abort', () => reject(new Error('Timed out')), { once: true });
-      });
-      res.json(parseProposal(await Promise.race([provider(request, signal), timeout]), request));
-    } catch {
-      res.status(502).json({ error: 'The provider gave no usable proposal' });
-    }
-  };
-}
-
 export function createApp(config: Config) {
-  // The hosted services have no quotas yet, so they cannot offer even the mock provider.
-  if (config.auth && (config.mockEdit || config.mockSong))
-    throw new Error('The mock AI provider is for local development only.');
   const app = express();
   app.disable('x-powered-by');
   app.use(
@@ -126,17 +86,6 @@ export function createApp(config: Config) {
       });
     }),
   );
-  // Only the local mocks read a body. Without them the routes refuse before parsing.
-  app.post('/api/v1/edit', (_req, res, next) => {
-    if (config.mockEdit) next();
-    else res.status(503).json({ error: 'AI editing is disabled pending security approval' });
-  });
-  app.post('/api/v1/song', (_req, res, next) => {
-    if (config.mockSong) next();
-    else res.status(503).json({ error: 'AI composition is disabled pending security approval' });
-  });
-  app.use('/api/v1/edit', express.json({ limit: '64kb' }));
-  app.use(express.json({ limit: '16kb' }));
   app.get('/health', (_req, res) => res.json({ status: 'ok' }));
   app.get('/version', (_req, res) => {
     res.set('Cache-Control', 'no-store');
@@ -154,26 +103,10 @@ export function createApp(config: Config) {
     }
     next();
   });
+  // These routes check permissions before they read a body, so they come before the parser.
+  app.use(createAiRouter(config));
+  app.use(express.json({ limit: '16kb' }));
   app.use(createAuthRouter(config.auth));
-  app.get('/api/v1/capabilities', (_req, res) =>
-    res.json({
-      apiVersion: 1,
-      ai: false,
-      ...(config.mockEdit && { mockEdit: true }),
-      ...(config.mockSong && { mockSong: true }),
-    }),
-  );
-  const { mockEdit, mockSong, mockTimeoutMs } = config;
-  if (mockEdit)
-    app.post(
-      '/api/v1/edit',
-      mockHandler(mockEdit, parseEditRequest, parseEditProposal, mockTimeoutMs),
-    );
-  if (mockSong)
-    app.post(
-      '/api/v1/song',
-      mockHandler(mockSong, parseSongRequest, parseSongProposal, mockTimeoutMs),
-    );
 
   // Mandatory security gate: no live provider calls before Google login and beta authorization.
   app.post('/api/v1/compose', (_req, res) => {

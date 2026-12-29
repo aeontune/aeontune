@@ -13,6 +13,7 @@ import { composeProject, GENRES } from '../shared/music.js';
 import { applyProjectEdit } from '../shared/project-edits.js';
 import type { Project } from '../shared/project.js';
 import { composeRandomAcid } from '../shared/random-acid.js';
+import { freeProvider } from '../server/ai-provider.js';
 import { createApp } from '../server/app.js';
 import type { Config } from '../server/app.js';
 import { mockEditProvider } from '../server/mock-edit-provider.js';
@@ -300,15 +301,8 @@ describe('edit endpoint', () => {
     expect((await post(url, '{')).status).toBe(503);
   });
 
-  it('cannot be combined with hosted sign-in', () => {
-    const auth = {} as NonNullable<Config['auth']>;
-    expect(() => createApp({ origins: [], auth, mockEdit: mockEditProvider })).toThrow(
-      'local development only',
-    );
-  });
-
   it('returns a checked proposal from the mock and still reports live AI as off', async () => {
-    const url = await start({ mockEdit: mockEditProvider });
+    const url = await start({ mockEdit: freeProvider(mockEditProvider) });
     expect(await (await fetch(url + 'capabilities')).json()).toEqual({
       apiVersion: 1,
       ai: false,
@@ -324,7 +318,7 @@ describe('edit endpoint', () => {
 
   it('checks requests first and hides provider failures', async () => {
     const provider = vi.fn<EditProvider>(() => Promise.reject(new Error('secret detail')));
-    const url = await start({ mockEdit: provider, mockTimeoutMs: 30 });
+    const url = await start({ mockEdit: freeProvider(provider), mockTimeoutMs: 30 });
     expect((await post(url, JSON.stringify({ ...request, bars: 99 }))).status).toBe(400);
     expect((await post(url, JSON.stringify({ prompt: 'a'.repeat(70_000) }))).status).toBe(413);
     expect(provider).not.toHaveBeenCalled();
