@@ -7,12 +7,15 @@ import { exportMidi } from '../shared/midi.js';
 import { compileProject } from '../shared/project.js';
 import type { Project } from '../shared/project.js';
 import {
+  applyProjectEdit,
   commitProjectEdit,
   createProjectHistory,
   redoProjectEdit,
   undoProjectEdit,
 } from '../shared/project-edits.js';
 import type { ProjectHistory } from '../shared/project-edits.js';
+import { accountRequest } from './api.js';
+import type { AiEditing, Proposal } from './ai-panel.js';
 import { Icon } from './icons.js';
 import { ProjectCards } from './project-cards.js';
 import { ProjectEditor } from './project-editor.js';
@@ -109,7 +112,15 @@ export function Studio({
     const scope: ProjectScope = subject === undefined ? ['offline'] : ['account', subject];
     return createProjectLibrary(scope);
   }, [subject]);
-  const song = useMemo(() => project && compileProject(project), [project]);
+  const [aiEdits, setAiEdits] = useState(false);
+  const [latestProposal, setProposal] = useState<Proposal>();
+  const [showProposal, setShowProposal] = useState(false);
+  // An edit of the project makes the proposal out of date.
+  const proposal =
+    latestProposal?.plan.expectedRevision === project?.revisionId ? latestProposal : undefined;
+  const comparing = !!proposal && showProposal;
+  const shown = comparing ? proposal.project : project;
+  const song = useMemo(() => shown && compileProject(shown), [shown]);
   const [status, setStatus] = useState('');
   const [loopSelection, setLoopBars] = useState({ start: 1, end: 4 });
   const endBar = song ? Math.ceil(song.duration / (song.ppq * 4)) : 1;
@@ -143,6 +154,22 @@ export function Studio({
   useEffect(() => onUnsavedChange(dirty), [dirty, onUnsavedChange]);
 
   useEffect(() => {
+    const controller = new AbortController();
+    void accountRequest('/api/v1/capabilities', {
+      credentials: 'omit',
+      signal: controller.signal,
+    })
+      .then((response) => response.json() as Promise<{ mockEdit?: boolean }>)
+      .then(
+        ({ mockEdit }) => setAiEdits(mockEdit === true),
+        () => {
+          // The studio works without the server. It then offers no AI edits.
+        },
+      );
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
     if (!dirty) return;
     const beforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
@@ -164,6 +191,7 @@ export function Studio({
     setLoopBars({ start: 1, end: Math.min(4, Math.ceil(next.durationTicks / (4 * next.ppq))) });
     setPlayhead(1);
     setHistory(createProjectHistory(next));
+    setProposal(undefined);
     setOpened((value) => value + 1);
     setEditStatus('');
     setSavedJson(json);
@@ -175,6 +203,10 @@ export function Studio({
 
   function changeArrangement(commit: (previous: ProjectHistory) => ProjectHistory) {
     if (!history || busy) return;
+    if (comparing) {
+      setEditStatus('Accept or reject the proposal, or choose Current, before you edit.');
+      return;
+    }
     try {
       const next = commit(history);
       setHistory(next);
@@ -191,6 +223,42 @@ export function Studio({
     changeArrangement((previous) =>
       commitProjectEdit(previous, { ...change, expectedRevision: previous.current.revisionId }),
     );
+
+  const aiEditing: AiEditing | undefined =
+    aiEdits && project
+      ? {
+          current: project,
+          proposal,
+          outdated: !!latestProposal && !proposal,
+          shown: comparing,
+          propose(plan) {
+            const { change, expectedRevision } = plan;
+            setProposal({
+              plan,
+              project: applyProjectEdit(project, { ...change, expectedRevision }),
+            });
+            setShowProposal(true);
+            setEditStatus('');
+          },
+          show(on) {
+            setShowProposal(on);
+            setEditStatus('');
+          },
+          accept() {
+            if (!proposal || !history) return;
+            const { change, expectedRevision } = proposal.plan;
+            setHistory(commitProjectEdit(history, { ...change, expectedRevision }));
+            setProposal(undefined);
+            setDirty(true);
+            setFileStatus('');
+            setEditStatus('');
+          },
+          reject() {
+            setProposal(undefined);
+            setEditStatus('');
+          },
+        }
+      : undefined;
 
   function generate(blank: boolean) {
     try {
@@ -621,7 +689,7 @@ export function Studio({
         </section>
       )}
       <div className="studio-layout" hidden={page !== 'studio'}>
-        {project && song ? (
+        {project && shown && song ? (
           <section className="studio-arrangement" aria-labelledby="project-heading">
             <Playback
               key={`playback-${opened}`}
@@ -630,8 +698,8 @@ export function Studio({
               playhead={setPlayhead}
               edit={edit}
               song={song}
-              project={project}
-              masterGain={project.masterGain}
+              project={shown}
+              masterGain={shown.masterGain}
               title={
                 <div className="project-title">
                   <h2 id="project-heading" ref={projectHeading} tabIndex={-1}>
@@ -653,7 +721,7 @@ export function Studio({
                       className="icon-button"
                       aria-label="Undo"
                       title="Undo"
-                      disabled={busy || !history?.past.length}
+                      disabled={busy || comparing || !history?.past.length}
                       onClick={() =>
                         changeArrangement((value) =>
                           undoProjectEdit(value, value.current.revisionId),
@@ -667,7 +735,7 @@ export function Studio({
                       className="icon-button"
                       aria-label="Redo"
                       title="Redo"
-                      disabled={busy || !history?.future.length}
+                      disabled={busy || comparing || !history?.future.length}
                       onClick={() =>
                         changeArrangement((value) =>
                           redoProjectEdit(value, value.current.revisionId),
@@ -731,7 +799,8 @@ export function Studio({
                 <ProjectEditor
                   audio={audio}
                   key={`editor-${opened}`}
-                  project={project}
+                  ai={aiEditing}
+                  project={shown}
                   edit={edit}
                   loopBars={loopBars}
                   setLoopBars={setLoopBars}

@@ -10,11 +10,14 @@ import { StudioWorkspace } from './studio-workspace.js';
 import type { TimelineAudio } from './playback.js';
 import { patternCells } from '../shared/pattern-workflow.js';
 import { AcidEditor } from './acid-editor.js';
+import { AiPanel } from './ai-panel.js';
+import type { AiEditing } from './ai-panel.js';
 import { DrumEditor } from './drum-editor.js';
 import type { Pattern, Project, ProjectTrack } from '../shared/project.js';
 
 export function ProjectEditor({
   audio,
+  ai,
   project,
   loopBars,
   setLoopBars,
@@ -24,6 +27,8 @@ export function ProjectEditor({
   busy,
 }: {
   audio: TimelineAudio;
+  /** Missing where the server offers no AI edits */
+  ai?: AiEditing;
   project: Project;
   loopBars: { start: number; end: number };
   setLoopBars: (range: { start: number; end: number }) => void;
@@ -180,6 +185,15 @@ export function ProjectEditor({
           </>
         }
         panels={{
+          ...(ai &&
+            track && {
+              ai: {
+                title: 'AI edit',
+                content: (
+                  <AiPanel ai={ai} track={track} loopBars={loopBars} setLoopBars={setLoopBars} />
+                ),
+              },
+            }),
           ...(project.tracks.length > 0 && { mixer: { title: 'Mixer', content: audio.mixer } }),
           ...(track && {
             editor: {

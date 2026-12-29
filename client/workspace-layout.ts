@@ -1,4 +1,4 @@
-export const PANELS = ['editor', 'mixer'] as const;
+export const PANELS = ['ai', 'editor', 'mixer'] as const;
 export type PanelId = (typeof PANELS)[number];
 export type Dock = 'bottom' | 'side';
 export interface PanelPlacement {
@@ -17,17 +17,19 @@ export const DEFAULT_LAYOUT: WorkspaceLayout = PANELS.map((id) => ({
 // Panel positions belong to the browser, not to the project or the account.
 const STORAGE_KEY = 'aeontune.workspace-layout.v1';
 
-/** Accept only a complete layout. Anything else falls back to the default. */
+/** Damaged data falls back to the default. A panel that is newer than the layout comes first. */
 export function parseLayout(json: string | null): WorkspaceLayout {
   try {
     const value: unknown = JSON.parse(json ?? '');
-    if (!Array.isArray(value) || value.length !== PANELS.length) return DEFAULT_LAYOUT;
+    if (!Array.isArray(value) || !value.length) return DEFAULT_LAYOUT;
     const layout = value.map((item: Partial<PanelPlacement> | null): PanelPlacement => {
       const id = PANELS.find((panel) => panel === item?.id);
       if (!id || (item?.dock !== 'bottom' && item?.dock !== 'side')) throw new Error();
       return { id, dock: item.dock, collapsed: item.collapsed === true };
     });
-    return new Set(layout.map(({ id }) => id)).size === PANELS.length ? layout : DEFAULT_LAYOUT;
+    const known = new Set(layout.map(({ id }) => id));
+    if (known.size !== layout.length) return DEFAULT_LAYOUT;
+    return [...DEFAULT_LAYOUT.filter(({ id }) => !known.has(id)), ...layout];
   } catch {
     return DEFAULT_LAYOUT;
   }
