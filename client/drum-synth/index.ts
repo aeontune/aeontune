@@ -1,0 +1,38 @@
+// The synthesised drum machines. Each renders its sounds from code, once per
+// sample rate, so no kit here ships a recording.
+import { chipKit } from './chip.js';
+import { cr78 } from './cr78.js';
+import type { Render } from './dsp.js';
+import { hex } from './hex.js';
+import { sidKit } from './sid.js';
+import { tr606 } from './tr606.js';
+
+/** The sounds of each synthesised kit by the voice id of the drum table */
+export const SYNTH_KITS: Readonly<Record<string, Readonly<Record<string, Render>>>> = {
+  'CR-78': cr78,
+  'TR-606': tr606,
+  Chip: chipKit,
+  SID: sidKit,
+  Hex: hex,
+};
+
+export const isSynthKit = (kit: string) => Object.hasOwn(SYNTH_KITS, kit);
+
+const cache = new Map<string, Float32Array>();
+
+/**
+ * One sound of a synthesised kit as mono samples that start and end in
+ * silence. The same kit, sound and sample rate always give the same samples,
+ * so the result is kept. Do not write to it.
+ */
+export function renderDrum(kit: string, voiceId: string, sampleRate: number): Float32Array {
+  const render = isSynthKit(kit) ? SYNTH_KITS[kit][voiceId] : undefined;
+  if (!render) throw new RangeError(`No synthesised sound ${voiceId} in ${kit}`);
+  const key = `${kit}/${voiceId}/${sampleRate}`;
+  let samples = cache.get(key);
+  if (!samples) cache.set(key, (samples = render(sampleRate)));
+  return samples;
+}
+
+/** Forgets the rendered sounds, for measurements */
+export const clearRenders = () => cache.clear();

@@ -1,7 +1,12 @@
 import type { ProjectTrack } from '../shared/project.js';
+import { isSynthKit, renderDrum } from './drum-synth/index.js';
 
-/** The drum machines, in the order of the sound menu. A drum track stores one in lower case. */
-export const KITS = ['TR-808', 'TR-909'] as const;
+/**
+ * The drum machines, in the order of the sound menu. A drum track stores one in
+ * lower case. The first two play recordings. The others are synthesised in code
+ * when they load, see drum-synth/README.md.
+ */
+export const KITS = ['TR-808', 'TR-909', 'CR-78', 'TR-606', 'Chip', 'SID', 'Hex'] as const;
 export type Kit = (typeof KITS)[number];
 export const kitId = (kit: Kit) => kit.toLowerCase();
 export const isKitId = (presetId: string | null) => KITS.some((kit) => kitId(kit) === presetId);
@@ -16,30 +21,134 @@ interface Voice {
 
 // One unpitched one-shot per instrument, at the original tuning. The first
 // note is the sequencer row and the others accept common General MIDI aliases.
-// The order is the order of the rows, with the most used sounds first.
+// The order is the order of the rows, with the most used sounds first. A kit
+// has the sounds that it has a level for. The levels of the synthesised kits
+// bring the loudest 50 ms of each sound to that of the same sound in the
+// recorded kits.
 export const voices: Voice[] = [
-  { id: 'BD', name: 'Kick', pitches: [36, 35], levels: { 'TR-808': 0.48, 'TR-909': 1.32 } },
-  { id: 'SD', name: 'Snare', pitches: [38, 40], levels: { 'TR-808': 0.82, 'TR-909': 0.9 } },
-  { id: 'CP', name: 'Clap', pitches: [39], levels: { 'TR-808': 0.64, 'TR-909': 0.92 } },
+  {
+    id: 'BD',
+    name: 'Kick',
+    pitches: [36, 35],
+    levels: {
+      'TR-808': 0.48,
+      'TR-909': 1.32,
+      'CR-78': 0.44,
+      'TR-606': 0.47,
+      Chip: 0.6,
+      SID: 0.49,
+      Hex: 0.48,
+    },
+  },
+  {
+    id: 'SD',
+    name: 'Snare',
+    pitches: [38, 40],
+    levels: {
+      'TR-808': 0.82,
+      'TR-909': 0.9,
+      'CR-78': 0.5,
+      'TR-606': 0.59,
+      Chip: 0.29,
+      SID: 0.46,
+      Hex: 0.48,
+    },
+  },
+  {
+    id: 'CP',
+    name: 'Clap',
+    pitches: [39],
+    levels: { 'TR-808': 0.64, 'TR-909': 0.92, Chip: 0.31, SID: 0.33, Hex: 0.48 },
+  },
   {
     id: 'CH',
     name: 'Closed hi-hat',
     pitches: [42, 44],
-    levels: { 'TR-808': 0.72, 'TR-909': 0.92 },
+    levels: {
+      'TR-808': 0.72,
+      'TR-909': 0.92,
+      'CR-78': 0.41,
+      'TR-606': 0.47,
+      Chip: 0.25,
+      SID: 0.33,
+      Hex: 0.36,
+    },
   },
-  { id: 'OH', name: 'Open hi-hat', pitches: [46], levels: { 'TR-808': 0.25, 'TR-909': 1.14 } },
-  { id: 'RS', name: 'Rim', pitches: [37], levels: { 'TR-808': 0.48, 'TR-909': 0.55 } },
-  { id: 'LT', name: 'Low tom', pitches: [41, 43], levels: { 'TR-808': 0.43, 'TR-909': 0.95 } },
-  { id: 'MT', name: 'Mid tom', pitches: [45, 47], levels: { 'TR-808': 0.46, 'TR-909': 0.94 } },
-  { id: 'HT', name: 'High tom', pitches: [48, 50], levels: { 'TR-808': 0.44, 'TR-909': 0.92 } },
-  { id: 'CY', name: 'Crash', pitches: [49, 57], levels: { 'TR-808': 0.34, 'TR-909': 1.62 } },
-  { id: 'RD', name: 'Ride', pitches: [51, 53, 59], levels: { 'TR-909': 2.2 } },
-  { id: 'CB', name: 'Cowbell', pitches: [56], levels: { 'TR-808': 0.38 } },
+  {
+    id: 'OH',
+    name: 'Open hi-hat',
+    pitches: [46],
+    levels: {
+      'TR-808': 0.25,
+      'TR-909': 1.14,
+      'CR-78': 0.21,
+      'TR-606': 0.2,
+      Chip: 0.15,
+      SID: 0.16,
+      Hex: 0.2,
+    },
+  },
+  {
+    id: 'RS',
+    name: 'Rim',
+    pitches: [37],
+    levels: { 'TR-808': 0.48, 'TR-909': 0.55, 'CR-78': 0.45, Chip: 0.36, SID: 0.25, Hex: 0.52 },
+  },
+  {
+    id: 'LT',
+    name: 'Low tom',
+    pitches: [41, 43],
+    levels: { 'TR-808': 0.43, 'TR-909': 0.95, 'TR-606': 0.36, Chip: 0.34, SID: 0.35, Hex: 0.34 },
+  },
+  {
+    id: 'MT',
+    name: 'Mid tom',
+    pitches: [45, 47],
+    levels: { 'TR-808': 0.46, 'TR-909': 0.94, Chip: 0.35, SID: 0.33, Hex: 0.36 },
+  },
+  {
+    id: 'HT',
+    name: 'High tom',
+    pitches: [48, 50],
+    levels: { 'TR-808': 0.44, 'TR-909': 0.92, 'TR-606': 0.37, Chip: 0.32, SID: 0.3, Hex: 0.37 },
+  },
+  {
+    id: 'CY',
+    name: 'Crash',
+    pitches: [49, 57],
+    levels: {
+      'TR-808': 0.34,
+      'TR-909': 1.62,
+      'CR-78': 0.24,
+      'TR-606': 0.32,
+      Chip: 0.14,
+      SID: 0.19,
+      Hex: 0.22,
+    },
+  },
+  { id: 'RD', name: 'Ride', pitches: [51, 53, 59], levels: { 'TR-909': 2.2, Chip: 0.17 } },
+  {
+    id: 'CB',
+    name: 'Cowbell',
+    pitches: [56],
+    levels: { 'TR-808': 0.38, 'CR-78': 0.21, Chip: 0.23, SID: 0.21 },
+  },
+  { id: 'HB', name: 'High bongo', pitches: [60], levels: { 'CR-78': 0.39 } },
+  { id: 'LB', name: 'Low bongo', pitches: [61], levels: { 'CR-78': 0.37 } },
   { id: 'HC', name: 'High conga', pitches: [62], levels: { 'TR-808': 0.41 } },
   { id: 'MC', name: 'Mid conga', pitches: [63], levels: { 'TR-808': 0.5 } },
-  { id: 'LC', name: 'Low conga', pitches: [64], levels: { 'TR-808': 0.36 } },
-  { id: 'MA', name: 'Maracas', pitches: [70], levels: { 'TR-808': 0.37 } },
-  { id: 'CL', name: 'Claves', pitches: [75], levels: { 'TR-808': 0.44 } },
+  { id: 'LC', name: 'Low conga', pitches: [64], levels: { 'TR-808': 0.36, 'CR-78': 0.33 } },
+  { id: 'MA', name: 'Maracas', pitches: [70], levels: { 'TR-808': 0.37, 'CR-78': 0.3 } },
+  {
+    id: 'CL',
+    name: 'Claves',
+    pitches: [75],
+    levels: { 'TR-808': 0.44, 'CR-78': 0.34, Chip: 0.14 },
+  },
+  { id: 'TB', name: 'Tambourine', pitches: [54], levels: { 'CR-78': 0.26 } },
+  { id: 'GU', name: 'Güiro', pitches: [73], levels: { 'CR-78': 0.46 } },
+  // General MIDI has no metallic beat. The open triangle is its nearest relative.
+  { id: 'MB', name: 'Metallic beat', pitches: [81], levels: { 'CR-78': 0.3 } },
 ];
 
 export const drumNames = new Map(voices.map(({ pitches, name }) => [pitches[0], name]));
@@ -110,6 +219,17 @@ const files = import.meta.glob<string>('./samples/*/*.wav', {
 
 export async function decodeKit(kit: Kit, context: BaseAudioContext): Promise<Samples> {
   const samples = new Map<number, { buffer: AudioBuffer; level: number }>();
+  if (isSynthKit(kit)) {
+    for (const { id, pitches, levels } of voices) {
+      const level = levels[kit];
+      if (level === undefined) continue;
+      const rendered = renderDrum(kit, id, context.sampleRate);
+      const buffer = context.createBuffer(1, rendered.length, context.sampleRate);
+      buffer.getChannelData(0).set(rendered);
+      for (const pitch of pitches) samples.set(pitch, { buffer, level });
+    }
+    return samples;
+  }
   await Promise.all(
     voices.map(async ({ id, pitches, levels }) => {
       const level = levels[kit];
