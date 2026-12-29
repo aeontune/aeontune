@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.73 – 2026-12-29
+
+### Added
+
+- **Instruments** is a new panel with a module for each track: its instrument, its programs and its own controls. Fold a module, drag it by its grip to change the order of the tracks, and resize or collapse the whole rack.
+- **Otava**, a seven-saw polysynth with a filter, chorus, echo and arpeggiator, and 34 programs, 16 of them arpeggio sounds.
+- **Ukko**, a wavetable synth for wobble basses and build-up effects, with tempo-synced LFOs, a Ramp for risers and 46 programs.
+- Five synthesised drum machines without samples: **CR-78**, **TR-606**, **Chip**, **SID** and **Hex**.
+- Bright arp can play in random order and at 1/4, 1/32 and triplet rates.
+- A sidebar for the assistant with the conversation, a prompt and earlier chats of the visit. It holds AI edit where that is available.
+- Projects save the program and controls of a synth engine in an optional `patch` of the track.
+
+### Changed
+
+- Tracks keep the order that you give them on the timeline, in the mixer, in the rack and in exported MIDI. Drum tracks no longer move to the top.
+- The TB-303 panel, the Bright arp controls and Drum volumes moved from the mixer to the instrument rack.
+
 ## 0.1.72 – 2026-12-29
 
 ### Added

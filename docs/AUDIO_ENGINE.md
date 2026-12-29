@@ -8,13 +8,15 @@ When the document is hidden the queue extends to 1.5 seconds to tolerate throttl
 
 Native Web Audio provides buffer playback, oscillator envelopes, panning and dynamics for this scope. Tone.js offers additional time and instrument abstractions, but the project already compiles tempo and note events to a single tick timeline. Revisit that choice for tempo automation or more complex signal processing. Current safeguards limit playback to 128 tracks and 256 active or scheduled voices.
 
-The owner-approved [compact kits](../client/samples/README.md) contain 16 TR-808 sounds and 11 TR-909 sounds. The [manifest](../client/drum-kit.ts) maps channel 10 pitches to one-shots. The selected kit loads on demand, with decoded buffers reused within the open project. MIDI note velocity scales amplitude. A new closed, pedal or open hat cuts the previous hat across tracks. Unsupported drum pitches use electronic percussion. The original Sub bass (triangle), Warm pad and Glass pluck presets retain their IDs. Deep sub uses a sine wave with a softer attack.
+The owner-approved [compact kits](../client/samples/README.md) contain 16 TR-808 sounds and 11 TR-909 sounds. Five more drum machines are [synthesised in code](#synthesised-drum-machines). The [manifest](../client/drum-kit.ts) maps channel 10 pitches to one-shots. The selected kit loads on demand, with decoded buffers reused within the open project. MIDI note velocity scales amplitude. A new closed, pedal or open hat cuts the previous hat across tracks. Unsupported drum pitches use electronic percussion. The original Sub bass (triangle), Warm pad and Glass pluck presets retain their IDs. Deep sub uses a sine wave with a softer attack.
 
 The [TB-303 sound](#tb-303) gives the highest simultaneous pitch priority. A new onset ends the previous note, and overlapping notes slide.
 
 Bright arp plays held notes on the project eighth- or sixteenth-note grid. Up / down avoids repeating the endpoints. Octave expansion deduplicates pitches and stays within MIDI bounds. A new phrase resets the pattern. Seeking into a held chord retains the original phase. Gate length never extends beyond the source note or loop boundary. The playback queue is limited to 200,000 events after expansion.
 
 Track gain, pan, mute, solo and master gain are saved with the project. The drum machine is a sound of its track. Drum tracks saved without one use the TR-808. MIDI export uses the original notes.
+
+A track whose sound is a [synth engine](#synth-engines) plays through one voice of that engine in place of the per-note oscillators. The channel filter, inserts, fader and pan follow it as for any other track. If the engine cannot load, the track plays the simple pluck sound.
 
 Each configured channel sums its voices into a mixer filter before gain and pan. The filter can run in low-pass or high-pass mode, with a dry path for bypass. Cutoff and resonance automation follow the audio clock continuously across notes and reset at the loop boundary. The saved settings apply before the first automation point. A bypassed filter retains its automation lanes for later use. A track with automation and no explicit channel filter keeps the original per-voice low-pass processing.
 
@@ -38,6 +40,28 @@ Playback and note audition request a media audio session, so an iPhone or iPad w
 The cutoff and resonance lanes of a TB-303 track turn the knobs of the voice. The channel filter keeps its own settings. The seven panel settings are saved with the track.
 
 The ladder, the envelope modulation curve and the coupling filters follow [Open303](https://github.com/RobinSchmidt/Open303) by Robin Schmidt, under the MIT licence quoted in the source. The accent circuit, the slide and the envelope times follow [Robin Whittle's circuit notes](https://www.firstpr.com.au/rwi/dfish/303-unique.html) and his [Devil Fish manual](https://www.firstpr.com.au/rwi/dfish/Devil-Fish-Manual.pdf). The depth of the accent sweep, the added level of an accent and the release of an accented note are estimates. Two choices differ from the instrument: the level drops less as resonance rises, and tuning covers five semitones each way. The model has not been compared with recordings of a TB-303.
+
+## Synth engines
+
+A synth engine is a folder under `client/engines/` whose `engine.ts` exports an `InstrumentEngine`, as [the contract](../client/engines/engine.ts) describes. The [registry](../client/engines/registry.ts) finds every such folder, so a new engine changes no shared file. An engine lists its controls in groups and its programs in categories. The instrument rack draws its panel from that list.
+
+One voice object plays every note of a track and renders on the audio thread. Playback sends it notes on the audio clock, at most 1.5 seconds ahead. The voice gets the tempo when it is made, for tempo-synced modulation and echoes. An engine can ask for an arpeggio or for mono notes that glide, and playback then prepares the notes as it does for Bright arp and the TB-303.
+
+The track saves a patch: the program and the controls that were turned away from it. A changed sound drops the patch. Automation lanes of an engine track move the channel filter. The controls of the engine have no lanes yet.
+
+### Otava
+
+[Otava](../client/engines/otava/README.md) is a virtual-analog polysynth with a seven-saw oscillator, a second oscillator with ring modulation or sync, a sub, a multimode filter, two envelopes, an LFO, a chorus, a tempo-synced echo and an arpeggiator. It has 46 controls and 34 programs, 16 of them arpeggio sounds. It plays eight voices, or one with legato glide.
+
+### Ukko
+
+[Ukko](../client/engines/ukko/README.md) is a wavetable synth for wobble basses and build-up effects. Two oscillators morph through ten tables that are computed from formulas and stored band-limited. A sub, noise, a multimode filter, distortion, two envelopes, two LFOs and a small reverb follow. The Ramp runs from the start of a note over 1/16 note to 16 bars, in time with the tempo, and moves pitch, cutoff, table position, noise, LFO rate or level. It has 65 controls and 46 programs, among them 15 wobbles and 14 risers.
+
+Neither engine models a particular instrument. Their sound has been measured on offline renders for pitch, level, aliasing and timing, and the owner has not yet listened to the programs.
+
+## Synthesised drum machines
+
+The CR-78, TR-606, Chip, SID and Hex kits have no samples. [Their code](../client/drum-synth/README.md) renders each sound once for a sample rate, from resonators, filtered noise, square-wave clusters and models of two sound chips, with seeded noise so that a sound is the same every time. Playback uses the rendered sounds like the sampled ones, with the same hat choke and drum volumes. The levels are computed against the TR-808 and TR-909, and the circuit values are estimates that have not been compared with the machines.
 
 ## Listening checks
 

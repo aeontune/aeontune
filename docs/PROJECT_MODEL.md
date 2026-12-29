@@ -13,6 +13,10 @@ The optional song-end marker bounds playback and MIDI export. The arrangement ca
 
 The optional `drumLevels` of a drum track maps MIDI pitches to gains from 0 to 2. A sound without one plays at 1. MIDI export leaves them out.
 
+The optional `patch` of a track belongs to a synth engine: the ID of a `program` and up to 128 `values` by control ID, for the controls that were turned away from the program. `set-track-patch` saves it, and `set-track-sound` drops it, because a patch belongs to the sound it was made on. The engine limits each value to the range of its control. MIDI export leaves the patch out.
+
+The order of `tracks` is the order of the timeline, the mixer, the instrument rack and the MIDI file. `move-track` moves a track to a new place. It first gives every track without a `color` the color of its old place, so that no track changes color.
+
 The optional `color` of a track is a number from 0 to 11 that refers to a color of the studio. A track without it gets a color from its place in the project.
 
 The optional `workflow` of a track selects how the studio arranges it: `pattern` or `timeline`. An omitted value means `timeline`. Both workflows edit the same patterns and clips, so switching does not change the music. A pattern can name a `trackId`, the track whose pattern bank keeps it while no clip uses it. A pattern can keep a `number` for the studio. Others get the lowest free number in bank order, and deleting a pattern stores the numbers of the rest of its bank.
