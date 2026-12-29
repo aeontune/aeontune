@@ -2,17 +2,26 @@ import { useEffect, useRef } from 'react';
 import { EFFECT_SETTINGS, EFFECT_TYPES, MAX_CHANNEL_EFFECTS } from '../shared/channel-effects.js';
 import type { ChannelEffect, EffectType } from '../shared/channel-effects.js';
 import type { ProjectTrack } from '../shared/project.js';
-import { NumberSetting } from './number-setting.js';
+import { effectKnob } from './effect-values.js';
+import { Icon } from './icons.js';
+import { Knob } from './knob.js';
 
 const effectNames = { delay: 'Delay', overdrive: 'Overdrive' } satisfies Record<EffectType, string>;
+const effectSettings = {
+  delay: ['timeMs', 'feedback', 'mix'],
+  overdrive: ['driveDb', 'mix'],
+} as const;
 
 export function EffectControls({
   id,
   track,
+  preview,
   change,
 }: {
   id: string;
   track: ProjectTrack;
+  /** Lets a turning knob be heard before it is saved */
+  preview: (effects: readonly ChannelEffect[]) => void;
   change: (effects: readonly ChannelEffect[]) => void;
 }) {
   const panel = useRef<HTMLFieldSetElement>(null);
@@ -33,9 +42,8 @@ export function EffectControls({
         : { ...base, type, driveDb: EFFECT_SETTINGS.driveDb.initial };
     change([...effects, effect]);
   }
-  function replace(effect: ChannelEffect) {
-    change(effects.map((item) => (item.id === effect.id ? effect : item)));
-  }
+  const patched = (id: string, patch: Partial<ChannelEffect>) =>
+    effects.map((item) => (item.id === id ? ({ ...item, ...patch } as ChannelEffect) : item));
   function move(from: number, to: number) {
     const next = effects.slice();
     [next[from], next[to]] = [next[to], next[from]];
@@ -65,70 +73,83 @@ export function EffectControls({
         {effects.length > 0 && (
           <ol className="channel-effect-list">
             {effects.map((effect, index) => {
-              const name = `${effectNames[effect.type]} ${index + 1}`;
+              const title = effectNames[effect.type];
+              const name = `${title} ${index + 1}`;
+              const settings: Partial<Record<keyof typeof EFFECT_SETTINGS, number>> = effect;
               return (
-                <li key={effect.id}>
-                  <fieldset className="channel-effect">
-                    <legend>{name}</legend>
-                    <div className="editor-actions">
+                <li
+                  key={effect.id}
+                  className="channel-effect"
+                  role="group"
+                  aria-label={name}
+                  data-bypass={effect.bypass || undefined}
+                >
+                  <div className="channel-effect-bar">
+                    <strong>{title}</strong>
+                    <button
+                      type="button"
+                      aria-pressed={effect.bypass}
+                      title="Hear the incoming sound alone"
+                      onClick={() => change(patched(effect.id, { bypass: !effect.bypass }))}
+                    >
+                      Bypass
+                    </button>
+                    <div className="button-group">
+                      {effects.length > 1 && (
+                        <>
+                          <button
+                            type="button"
+                            className="icon-button"
+                            aria-label={`Move ${name} earlier`}
+                            title="Move earlier"
+                            disabled={index === 0}
+                            onClick={() => move(index, index - 1)}
+                          >
+                            <Icon name="left" />
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-button"
+                            aria-label={`Move ${name} later`}
+                            title="Move later"
+                            disabled={index === effects.length - 1}
+                            onClick={() => move(index, index + 1)}
+                          >
+                            <Icon name="right" />
+                          </button>
+                        </>
+                      )}
                       <button
                         type="button"
-                        aria-label={`Move ${name} up`}
-                        disabled={index === 0}
-                        onClick={() => move(index, index - 1)}
-                      >
-                        ↑
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Move ${name} down`}
-                        disabled={index === effects.length - 1}
-                        onClick={() => move(index, index + 1)}
-                      >
-                        ↓
-                      </button>
-                      <button
-                        type="button"
+                        className="icon-button"
                         aria-label={`Remove ${name}`}
+                        title={`Remove ${title.toLowerCase()}`}
                         onClick={() => change(effects.filter((item) => item.id !== effect.id))}
                       >
-                        Remove
+                        <Icon name="remove" />
                       </button>
                     </div>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={effect.bypass}
-                        onChange={(event) => replace({ ...effect, bypass: event.target.checked })}
-                      />
-                      Bypass
-                    </label>
-                    <NumberSetting
-                      {...EFFECT_SETTINGS.mix}
-                      value={effect.mix}
-                      change={(mix) => replace({ ...effect, mix })}
-                    />
-                    {effect.type === 'delay' ? (
-                      <>
-                        <NumberSetting
-                          {...EFFECT_SETTINGS.timeMs}
-                          value={effect.timeMs}
-                          change={(timeMs) => replace({ ...effect, timeMs })}
+                  </div>
+                  <div className="knobs">
+                    {effectSettings[effect.type].map((setting) => {
+                      const { label, step, initial, format, turn, read } = effectKnob(setting);
+                      const set = (value: number) => patched(effect.id, { [setting]: read(value) });
+                      return (
+                        <Knob
+                          key={setting}
+                          label={label}
+                          value={turn(settings[setting] ?? 0)}
+                          step={step}
+                          initial={initial}
+                          format={format}
+                          brief
+                          disabled={track.locked}
+                          change={(value) => preview(set(value))}
+                          commit={(value) => change(set(value))}
                         />
-                        <NumberSetting
-                          {...EFFECT_SETTINGS.feedback}
-                          value={effect.feedback}
-                          change={(feedback) => replace({ ...effect, feedback })}
-                        />
-                      </>
-                    ) : (
-                      <NumberSetting
-                        {...EFFECT_SETTINGS.driveDb}
-                        value={effect.driveDb}
-                        change={(driveDb) => replace({ ...effect, driveDb })}
-                      />
-                    )}
-                  </fieldset>
+                      );
+                    })}
+                  </div>
                 </li>
               );
             })}

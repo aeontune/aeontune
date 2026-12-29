@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.65 – 2026-12-29
+
+### Changed
+
+- Delay and overdrive have knobs in place of number fields. They are heard while they turn, and each turn is one Undo step. Bypass is a button, and the buttons for order and removal have the icons of the other editors.
+
 ## 0.1.64 – 2026-12-29
 
 ### Fixed
