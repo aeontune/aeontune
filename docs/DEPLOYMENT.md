@@ -85,6 +85,10 @@ After the intended first administrator signs in to the test studio, set `ADMIN_E
 
 The runtime cannot directly write the administrator column or delete access records. Migration 0003 grants the dedicated Render test role permission to execute the narrow administrator function in the test database. For alternative test runtime roles, grant EXECUTE on public.set_account_administrator(text, text, boolean) after applying the migration.
 
+Migration 0004 adds the AI limits and usage. It grants its three functions to the dedicated Render runtime roles of both databases if they exist, and gives them no access to the tables. `prepare-runtime` grants the same to new roles. For other roles, grant EXECUTE on `claim_ai_usage(text, text, bigint, integer)`, `settle_ai_usage(uuid, bigint)` and `stop_ai(text)`. The runtime checks fail if the role can write to `ai_limits` or `ai_usage`.
+
+The database owner changes limits with SQL, for example `UPDATE public.ai_limits SET user_daily_requests = 30;`. Set `enabled` to true only after the release gate in [SECURITY.md](SECURITY.md) and the owner's approval.
+
 ## Production database and deploy
 
 A successful push CI run for the current `main` commit triggers **Deploy API**. Use manual dispatch from `main` for retries or to create the database. The `render-management` environment provides its `DATABASE_URL` secret only to the production database step. Use the external PostgreSQL URL whose database component is `aeontune_production`. This is a migration or operator credential. Supply a separate least-privilege runtime credential to the production web service when activating database access. The production API opens its runtime database connection when Google sign-in is enabled.

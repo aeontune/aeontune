@@ -97,7 +97,7 @@ describe('test authentication database command', () => {
         expect(
           (await target.query('SELECT count(*)::int AS applied FROM auth_schema_migrations'))
             .rows[0],
-        ).toEqual({ applied: 3 });
+        ).toEqual({ applied: 4 });
         const check = (url: URL) =>
           run('check-production-runtime', { DATABASE_URL: url.href, RENDER_SERVICE_ID: '' });
         const restrictedError = {
@@ -151,6 +151,11 @@ describe('test authentication database command', () => {
                    has_function_privilege('public.set_account_administrator(text, text, boolean)', 'EXECUTE') AS grant_admin,
                    has_column_privilege('public.auth_user_access', 'administrator', 'UPDATE') AS update_admin\`);
                  if (!rows[0].grant_admin || rows[0].update_admin) throw new Error('Unexpected administrator grants');
+                 const { rows: usage } = await runtime.query(\`SELECT
+                   (SELECT outcome FROM public.claim_ai_usage('nobody', 'edit', 1, 60)) AS claim,
+                   has_table_privilege('public.ai_limits', 'SELECT, UPDATE') AS limits,
+                   has_table_privilege('public.ai_usage', 'SELECT, UPDATE, DELETE') AS usage\`);
+                 if (usage[0].claim !== 'disabled' || usage[0].limits || usage[0].usage) throw new Error('Unexpected AI usage grants');
                } finally {
                  await runtime.end();
                }
@@ -368,7 +373,9 @@ describe('test authentication database command', () => {
       await copyFile(roles, join(selected, '0002-user-access.sql'));
       const loginBlock = new URL('../server/migrations/0003-login-block.sql', import.meta.url);
       await copyFile(loginBlock, join(selected, '0003-login-block.sql'));
-      const next = join(selected, '0004-add-test-note.sql');
+      const usage = new URL('../server/migrations/0004-ai-usage.sql', import.meta.url);
+      await copyFile(usage, join(selected, '0004-ai-usage.sql'));
+      const next = join(selected, '0005-add-test-note.sql');
       await writeFile(next, 'ALTER TABLE auth_users ADD COLUMN test_note text;');
       expect((await run('migrate', migration, selected)).stdout.trim()).toBe(
         'Test authentication schema migrated.',

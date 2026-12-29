@@ -81,6 +81,15 @@ export async function provisionRole(client, target = 'test') {
         `GRANT EXECUTE ON FUNCTION public.set_account_administrator(text, text, boolean) TO ${role}`,
       );
     }
+    const { rows: usage } = await client.query(
+      "SELECT to_regprocedure('public.claim_ai_usage(text,text,bigint,integer)') AS installed",
+    );
+    if (usage[0]?.installed) {
+      await client.query(`
+        GRANT EXECUTE ON FUNCTION public.claim_ai_usage(text, text, bigint, integer),
+          public.settle_ai_usage(uuid, bigint), public.stop_ai(text) TO ${role}
+      `);
+    }
     await client.query('COMMIT');
     return password;
   } catch (error) {
