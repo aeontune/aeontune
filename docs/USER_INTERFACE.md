@@ -20,6 +20,10 @@ A knob follows its automation and shows a filled dot. Turn an automated Cutoff o
 
 The lane shows the automation as a curve. Tap an empty place to add a point, drag a point to move it and double tap it to remove it. Points snap to sixteenth notes and stay between their neighbours. With the keyboard, move a focused point with the arrow keys and remove it with Delete. Each change is one Undo step. The dashed line shows the value of the knob, which applies before the first point. A bypassed curve is grey and dashed. Recordings keep only the points that their shape needs. Cutoff and resonance use the track's filter mode and base settings. An explicitly bypassed filter keeps the points and resumes using them when enabled again. Velocity scales existing note velocities on playback. Save the project to keep the lanes across sessions. MIDI export uses the underlying notes and excludes browser automation.
 
+## Describe a song
+
+Shown among the starting points of a new project only in local development. Describe the song and choose **Propose**. The proposal shows the title, tempo, key, length, first chords and sections. **Create project** opens it in the studio, and **Another version** asks again. Changing the description hides the proposal, because it no longer matches.
+
 ## AI edit
 
 Shown only in local development, where a test generator stands in for AI. Choose what can change: the track of the note editor, any other tracks and the chord progression. Set the loop or choose a section of up to 16 bars, describe the change and choose **Propose**. The studio then shows and plays the proposal. **Current** and **Proposal** switch between the two, also during playback. A picture of each changed track marks new, replaced and kept notes, and new chords are listed below the old ones. The panel warns about tracks that keep old notes under new chords. **Accept** adds the proposal as one Undo step, **Reject** drops it and **Another version** asks again. The project cannot be edited while the proposal is shown. An edit made in the **Current** view drops the proposal.

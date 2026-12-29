@@ -324,7 +324,7 @@ describe('edit endpoint', () => {
 
   it('checks requests first and hides provider failures', async () => {
     const provider = vi.fn<EditProvider>(() => Promise.reject(new Error('secret detail')));
-    const url = await start({ mockEdit: provider, editTimeoutMs: 30 });
+    const url = await start({ mockEdit: provider, mockTimeoutMs: 30 });
     expect((await post(url, JSON.stringify({ ...request, bars: 99 }))).status).toBe(400);
     expect((await post(url, JSON.stringify({ prompt: 'a'.repeat(70_000) }))).status).toBe(413);
     expect(provider).not.toHaveBeenCalled();
