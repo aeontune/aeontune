@@ -120,10 +120,18 @@ function MelodicSounds() {
   );
 }
 
-export function TrackSound({ track, edit }: { track: ProjectTrack; edit: EditProject }) {
+export function TrackSound({
+  track,
+  edit,
+  label = track.name + ' sound',
+}: {
+  track: ProjectTrack;
+  edit: EditProject;
+  label?: string;
+}) {
   return (
     <select
-      aria-label={track.name + ' sound'}
+      aria-label={label}
       disabled={track.locked}
       value={
         track.channel === 9

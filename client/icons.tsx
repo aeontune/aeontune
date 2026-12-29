@@ -19,6 +19,15 @@ const paths = {
   right: 'M6 2v12l7-6z',
   chevron: 'M5 2l7 6-7 6V11l3.5-3L5 5z',
   repeat: 'M1 2h2v12H1zM5 7h5V4l5 4-5 4V9H5z',
+  // Two columns of dots, for a handle that moves its box
+  grip: 'M4 2h3v3H4zM9 2h3v3H9zM4 6.5h3v3H4zM9 6.5h3v3H9zM4 11h3v3H4zM9 11h3v3H9z',
+  close: 'M3.4 2 8 6.6 12.6 2 14 3.4 9.4 8l4.6 4.6-1.4 1.4L8 9.4 3.4 14 2 12.6 6.6 8 2 3.4z',
+  // A speech bubble
+  chat: 'M1 2h14v9H7l-4 4v-4H1zm2 2v5h10V4z',
+  // A clock, for what happened earlier
+  history:
+    'M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1zm0 2a5 5 0 1 0 0 10A5 5 0 0 0 8 3zM7 4h2v3.6l2.4 1.4-1 1.7L7 8.7z',
+  send: 'M1 2l14 6-14 6 2-6zm2.6 5H9v2H3.6L3 11l7-3-7-3z',
   side: 'M1 2h14v12H1zm2 2v8h6V4z',
   bottom: 'M1 2h14v12H1zm2 2v4h10V4z',
 } as const;

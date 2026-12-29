@@ -5,10 +5,11 @@ import type { DrumLevels, Project, ProjectTrack } from '../shared/project.js';
 import { drumRows, drumSound, trackKit } from './drum-kit.js';
 import { Knob } from './knob.js';
 import { formatDecibels } from './level-meter.js';
+import { RackGroup } from './rack/rack-group.js';
 
 const format = (value: number) => formatDecibels(value * MAX_DRUM_LEVEL);
 
-/** A volume knob for each sound that the patterns of a drum track use */
+/** The panel of a drum machine: a volume knob for each sound that the patterns of the track use */
 export function DrumLevelControls({
   project,
   track,
@@ -31,10 +32,13 @@ export function DrumLevelControls({
   }, [project, track]);
 
   return (
-    <details>
-      <summary>Drum volumes</summary>
+    <div className="rack-panel">
       {sounds.length ? (
-        <div className="knobs">
+        // Two rows of knobs, like the level row of a drum machine.
+        <RackGroup
+          label="Drum volumes"
+          columns={sounds.length <= 5 ? sounds.length : Math.ceil(sounds.length / 2)}
+        >
           {sounds.map(([pitch, name]) => {
             const set = (value: number) => ({ ...levels, [pitch]: value * MAX_DRUM_LEVEL });
             return (
@@ -51,10 +55,12 @@ export function DrumLevelControls({
               />
             );
           })}
-        </div>
+        </RackGroup>
       ) : (
-        <p>Add drum notes to set their volumes.</p>
+        <div className="rack-notes">
+          <p>Add drum notes to set their volumes.</p>
+        </div>
       )}
-    </details>
+    </div>
   );
 }
