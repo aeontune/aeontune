@@ -3149,6 +3149,7 @@ a {
   overflow: hidden;
   line-height: 1.15;
   overflow-wrap: break-word;
+  hyphens: auto;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
@@ -3310,6 +3311,10 @@ a {
     columns: calc(3 * var(--cell) + 14px);
     column-gap: var(--gap);
     writing-mode: horizontal-tb;
+  }
+  /* A panel of one section, as the volumes of a drum machine, takes the whole width. */
+  .workspace-panel[data-dock='side'] .rack-panel:has(> :only-child) {
+    columns: auto;
   }
   .workspace-panel[data-dock='side'] .rack-panel > * {
     margin-bottom: var(--gap);
@@ -3552,4 +3557,394 @@ a {
   .assistant-toggle span {
     display: none;
   }
+  /* On a phone the button of the assistant stands in the project row, so the display of the
+     transport keeps its room beside the transport buttons. */
+  .transport .assistant-toggle {
+    order: -1;
+  }
+  .transport .project-title {
+    flex-basis: 90px;
+  }
+  .project-files button:not(.icon-button) .icon {
+    display: none;
+  }
+}
+@media (max-width: 379px) {
+  .transport-display > div:nth-child(2) {
+    display: none;
+  }
+}
+
+/*
+ * Finish. The app reads as one piece of gear: the light falls from the top left, so a raised
+ * edge is light above and to the left and dark below and to the right, and a well is the
+ * opposite. The marks are hard pixels, never a blur, and nothing here moves.
+ */
+:root {
+  --hi: rgb(255 255 255 / 0.9);
+  --lo: rgb(20 20 20 / 0.16);
+  --raised: inset 1px 1px 0 var(--hi), inset -1px -1px 0 var(--lo);
+  --pressed: inset 1px 1px 0 rgb(0 0 0 / 0.4), inset -1px -1px 0 rgb(255 255 255 / 0.2);
+  --sunk: inset 1px 1px 0 rgb(20 20 20 / 0.2), inset -1px -1px 0 var(--hi);
+  --cast: 2px 2px 0 rgb(20 20 20 / 0.16);
+  --engraved: 0 1px 0 rgb(255 255 255 / 0.85);
+  --pixel: linear-gradient(var(--edge), var(--edge));
+  /* Three engraved lines, as on the grip of a case */
+  --slats: linear-gradient(to bottom, rgb(20 20 20 / 0.3) 0 1px, var(--hi) 1px 2px, transparent 2px)
+    0 0 / 100% 4px;
+}
+
+/* Buttons stand up from the surface and go down when pressed. Fields are wells. */
+:where(button, .button-link) {
+  box-shadow: var(--raised);
+}
+:where(button:disabled) {
+  box-shadow: none;
+}
+:where(button:active:not(:disabled), button[aria-pressed='true'], .transport [data-on]) {
+  box-shadow: var(--pressed);
+}
+:where(input:not([type='range'], [type='checkbox'], [type='radio'], [type='color']), textarea) {
+  box-shadow: var(--sunk);
+}
+:where(select) {
+  box-shadow: var(--raised);
+}
+/* Not the buttons that are a name, a handle or a part of a title strip */
+.panel-bar .icon-button,
+.rack-module-header button,
+.track-name,
+.drum-key,
+.section-resize,
+.mode-switch {
+  box-shadow: none;
+}
+
+/* Boxes: a hard shadow below and to the right, and stepped pixel corners */
+.transport,
+.workspace-timeline > section,
+.workspace-panel,
+.assistant {
+  box-shadow: var(--cast);
+}
+.workspace-timeline > section {
+  position: relative;
+}
+@media (min-width: 701px) {
+  :is(.transport, .workspace-timeline > section, .workspace-panel, .assistant)::before,
+  :is(.transport, .workspace-timeline > section, .workspace-panel, .assistant)::after {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 8;
+    height: 6px;
+    background:
+      var(--pixel) left top / 6px 2px,
+      var(--pixel) left 0 top 2px / 4px 2px,
+      var(--pixel) left 0 top 4px / 2px 2px,
+      var(--pixel) right top / 6px 2px,
+      var(--pixel) right 0 top 2px / 4px 2px,
+      var(--pixel) right 0 top 4px / 2px 2px;
+    background-repeat: no-repeat;
+    pointer-events: none;
+  }
+  :is(.transport, .workspace-timeline > section, .workspace-panel, .assistant)::after {
+    inset: auto 0 0;
+    transform: scaleY(-1);
+  }
+}
+
+/* Title strips */
+.panel-bar {
+  background: linear-gradient(to bottom, #fcfcf9, var(--surface) 50%, #e4e4de);
+  box-shadow: inset 0 1px 0 var(--hi);
+}
+.panel-bar h3,
+.workspace-panel-grip,
+.rack-group-label,
+.mixer-strip > strong,
+.rack-plate {
+  text-shadow: var(--engraved);
+}
+.panel-bar > h3,
+.workspace-panel-grip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+@media (min-width: 701px) {
+  .panel-bar > h3::after,
+  .workspace-panel-grip::after {
+    content: '';
+    flex: 1 1 0;
+    height: 10px;
+    margin-inline: 4px 8px;
+    background: var(--slats);
+  }
+}
+
+/* The display of the transport is a dark well with a lamp that is lit while the song plays. */
+.transport-display {
+  border-color: #000;
+  background:
+    repeating-linear-gradient(to bottom, rgb(255 255 255 / 0.045) 0 1px, transparent 1px 3px),
+    #0b0b0b;
+  box-shadow:
+    -1px -1px 0 rgb(20 20 20 / 0.3),
+    1px 1px 0 #fff,
+    inset 0 2px 0 #000;
+}
+.transport-display > div:first-child {
+  position: relative;
+}
+.transport-display > div:first-child::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 4px;
+  height: 4px;
+  background: #24402c;
+}
+.transport-display[data-running] > div:first-child::after {
+  background: var(--green);
+  box-shadow: 0 0 0 1px rgb(63 220 109 / 0.3);
+}
+
+/* Timeline: the ruler and the names of the tracks are raised plates. */
+.lane-ruler {
+  background: linear-gradient(to bottom, #ebebe6, var(--ruler) 60%, #d3d3cc);
+}
+.track-heading {
+  box-shadow:
+    inset 8px 0 var(--track-color),
+    inset 9px 0 rgb(20 20 20 / 0.35),
+    inset 0 1px 0 var(--hi);
+}
+.track-heading[data-armed] {
+  box-shadow:
+    inset 8px 0 var(--red),
+    inset 9px 0 rgb(20 20 20 / 0.35),
+    inset 0 1px 0 var(--hi);
+}
+
+/* Mixer: name plates, a well for the fader and its meter, a cap with a shadow, switch lamps */
+.mixer-channels,
+.rack-modules {
+  /* Perforated where no strip or module stands */
+  background:
+    linear-gradient(90deg, var(--inset) 3px, transparent 3px) 0 0 / 4px 4px,
+    linear-gradient(rgb(20 20 20 / 0.2) 1px, var(--inset) 1px) 0 0 / 4px 4px;
+}
+.mixer-strip {
+  box-shadow: inset 1px 0 0 var(--hi);
+}
+.mixer-strip > strong {
+  background: linear-gradient(to bottom, #ebebe6, var(--ruler) 60%, #d3d3cc);
+}
+.mixer-fader {
+  /* The meter stands in a black bezel with a light lower edge. */
+  background:
+    linear-gradient(#0b0b0b, #0b0b0b) calc(50% + 25px) 8px / 16px 144px no-repeat,
+    linear-gradient(#fff, #fff) calc(50% + 26px) 9px / 16px 144px no-repeat,
+    var(--ruler);
+  box-shadow: var(--sunk);
+}
+.mixer-fader input[type='range'] {
+  background:
+    linear-gradient(#000, #000) center / 6px 100% no-repeat,
+    linear-gradient(#fff, #fff) calc(50% + 1px) 1px / 6px 100% no-repeat,
+    repeating-linear-gradient(to bottom, #6e6e69 0 2px, transparent 2px calc((100% - 2px) / 8))
+      center / 28px 100% no-repeat;
+}
+.mixer-fader input::-webkit-slider-thumb {
+  background: linear-gradient(
+    to bottom,
+    #fafaf6 0 2px,
+    #d6d6cf 2px 42%,
+    #000 42% 58%,
+    #c4c4bd 58% calc(100% - 2px),
+    #8f8f88 calc(100% - 2px)
+  );
+  box-shadow: 2px 3px 0 rgb(20 20 20 / 0.22);
+}
+.mixer-fader input::-moz-range-thumb {
+  background: linear-gradient(
+    to bottom,
+    #fafaf6 0 2px,
+    #d6d6cf 2px 42%,
+    #000 42% 58%,
+    #c4c4bd 58% calc(100% - 2px),
+    #8f8f88 calc(100% - 2px)
+  );
+  box-shadow: 2px 3px 0 rgb(20 20 20 / 0.22);
+}
+.mix-switches button {
+  position: relative;
+}
+.mix-switches button::before {
+  content: '';
+  position: absolute;
+  top: calc(50% - 3px);
+  left: 8px;
+  width: 6px;
+  height: 6px;
+  background: #9a9a93;
+  box-shadow: var(--sunk);
+}
+.mix-switches button[aria-pressed='true']::before {
+  background: #fff6d6;
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+/* Knobs: a knurled skirt, a cap that catches the light and a shadow on the plate */
+.knob-dial {
+  background:
+    radial-gradient(circle at 37% 30%, rgb(255 255 255 / 0.95) 0, rgb(255 255 255 / 0) 30%),
+    radial-gradient(circle, #dcdcd5 0 53%, #45453f 54% 59%, transparent 60%),
+    repeating-conic-gradient(rgb(20 20 20 / 0.2) 0 5deg, transparent 5deg 10deg),
+    linear-gradient(135deg, #f8f8f2, #85857e);
+  box-shadow:
+    inset 0 0 0 2px #2c2c29,
+    0 2px 0 var(--ink),
+    2px 4px 0 rgb(20 20 20 / 0.14);
+}
+
+/* Rack: the title strip of a module, its sections and its model plate */
+.rack-module {
+  box-shadow: var(--cast);
+}
+.rack-module-header {
+  background:
+    linear-gradient(to bottom, rgb(255 255 255 / 0.32), transparent 55%, rgb(20 20 20 / 0.08)),
+    var(--track-color, var(--ruler));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55);
+}
+.pixel-badge {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+.rack-module-title > .pixel-badge {
+  margin-inline: 2px 6px;
+}
+.rack-module-sound {
+  box-shadow: inset 0 1px 0 var(--hi);
+}
+.rack-group {
+  box-shadow:
+    inset 1px 1px 0 var(--hi),
+    1px 1px 0 var(--hi);
+}
+.rack-group-label {
+  background: linear-gradient(to bottom, #ebebe6, var(--ruler) 60%, #d3d3cc);
+}
+.program-current {
+  box-shadow: var(--sunk);
+}
+.rack-switch-lamp {
+  box-shadow: inset 1px 1px 0 rgb(255 255 255 / 0.45);
+}
+/* The end of the faceplate: a lamp, the badge and the name of the instrument, then the vents. */
+.rack-plate {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 26px;
+  padding: 20px 0;
+  border-left: 1px solid var(--line);
+  /* A rivet at each end */
+  background:
+    linear-gradient(135deg, #fff 50%, #77776f 50%) center top 7px / 5px 5px no-repeat,
+    linear-gradient(135deg, #fff 50%, #77776f 50%) center bottom 7px / 5px 5px no-repeat,
+    linear-gradient(var(--control), var(--control)) center top 6px / 7px 7px no-repeat,
+    linear-gradient(var(--control), var(--control)) center bottom 6px / 7px 7px no-repeat,
+    var(--ruler);
+  box-shadow: inset 1px 0 0 var(--hi);
+  color: var(--ink);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.rack-plate::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  background: #6f7a71;
+  box-shadow: 0 0 0 1px var(--ink);
+}
+.rack-module[data-audible] .rack-plate::before {
+  background: var(--green);
+}
+.rack-plate > span {
+  flex: none;
+  font: 600 11px/1 var(--body);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+}
+.rack-plate::after {
+  content: '';
+  flex: 1 1 0;
+  width: 12px;
+  min-height: 0;
+  background: linear-gradient(to bottom, rgb(20 20 20 / 0.55) 0 2px, #fff 2px 3px, transparent 3px)
+    0 0 / 100% 6px;
+}
+.rack-module-stage[data-browsing] .rack-plate {
+  display: none;
+}
+@media (min-width: 901px) {
+  /* Beside the timeline the plate lies along the bottom of the module. */
+  .workspace-panel[data-dock='side'] .rack-module-stage {
+    flex-direction: column;
+  }
+  .workspace-panel[data-dock='side'] .rack-plate {
+    flex-direction: row;
+    width: auto;
+    height: 26px;
+    padding: 0 20px;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+    background:
+      linear-gradient(135deg, #fff 50%, #77776f 50%) left 7px center / 5px 5px no-repeat,
+      linear-gradient(135deg, #fff 50%, #77776f 50%) right 7px center / 5px 5px no-repeat,
+      linear-gradient(var(--control), var(--control)) left 6px center / 7px 7px no-repeat,
+      linear-gradient(var(--control), var(--control)) right 6px center / 7px 7px no-repeat,
+      var(--ruler);
+    box-shadow: inset 0 1px 0 var(--hi);
+  }
+  .workspace-panel[data-dock='side'] .rack-plate > span {
+    writing-mode: horizontal-tb;
+  }
+  .workspace-panel[data-dock='side'] .rack-plate::after {
+    width: auto;
+    height: 12px;
+    background: linear-gradient(to right, rgb(20 20 20 / 0.55) 0 2px, #fff 2px 3px, transparent 3px)
+      0 0 / 6px 100%;
+  }
+}
+/* A phone keeps the controls and drops the plate. */
+@media (max-width: 700px), (pointer: coarse) {
+  .rack-plate {
+    display: none;
+  }
+}
+
+/* Assistant: the thread is a well and each turn a card on it. */
+.assistant-thread,
+.assistant-chats {
+  box-shadow: inset 0 2px 0 rgb(20 20 20 / 0.07);
+}
+.assistant-prompt,
+.assistant-answer,
+.assistant-chats li > button {
+  box-shadow: 1px 1px 0 rgb(20 20 20 / 0.14);
+}
+.assistant-composer {
+  box-shadow: inset 0 1px 0 var(--hi);
 }

@@ -900,7 +900,7 @@ export function Playback({
             <Icon name="stop" />
           </button>
         </div>
-        <dl className="transport-display">
+        <dl className="transport-display" data-running={mode === 'playing' || undefined}>
           <div>
             <dt>{preview ? 'Pattern' : active && loop ? 'Loop' : 'Bar'}</dt>
             <dd>
