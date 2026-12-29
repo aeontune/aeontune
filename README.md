@@ -38,6 +38,7 @@ The hosted workspace requires Google sign-in. All authenticated users may use no
 - [Music engine](docs/MUSIC_ENGINE.md)
 - [AI composer and API](docs/AI_COMPOSER.md)
 - [Audio engine](docs/AUDIO_ENGINE.md)
+- [Listening review](docs/LISTENING.md)
 - [User interface](docs/USER_INTERFACE.md)
 - [MIDI export](docs/MIDI_EXPORT.md)
 - [Vocal research](docs/VOCAL_ENGINE.md)
