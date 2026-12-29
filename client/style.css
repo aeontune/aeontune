@@ -1099,12 +1099,18 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
 .mixer-filter,
 .sound-controls {
   display: grid;
+  /* A wide button must not stretch the column past the edge of the channel. */
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   gap: 8px;
   margin: 0;
   padding: 8px;
   border: 0;
   font-size: 12px;
+}
+:is(.mixer-filter, .sound-controls) > button {
+  padding-block: 4px;
+  white-space: normal;
 }
 .mode-switch {
   display: grid;
