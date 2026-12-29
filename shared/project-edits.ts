@@ -6,6 +6,8 @@ import {
   resizePattern,
 } from './pattern-workflow.js';
 import { validateProject } from './project.js';
+import { replaceRange } from './range-edits.js';
+import type { RangeNoteFields, TrackRange } from './range-edits.js';
 import type { ChannelEffect } from './channel-effects.js';
 import type { Tb303Settings } from './tb303-settings.js';
 import type {
@@ -88,6 +90,7 @@ export type ProjectChange =
       pattern?: Pattern;
     }
   | { type: 'repeat-pattern'; clipId: string; repeats: number }
+  | ({ type: 'replace-range'; notes: readonly RangeNoteFields[] } & TrackRange)
   | { type: 'set-master-gain'; gain: number }
   | { type: 'add-clip'; clip: Clip; pattern?: Pattern }
   | { type: 'update-clip'; clipId: string; placement: ClipPlacement }
@@ -536,6 +539,18 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
           edit.repeats,
           idAllocator(`clip-${revisionId}`, collectIds(source)),
         ),
+      });
+    }
+    case 'replace-range': {
+      const used = collectIds(source);
+      const ids = {
+        pattern: idAllocator(`pattern-${revisionId}`, used),
+        clip: idAllocator(`clip-${revisionId}`, used),
+        note: idAllocator(`note-${revisionId}`, used),
+      };
+      return validateProject({
+        ...revised,
+        ...replaceRange(source, edit, edit.notes, (kind) => ids[kind]()),
       });
     }
     case 'set-master-gain':

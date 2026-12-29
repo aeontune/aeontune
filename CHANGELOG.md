@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.66 – 2026-12-29
+
+### Added
+
+- **AI edit** in local development: describe new notes for one track in up to 16 bars, compare the proposal with the current notes by eye and ear, then accept or reject it. Accepting is one Undo step. Notes that you wrote or locked stay as they are, and so do other tracks and bars.
+- The proposals come from a test generator without network calls. The hosted service does not offer them, and live AI stays disabled.
+
 ## 0.1.65 – 2026-12-29
 
 ### Changed

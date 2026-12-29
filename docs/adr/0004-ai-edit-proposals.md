@@ -1,0 +1,9 @@
+# ADR 0004: AI edits are notes for one range, applied by our own code
+
+Status: accepted, 2026-12-29.
+
+Context: A language model must not be able to change locked tracks, notes that the user wrote or parts of the song that the user did not choose. Projects store shared patterns, repeats and transposition, so a model that edits patterns or clips directly could change music elsewhere without anyone noticing.
+
+Decision: a provider gets the musical context of one track and 1–16 whole bars, and returns only a summary and notes with times from the start of those bars. It gets no IDs and cannot refer to anything else. The deterministic `replace-range` edit puts the notes into the project. It takes protected notes from the project itself, not from the answer. The studio applies the edit to a copy for comparison and commits it only when the user accepts.
+
+Consequences: a wrong or hostile answer can at worst propose bad notes in the chosen bars. The same edit serves the mock, any later provider and local generators. A held note that crosses the edge of the bars refuses the edit, so the user has to choose more bars. Edits that need several tracks or new chords need a list of ranges or a new kind of proposal. The request format has its own version, separate from the project schema.

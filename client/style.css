@@ -996,6 +996,72 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   border: 0;
 }
 
+/* AI edit */
+.ai-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px;
+}
+.ai-panel :is(p, h3) {
+  margin: 0;
+  font-size: 13px;
+}
+.ai-panel [role='status']:empty {
+  display: none;
+}
+.ai-note {
+  color: var(--quiet);
+}
+.ai-fields,
+.ai-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+.ai-fields label {
+  flex: 0 1 190px;
+  font-size: 13px;
+}
+.ai-fields .ai-prompt {
+  flex: 1 1 240px;
+}
+.ai-changes svg {
+  display: block;
+  width: 100%;
+  height: 110px;
+  border: 1px solid var(--line);
+  background: var(--field);
+}
+.ai-changes [data-kind='added'] {
+  fill: var(--focus);
+}
+.ai-changes [data-kind='removed'] {
+  fill: var(--line);
+}
+.ai-changes [data-kind='kept'] {
+  fill: var(--ink);
+}
+.ai-legend {
+  display: flex;
+  gap: 14px;
+  padding-top: 6px;
+}
+.ai-legend span::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  background: var(--ink);
+}
+.ai-legend [data-kind='added']::before {
+  background: var(--focus);
+}
+.ai-legend [data-kind='removed']::before {
+  background: var(--line);
+}
 /* Mixer */
 .channel-mixer > p {
   margin: 0;
