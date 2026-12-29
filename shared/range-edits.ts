@@ -1,12 +1,18 @@
 import { patternBank } from './pattern-workflow.js';
-import type { Clip, Pattern, Project, ProjectNote, ProjectTrack } from './project.js';
+import type { Clip, HarmonyEvent, Pattern, Project, ProjectNote, ProjectTrack } from './project.js';
 
-/** Whole bars of one track */
-export interface TrackRange {
-  readonly trackId: string;
+/** Whole bars of the song */
+export interface BarRange {
   readonly startTick: number;
   readonly durationTicks: number;
 }
+
+/** Whole bars of one track */
+export interface TrackRange extends BarRange {
+  readonly trackId: string;
+}
+
+export type ChordFields = Pick<HarmonyEvent, 'startTick' | 'durationTicks' | 'root' | 'quality'>;
 
 export type RangeNoteFields = Pick<
   ProjectNote,
@@ -34,9 +40,7 @@ export function playsMono(project: Project, { id, editor }: ProjectTrack): boole
 export const collides = (mono: boolean, a: RangeNoteFields, b: RangeNoteFields) =>
   (mono || a.pitch === b.pitch) && overlaps(a, b);
 
-function requireRange(project: Project, range: TrackRange): ProjectTrack {
-  const track = project.tracks.find(({ id }) => id === range.trackId);
-  if (!track) throw new Error('Unknown track');
+function requireBars(project: Project, range: BarRange) {
   const bar = project.ppq * 4;
   const { startTick, durationTicks } = range;
   if (
@@ -49,6 +53,12 @@ function requireRange(project: Project, range: TrackRange): ProjectTrack {
     startTick + durationTicks > project.durationTicks
   )
     throw new Error('Choose whole bars inside the song');
+}
+
+function requireRange(project: Project, range: TrackRange): ProjectTrack {
+  const track = project.tracks.find(({ id }) => id === range.trackId);
+  if (!track) throw new Error('Unknown track');
+  requireBars(project, range);
   return track;
 }
 
@@ -152,7 +162,9 @@ export function replaceRange(
         return (startTick < from && end > from) || (startTick < to && end > to);
       })
     )
-      throw new Error('A held note crosses the edge of these bars. Choose more bars.');
+      throw new Error(
+        `A held note of ${track.name} crosses the edge of these bars. Choose more bars.`,
+      );
   }
 
   const kept = rangeNotes(project, range).filter(isProtected);
@@ -262,4 +274,74 @@ export function replaceRange(
     return pattern.trackId === undefined ? newPatterns.splice(0, 1) : [pattern];
   });
   return { patterns: [...existing, ...newPatterns], clips };
+}
+
+const crosses = ({ startTick, durationTicks }: Span, tick: number) =>
+  startTick < tick && startTick + durationTicks > tick;
+
+/** The chords of a range, with times from the start of the range. Chords at the edges are cut. */
+export function rangeChords(project: Project, range: BarRange): ChordFields[] {
+  requireBars(project, range);
+  return project.harmony
+    .filter((chord) => overlaps(chord, range))
+    .map(({ startTick, durationTicks, root, quality }) => {
+      const start = Math.max(startTick, range.startTick);
+      const end = Math.min(startTick + durationTicks, range.startTick + range.durationTicks);
+      return { startTick: start - range.startTick, durationTicks: end - start, root, quality };
+    })
+    .sort((a, b) => a.startTick - b.startTick);
+}
+
+/** Replace the chords of whole bars. A chord that stays the same keeps its other settings. */
+export function replaceChords(
+  project: Project,
+  range: BarRange,
+  chords: readonly ChordFields[],
+  newId: () => string,
+): Pick<Project, 'harmony' | 'sections'> {
+  requireBars(project, range);
+  const { startTick: from, durationTicks } = range;
+  if (project.harmony.some((chord) => crosses(chord, from) || crosses(chord, from + durationTicks)))
+    throw new Error('A chord crosses the edge of these bars. Choose more bars.');
+  const replaced = project.harmony.filter((chord) => overlaps(chord, range));
+  const next = [...chords]
+    .sort((a, b) => a.startTick - b.startTick)
+    .map((chord, index, all): HarmonyEvent => {
+      if (
+        chord.startTick < 0 ||
+        chord.startTick + chord.durationTicks > durationTicks ||
+        (index > 0 && overlaps(chord, all[index - 1]))
+      )
+        throw new Error('The new chords do not fit the chosen bars');
+      const startTick = from + chord.startTick;
+      const same = replaced.find(
+        (old) =>
+          old.startTick === startTick &&
+          old.durationTicks === chord.durationTicks &&
+          old.root === chord.root &&
+          old.quality === chord.quality,
+      );
+      return same ?? { ...chord, id: newId(), startTick, extensions: [], inversion: 0 };
+    });
+  const kept = new Set(next.map(({ id }) => id));
+  const gone = new Set(replaced.filter(({ id }) => !kept.has(id)).map(({ id }) => id));
+  const added = next.filter((chord) => !replaced.includes(chord));
+  const harmony = [...project.harmony.filter((chord) => !replaced.includes(chord)), ...next].sort(
+    (a, b) => a.startTick - b.startTick,
+  );
+  const inside = (chord: HarmonyEvent, section: Span) =>
+    chord.startTick >= section.startTick &&
+    chord.startTick + chord.durationTicks <= section.startTick + section.durationTicks;
+  const owner = new Map(
+    added.map((chord) => [chord.id, project.sections.find((section) => inside(chord, section))]),
+  );
+  return {
+    harmony,
+    sections: project.sections.map((section) => {
+      const own = added.filter(({ id }) => owner.get(id) === section).map(({ id }) => id);
+      if (!own.length && !section.chordIds.some((id) => gone.has(id))) return section;
+      const ids = new Set([...section.chordIds.filter((id) => !gone.has(id)), ...own]);
+      return { ...section, chordIds: harmony.filter(({ id }) => ids.has(id)).map(({ id }) => id) };
+    }),
+  };
 }

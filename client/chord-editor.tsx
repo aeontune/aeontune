@@ -1,17 +1,9 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { TRIADS } from '../shared/chords.js';
 import type { HarmonyEvent, Clip, Pattern, Project, ProjectTrack } from '../shared/project.js';
 import { barPosition, editorId, PITCH_NAMES, readNumber } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
-
-const TRIADS = new Map([
-  ['major', [0, 4, 7]],
-  ['minor', [0, 3, 7]],
-  ['diminished', [0, 3, 6]],
-  ['augmented', [0, 4, 8]],
-  ['sus2', [0, 2, 7]],
-  ['sus4', [0, 5, 7]],
-]);
 
 function ChordForm({
   project,
