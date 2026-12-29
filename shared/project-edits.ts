@@ -5,7 +5,7 @@ import {
   repeatPattern,
   resizePattern,
 } from './pattern-workflow.js';
-import { validateProject } from './project.js';
+import { TRACK_COLOR_COUNT, validateProject } from './project.js';
 import { replaceChords, replaceRange } from './range-edits.js';
 import type { BarRange, ChordFields, RangeNoteFields } from './range-edits.js';
 import type { ChannelEffect } from './channel-effects.js';
@@ -50,6 +50,8 @@ export type NoteTarget =
 
 export type ProjectChange =
   | { type: 'add-track'; track: ProjectTrack }
+  /** Give a track a new place, counted from 0, in the order that every view shows */
+  | { type: 'move-track'; trackId: string; index: number }
   | { type: 'rename-track'; trackId: string; name: string }
   | { type: 'set-track-editor'; trackId: string; editor: TrackEditor }
   | { type: 'set-song-end'; tick: number }
@@ -336,6 +338,21 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
   switch (edit.type) {
     case 'add-track':
       return validateProject({ ...revised, tracks: [...source.tracks, edit.track] });
+    case 'move-track': {
+      const from = source.tracks.findIndex(({ id }) => id === edit.trackId);
+      if (from < 0) throw new Error('Unknown track');
+      if (!Number.isInteger(edit.index) || edit.index < 0 || edit.index >= source.tracks.length)
+        throw new Error('Unknown place for the track');
+      if (edit.index === from) throw new Error('The track is already there');
+      // A track without a color of its own takes one from its place, so a move would repaint it.
+      const tracks = source.tracks.map((track, index) =>
+        track.color === undefined ? { ...track, color: index % TRACK_COLOR_COUNT } : track,
+      );
+      const [moved] = tracks.splice(from, 1);
+      tracks.splice(edit.index, 0, moved);
+      // The order is a property of the project, so a locked track can move with its music intact.
+      return validateProject({ ...revised, tracks });
+    }
     case 'set-track-editor':
       requireEditableTrack(source, edit.trackId);
       return validateProject({

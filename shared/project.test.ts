@@ -162,6 +162,87 @@ describe('instrument patches', () => {
   });
 });
 
+describe('track order', () => {
+  it('moves a track with undo and keeps its music, color, channel and lock', () => {
+    const project = composeProject(DEFAULT_BRIEF, 'order');
+    const ids = project.tracks.map(({ id }) => id);
+    const [first, second] = ids;
+    const locked = applyProjectEdit(project, {
+      type: 'set-track-lock',
+      expectedRevision: 0,
+      trackId: first,
+      locked: true,
+    });
+    let history = createProjectHistory(locked);
+    history = commitProjectEdit(history, {
+      type: 'move-track',
+      expectedRevision: 1,
+      trackId: first,
+      index: ids.length - 1,
+    });
+    const moved = history.current;
+    expect(moved.tracks.map(({ id }) => id)).toEqual([...ids.slice(1), first]);
+    // Every track keeps the color that its old place gave it.
+    expect(moved.tracks.map(({ color }) => color)).toEqual([
+      ...ids.slice(1).map((_, index) => index + 1),
+      0,
+    ]);
+    for (const track of locked.tracks)
+      expect(moved.tracks.find(({ id }) => id === track.id)).toEqual({
+        ...track,
+        color: locked.tracks.indexOf(track),
+      });
+    expect(moved.clips).toEqual(locked.clips);
+    expect(moved.patterns).toEqual(locked.patterns);
+    expect(parseProjectJson(serializeProject(moved))).toEqual(moved);
+
+    // The compiled song and the MIDI file follow the order, and every track keeps its notes.
+    const before = compileProject(locked);
+    const after = compileProject(moved);
+    expect(after.tracks.map(({ id }) => id)).toEqual(moved.tracks.map(({ id }) => id));
+    for (const track of before.tracks)
+      expect(after.tracks.find(({ id }) => id === track.id)).toEqual(track);
+    expect(exportMidi(moved)).toHaveLength(exportMidi(locked).length);
+    const names = (midi: Uint8Array) => {
+      const text = new TextDecoder('latin1').decode(midi);
+      return locked.tracks
+        .map(({ name }) => ({ name, at: text.indexOf(name) }))
+        .sort((a, b) => a.at - b.at)
+        .map(({ name }) => name);
+    };
+    expect(names(exportMidi(moved))).toEqual(moved.tracks.map(({ name }) => name));
+
+    // An edit that names a track still finds it.
+    const renamed = applyProjectEdit(moved, {
+      type: 'rename-track',
+      expectedRevision: 2,
+      trackId: second,
+      name: 'Renamed',
+    });
+    expect(renamed.tracks[0]).toMatchObject({ id: second, name: 'Renamed' });
+
+    const undone = undoProjectEdit(history, 2);
+    expect(undone.current.tracks).toEqual(locked.tracks);
+    expect(redoProjectEdit(undone, 3).current.tracks).toEqual(moved.tracks);
+  });
+
+  it('rejects unknown tracks, places outside the project and moves that change nothing', () => {
+    const project = composeProject(DEFAULT_BRIEF, 'order');
+    const trackId = project.tracks[1].id;
+    const move = (id: string, index: number) =>
+      applyProjectEdit(project, { type: 'move-track', expectedRevision: 0, trackId: id, index });
+    expect(() => move('missing', 0)).toThrow('Unknown track');
+    for (const index of [-1, 0.5, project.tracks.length, NaN])
+      expect(() => move(trackId, index)).toThrow('Unknown place');
+    expect(() => move(trackId, 1)).toThrow('already there');
+    expect(move(trackId, 0).tracks.map(({ id }) => id)).toEqual([
+      trackId,
+      project.tracks[0].id,
+      ...project.tracks.slice(2).map(({ id }) => id),
+    ]);
+  });
+});
+
 describe('versioned projects', () => {
   it('round-trips the native JSON and preserves stable identities', () => {
     const project = projectFixture();

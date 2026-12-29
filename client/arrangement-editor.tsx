@@ -235,11 +235,8 @@ function Timeline({
     { length: Math.max(0, Math.min(canvasBars, viewport.end) - viewport.start) },
     (_, index) => index + viewport.start,
   );
-  // Drum machines come first.
-  const tracks = [
-    ...project.tracks.filter(({ channel }) => channel === 9),
-    ...project.tracks.filter(({ channel }) => channel !== 9),
-  ];
+  // Every view shows the tracks in the order of the project, which the instrument rack arranges.
+  const { tracks } = project;
   const lanes = useMemo(() => {
     const clips = new Map(project.tracks.map(({ id }) => [id, [] as Clip[]]));
     for (const clip of project.clips) clips.get(clip.trackId)?.push(clip);

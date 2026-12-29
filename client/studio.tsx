@@ -1,5 +1,6 @@
 import { download } from './download.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { composeProject, DEFAULT_BRIEF, GENRES } from '../shared/music.js';
 import type { Brief, SongPlan } from '../shared/music.js';
 import { AI_SONG_VERSION, parseSongProposal } from '../shared/ai-song.js';
@@ -19,6 +20,8 @@ import type { ProjectHistory } from '../shared/project-edits.js';
 import { AiRefused, askAi } from './ai-request.js';
 import { accountRequest } from './api.js';
 import type { AiEditing } from './ai-panel.js';
+import { EMPTY_HISTORY } from './assistant/chat-history.js';
+import { setWorkspaceSizes, useWorkspaceSize } from './workspace-sizes.js';
 import type { Proposal } from './ai-versions.js';
 import { Icon } from './icons.js';
 import { ProjectCards } from './project-cards.js';
@@ -147,6 +150,11 @@ export function Studio({
   };
   const [playhead, setPlayhead] = useState(1);
   const playback = useRef<PlaybackControls>(null);
+  const assistantOpen = useWorkspaceSize('assistantOpen');
+  const assistantWidth = useWorkspaceSize('assistantWidth');
+  const assistantToggle = useRef<HTMLButtonElement>(null);
+  // The chats of this visit. They are kept in memory only.
+  const [chats, setChats] = useState(EMPTY_HISTORY);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -802,7 +810,12 @@ export function Studio({
           <ProjectCards projects={visibleProjects} busy={busy} open={openSaved} />
         </section>
       )}
-      <div className="studio-layout" hidden={page !== 'studio'}>
+      <div
+        className="studio-layout"
+        hidden={page !== 'studio'}
+        data-assistant={(assistantOpen && !!project) || undefined}
+        style={{ '--assistant-width': assistantWidth + 'px' } as CSSProperties}
+      >
         {project && shown && song ? (
           <section className="studio-arrangement" aria-labelledby="project-heading">
             <Playback
@@ -906,6 +919,18 @@ export function Studio({
                       <Icon name="download" /> MIDI
                     </button>
                   </div>
+                  <button
+                    ref={assistantToggle}
+                    type="button"
+                    className="assistant-toggle"
+                    aria-label="Assistant"
+                    title={assistantOpen ? 'Close the assistant' : 'Open the assistant'}
+                    aria-expanded={assistantOpen}
+                    aria-controls="assistant"
+                    onClick={() => setWorkspaceSizes({ assistantOpen: !assistantOpen })}
+                  >
+                    <Icon name="chat" /> <span>Assistant</span>
+                  </button>
                 </>
               }
             >
@@ -914,6 +939,15 @@ export function Studio({
                   audio={audio}
                   key={`editor-${opened}`}
                   ai={aiEditing}
+                  assistant={{
+                    open: assistantOpen,
+                    close: () => {
+                      setWorkspaceSizes({ assistantOpen: false });
+                      assistantToggle.current?.focus();
+                    },
+                    history: chats,
+                    setHistory: setChats,
+                  }}
                   project={shown}
                   edit={edit}
                   loopBars={loopBars}

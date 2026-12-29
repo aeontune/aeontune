@@ -15,11 +15,9 @@ import type { TrackMix } from '../shared/project-edits.js';
 import type { EditProject } from './editor-controls.js';
 import { decodeKit, drumSound, KITS, trackKit } from './drum-kit.js';
 import type { Kit, Samples } from './drum-kit.js';
-import { defaultArpeggio } from '../shared/articulation.js';
-import type { Arpeggio } from '../shared/articulation.js';
-import { defaultPreset, presets, synthVoice } from './instruments.js';
+import { defaultPreset, synthVoice } from './instruments.js';
 import { loadTb303, Tb303Voice } from './tb303-node.js';
-import { engineProgram, engineValues } from './engines/engine.js';
+import { engineValues } from './engines/engine.js';
 import { engineOf, engines } from './engines/registry.js';
 import type { InstrumentPatch } from '../shared/instrument-patch.js';
 import { DEFAULT_TB303 } from '../shared/tb303-settings.js';
@@ -31,9 +29,8 @@ import { Icon } from './icons.js';
 import { trackColor } from './track-controls.js';
 import { CommitSlider } from './commit-slider.js';
 import { Knob } from './knob.js';
-import { BackToAutomation, hasFilterLanes, TAKE_OVER_HINT } from './automation-lanes.js';
 import type { Lanes } from './automation-lanes.js';
-import { DrumLevelControls } from './drum-levels.js';
+import { InstrumentRack } from './rack/instrument-rack.js';
 import { FilterControls } from './filter-controls.js';
 import { EffectControls } from './effect-controls.js';
 import { formatDecibels, LevelMeter } from './level-meter.js';
@@ -61,139 +58,9 @@ function initialChannel(track: ProjectTrack): Channel {
   };
 }
 
-const tb303Knobs = [
-  ['tuning', 'Tuning', -1],
-  ['cutoff', 'Cutoff', 0],
-  ['resonance', 'Resonance', 0],
-  ['envMod', 'Env mod', 0],
-  ['decay', 'Decay', 0],
-  ['accent', 'Accent', 0],
-] as const;
-
 const percent = (value: number) => String(Math.round(value * 100));
 
-function Tb303Controls({
-  track,
-  lanes,
-  settings,
-  change,
-  commit,
-}: {
-  track: ProjectTrack;
-  lanes: Lanes;
-  settings: Tb303Settings;
-  change: (settings: Tb303Settings) => void;
-  commit: (settings: Tb303Settings) => void;
-}) {
-  return (
-    <fieldset className="sound-controls" disabled={track.locked}>
-      <legend>{presets.acid.label}</legend>
-      <label>
-        Waveform
-        <select
-          value={settings.wave}
-          onChange={(event) =>
-            commit({ ...settings, wave: event.target.value === 'square' ? 'square' : 'saw' })
-          }
-        >
-          <option value="saw">Saw</option>
-          <option value="square">Square</option>
-        </select>
-      </label>
-      <div className="knobs">
-        {tb303Knobs.map(([key, label, min]) => {
-          const preview = (value: number) => change({ ...settings, [key]: value });
-          const save = (value: number) => commit({ ...settings, [key]: value });
-          return (
-            <Knob
-              key={key}
-              label={label}
-              min={min}
-              value={settings[key]}
-              format={percent}
-              initial={DEFAULT_TB303[key]}
-              disabled={track.locked}
-              {...(key === 'cutoff' || key === 'resonance'
-                ? lanes.knob(track, key, preview, save)
-                : { change: preview, commit: save })}
-            />
-          );
-        })}
-      </div>
-      <BackToAutomation track={track} lanes={lanes} />
-      <p>
-        {hasFilterLanes(track, lanes)
-          ? TAKE_OVER_HINT
-          : 'Use Accent and Slide on notes. Consecutive accents open the filter further.'}
-      </p>
-    </fieldset>
-  );
-}
-
-function ArpeggioControls({
-  channel,
-  locked,
-  change,
-}: {
-  channel: Channel;
-  locked: boolean;
-  change: (patch: Partial<Channel>) => void;
-}) {
-  const { arp = defaultArpeggio } = channel;
-  return (
-    <fieldset className="sound-controls" disabled={locked}>
-      <legend>{presets.arp.label}</legend>
-      <label>
-        Direction
-        <select
-          value={arp.direction}
-          onChange={(e) =>
-            change({ arp: { ...arp, direction: e.target.value as Arpeggio['direction'] } })
-          }
-        >
-          <option value="up">Up</option>
-          <option value="down">Down</option>
-          <option value="up-down">Up / down</option>
-        </select>
-      </label>
-      <label>
-        Rate
-        <select
-          value={arp.division}
-          onChange={(e) => change({ arp: { ...arp, division: e.target.value === '8' ? 8 : 16 } })}
-        >
-          <option value="8">1/8</option>
-          <option value="16">1/16</option>
-        </select>
-      </label>
-      <label>
-        Octaves
-        <select
-          value={arp.octaves}
-          onChange={(e) => change({ arp: { ...arp, octaves: Number(e.target.value) } })}
-        >
-          {[1, 2, 3].map((n) => (
-            <option key={n}>{n}</option>
-          ))}
-        </select>
-      </label>
-      <Knob
-        label="Gate"
-        min={0.1}
-        step={0.05}
-        value={arp.gate / 100}
-        format={(value) => percent(value) + '%'}
-        initial={defaultArpeggio.gate / 100}
-        disabled={locked}
-        change={(gate) => change({ arp: { ...arp, gate: Math.round(gate * 100) } })}
-      />
-      <p>Hold notes or chords to arpeggiate them. MIDI exports the original notes.</p>
-    </fieldset>
-  );
-}
-
 function Mixer({
-  project,
   tracks,
   colorOf,
   channels,
@@ -202,16 +69,12 @@ function Mixer({
   setMaster,
   commit,
   commitMaster,
-  commitTb303,
-  commitPatch,
   commitFilter,
-  commitDrumLevels,
   commitEffects,
   lanes,
   peak,
   metering,
 }: {
-  project: Project;
   tracks: readonly ProjectTrack[];
   colorOf: (track: ProjectTrack) => string;
   channels: Channel[];
@@ -220,10 +83,7 @@ function Mixer({
   setMaster: (value: number) => void;
   commit: (index: number, mix: Partial<TrackMix>) => void;
   commitMaster: (value: number) => void;
-  commitTb303: (index: number, settings: Tb303Settings) => void;
-  commitPatch: (index: number, patch: InstrumentPatch) => void;
   commitFilter: (index: number, filter: TrackFilter) => void;
-  commitDrumLevels: (index: number, levels: DrumLevels) => void;
   commitEffects: (index: number, effects: readonly ChannelEffect[]) => void;
   lanes: Lanes;
   peak: (track: number | 'master') => number;
@@ -233,13 +93,10 @@ function Mixer({
   const effectsId = useId();
   const selectedTrack = tracks.find((track) => track.id === effectTrack);
   if (!tracks.length) return null;
-  const order = tracks
-    .map((track, index) => ({ track, index }))
-    .sort((a, b) => Number(b.track.channel === 9) - Number(a.track.channel === 9));
   return (
     <div className="channel-mixer">
       <div className="mixer-channels" role="region" aria-label="Mixer channels" tabIndex={0}>
-        {order.map(({ track, index }) => {
+        {tracks.map((track, index) => {
           const channel = channels[index];
           return (
             <div
@@ -303,15 +160,6 @@ function Mixer({
                 preview={(filter) => change(index, { filter })}
                 change={(filter) => commitFilter(index, filter)}
               />
-              {track.channel === 9 && (
-                <DrumLevelControls
-                  project={project}
-                  track={track}
-                  levels={channel.drumLevels}
-                  preview={(drumLevels) => change(index, { drumLevels })}
-                  change={(levels) => commitDrumLevels(index, levels)}
-                />
-              )}
               <button
                 type="button"
                 className="mixer-effects"
@@ -321,44 +169,6 @@ function Mixer({
               >
                 Effects{track.effects?.length ? ` (${track.effects.length})` : ''}
               </button>
-              {channel.engine && (
-                <select
-                  aria-label={`Program of ${track.name}`}
-                  disabled={track.locked}
-                  value={engineProgram(channel.engine.engine, track.patch)?.id}
-                  onChange={(event) =>
-                    commitPatch(index, { program: event.target.value, values: {} })
-                  }
-                >
-                  {channel.engine.engine.programs.map(({ id, name, category }) => (
-                    <option key={id} value={id}>
-                      {category} · {name}
-                    </option>
-                  ))}
-                </select>
-              )}
-              {!channel.engine &&
-                track.channel !== 9 &&
-                (channel.preset === 'acid' || channel.preset === 'arp') && (
-                  <details>
-                    <summary>Sound settings</summary>
-                    {channel.preset === 'acid' ? (
-                      <Tb303Controls
-                        track={track}
-                        lanes={lanes}
-                        settings={channel.acid ?? DEFAULT_TB303}
-                        change={(acid) => change(index, { acid })}
-                        commit={(acid) => commitTb303(index, acid)}
-                      />
-                    ) : (
-                      <ArpeggioControls
-                        channel={channel}
-                        locked={track.locked}
-                        change={(patch) => change(index, patch)}
-                      />
-                    )}
-                  </details>
-                )}
             </div>
           );
         })}
@@ -383,8 +193,8 @@ function Mixer({
         />
       )}
       <p>
-        Mixer changes are part of the project and support Undo. Bright arp settings and bypassed
-        automation are for this session.
+        Mixer changes are part of the project and support Undo. Bypassed automation is for this
+        session.
       </p>
     </div>
   );
@@ -461,6 +271,8 @@ export interface TimelineAudio {
   position: () => number | undefined;
   audition: (track: ProjectTrack, pitch: number) => void;
   mixer: ReactNode;
+  /** The instruments of the tracks with their own controls */
+  rack: ReactNode;
   armed: (trackId: string) => boolean;
   toggleRecord: (track: ProjectTrack) => void;
   automation: (track: ProjectTrack) => ReactNode;
@@ -1124,9 +936,23 @@ export function Playback({
         previewing: !!preview && active,
         playing: mode === 'playing' && !loading,
         position: () => transport.current?.position(),
+        rack: (
+          <InstrumentRack
+            project={project}
+            channels={channels}
+            lanes={lanes}
+            edit={edit}
+            sounds={{
+              preview: (track, patch) => change(tracks.indexOf(track), patch),
+              commitMix: (track, mix) => commit(tracks.indexOf(track), mix),
+              commitTb303: (track, settings) => commitTb303(tracks.indexOf(track), settings),
+              commitPatch: (track, patch) => commitPatch(tracks.indexOf(track), patch),
+              commitDrumLevels: (track, levels) => commitDrumLevels(tracks.indexOf(track), levels),
+            }}
+          />
+        ),
         mixer: (
           <Mixer
-            project={project}
             tracks={tracks}
             colorOf={(track) => trackColor(project, track)}
             channels={channels}
@@ -1135,10 +961,7 @@ export function Playback({
             setMaster={setMaster}
             commit={commit}
             commitMaster={commitMaster}
-            commitTb303={commitTb303}
-            commitPatch={commitPatch}
             commitFilter={commitFilter}
-            commitDrumLevels={commitDrumLevels}
             commitEffects={commitEffects}
             lanes={lanes}
             peak={(track) => transport.current?.peak(track) ?? 0}

@@ -144,7 +144,7 @@ export class Transport {
       this.finished('Playback supports up to 128 tracks.');
       return;
     }
-    const previous = this.mix.channels;
+    const previous = this.follow(song);
     const changed =
       song !== this.song ||
       mix.kits !== this.mix.kits ||
@@ -226,6 +226,28 @@ export class Transport {
       }
       this.refill(previous);
     }
+  }
+
+  /**
+   * Tracks that only changed their order keep their buses, so sounding notes, filters and inserts
+   * move with the track. Returns the channels from before, in the new order.
+   */
+  private follow(song: CompiledArrangement) {
+    const previous = this.mix.channels;
+    const before = this.song.tracks;
+    if (song === this.song || song.tracks.length !== before.length) return previous;
+    if (song.tracks.every(({ id }, index) => id === before[index].id)) return previous;
+    const places = new Map(before.map(({ id }, index) => [id, index]));
+    const from = song.tracks.map(({ id }) => places.get(id));
+    if (new Set(from).size !== from.length || from.includes(undefined)) return previous;
+    const buses = this.buses.slice();
+    const to = new Map<number, number>();
+    from.forEach((old, index) => {
+      if (buses[old!]) this.buses[index] = buses[old!];
+      to.set(old!, index);
+    });
+    for (const voice of this.sources.values()) voice.track = to.get(voice.track) ?? voice.track;
+    return from.map((old) => previous[old!]);
   }
 
   private updateSynth(bus: ChannelBus, index: number, old: Channel | undefined, now: number) {

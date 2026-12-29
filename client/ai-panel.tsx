@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { MAX_EDIT_BARS, MAX_PROMPT_LENGTH } from '../shared/ai-edit.js';
+import { useMemo } from 'react';
 import type { EditRequest } from '../shared/ai-edit.js';
 import { isProtected, rangeChords, rangeNotes } from '../shared/range-edits.js';
 import type { RangeNote } from '../shared/range-edits.js';
-import type { Project, ProjectTrack } from '../shared/project.js';
-import { askVersions, FIRST_VERSIONS, MAX_VERSIONS } from './ai-versions.js';
-import type { Proposal, Question } from './ai-versions.js';
+import type { Project } from '../shared/project.js';
+import { MAX_VERSIONS } from './ai-versions.js';
+import type { Proposal } from './ai-versions.js';
 import { chordNames } from './editor-controls.js';
 
 export interface AiEditing {
@@ -107,270 +106,85 @@ function Changes({ current, proposal }: { current: Project; proposal: Proposal }
   );
 }
 
-/** Ask for new notes in the loop, and compare them before they become an edit. */
-export function AiPanel({
+/** The versions of one edit side by side: show and play one, accept it, reject all or ask again. */
+export function ProposalVersions({
   ai,
-  track,
-  loopBars,
-  setLoopBars,
+  chosen,
+  asking,
+  status,
+  accept,
+  reject,
+  another,
 }: {
   ai: AiEditing;
-  track: ProjectTrack;
-  loopBars: { start: number; end: number };
-  setLoopBars: (range: { start: number; end: number }) => void;
+  chosen: Proposal;
+  /** Whether a request for another version runs */
+  asking: boolean;
+  status: string;
+  accept: () => void;
+  reject: () => void;
+  another: () => void;
 }) {
-  const { current, proposals, chosen } = ai;
-  const [prompt, setPrompt] = useState('');
-  const [status, setStatus] = useState('');
-  // Follows the track of the editor until the user picks tracks here.
-  const [picked, setPicked] = useState<readonly string[]>();
-  const [chords, setChords] = useState(false);
-  const [asking, setAsking] = useState(false);
-  const last = useRef<{ question: Question; next: number }>(undefined);
-  const running = useRef<AbortController>(undefined);
-  useEffect(() => () => running.current?.abort(), []);
-
+  const { current, proposals } = ai;
   const bar = current.ppq * 4;
-  const bars = loopBars.end - loopBars.start + 1;
-  const sections = current.sections.map(({ id, label, startTick, durationTicks }) => ({
-    id,
-    label,
-    start: Math.floor(startTick / bar) + 1,
-    end: Math.ceil((startTick + durationTicks) / bar),
-  }));
-  const section = sections.find(
-    ({ start, end }) => start === loopBars.start && end === loopBars.end,
-  );
-  const range = { startTick: (loopBars.start - 1) * bar, durationTicks: bars * bar };
-  const open = current.tracks.filter(({ locked }) => !locked).map(({ id }) => id);
-  const trackIds = open.filter((id) => (picked ?? [track.id]).includes(id));
-  const problem =
-    bars > MAX_EDIT_BARS
-      ? `Choose at most ${MAX_EDIT_BARS} bars.`
-      : trackIds.length || chords
-        ? ''
-        : 'Choose a track that is not locked.';
-  const clashing =
-    chords && !problem
-      ? current.tracks.filter(
-          ({ id, channel }) =>
-            channel !== 9 &&
-            !trackIds.includes(id) &&
-            range.startTick + range.durationTicks <= current.durationTicks &&
-            rangeNotes(current, { trackId: id, ...range }).length > 0,
-        )
-      : [];
-
-  async function ask(question: Question, first: number, known: readonly Proposal[]) {
-    running.current?.abort();
-    const controller = new AbortController();
-    running.current = controller;
-    const { signal } = controller;
-    const amount = known.length ? 1 : FIRST_VERSIONS;
-    setAsking(true);
-    setStatus(known.length ? 'Writing another version…' : 'Writing proposals…');
-    try {
-      const fresh = await askVersions(
-        current,
-        question,
-        Array.from({ length: amount }, (_, index) => first + index),
-        known,
-        (request) => ai.ask(request, signal),
-      );
-      if (signal.aborted) return;
-      last.current = { question, next: first + amount };
-      if (fresh.length) {
-        ai.propose([...known, ...fresh], fresh[0].variation);
-        setStatus('');
-      } else setStatus('The new version is the same as one of these. Ask again for another.');
-    } catch (error) {
-      if (!signal.aborted)
-        setStatus(error instanceof Error ? error.message : 'Could not get a proposal.');
-    } finally {
-      if (running.current === controller) setAsking(false);
-    }
-  }
-
-  function cancel() {
-    running.current?.abort();
-    setAsking(false);
-    setStatus('');
-  }
-
-  if (chosen) {
-    const { change } = chosen.plan;
-    const start = change.startTick / bar + 1;
-    const number = proposals.indexOf(chosen) + 1;
-    return (
-      <div className="ai-panel">
-        <h3>
-          Bars {start}–{start + change.durationTicks / bar - 1}
-        </h3>
-        <div className="ai-actions">
-          <div className="button-group" role="group" aria-label="Show and play">
-            <button type="button" aria-pressed={!ai.shown} onClick={() => ai.show()}>
-              Current
-            </button>
-            {proposals.map((proposal, index) => (
-              <button
-                key={proposal.variation}
-                type="button"
-                aria-label={`Version ${index + 1}`}
-                aria-pressed={ai.shown && proposal === chosen}
-                onClick={() => ai.show(proposal.variation)}
-              >
-                {index + 1}
-              </button>
-            ))}
-          </div>
-          <button type="button" className="button-primary" disabled={asking} onClick={ai.accept}>
-            Accept version {number}
-          </button>
-          <button
-            type="button"
-            disabled={asking}
-            onClick={() => {
-              setStatus('');
-              ai.reject();
-            }}
-          >
-            {proposals.length > 1 ? 'Reject all' : 'Reject'}
-          </button>
-          <button
-            type="button"
-            disabled={asking || proposals.length >= MAX_VERSIONS}
-            onClick={() => {
-              if (last.current) void ask(last.current.question, last.current.next, proposals);
-            }}
-          >
-            Another version
-          </button>
-        </div>
-        <p role="status">{status}</p>
-        {change.chords && (
-          <p>
-            Chords now <strong>{chordNames(rangeChords(current, change))}</strong>
-          </p>
-        )}
-        <ol className="ai-versions">
-          {proposals.map((proposal, index) => (
-            <li key={proposal.variation} data-chosen={proposal === chosen || undefined}>
-              <h4>Version {index + 1}</h4>
-              <Changes current={current} proposal={proposal} />
-            </li>
-          ))}
-        </ol>
-        <p className="ai-legend" aria-hidden="true">
-          <span data-kind="added">New</span>
-          <span data-kind="removed">Replaced</span>
-          <span data-kind="kept">Kept</span>
-        </p>
-      </div>
-    );
-  }
-
+  const { change } = chosen.plan;
+  const start = change.startTick / bar + 1;
+  const number = proposals.indexOf(chosen) + 1;
   return (
-    <form
-      className="ai-panel"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void ask({ scope: { ...range, trackIds, chords }, prompt }, 0, []);
-      }}
-    >
-      <fieldset className="ai-scope" disabled={asking}>
-        <legend>What can change</legend>
-        {current.tracks.map(({ id, name, locked }) => (
-          <label key={id}>
-            <input
-              type="checkbox"
-              checked={trackIds.includes(id)}
-              disabled={locked}
-              onChange={(event) =>
-                setPicked(
-                  event.target.checked
-                    ? [...trackIds, id]
-                    : trackIds.filter((trackId) => trackId !== id),
-                )
-              }
-            />
-            {name}
-            {locked && ' (locked)'}
-          </label>
-        ))}
-        <label>
-          <input
-            type="checkbox"
-            checked={chords}
-            onChange={(event) => setChords(event.target.checked)}
-          />
-          Chord progression
-        </label>
-        {trackIds.length < open.length && (
-          <button type="button" onClick={() => setPicked(open)}>
-            All tracks
+    <div className="ai-panel">
+      <h4>
+        Bars {start}–{start + change.durationTicks / bar - 1}
+      </h4>
+      <div className="ai-actions">
+        <div className="button-group" role="group" aria-label="Show and play">
+          <button type="button" aria-pressed={!ai.shown} onClick={() => ai.show()}>
+            Current
           </button>
-        )}
-      </fieldset>
-      <div className="ai-fields">
-        <label>
-          Bars
-          <select
-            value={section?.id ?? ''}
-            disabled={asking}
-            onChange={(event) => {
-              const next = sections.find(({ id }) => id === event.target.value);
-              if (next) setLoopBars({ start: next.start, end: next.end });
-            }}
-          >
-            {!section && (
-              <option value="">
-                Loop, {loopBars.start}–{loopBars.end}
-              </option>
-            )}
-            {sections.map(({ id, label, start, end }) => (
-              <option key={id} value={id}>
-                {label}, {start}–{end}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="ai-prompt">
-          What should change?
-          <input
-            value={prompt}
-            maxLength={MAX_PROMPT_LENGTH}
-            required
-            disabled={asking}
-            placeholder="A busier bass line"
-            onChange={(event) => setPrompt(event.target.value)}
-          />
-        </label>
-        {asking ? (
-          <button type="button" onClick={cancel}>
-            Cancel
-          </button>
-        ) : (
-          <button type="submit" className="button-primary" disabled={!!problem || !prompt.trim()}>
-            Propose
-          </button>
-        )}
+          {proposals.map((proposal, index) => (
+            <button
+              key={proposal.variation}
+              type="button"
+              aria-label={`Version ${index + 1}`}
+              aria-pressed={ai.shown && proposal === chosen}
+              onClick={() => ai.show(proposal.variation)}
+            >
+              {index + 1}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="button-primary" disabled={asking} onClick={accept}>
+          Accept version {number}
+        </button>
+        <button type="button" disabled={asking} onClick={reject}>
+          {proposals.length > 1 ? 'Reject all' : 'Reject'}
+        </button>
+        <button
+          type="button"
+          disabled={asking || proposals.length >= MAX_VERSIONS}
+          onClick={another}
+        >
+          Another version
+        </button>
       </div>
-      <p role="status">
-        {problem ||
-          status ||
-          (ai.outdated && 'The project changed, so the proposals were dropped. Ask again.')}
-      </p>
-      {clashing.length > 0 && (
+      <p role="status">{status}</p>
+      {change.chords && (
         <p>
-          {clashing.map(({ name }) => name).join(', ')} will keep the old notes, which may not fit
-          the new chords.
+          Chords now <strong>{chordNames(rangeChords(current, change))}</strong>
         </p>
       )}
-      <p className="ai-note">Your own and locked notes always stay.</p>
-      <p className="ai-note">
-        Test generator. It understands words such as busier, sparse, higher, lower and bass, and is
-        not AI.
+      <ol className="ai-versions">
+        {proposals.map((proposal, index) => (
+          <li key={proposal.variation} data-chosen={proposal === chosen || undefined}>
+            <h5>Version {index + 1}</h5>
+            <Changes current={current} proposal={proposal} />
+          </li>
+        ))}
+      </ol>
+      <p className="ai-legend" aria-hidden="true">
+        <span data-kind="added">New</span>
+        <span data-kind="removed">Replaced</span>
+        <span data-kind="kept">Kept</span>
       </p>
-    </form>
+    </div>
   );
 }

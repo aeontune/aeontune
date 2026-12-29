@@ -514,6 +514,73 @@ describe('Web Audio playback', () => {
     expect(calls.at(-1)).toEqual(['stop']);
   });
 
+  it('keeps every track on its own bus when the tracks change their order while playing', () => {
+    const { player, song, clock, starts, sourceNodes, filters, mix } = fixture();
+    const log: string[] = [];
+    const voice: EngineVoice = {
+      node: { connect: vi.fn(), disconnect: vi.fn() } as unknown as AudioNode,
+      set: () => log.push('set'),
+      add: (note) => log.push('add ' + note.pitch),
+      clear: () => log.push('clear'),
+      silence: () => log.push('silence'),
+      finish: () => log.push('finish'),
+      stop: () => log.push('stop'),
+    };
+    const engine: InstrumentEngine = {
+      id: 'test-synth',
+      label: 'Test synth',
+      order: 0,
+      params: [],
+      programs: [{ id: 'init', name: 'Init', category: 'Lead', values: {} }],
+      load: () => Promise.resolve(),
+      create: () => (log.push('create'), voice),
+    };
+    const q = song.ppq / 4;
+    const drums = song.tracks[0];
+    const lead = {
+      id: 'lead',
+      name: 'Lead',
+      channel: 0,
+      notes: [
+        { pitch: 60, tick: 0, duration: q, velocity: 100 },
+        { pitch: 64, tick: q * 2, duration: q, velocity: 100 },
+      ],
+    };
+    const filter = { enabled: true, mode: 'lowpass', cutoff: 0.4, resonance: 0 } as const;
+    const drumChannel = { ...channel, gain: 0.3, filter };
+    const leadChannel = { ...channel, kit: undefined, gain: 0.9, engine: { engine, values: {} } };
+    player.start();
+    player.update(
+      { ...mix, channels: [drumChannel, leadChannel] },
+      { ...song, tracks: [drums, lead] },
+    );
+    clock.currentTime = 3.06;
+    vi.advanceTimersByTime(30);
+    expect(log).toEqual(['create', 'clear', 'add 60']);
+    expect(filters).toHaveLength(1);
+    const hits = starts.length;
+    const sounding = sourceNodes.length;
+
+    // The lead moves above the drums: one voice, one filter, and no note starts again.
+    log.length = 0;
+    player.update(
+      { ...mix, channels: [leadChannel, drumChannel] },
+      { ...song, tracks: [lead, drums] },
+    );
+    expect(log).toEqual(['clear']);
+    expect(filters).toHaveLength(1);
+    expect(starts).toHaveLength(hits);
+    expect(sourceNodes).toHaveLength(sounding);
+    expect(voice.node.disconnect).not.toHaveBeenCalled();
+
+    // The next note of the lead still reaches its voice, on the same clock.
+    clock.currentTime = 3.05 + q * 2 * (60 / song.bpm / song.ppq) - 0.05;
+    vi.advanceTimersByTime(30);
+    expect(log).toEqual(['clear', 'add 64']);
+    expect(player.position()).toBeGreaterThan(q);
+    player.stop();
+  });
+
   it('fades held voices on sound changes and starts arps on the next grid step', () => {
     const { player, song, clock, starts, stops, mix } = fixture();
     const tracks = [

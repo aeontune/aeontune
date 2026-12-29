@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent, ReactNode } from 'react';
 import { Icon } from './icons.js';
+import { ResizeEdge } from './resize-edge.js';
 import { layoutRows, loadLayout, movePanel, PANELS, saveLayout } from './workspace-layout.js';
 import type { Dock, PanelId, WorkspaceLayout } from './workspace-layout.js';
+import { useWorkspaceSize } from './workspace-sizes.js';
 
 interface Drop {
   id: PanelId;
@@ -13,7 +15,9 @@ interface Drop {
 
 /**
  * The timeline with movable panels. Panels keep their place in the document and only change
- * grid cells, so moving one never remounts it or interrupts playback.
+ * grid cells, so moving one never remounts it or interrupts playback. Panels beside the timeline
+ * share a width, and the instrument rack has a height of its own below it. Both follow a drag of
+ * their edge.
  */
 export function StudioWorkspace({
   timeline,
@@ -24,10 +28,12 @@ export function StudioWorkspace({
 }) {
   const [layout, setLayout] = useState<WorkspaceLayout>(loadLayout);
   const [drop, setDrop] = useState<Drop>();
+  const rackHeight = useWorkspaceSize('rackHeight');
+  const sideWidth = useWorkspaceSize('sideWidth');
   const root = useRef<HTMLDivElement>(null);
   const elements = useRef(new Map<PanelId, HTMLElement>());
   const visible = layout.map(({ id }) => id).filter((id) => panels[id]);
-  const { hasSide, timelineRows, rows } = layoutRows(layout, visible);
+  const { hasSide, timelineRows, rows, count } = layoutRows(layout, visible);
 
   function change(next: WorkspaceLayout) {
     setLayout(next);
@@ -85,7 +91,19 @@ export function StudioWorkspace({
   }
 
   return (
-    <div ref={root} className="studio-workspace" data-side={hasSide || undefined}>
+    <div
+      ref={root}
+      className="studio-workspace"
+      data-side={hasSide || undefined}
+      style={
+        {
+          '--rack-height': rackHeight + 'px',
+          '--side-width': sideWidth + 'px',
+          // The row after the last one takes the height that only the side dock needs.
+          gridTemplateRows: hasSide ? `repeat(${count}, auto) 1fr` : undefined,
+        } as CSSProperties
+      }
+    >
       <div className="workspace-timeline" style={{ gridRow: `1 / span ${timelineRows}` }}>
         {timeline}
       </div>
@@ -94,6 +112,7 @@ export function StudioWorkspace({
         const placement = layout.find((item) => item.id === id);
         if (!panel || !placement) return null;
         const { dock, collapsed } = placement;
+        const { row = 1, span = 1 } = rows.get(id) ?? {};
         const other: Dock = dock === 'side' ? 'bottom' : 'side';
         return (
           <section
@@ -104,9 +123,10 @@ export function StudioWorkspace({
             }}
             className="workspace-panel"
             aria-label={`${panel.title} panel`}
+            data-panel={id}
             data-dock={dock}
             data-moving={drop?.id === id || undefined}
-            style={{ gridRow: rows.get(id), order: rows.get(id) }}
+            style={{ gridRow: `${row} / span ${span}`, order: row }}
           >
             <header className="panel-bar workspace-panel-header">
               <span className="workspace-panel-grip" title="Drag to move" {...handle(id)}>
@@ -140,6 +160,22 @@ export function StudioWorkspace({
             <div className="workspace-panel-body" hidden={collapsed}>
               {panel.content}
             </div>
+            {id === 'rack' && dock === 'bottom' && !collapsed && (
+              <ResizeEdge
+                name="rackHeight"
+                label={`Height of ${panel.title}`}
+                edge="bottom"
+                target={() => root.current}
+              />
+            )}
+            {dock === 'side' && (
+              <ResizeEdge
+                name="sideWidth"
+                label="Width of the panels beside the timeline"
+                edge="left"
+                target={() => root.current}
+              />
+            )}
           </section>
         );
       })}
