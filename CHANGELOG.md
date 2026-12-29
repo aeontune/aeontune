@@ -6,6 +6,16 @@
 
 - Turning an automated knob in the mixer no longer rearranges the knobs or pushes them past the edge of the channel.
 
+## 0.1.63 – 2026-12-29
+
+### Added
+
+- Create reference MIDI and .aeon files for DAW acceptance and listening reviews with `npm run reference:midi`. CI checks the exported notes and metadata with an independent MIDI parser.
+
+### Fixed
+
+- Generated songs play the bass one octave lower, but no lower than E1. Existing projects keep their notes.
+
 ## 0.1.62 – 2026-12-28
 
 ### Added

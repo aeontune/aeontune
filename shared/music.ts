@@ -10,6 +10,8 @@ import type {
 
 export const PPQ = 480;
 export const BAR = PPQ * 4;
+/** E1, about 41 Hz. Lower notes are lost on many speakers. */
+const LOWEST_BASS_PITCH = 28;
 export const GENRES = ['Progressive House', 'Melodic House & Techno', 'Trance'] as const;
 export type Genre = (typeof GENRES)[number];
 
@@ -153,6 +155,8 @@ export function compose(input: Brief): Song {
     const section = Math.floor(bar / brief.barsPerSection);
     const localBar = bar % brief.barsPerSection;
     const chord = brief.chordDegrees[bar % 4];
+    const lowBass = 24 + brief.root + degree(chord);
+    const bassPitch = lowBass < LOWEST_BASS_PITCH ? lowBass + 12 : lowBass;
     const breakdown = section === 2;
     const outro = section === 3 && localBar >= brief.barsPerSection - 4;
     for (let beat = 0; beat < 4; beat++) {
@@ -164,9 +168,9 @@ export function compose(input: Brief): Song {
           if (beat % 2 === 1) add(clap, 39, t, 120, 94);
         }
         if (section !== 0 || localBar >= 4) {
-          add(bass, 36 + brief.root + degree(chord), t + PPQ / 2, 205, 91);
+          add(bass, bassPitch, t + PPQ / 2, 205, 91);
           if (brief.genre !== 'Trance' && beat % 2 === 1) {
-            add(bass, 36 + brief.root + degree(chord), t + (3 * PPQ) / 4, 95, 78);
+            add(bass, bassPitch, t + (3 * PPQ) / 4, 95, 78);
             // Keep the first bass note from overlapping the second.
             bass.notes[bass.notes.length - 2].duration = 110;
           }
