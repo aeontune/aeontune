@@ -1393,6 +1393,28 @@ a {
   padding: 12px;
   overflow-wrap: anywhere;
 }
+.ai-usage-table {
+  overflow-x: auto;
+}
+.ai-usage-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.ai-usage-table caption {
+  text-align: left;
+  color: var(--quiet);
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+.ai-usage-table :is(th, td) {
+  border-top: 1px solid var(--control);
+  padding: 8px 12px 8px 0;
+  text-align: right;
+}
+.ai-usage-table th:first-child {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
 .account-email {
   min-width: 0;
   overflow-wrap: anywhere;

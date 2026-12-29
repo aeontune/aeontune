@@ -35,7 +35,7 @@ Projects and layout settings are saved in your browser and are not uploaded. The
 
 AI features are not available on aeontune.com. This page will be updated before any project data is sent to an AI provider.
 
-Invited testers can try the AI features with a test generator on our separate test service. It runs on our own server, and nothing is sent to an AI provider. The server receives your text and, for an edit, the notes and chords of the bars you chose. It uses them to answer you and does not store them. For each request it stores your account, the time, the type of request and its cost, to keep usage within limits. These records stay until the account is removed. After that, the time, type and cost remain without a link to you.
+Invited testers can try the AI features with a test generator on our separate test service. It runs on our own server, and nothing is sent to an AI provider. The server receives your text and, for an edit, the notes and chords of the bars you chose. It uses them to answer you and does not store them. For each request it stores your account, the time, the type of request and its cost, to keep usage within limits. Administrators can see the number and cost of requests for each account. These records stay until the account is removed. After that, the time, type and cost remain without a link to you.
 
 ## Your rights
 

@@ -90,6 +90,12 @@ export async function provisionRole(client, target = 'test') {
           public.settle_ai_usage(uuid, bigint), public.stop_ai(text) TO ${role}
       `);
     }
+    const { rows: report } = await client.query(
+      "SELECT to_regprocedure('public.ai_usage_report(text)') AS installed",
+    );
+    if (report[0]?.installed) {
+      await client.query(`GRANT EXECUTE ON FUNCTION public.ai_usage_report(text) TO ${role}`);
+    }
     await client.query('COMMIT');
     return password;
   } catch (error) {

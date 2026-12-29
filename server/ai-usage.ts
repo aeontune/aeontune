@@ -23,6 +23,28 @@ export type AiRefusal = (typeof AI_REFUSALS)[number];
 export type AiClaim =
   { readonly outcome: 'claimed'; readonly id: string } | { readonly outcome: AiRefusal };
 
+/** Requests and costs of the current UTC month. Money is in millionths of a US dollar. */
+export interface AiUsageReport {
+  readonly enabled: boolean;
+  /** Null if the limits are missing. All requests are then refused. */
+  readonly limits: {
+    readonly userDailyRequests: number;
+    readonly userMinuteRequests: number;
+    readonly monthlyCostMicros: number;
+  } | null;
+  readonly monthRequests: number;
+  readonly monthCostMicros: number;
+  readonly todayRequests: number;
+  readonly running: number;
+  /** At most 50 accounts, the highest cost first */
+  readonly accounts: readonly {
+    readonly email: string;
+    readonly todayRequests: number;
+    readonly monthRequests: number;
+    readonly monthCostMicros: number;
+  }[];
+}
+
 /** Claim before each provider call, and settle after it. An error means that the call must not run. */
 export interface AiUsageStore {
   /**
@@ -39,6 +61,8 @@ export interface AiUsageStore {
   settle(id: string, costMicros?: number): Promise<boolean>;
   /** Refuse all new requests. Only the database owner can turn AI on again. */
   stop(actor: string): Promise<'stopped' | 'forbidden'>;
+  /** Read the usage. Only an active administrator gets an answer. */
+  report(actor: string): Promise<AiUsageReport | undefined>;
 }
 
 /** Money is in whole millionths of a US dollar. */
@@ -81,5 +105,13 @@ export class PostgresAiUsageStore implements AiUsageStore {
       [actor],
     );
     return rows[0].result;
+  }
+
+  async report(actor: string) {
+    const { rows } = await this.pool.query<{ report: AiUsageReport | null }>(
+      'SELECT public.ai_usage_report($1) AS report',
+      [actor],
+    );
+    return rows[0].report ?? undefined;
   }
 }
