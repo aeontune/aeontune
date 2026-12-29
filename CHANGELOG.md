@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.54 – 2026-12-28
+## 0.1.63 – 2026-12-29
 
 ### Added
 
@@ -9,6 +9,107 @@
 ### Fixed
 
 - Generated songs play the bass one octave lower, but no lower than E1. Existing projects keep their notes.
+
+## 0.1.62 – 2026-12-28
+
+### Added
+
+- A pattern can be 1–16 steps long, and starts again after its last step. A 12-step line moves against 16-step drums until its run of bars ends. Steps that a shorter pattern cuts off come back when it gets longer again.
+- The bin next to an unused pattern deletes it. The other patterns keep their numbers.
+
+## 0.1.61 – 2026-12-28
+
+### Added
+
+- The TB-303 editor saves a bar as a `.seq` pattern file for a Behringer TD-3, and tells what the TD-3 plays differently. The file has not been tried on a real TD-3 yet.
+- [A study of Behringer hardware](docs/BEHRINGER.md) lists what patterns of the TD-3, RD-6, RD-8 and RD-9 hold, and how to synchronize with them.
+
+## 0.1.60 – 2026-12-28
+
+### Changed
+
+- The pictures on the front page, in Features and in the guide show the current studio, also on a phone. The guide names the current buttons.
+
+### Fixed
+
+- On a phone, high notes no longer cover the step numbers of the TB-303 editor.
+
+## 0.1.59 – 2026-12-28
+
+### Added
+
+- Write TB-303 lines step by step. Select a step and tap a key, and set a note, tie or rest, accent, slide and octave with buttons. **Auto next** moves on after each key. The keys cover one, two or three octaves, depending on the width of the editor.
+- See a line at a glance: notes sit at their pitch, and ties and slides are joined.
+- Shift a line one step earlier or later, transpose it, and copy it to another bar or track.
+
+### Changed
+
+- The earlier mono grid is under **Note grid**.
+
+## 0.1.58 – 2026-12-28
+
+### Added
+
+- Write drums on rows of 16 large steps. Tap a step to switch it on or off, or swipe across steps to paint or clear them.
+- Accent drum steps with the **Accent** button, by tap or swipe. No right-click is needed.
+- See the step that plays in the drum editor.
+- Clear, copy, paste and randomize the steps of one drum sound.
+
+### Changed
+
+- The drum editor shows the main sounds and the used ones. **All sounds** shows the rest. On a phone, the selected sound has large steps and the others show their rhythm in small.
+- The earlier drum grid is under **Note grid**, for notes between the steps.
+
+## 0.1.57 – 2026-12-28
+
+### Added
+
+- Write notes on an empty bar to make a pattern there, and drag the edge of a pattern to repeat it. **Make unique** separates one bar from the others. An empty bar lists the patterns of the track, with the unused ones apart.
+- See the notes of each pattern on the timeline.
+- Hear the pattern of a bar alone in a loop from the note editor, while you edit it.
+- See the whole song in small below the timeline. Drag the window on it to scroll and its edges to zoom, down to 8 pixels for each bar.
+- Choose a color for each track. Its patterns, notes and mixer channel use it, and patterns differ by number and shade.
+- Click the name of a drum in the note editor to hear it.
+- Set the volume of each drum sound that a track uses with knobs under **Drum volumes** in the mixer.
+
+### Changed
+
+- Choose the drum machine only on its track. The project kit is gone, and drum tracks that followed it use the TR-808.
+- The drum editor shows only the sounds of the drum machine, with kick, snare, clap and hi-hats first.
+- The timeline no longer has heading rows for drums and instruments.
+- Choose patterns by selecting bars on the timeline. The separate pattern list is gone, and the note editor now comes before the mixer.
+- Click the name of a track to open it. Rename it in its settings.
+- The app has a new look with square controls, clear boxes and one transport bar that stays in view, in the style of a modern DAW.
+- Playback, Undo, Redo, Save and pattern actions are icon buttons with names and tooltips.
+- Sections, bar numbers and the loop and end markers share one ruler. The markers are pins: **L**, **R** and **E**. Drag the name of a section to move it.
+- A track takes one row. Its editor and workflow menus open with an arrow, like an accordion. On a phone, its sound, recording and automation open there too.
+- The app has one bar for its pages in place of the menu of the content site.
+
+## 0.1.56 – 2026-12-28
+
+### Added
+
+- Zoom the timeline from 50% to 800% with buttons, a two-finger pinch, the mouse wheel with Ctrl, or the keyboard. Automation lanes show beats and sixteenth notes when they have room.
+
+## 0.1.55 – 2026-12-28
+
+### Changed
+
+- Set the cutoff and resonance of a channel filter with knobs in place of number fields. They follow, take over and record automation like the knobs of the TB-303.
+- Choose between low-pass (LPF) and high-pass (HPF) with a slide switch in place of a menu.
+- Turning a filter knob, or recording with it, switches the filter on.
+- A fully open filter stays open when its mode changes, instead of silencing the channel.
+
+## 0.1.54 – 2026-12-28
+
+### Added
+
+- Show the automation of a track as a curve on the timeline. Tap to add a point, drag to move it and double tap to remove it, or use the keyboard.
+
+### Changed
+
+- Recorded automation keeps only the points that its shape needs, so that they are easier to edit.
+- The automation button of a track shows a curve instead of the letter W.
 
 ## 0.1.53 – 2026-12-28
 

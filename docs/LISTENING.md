@@ -40,7 +40,7 @@ These follow from the code and need no listening to confirm:
 
 ## Results
 
-No listening review has been recorded yet.
+2026-12-29: The owner listened to all three songs in GarageBand and AeonTune. The bass was an octave too high in every genre. The owner found the songs good otherwise and asked for no other generator changes. The bass was then lowered, with E1 as its lowest note. No rubric scores were given, and the owner did not ask to hear the songs again with the E1 limit.
 
 | Date | Brief | Groove | Harmony | Motif | Variation | Arrangement | Genre | DAW usefulness | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

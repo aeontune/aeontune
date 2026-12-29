@@ -1,3 +1,4 @@
+import { download } from './download.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { composeProject, DEFAULT_BRIEF, GENRES } from '../shared/music.js';
 import type { Brief } from '../shared/music.js';
@@ -12,11 +13,11 @@ import {
   undoProjectEdit,
 } from '../shared/project-edits.js';
 import type { ProjectHistory } from '../shared/project-edits.js';
+import { Icon } from './icons.js';
 import { ProjectCards } from './project-cards.js';
 import { ProjectEditor } from './project-editor.js';
 import type { EditProject } from './editor-controls.js';
 import { editorId } from './editor-controls.js';
-import type { Kit } from './drum-kit.js';
 import { Playback } from './playback.js';
 import type { PlaybackControls } from './playback.js';
 import {
@@ -63,22 +64,15 @@ function newProject(brief: Brief) {
   }
   return {
     ...project,
-    tracks: [{ ...drums, name: 'Drum machine', editor: 'drums' as const }, ...instruments],
+    tracks: [
+      { ...drums, name: 'Drum machine', editor: 'drums' as const, presetId: 'tr-808' },
+      ...instruments,
+    ],
     clips: [...merged.values()]
       .map((item) => item.clip)
       .concat(project.clips.filter((clip) => !drumTracks.has(clip.trackId))),
     patterns: [...patterns.values(), ...[...merged.values()].map((item) => item.pattern)],
   };
-}
-
-function downloadFile(project: Project, extension: string, blob: Blob) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  const name = project.title.replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '') || 'aeontune';
-  anchor.href = url;
-  anchor.download = name + extension;
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function Studio({
@@ -124,7 +118,6 @@ export function Studio({
     end: Math.min(loopSelection.end, endBar),
   };
   const [playhead, setPlayhead] = useState(1);
-  const [kit, setKit] = useState<Kit>('TR-808');
   const playback = useRef<PlaybackControls>(null);
 
   useEffect(() => {
@@ -305,8 +298,8 @@ export function Studio({
 
   function exportProject(current: Project) {
     try {
-      downloadFile(
-        current,
+      download(
+        current.title,
         PROJECT_FILE_EXTENSION,
         new Blob([projectFileJson(current)], { type: 'application/json' }),
       );
@@ -323,7 +316,6 @@ export function Studio({
     void fileAction((signal) => open(signal, id), 'Could not open this saved project.');
   }
 
-  const bar = song ? song.ppq * 4 : 0;
   const projectHeading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -457,7 +449,7 @@ export function Studio({
             <div id="project-creation" hidden={!creation}>
               {creation && (
                 <form
-                  className="editor-panel project-creation"
+                  className="project-creation"
                   onSubmit={(event) => {
                     event.preventDefault();
                     if (creation === 'acid') generateAcid();
@@ -631,61 +623,109 @@ export function Studio({
       <div className="studio-layout" hidden={page !== 'studio'}>
         {project && song ? (
           <section className="studio-arrangement" aria-labelledby="project-heading">
-            <div className="arrangement-title">
-              <div>
-                <h2 id="project-heading" ref={projectHeading} tabIndex={-1}>
-                  {project.title}
-                </h2>
-                <p>
-                  {song.bpm} BPM · {KEYS[project.key.root]} {project.key.mode} ·{' '}
-                  {Number((song.duration / bar).toFixed(2))} bars{dirty && ' · Unsaved'}
-                </p>
-              </div>
-              <div className="project-file-actions">
-                <button
-                  type="button"
-                  className="button-primary"
-                  disabled={busy}
-                  onClick={() =>
-                    void fileAction(
-                      (signal) => save(signal, project),
-                      'Could not save this project in the browser.',
-                    )
-                  }
-                >
-                  Save project
-                </button>
-                <button type="button" disabled={busy} onClick={() => exportProject(project)}>
-                  Export .aeon
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    downloadFile(
-                      project,
-                      '.mid',
-                      new Blob([new Uint8Array(exportMidi(project)).buffer], {
-                        type: 'audio/midi',
-                      }),
-                    )
-                  }
-                >
-                  Export MIDI
-                </button>
-              </div>
-            </div>
-            {page === 'studio' && fileStatus && <p role="status">{fileStatus}</p>}
             <Playback
-              selected={kit}
-              setSelected={setKit}
               key={`playback-${opened}`}
               controls={playback}
               loopBars={loopBars}
               playhead={setPlayhead}
               edit={edit}
               song={song}
-              tracks={project.tracks}
+              project={project}
               masterGain={project.masterGain}
+              title={
+                <div className="project-title">
+                  <h2 id="project-heading" ref={projectHeading} tabIndex={-1}>
+                    {project.title}
+                  </h2>
+                  <p role="status">
+                    {[dirty && 'Unsaved', page === 'studio' && fileStatus]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                </div>
+              }
+              keyName={`${KEYS[project.key.root]} ${project.key.mode === 'minor' ? 'min' : 'maj'}`}
+              tools={
+                <>
+                  <div className="button-group" role="group" aria-label="Project history">
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label="Undo"
+                      title="Undo"
+                      disabled={busy || !history?.past.length}
+                      onClick={() =>
+                        changeArrangement((value) =>
+                          undoProjectEdit(value, value.current.revisionId),
+                        )
+                      }
+                    >
+                      <Icon name="undo" />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label="Redo"
+                      title="Redo"
+                      disabled={busy || !history?.future.length}
+                      onClick={() =>
+                        changeArrangement((value) =>
+                          redoProjectEdit(value, value.current.revisionId),
+                        )
+                      }
+                    >
+                      <Icon name="redo" />
+                    </button>
+                  </div>
+                  <div
+                    className="button-group project-files"
+                    role="group"
+                    aria-label="Project files"
+                  >
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label="Save project"
+                      title="Save project"
+                      data-unsaved={dirty || undefined}
+                      disabled={busy}
+                      onClick={() =>
+                        void fileAction(
+                          (signal) => save(signal, project),
+                          'Could not save this project in the browser.',
+                        )
+                      }
+                    >
+                      <Icon name="save" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Export .aeon"
+                      title="Export .aeon"
+                      disabled={busy}
+                      onClick={() => exportProject(project)}
+                    >
+                      <Icon name="download" /> .aeon
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Export MIDI"
+                      title="Export MIDI"
+                      onClick={() =>
+                        download(
+                          project.title,
+                          '.mid',
+                          new Blob([new Uint8Array(exportMidi(project)).buffer], {
+                            type: 'audio/midi',
+                          }),
+                        )
+                      }
+                    >
+                      <Icon name="download" /> MIDI
+                    </button>
+                  </div>
+                </>
+              }
             >
               {(audio) => (
                 <ProjectEditor
@@ -696,22 +736,6 @@ export function Studio({
                   loopBars={loopBars}
                   setLoopBars={setLoopBars}
                   playhead={playhead}
-                  undo={
-                    history?.past.length
-                      ? () =>
-                          changeArrangement((value) =>
-                            undoProjectEdit(value, value.current.revisionId),
-                          )
-                      : undefined
-                  }
-                  redo={
-                    history?.future.length
-                      ? () =>
-                          changeArrangement((value) =>
-                            redoProjectEdit(value, value.current.revisionId),
-                          )
-                      : undefined
-                  }
                   status={editStatus}
                   busy={busy}
                 />

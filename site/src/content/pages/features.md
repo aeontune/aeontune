@@ -5,7 +5,7 @@ description: What you can do in the AeonTune studio today, with pictures from th
 
 The studio runs in your browser. It covers the work between an idea and a finished arrangement. Mixing down and mastering stay in your DAW.
 
-![A song in the studio: sections and loop markers at the top, and clips for drums, bass, chords and lead below](../../assets/studio/arrangement.webp)
+![A song in the studio: playback controls, sections and loop pins at the top, colored tracks for drums, bass, chords and lead with their notes, and the whole song in small below](../../assets/studio/arrangement.webp)
 
 ## Three ways to start
 
@@ -21,9 +21,11 @@ Each track works in one of two ways, and one song can mix both.
 
 **Timeline** tracks hold clips of any length. Drag a clip to move it and pull its right edge to resize it. Editing a clip leaves its copies as they were.
 
-**Pattern** tracks have a bank of numbered patterns and one cell for each bar, like a drum machine. Change a pattern and it changes everywhere it plays.
+**Pattern** tracks have one cell for each bar. Write notes on an empty bar to make a pattern, and drag its edge to repeat it. Change a pattern and it changes everywhere it plays.
 
-![Pattern banks for drums, bass and lead above an arrangement where each bar shows its pattern number](../../assets/studio/patterns.webp)
+![Tracks where each bar shows the number and notes of its pattern, with bar 10 of the acid bass open below, repeated seven times](../../assets/studio/patterns.webp)
+
+The strip below the tracks shows the whole song. Drag its window to scroll and its edges to zoom. Each track has a color that its patterns, notes and mixer channel share.
 
 Section markers such as Intro and Breakdown name the parts of the song. They are included in the MIDI file.
 
@@ -33,28 +35,36 @@ The **piano roll** is for melodies, bass lines and chords. Click to add a note, 
 
 ![Piano roll with a lead melody](../../assets/studio/piano-roll.webp)
 
-The **drum sequencer** has a row for each drum on a sixteenth-note grid. The **mono sequencer** is for acid lines. Notes can slide into the next one, and accents make them hit harder.
+The **drum sequencer** has a row of 16 large steps for each drum. Tap or swipe to write a beat, and add accents with a button.
 
-![Drum sequencer with kick, rim, snare and closed hi-hat steps](../../assets/studio/drums.webp)
-![Mono sequencer with a short acid bass line and one accented note](../../assets/studio/mono.webp)
+![Drum sequencer with rows of steps for kick, snare, clap, hi-hats and rim, and accents on the kick and snare](../../assets/studio/drums.webp)
+
+The **TB-303 sequencer** writes acid lines step by step with keys, ties, slides and accents. Notes can slide into the next one, and accents make them hit harder. A bar can be saved as a pattern file for a Behringer TD-3.
+
+![TB-303 sequencer with notes at their pitch, two accents, a slide and three octaves of keys](../../assets/studio/tb303-steps.webp)
+
+Both work on a phone too, with large steps for the selected drum and one octave of keys.
+
+![Drum sequencer on a phone with large steps for the kick](../../assets/studio/phone-drums.webp)
+![TB-303 sequencer on a phone with two lines of steps and one octave of keys](../../assets/studio/phone-acid.webp)
 
 The **chord editor** writes whole chords to a clip. Undo and redo cover your changes to the open project.
 
 ## Sounds
 
-- **Drums:** kits with TR-808 and TR-909 sounds. Each drum track can have its own kit.
+- **Drums:** TR-808 and TR-909 drum machines, one on each drum track, with a volume knob for every drum that you use.
 - **Bass:** Sub bass, Deep sub and a modelled TB-303 with tuning, cutoff, resonance, envelope, decay and accent.
 - **Harmony and melody:** Warm pad, Glass pluck and Bright arp, an arpeggiator that follows the tempo.
 
-![TB-303 knobs for tuning, cutoff, resonance, envelope modulation, decay and accent](../../assets/studio/tb303.webp)
+![TB-303 waveform menu and knobs for tuning, cutoff, resonance, envelope modulation, decay and accent](../../assets/studio/tb303.webp)
 
 ## Mix and automate
 
 Every channel has volume, pan, mute, solo and a level meter. Add a low-pass or high-pass filter, and chain delay and overdrive in the order you like.
 
-![Mixer with channels for drums, bass, lead and master](../../assets/studio/mixer.webp)
+![Mixer with channels for drums, bass, lead and master, and volume knobs for the drums](../../assets/studio/mixer.webp)
 
-Arm a track and turn a knob while the song plays to record the movement. On the TB-303, turn cutoff or resonance to take over from recorded automation, then return to it with one button.
+Arm a track and turn a knob while the song plays to record the movement. Turn cutoff or resonance to take over from recorded automation, then return to it with one button. Add, move and remove the points of the curve on the timeline.
 
 ## Save and export
 

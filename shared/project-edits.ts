@@ -1,4 +1,10 @@
-import { patternBank, placePattern } from './pattern-workflow.js';
+import {
+  patternBank,
+  placePattern,
+  removePattern,
+  repeatPattern,
+  resizePattern,
+} from './pattern-workflow.js';
 import { validateProject } from './project.js';
 import type { ChannelEffect } from './channel-effects.js';
 import type { Tb303Settings } from './tb303-settings.js';
@@ -6,6 +12,7 @@ import type {
   TrackAutomation,
   Workflow,
   TrackEditor,
+  DrumLevels,
   TrackFilter,
   ProjectSection,
   Clip,
@@ -49,15 +56,38 @@ export type ProjectChange =
   | { type: 'resize-clip'; clipId: string; durationTicks: number }
   | { type: 'duplicate-clip'; clipId: string; startTick: number }
   | { type: 'set-track-sound'; trackId: string; presetId: string }
-  | { type: 'set-track-automation'; trackId: string; automation: TrackAutomation }
+  | {
+      type: 'set-track-automation';
+      trackId: string;
+      automation: TrackAutomation;
+      /** Set with the lanes, as one edit */
+      filter?: TrackFilter;
+    }
   | { type: 'set-track-filter'; trackId: string; filter: TrackFilter }
+  | { type: 'set-drum-levels'; trackId: string; levels: DrumLevels }
   | { type: 'set-track-effects'; trackId: string; effects: readonly ChannelEffect[] }
   | { type: 'set-track-tb303'; trackId: string; tb303: Tb303Settings }
   | { type: 'set-track-mix'; trackId: string; mix: Partial<TrackMix> }
   | { type: 'set-track-workflow'; trackId: string; workflow: Workflow }
+  | { type: 'set-track-color'; trackId: string; color: number }
   | { type: 'add-pattern'; pattern: Pattern }
   | { type: 'delete-pattern'; patternId: string }
-  | { type: 'place-pattern'; trackId: string; startTick: number; patternId: string | null }
+  | {
+      type: 'set-pattern-length';
+      patternId: string;
+      lengthTicks: number;
+      /** Notes that an earlier cut removed. Those that fit come back. */
+      restored?: readonly ProjectNote[];
+    }
+  /** With a pattern, add it and place it in one step */
+  | {
+      type: 'place-pattern';
+      trackId: string;
+      startTick: number;
+      patternId: string | null;
+      pattern?: Pattern;
+    }
+  | { type: 'repeat-pattern'; clipId: string; repeats: number }
   | { type: 'set-master-gain'; gain: number }
   | { type: 'add-clip'; clip: Clip; pattern?: Pattern }
   | { type: 'update-clip'; clipId: string; placement: ClipPlacement }
@@ -214,6 +244,14 @@ function markerSections(project: Project, markers: readonly ProjectSection[], en
   });
 }
 
+/** Patterns that stay in the bank of the track after their last placement is gone */
+function bankedPatterns(project: Project, trackId: string): Pattern[] {
+  const bank = new Set(patternBank(project, trackId).map(({ id }) => id));
+  return project.patterns.map((pattern) =>
+    pattern.trackId === undefined && bank.has(pattern.id) ? { ...pattern, trackId } : pattern,
+  );
+}
+
 function resizeOrDuplicate(
   project: Project,
   edit: Extract<ProjectChange, { type: 'resize-clip' | 'duplicate-clip' }>,
@@ -234,6 +272,7 @@ function resizeOrDuplicate(
         {
           ...pattern,
           id: patternId,
+          number: undefined,
           notes: pattern.notes.map((note) => ({ ...note, id: noteId() })),
         },
       ],
@@ -254,6 +293,7 @@ function resizeOrDuplicate(
   const trimmed: Pattern = {
     ...pattern,
     id: patternId,
+    ...(patternId !== pattern.id && { number: undefined }),
     lengthTicks,
     notes: pattern.notes
       .filter((note) => note.startTick < lengthTicks)
@@ -381,7 +421,9 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
     case 'set-track-sound':
     case 'set-track-automation':
     case 'set-track-filter':
+    case 'set-drum-levels':
     case 'set-track-workflow':
+    case 'set-track-color':
     case 'set-track-tb303':
     case 'set-track-effects': {
       requireEditableTrack(source, edit.trackId);
@@ -389,14 +431,18 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
         edit.type === 'set-track-sound'
           ? { presetId: edit.presetId }
           : edit.type === 'set-track-automation'
-            ? { automation: edit.automation }
+            ? { automation: edit.automation, ...(edit.filter && { filter: edit.filter }) }
             : edit.type === 'set-track-filter'
               ? { filter: edit.filter }
-              : edit.type === 'set-track-workflow'
-                ? { workflow: edit.workflow }
-                : edit.type === 'set-track-tb303'
-                  ? { tb303: edit.tb303 }
-                  : { effects: edit.effects };
+              : edit.type === 'set-drum-levels'
+                ? { drumLevels: edit.levels }
+                : edit.type === 'set-track-workflow'
+                  ? { workflow: edit.workflow }
+                  : edit.type === 'set-track-color'
+                    ? { color: edit.color }
+                    : edit.type === 'set-track-tb303'
+                      ? { tb303: edit.tb303 }
+                      : { effects: edit.effects };
       return validateProject({
         ...revised,
         tracks: source.tracks.map((track) =>
@@ -434,8 +480,22 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
       for (const track of patternTracks(source, pattern)) requireEditableTrack(source, track);
       return validateProject({
         ...revised,
-        patterns: source.patterns.filter(({ id }) => id !== pattern.id),
-        clips: source.clips.filter(({ patternId }) => patternId !== pattern.id),
+        ...removePattern(source, pattern),
+      });
+    }
+    case 'set-pattern-length': {
+      const pattern = source.patterns.find(({ id }) => id === edit.patternId);
+      if (!pattern) throw new Error('Unknown pattern');
+      for (const track of patternTracks(source, pattern)) requireEditableTrack(source, track);
+      if (
+        pattern.notes.some(
+          (note) => note.locked && note.startTick + note.durationTicks > edit.lengthTicks,
+        )
+      )
+        throw new Error('A shorter pattern would cut a locked note.');
+      return validateProject({
+        ...revised,
+        ...resizePattern(source, pattern, edit.lengthTicks, edit.restored),
       });
     }
     case 'place-pattern': {
@@ -443,20 +503,37 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
       const { startTick } = edit;
       if (startTick < 0 || startTick >= source.durationTicks || startTick % (source.ppq * 4))
         throw new Error('Patterns start at a bar of the song');
-      // Keep replaced patterns in the bank after their last placement is gone.
-      const bank = new Set(patternBank(source, edit.trackId).map(({ id }) => id));
+      if (edit.pattern && edit.pattern.id !== edit.patternId)
+        throw new Error('The placement must refer to the new pattern');
+      const patterns = [
+        ...bankedPatterns(source, edit.trackId),
+        ...(edit.pattern ? [edit.pattern] : []),
+      ];
       return validateProject({
         ...revised,
-        patterns: source.patterns.map((pattern) =>
-          pattern.trackId === undefined && bank.has(pattern.id)
-            ? { ...pattern, trackId: edit.trackId }
-            : pattern,
-        ),
+        patterns,
         clips: placePattern(
-          source,
+          { ...source, patterns },
           edit.trackId,
           startTick,
           edit.patternId,
+          idAllocator(`clip-${revisionId}`, collectIds(source)),
+        ),
+      });
+    }
+    case 'repeat-pattern': {
+      const clip = source.clips.find(({ id }) => id === edit.clipId);
+      if (!clip) throw new Error('Unknown clip');
+      requireEditableTrack(source, clip.trackId);
+      if (!Number.isInteger(edit.repeats) || edit.repeats < 1)
+        throw new Error('A pattern plays at least once');
+      return validateProject({
+        ...revised,
+        patterns: bankedPatterns(source, clip.trackId),
+        clips: repeatPattern(
+          source,
+          clip,
+          edit.repeats,
           idAllocator(`clip-${revisionId}`, collectIds(source)),
         ),
       });
@@ -577,6 +654,7 @@ function editNotes(source: Project, edit: Extract<ProjectChange, { type: 'edit-n
     const copied = {
       ...edited,
       id: newPatternId(),
+      number: undefined,
       notes: edited.notes.map((note) =>
         originalIds.has(note.id) ? { ...note, id: newNoteId() } : note,
       ),

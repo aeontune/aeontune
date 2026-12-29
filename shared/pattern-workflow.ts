@@ -1,4 +1,5 @@
-import type { Clip, Pattern, Project } from './project.js';
+import { compileProject } from './project.js';
+import type { Clip, CompiledArrangement, Pattern, Project } from './project.js';
 
 /** The patterns that a track can use, in the order that gives them their numbers */
 export function patternBank(project: Project, trackId: string): Pattern[] {
@@ -10,11 +11,60 @@ export function patternBank(project: Project, trackId: string): Pattern[] {
   );
 }
 
+/** The number of each pattern of a bank. A new pattern takes the lowest free one. */
+export function patternNumbers(bank: readonly Pattern[]): Map<string, number> {
+  const numbers = new Map<string, number>();
+  const taken = new Set<number>();
+  for (const { id, number } of bank) {
+    if (number === undefined || taken.has(number)) continue;
+    numbers.set(id, number);
+    taken.add(number);
+  }
+  let free = 1;
+  for (const { id } of bank) {
+    if (numbers.has(id)) continue;
+    while (taken.has(free)) free++;
+    numbers.set(id, free);
+    taken.add(free);
+  }
+  return numbers;
+}
+
+/** Take a pattern and its placements away. The others keep their numbers. */
+export function removePattern(
+  project: Project,
+  pattern: Pattern,
+): Pick<Project, 'patterns' | 'clips'> {
+  const numbers = new Map(
+    project.tracks
+      .map(({ id }) => patternBank(project, id))
+      .filter((bank) => bank.includes(pattern))
+      .flatMap((bank) => [...patternNumbers(bank)]),
+  );
+  return {
+    patterns: project.patterns
+      .filter(({ id }) => id !== pattern.id)
+      .map((item) => (numbers.has(item.id) ? { ...item, number: numbers.get(item.id) } : item)),
+    clips: project.clips.filter(({ patternId }) => patternId !== pattern.id),
+  };
+}
+
 export interface PatternCell {
   patternId: string;
-  /** The first bar of a pattern. Longer patterns continue in the following cells. */
-  first: boolean;
+  clipId: string;
+  /** The bar, from 0, where this repeat of the pattern starts. Longer patterns fill more cells. */
+  start: number;
+  /** How far the clip has played when the bar starts */
+  played: number;
 }
+
+/** Whole bars for a pattern. A pattern that ends inside a bar starts again there. */
+const barsOf = (project: Project, lengthTicks: number) =>
+  Math.max(1, Math.ceil(lengthTicks / (project.ppq * 4))) * project.ppq * 4;
+
+/** The bars of each pattern, in ticks */
+const patternBars = (project: Project) =>
+  new Map(project.patterns.map(({ id, lengthTicks }) => [id, barsOf(project, lengthTicks)]));
 
 /** The pattern that a track plays in each bar */
 export function patternCells(project: Project, trackId: string): (PatternCell | undefined)[] {
@@ -22,17 +72,17 @@ export function patternCells(project: Project, trackId: string): (PatternCell | 
   const cells: (PatternCell | undefined)[] = Array.from({
     length: Math.ceil(project.durationTicks / bar),
   });
-  const lengths = new Map(project.patterns.map(({ id, lengthTicks }) => [id, lengthTicks]));
+  const lengths = patternBars(project);
   for (const clip of project.clips) {
     if (clip.trackId !== trackId) continue;
     const length = lengths.get(clip.patternId)!;
-    const end = clip.repeat
-      ? clip.durationTicks
-      : Math.min(clip.durationTicks, Math.max(length, bar));
+    const end = clip.repeat ? clip.durationTicks : Math.min(clip.durationTicks, length);
     for (let tick = 0; tick < end; tick += bar) {
       cells[Math.floor((clip.startTick + tick) / bar)] = {
         patternId: clip.patternId,
-        first: tick % length < bar,
+        clipId: clip.id,
+        start: Math.floor((clip.startTick + tick - (tick % length)) / bar),
+        played: tick,
       };
     }
   }
@@ -50,7 +100,7 @@ export function placePattern(
   patternId: string | null,
   newId: () => string,
 ): Clip[] {
-  const lengths = new Map(project.patterns.map(({ id, lengthTicks }) => [id, lengthTicks]));
+  const lengths = patternBars(project);
   const bar = project.ppq * 4;
   let from = startTick;
   let to = startTick + bar;
@@ -101,7 +151,7 @@ export function placePattern(
       patternId,
       startTick,
       durationTicks: to - startTick,
-      repeat: false,
+      repeat: project.patterns.find(({ id }) => id === patternId)!.lengthTicks < to - startTick,
       transpose: 0,
     });
   }
@@ -124,4 +174,100 @@ export function placePattern(
     } else merged.push(clip);
   }
   return [...others, ...merged];
+}
+
+/** The whole bars that one repeat of a pattern takes */
+export const repeatTicks = (project: Project, pattern: Pattern) =>
+  barsOf(project, pattern.lengthTicks);
+
+export function clipRepeats(project: Project, clip: Clip) {
+  const pattern = project.patterns.find(({ id }) => id === clip.patternId)!;
+  return Math.ceil(clip.durationTicks / repeatTicks(project, pattern));
+}
+
+/** Play the pattern of a clip a number of times in a row, over what the added bars had. */
+export function repeatPattern(
+  project: Project,
+  clip: Clip,
+  repeats: number,
+  newId: () => string,
+): Clip[] {
+  const pattern = project.patterns.find(({ id }) => id === clip.patternId)!;
+  const length = repeatTicks(project, pattern);
+  const current = clipRepeats(project, clip);
+  let clips = project.clips;
+  for (let index = Math.min(current, repeats); index < Math.max(current, repeats); index++) {
+    const startTick = clip.startTick + index * length;
+    if (startTick >= project.durationTicks) break;
+    clips = placePattern(
+      { ...project, clips },
+      clip.trackId,
+      startTick,
+      repeats > current ? pattern.id : null,
+      newId,
+    );
+  }
+  return [...clips];
+}
+
+/** Cut or extend a pattern everywhere it plays. Its placements keep their bars and fill them. */
+export function resizePattern(
+  project: Project,
+  pattern: Pattern,
+  lengthTicks: number,
+  restored: Pattern['notes'] = [],
+): Pick<Project, 'patterns' | 'clips'> {
+  const kept = new Set(pattern.notes.map(({ id }) => id));
+  const notes = [
+    ...pattern.notes,
+    ...restored.filter(({ id, startTick }) => !kept.has(id) && startTick >= pattern.lengthTicks),
+  ]
+    .filter(({ startTick }) => startTick < lengthTicks)
+    .map((note) => ({
+      ...note,
+      durationTicks: Math.min(note.durationTicks, lengthTicks - note.startTick),
+    }));
+  const next = { ...pattern, lengthTicks, notes };
+  return {
+    patterns: project.patterns.map((item) => (item.id === pattern.id ? next : item)),
+    clips: project.clips.map((clip) => {
+      if (clip.patternId !== pattern.id) return clip;
+      const following = project.clips
+        .filter((item) => item.trackId === clip.trackId && item.startTick > clip.startTick)
+        .map(({ startTick }) => startTick);
+      const end = Math.min(project.durationTicks, ...following);
+      const durationTicks = Math.max(
+        clip.durationTicks,
+        Math.min(barsOf(project, clip.durationTicks), end - clip.startTick),
+      );
+      return { ...clip, durationTicks, repeat: lengthTicks < durationTicks };
+    }),
+  };
+}
+
+/** One pattern from the start of an otherwise empty song, for hearing it alone */
+export function patternSong(
+  project: Project,
+  trackId: string,
+  patternId: string,
+): CompiledArrangement | undefined {
+  const pattern = project.patterns.find(({ id }) => id === patternId);
+  if (!pattern || !project.tracks.some(({ id }) => id === trackId)) return undefined;
+  const { lengthTicks } = pattern;
+  return compileProject({
+    ...project,
+    durationTicks: Math.max(project.durationTicks, lengthTicks),
+    songEndTick: lengthTicks,
+    clips: [
+      {
+        id: 'pattern-preview',
+        trackId,
+        patternId,
+        startTick: 0,
+        durationTicks: lengthTicks,
+        repeat: false,
+        transpose: 0,
+      },
+    ],
+  });
 }

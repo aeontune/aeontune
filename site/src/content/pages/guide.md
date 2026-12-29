@@ -15,19 +15,20 @@ Choose **Blank project** instead to write everything yourself. Add tracks to it 
 
 ## 2. Find your way around
 
-![The arrangement with sections, loop markers and four tracks](../../assets/studio/arrangement.webp)
+![The arrangement with sections, loop pins, four colored tracks and the whole song in small](../../assets/studio/arrangement.webp)
 
-- The purple row at the top shows the sections of the song.
-- Each track has its sound, note editor and workflow on the left and its clips on the right.
-- The **Mixer** is below the timeline. The **Note editor** appears there when you select a clip.
+- The names at the top show the sections of the song. The pins below them mark the loop (**L** and **R**) and the end of the song (**E**).
+- Each track has its sound on the left and its clips on the right. The arrow of a track opens its other settings.
+- The strip below the tracks shows the whole song. Drag its window to scroll and its edges to zoom.
+- The **Note editor** and the **Mixer** are below the timeline. Select a clip to see its notes.
 
-Choose **Play song** to listen from the start.
+Press the green play button to listen from the start.
 
 ## 3. Loop the part you work on
 
-Drag **Loop start** and **Loop end** around a few bars and choose **Play loop**. The loop keeps playing while you edit, so you hear each change in context.
+Drag the pins **L** and **R** around a few bars and press the loop button next to play. The loop keeps playing while you edit, so you hear each change in context.
 
-![Loop markers around bars 1 to 4](../../assets/studio/loop.webp)
+![Loop pins L and R around bars 1 to 4](../../assets/studio/loop.webp)
 
 ## 4. Change the notes
 
@@ -37,7 +38,7 @@ Select a clip to open it in the note editor.
 
 - Click an empty cell to add a note. Click the note again to remove it.
 - Drag a note to move it. Pull its right edge to make it longer or shorter.
-- Right-click a note to accent it.
+- Right-click a note to accent it. For drums, turn on **Accent** and tap the steps.
 - Click the piano keys to hear a pitch.
 
 Try moving a few notes of the lead first. If you don’t like the result, choose **Undo**.
@@ -55,17 +56,17 @@ Leave some space. Removing the drums or bass for a few bars makes their return s
 
 Pick a sound from the menu next to the track name. For an acid bass line, choose **TB-303** and open **Sound settings** in the mixer. Turn **Cutoff** and **Resonance** while the loop plays.
 
-![Mixer with channels for drums, bass, lead and master](../../assets/studio/mixer.webp)
+![Mixer with channels for drums, bass, lead and master, and volume knobs for the drums](../../assets/studio/mixer.webp)
 
 Balance the volumes, then try **Filter** and **Effects** on one channel at a time.
 
 ## 7. Save and export
 
-![Save project, Export .aeon and Export MIDI buttons next to the song title](../../assets/studio/export.webp)
+![The bar with playback, tempo and key, the song title, and the save, .aeon and MIDI buttons](../../assets/studio/export.webp)
 
-- **Save project** keeps the project in this browser. Clearing the browser data deletes it.
-- **Export .aeon** downloads the whole project. Keep it as a backup and open it with **Import project**.
-- **Export MIDI** downloads the notes for your DAW.
+- The **disk** button keeps the project in this browser. Clearing the browser data deletes it.
+- **.aeon** downloads the whole project. Keep it as a backup and open it with **Import project**.
+- **MIDI** downloads the notes for your DAW.
 
 ## 8. Continue in your DAW
 

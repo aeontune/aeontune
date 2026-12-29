@@ -16,13 +16,13 @@ Create the reference files with `npm run reference:midi -- <directory>` and impo
 | melodic-house-techno.mid | 123 | 96 | 88 | 44 | 120 | 72 | 128 |
 | trance.mid | 138 | 96 | 88 | 44 | 80 | 72 | 128 |
 
-Kick, clap and hats use notes 36, 39 and 42 on channel 10. Record how the DAW treats channel 10 import. No DAW has been tested yet; fill in a row only after a real import.
+Kick, clap and hats use notes 36, 39 and 42 on channel 10. Record how the DAW treats channel 10 import. Fill in a row only after a real import. The owner opened and played all three files in GarageBand, but did not report on the separate columns, so they are marked as not recorded. The other DAWs have not been tested.
 
 | DAW | Version | Date | Track names | Tempo and meter | Markers | Note counts and alignment | Velocities | Channel 10 behavior and limitations |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Reason | | | | | | | | |
 | REAPER | | | | | | | | |
-| GarageBand | | | | | | | | |
+| GarageBand | 10.4.15 | 2026-12-29 | Not recorded | Not recorded | Not recorded | Not recorded | Not recorded | Not recorded |
 | Renoise | | | | | | | | |
 
 ## Automated checks

@@ -1,0 +1,261 @@
+import { useRef, useState } from 'react';
+import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent } from 'react';
+import {
+  moveAutomationPoint,
+  nextAutomationPoint,
+  putAutomationPoint,
+} from '../shared/automation.js';
+import type { AutomationPoint } from '../shared/project.js';
+import { barPosition } from './editor-controls.js';
+
+/** Space above and below the curve, where a handle at either limit still fits */
+const EDGE = 14;
+/** A drag starts after this distance. A sideways move below it keeps the position. */
+const SLOP = 4;
+const DOUBLE_TAP_MS = 350;
+
+interface Drag {
+  index: number;
+  x: number;
+  y: number;
+  /** The lane when the drag began. Another edit cancels the drag. */
+  points: readonly AutomationPoint[];
+  moved: boolean;
+  next: readonly AutomationPoint[];
+}
+
+const roundValue = (value: number) => Math.round(Math.max(0, Math.min(1, value)) * 100) / 100;
+
+/**
+ * The curve of an automation lane. Tap an empty place to add a point, drag a point to move it
+ * and double tap it to remove it. Every change commits once.
+ */
+export function AutomationCurve({
+  label,
+  points,
+  base,
+  bypassed,
+  locked,
+  ppq,
+  duration,
+  ticksPerPixel,
+  view,
+  commit,
+}: {
+  label: string;
+  points: readonly AutomationPoint[];
+  /** Value that applies before the first point */
+  base: number;
+  bypassed: boolean;
+  locked: boolean;
+  ppq: number;
+  duration: number;
+  ticksPerPixel: number;
+  /** Visible ticks */
+  view: { start: number; end: number };
+  commit: (points: readonly AutomationPoint[]) => void;
+}) {
+  const lane = useRef<HTMLDivElement>(null);
+  const drag = useRef<Drag | undefined>(undefined);
+  // The point under the latest press, and the tap before it
+  const pressed = useRef<{ index: number; moved: boolean } | undefined>(undefined);
+  const tapped = useRef({ time: -Infinity, tick: -1 });
+  const [draft, setDraft] = useState<{ index: number; points: readonly AutomationPoint[] }>();
+  const shown = draft?.points ?? points;
+  const grid = ppq / 4;
+  const width = duration / ticksPerPixel;
+
+  function place(event: { clientX: number; clientY: number }) {
+    const box = lane.current!.getBoundingClientRect();
+    return {
+      x: event.clientX - box.left,
+      y: event.clientY - box.top,
+      height: box.height - 2 * EDGE,
+    };
+  }
+
+  function add(event: MouseEvent<HTMLElement>) {
+    if (locked || event.target !== event.currentTarget) return;
+    const { x, y, height } = place(event);
+    if (x < 0 || x >= width) return;
+    const tick = Math.min(duration - 1, Math.round((x * ticksPerPixel) / grid) * grid);
+    commit(putAutomationPoint(points, { tick, value: roundValue(1 - (y - EDGE) / height) }));
+  }
+
+  /** Handles overlap where points are dense, so the closest point wins, not the top handle. */
+  function closest(event: PointerEvent<HTMLElement>, first: number, last: number) {
+    const { x, y, height } = place(event);
+    let best = first;
+    let distance = Infinity;
+    for (let index = first; index < last; index++) {
+      const { tick, value } = points[index];
+      const next = Math.hypot(tick / ticksPerPixel - x, EDGE + (1 - value) * height - y);
+      if (next < distance) {
+        best = index;
+        distance = next;
+      }
+    }
+    return best;
+  }
+
+  function move(event: PointerEvent<HTMLElement>) {
+    const from = drag.current;
+    if (!from || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+    if (from.points !== points || event.currentTarget.closest('[data-pinching]')) {
+      cancel();
+      return;
+    }
+    const dx = event.clientX - from.x;
+    const dy = event.clientY - from.y;
+    if (!from.moved && Math.hypot(dx, dy) < SLOP) return;
+    from.moved = true;
+    const point = from.points[from.index];
+    const tick =
+      Math.abs(dx) < SLOP
+        ? point.tick
+        : Math.round((point.tick + dx * ticksPerPixel) / grid) * grid;
+    const value = roundValue(point.value - dy / place(event).height);
+    from.next = moveAutomationPoint(from.points, from.index, { tick, value }, duration);
+    setDraft({ index: from.index, points: from.next });
+  }
+  function cancel() {
+    drag.current = undefined;
+    setDraft(undefined);
+  }
+  function release() {
+    const from = drag.current;
+    if (!from) return;
+    cancel();
+    if (!from.moved || from.points !== points) return;
+    const before = from.points[from.index];
+    const after = from.next[from.index];
+    if (before.tick !== after.tick || before.value !== after.value) commit(from.next);
+  }
+
+  function remove(index: number) {
+    commit(points.filter((_, other) => other !== index));
+  }
+
+  function tap(event: MouseEvent) {
+    const press = pressed.current;
+    pressed.current = undefined;
+    if (!press || press.moved || press.index >= points.length) return;
+    const { tick } = points[press.index];
+    const previous = tapped.current;
+    if (previous.tick === tick && event.timeStamp - previous.time < DOUBLE_TAP_MS) {
+      tapped.current = { time: -Infinity, tick: -1 };
+      remove(press.index);
+    } else tapped.current = { time: event.timeStamp, tick };
+  }
+
+  function key(event: KeyboardEvent, index: number) {
+    const { tick, value } = points[index];
+    if (event.key === 'Delete' || event.key === 'Backspace') {
+      event.preventDefault();
+      remove(index);
+      return;
+    }
+    const steps: Partial<Record<string, AutomationPoint>> = {
+      ArrowLeft: { tick: (Math.ceil(tick / grid) - 1) * grid, value },
+      ArrowRight: { tick: (Math.floor(tick / grid) + 1) * grid, value },
+      ArrowUp: { tick, value: roundValue(value + 0.01) },
+      ArrowDown: { tick, value: roundValue(value - 0.01) },
+    };
+    const next = steps[event.key];
+    if (!next) return;
+    event.preventDefault();
+    commit(moveAutomationPoint(points, index, next, duration));
+  }
+
+  // One point outside each side keeps the line whole at the edges of the view.
+  const first = Math.max(0, nextAutomationPoint(shown, view.start) - 1);
+  const last = Math.min(shown.length, nextAutomationPoint(shown, view.end) + 1);
+  const visible = shown.slice(first, last);
+  const start = Math.min(width, shown.length ? shown[0].tick / ticksPerPixel : width);
+  let line = '';
+  for (const { tick, value } of visible)
+    line += `${line ? 'L' : 'M'}${tick / ticksPerPixel} ${1 - value}`;
+  if (visible.length && last === shown.length) line += `H${width}`;
+  // The drawing covers only the view, because a zoomed song is tens of thousands of pixels wide.
+  const left = Math.min(width, view.start / ticksPerPixel);
+  const drawn = Math.max(1, Math.min(width, view.end / ticksPerPixel) - left);
+  // Lines for sixteenth notes or beats, when they have room
+  const lines = [grid, ppq].find((ticks) => ticks / ticksPerPixel >= 12);
+  const describe = ({ tick, value }: AutomationPoint) =>
+    `${barPosition(tick, ppq)}, ${Math.round(value * 100)}%`;
+  const held = draft && shown[draft.index];
+
+  return (
+    <div
+      ref={lane}
+      className="automation-curve"
+      role="group"
+      aria-label={`${label} curve`}
+      data-bypassed={bypassed || undefined}
+      data-locked={locked || undefined}
+      style={
+        {
+          width,
+          '--edge': `${EDGE}px`,
+          '--grid-step': lines && `${lines / ticksPerPixel}px`,
+        } as CSSProperties
+      }
+      onClick={add}
+    >
+      <svg
+        viewBox={`${left} 0 ${drawn} 1`}
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        style={{ left, width: drawn }}
+      >
+        <path className="curve-base" d={`M0 ${1 - base}H${start}`} />
+        <path d={line} />
+      </svg>
+      {!locked &&
+        visible.map((point, offset) => {
+          const index = first + offset;
+          return (
+            <button
+              key={index}
+              type="button"
+              className="curve-point"
+              aria-label={`${label} point at ${describe(point)}`}
+              title="Drag to move. Double tap to remove."
+              style={
+                { left: point.tick / ticksPerPixel, '--level': 1 - point.value } as CSSProperties
+              }
+              onPointerDown={(event) => {
+                if (event.button !== 0 || drag.current) return;
+                event.currentTarget.setPointerCapture(event.pointerId);
+                drag.current = {
+                  index: closest(event, first, last),
+                  x: event.clientX,
+                  y: event.clientY,
+                  points,
+                  moved: false,
+                  next: points,
+                };
+                pressed.current = drag.current;
+              }}
+              onPointerMove={move}
+              onPointerUp={release}
+              onPointerCancel={cancel}
+              onLostPointerCapture={cancel}
+              onClick={tap}
+              onKeyDown={(event) => key(event, index)}
+            />
+          );
+        })}
+      {held && (
+        <output
+          className="curve-readout"
+          data-below={held.value > 0.75 || undefined}
+          style={{ left: held.tick / ticksPerPixel, '--level': 1 - held.value } as CSSProperties}
+        >
+          {describe(held)}
+        </output>
+      )}
+      {!points.length && !locked && <small>Tap to add a point</small>}
+    </div>
+  );
+}
