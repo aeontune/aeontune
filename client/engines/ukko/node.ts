@@ -1,0 +1,67 @@
+import workletUrl from './worklet.ts?worker&url';
+import type { UkkoMessage, UkkoOptions } from './worklet.js';
+import type { EngineNote, EngineValues, EngineVoice } from '../engine.js';
+
+const ready = new WeakSet<BaseAudioContext>();
+const loading = new WeakMap<BaseAudioContext, Promise<void>>();
+
+/** Load the processor once for a context. Rejects where the browser has no audio worklets. */
+export function loadUkko(context: BaseAudioContext) {
+  let load = loading.get(context);
+  if (!load) {
+    load = context.audioWorklet
+      ? context.audioWorklet.addModule(workletUrl).then(() => {
+          ready.add(context);
+        })
+      : Promise.reject(new Error('This browser cannot run audio worklets.'));
+    loading.set(context, load);
+    // A failed load may be tried again.
+    load.catch(() => loading.delete(context));
+  }
+  return load;
+}
+
+export class UkkoVoice implements EngineVoice {
+  readonly node: AudioWorkletNode;
+
+  /** Undefined until the context has loaded the processor */
+  static create(context: BaseAudioContext, values: EngineValues, bpm: number) {
+    return ready.has(context) ? new UkkoVoice(context, values, bpm) : undefined;
+  }
+
+  private constructor(context: BaseAudioContext, values: EngineValues, bpm: number) {
+    const processorOptions: UkkoOptions = { bpm, values: { ...values } };
+    this.node = new AudioWorkletNode(context, 'ukko', {
+      numberOfInputs: 0,
+      outputChannelCount: [2],
+      processorOptions,
+    });
+  }
+
+  private send(message: UkkoMessage) {
+    this.node.port.postMessage(message);
+  }
+  set(values: EngineValues) {
+    this.send({ type: 'set', values: { ...values } });
+  }
+  add({ start, end, pitch, velocity, slideFrom }: EngineNote) {
+    this.send({
+      type: 'notes',
+      notes: [{ start, end, pitch, velocity, ...(slideFrom !== undefined && { slideFrom }) }],
+    });
+  }
+  clear() {
+    this.send({ type: 'clear' });
+  }
+  silence() {
+    this.send({ type: 'silence' });
+  }
+  finish(ended?: () => void) {
+    if (ended) this.node.port.onmessage = () => ended();
+    this.send({ type: 'finish' });
+  }
+  stop() {
+    this.silence();
+    this.finish();
+  }
+}
