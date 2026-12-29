@@ -8,6 +8,8 @@ import type { ChannelEffect } from '../shared/channel-effects.js';
 import { defaultPreset } from './instruments.js';
 import { drumRows, trackKit, voices } from './drum-kit.js';
 import { channelLevel, playbackEvents, Transport } from './preview.js';
+import { engineValues, formatValue } from './engines/engine.js';
+import type { EngineNote, EngineVoice, InstrumentEngine } from './engines/engine.js';
 
 describe('compact drum kits', () => {
   it('shows the sounds of the drum machine first and keeps other notes', () => {
@@ -425,6 +427,91 @@ describe('Web Audio playback', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('plays a synth engine track as one voice and turns its controls', () => {
+    const { player, song, clock, starts, mix } = fixture();
+    const calls: unknown[][] = [];
+    const log =
+      (name: string) =>
+      (...values: unknown[]) =>
+        calls.push([name, ...values]);
+    const voice: EngineVoice = {
+      node: { connect: vi.fn(), disconnect: vi.fn() } as unknown as AudioNode,
+      set: log('set'),
+      add: log('add'),
+      clear: log('clear'),
+      silence: log('silence'),
+      finish: log('finish'),
+      stop: log('stop'),
+    };
+    const engine: InstrumentEngine = {
+      id: 'test-synth',
+      label: 'Test synth',
+      order: 0,
+      params: [
+        { id: 'cutoff', label: 'Cutoff', group: 'Filter', min: 0, max: 1, initial: 0.5 },
+        {
+          id: 'mono',
+          label: 'Mono',
+          group: 'Voice',
+          min: 0,
+          max: 1,
+          initial: 0,
+          options: ['Off', 'On'],
+        },
+      ],
+      programs: [{ id: 'init', name: 'Init', category: 'Lead', values: { cutoff: 0.8 } }],
+      load: () => Promise.resolve(),
+      create: (_context, values, bpm) => (calls.push(['create', values, bpm]), voice),
+      monophonic: (values) => values.mono === 1,
+    };
+    expect(engineValues(engine)).toEqual({ cutoff: 0.8, mono: 0 });
+    expect(engineValues(engine, { program: 'gone', values: { cutoff: 7, mono: 0.6 } })).toEqual({
+      cutoff: 1,
+      mono: 1,
+    });
+    expect(formatValue(engine.params[0], 0.25)).toBe('25%');
+    expect(formatValue(engine.params[1], 1)).toBe('On');
+
+    const q = song.ppq / 4;
+    const tracks = [
+      {
+        id: 'lead',
+        name: 'Lead',
+        channel: 0,
+        notes: [
+          { pitch: 60, tick: 0, duration: q * 2, velocity: 127 },
+          { pitch: 64, tick: q, duration: q, velocity: 64 },
+        ],
+      },
+    ];
+    const values = engineValues(engine);
+    const sound = { ...channel, kit: undefined, engine: { engine, values } };
+    player.start();
+    player.update({ ...mix, channels: [sound] }, { ...song, tracks });
+    clock.currentTime = 3.1;
+    vi.advanceTimersByTime(30);
+    expect(calls[0]).toEqual(['create', values, song.bpm]);
+    expect(voice.node.connect).toHaveBeenCalledTimes(1);
+    const notes = calls.filter(([name]) => name === 'add').map(([, note]) => note as EngineNote);
+    expect(notes).toMatchObject([
+      { start: 3.05, pitch: 60, velocity: 1 },
+      { pitch: 64, velocity: 64 / 127 },
+    ]);
+    // Polyphonic: the first note keeps its length under the second.
+    expect(notes[0].end).toBeGreaterThan(notes[1].start);
+    expect(starts).toHaveLength(1); // the drum hit from before the change
+
+    // A turned control reaches the voice. Mono queues the coming note again, as a glide.
+    calls.length = 0;
+    const mono = { ...values, mono: 1 };
+    player.update({ ...mix, channels: [{ ...sound, engine: { engine, values: mono } }] });
+    expect(calls.map(([name]) => name)).toEqual(['set', 'clear', 'add']);
+    expect(calls[0][1]).toBe(mono);
+    expect(calls[2][1]).toMatchObject({ pitch: 64, slideFrom: 60 });
+    player.stop();
+    expect(calls.at(-1)).toEqual(['stop']);
   });
 
   it('fades held voices on sound changes and starts arps on the next grid step', () => {

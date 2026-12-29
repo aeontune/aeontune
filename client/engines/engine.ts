@@ -1,0 +1,110 @@
+import type { Arpeggio } from '../../shared/articulation.js';
+import type { InstrumentPatch } from '../../shared/instrument-patch.js';
+
+/**
+ * The contract between the studio and a synth engine. An engine lives in a folder of its own,
+ * `client/engines/<id>/`, and its `engine.ts` exports an InstrumentEngine as the default. The
+ * registry finds it there, so adding an engine changes no shared file.
+ */
+
+/** One control of an engine. The instrument rack draws its panel from these. */
+export interface EngineParam {
+  readonly id: string;
+  readonly label: string;
+  /** Controls with the same group share a section of the panel, in the order they are listed */
+  readonly group: string;
+  readonly min: number;
+  readonly max: number;
+  readonly initial: number;
+  /** Positions of a switch, from min in steps of 1. A control without them is a knob. */
+  readonly options?: readonly string[];
+  /** The value as the panel shows it, such as "1.2 kHz". Percent of the range without it. */
+  readonly format?: (value: number) => string;
+}
+
+/** A named sound: values for some or all controls. The others take their initial value. */
+export interface EngineProgram {
+  readonly id: string;
+  readonly name: string;
+  /** Programs with the same category are listed together, such as "Arp", "Bass" or "Riser" */
+  readonly category: string;
+  readonly values: Readonly<Record<string, number>>;
+}
+
+/** A value for every control of the engine */
+export type EngineValues = Readonly<Record<string, number>>;
+
+/** A note on the audio clock, in seconds */
+export interface EngineNote {
+  readonly start: number;
+  readonly end: number;
+  readonly pitch: number;
+  /** From 0 to 1 */
+  readonly velocity: number;
+  /** The pitch that a legato note glides from */
+  readonly slideFrom?: number;
+}
+
+/**
+ * The sound of one track. It plays every note of the track, with as many voices as it needs,
+ * and renders on the audio thread. Notes arrive up to 1.5 seconds before they start.
+ */
+export interface EngineVoice {
+  /** Output, mono or stereo. The channel filter, inserts, fader and pan follow it. */
+  readonly node: AudioNode;
+  /** Turn the controls while notes sound, without clicks. */
+  set(values: EngineValues): void;
+  add(note: EngineNote): void;
+  /** Forget the notes that have not started. Sounding notes run to their end. */
+  clear(): void;
+  /** Cut all sound within a few milliseconds and forget every note. */
+  silence(): void;
+  /** Let the notes and their tails end, then free the processor and call back. */
+  finish(ended?: () => void): void;
+  /** Silence and free the processor. */
+  stop(): void;
+}
+
+export interface InstrumentEngine {
+  /** The preset ID of the tracks that use the engine. Lowercase letters, digits and hyphens. */
+  readonly id: string;
+  /** The name in the sound menu and on the panel */
+  readonly label: string;
+  /** Engines are listed from low to high. */
+  readonly order: number;
+  readonly params: readonly EngineParam[];
+  /** The first program is the sound of a new track. */
+  readonly programs: readonly EngineProgram[];
+  /** Load the audio worklet once for a context. Rejects where the browser cannot run it. */
+  load(context: BaseAudioContext): Promise<void>;
+  /** Undefined until the context has loaded the engine. `bpm` is fixed while the voice lives. */
+  create(context: BaseAudioContext, values: EngineValues, bpm: number): EngineVoice | undefined;
+  /** The arpeggiator of these values, for engines that have one that is switched on */
+  arpeggio?(values: EngineValues): Arpeggio | undefined;
+  /** True when overlapping notes end the note before them and glide, as on a mono synth */
+  monophonic?(values: EngineValues): boolean;
+}
+
+/** A value for every control: the initial values, then the program, then the turned controls. */
+export function engineValues(engine: InstrumentEngine, patch?: InstrumentPatch): EngineValues {
+  const program = engine.programs.find(({ id }) => id === patch?.program) ?? engine.programs.at(0);
+  return Object.fromEntries(
+    engine.params.map(({ id, min, max, initial, options }) => {
+      const value = patch?.values[id] ?? program?.values[id] ?? initial;
+      const limited = Math.min(max, Math.max(min, Number.isFinite(value) ? value : initial));
+      return [id, options ? Math.round(limited) : limited];
+    }),
+  );
+}
+
+/** The program of a patch, or the first one where the patch names none of this engine */
+export function engineProgram(engine: InstrumentEngine, patch?: InstrumentPatch) {
+  return engine.programs.find(({ id }) => id === patch?.program) ?? engine.programs[0];
+}
+
+/** How the panel shows a value */
+export function formatValue(param: EngineParam, value: number) {
+  if (param.options) return param.options[Math.round(value - param.min)] ?? String(value);
+  if (param.format) return param.format(value);
+  return `${Math.round(((value - param.min) / (param.max - param.min)) * 100)}%`;
+}

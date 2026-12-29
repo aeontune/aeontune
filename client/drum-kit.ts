@@ -1,6 +1,10 @@
 import type { ProjectTrack } from '../shared/project.js';
 
-export type Kit = 'TR-808' | 'TR-909';
+/** The drum machines, in the order of the sound menu. A drum track stores one in lower case. */
+export const KITS = ['TR-808', 'TR-909'] as const;
+export type Kit = (typeof KITS)[number];
+export const kitId = (kit: Kit) => kit.toLowerCase();
+export const isKitId = (presetId: string | null) => KITS.some((kit) => kitId(kit) === presetId);
 export type Samples = ReadonlyMap<number, { buffer: AudioBuffer; level: number }>;
 
 interface Voice {
@@ -82,7 +86,7 @@ export const drumSound = (pitch: number) =>
 
 /** The drum machine of a drum track. Tracks from before each had its own use the TR-808. */
 export const trackKit = ({ presetId }: Pick<ProjectTrack, 'presetId'>): Kit =>
-  presetId === 'tr-909' ? 'TR-909' : 'TR-808';
+  KITS.find((kit) => kitId(kit) === presetId) ?? 'TR-808';
 
 /** A row for each sound of the kit, and below them the other pitches that the notes use */
 export function drumRows(kit: Kit, notes: readonly { pitch: number }[]) {

@@ -1,4 +1,5 @@
-import { trackKit } from './drum-kit.js';
+import { isKitId, kitId, KITS, trackKit } from './drum-kit.js';
+import { engineOf, engines } from './engines/registry.js';
 import { useEffect, useRef } from 'react';
 import type { FormEvent } from 'react';
 import type { Project, ProjectTrack, TrackEditor, Workflow } from '../shared/project.js';
@@ -101,6 +102,24 @@ export function TrackName({ track, edit }: { track: ProjectTrack; edit: EditProj
   );
 }
 
+/** The synth engines, then the simple sounds */
+function MelodicSounds() {
+  return (
+    <>
+      {engines.map(({ id, label }) => (
+        <option key={id} value={id}>
+          {label}
+        </option>
+      ))}
+      {Object.entries(presets).map(([id, sound]) => (
+        <option key={id} value={id}>
+          {sound.label}
+        </option>
+      ))}
+    </>
+  );
+}
+
 export function TrackSound({ track, edit }: { track: ProjectTrack; edit: EditProject }) {
   return (
     <select
@@ -108,8 +127,8 @@ export function TrackSound({ track, edit }: { track: ProjectTrack; edit: EditPro
       disabled={track.locked}
       value={
         track.channel === 9
-          ? trackKit(track).toLowerCase()
-          : defaultPreset(track.role, track.presetId)
+          ? kitId(trackKit(track))
+          : (engineOf(track.presetId)?.id ?? defaultPreset(track.role, track.presetId))
       }
       onChange={(event) =>
         edit({
@@ -120,16 +139,13 @@ export function TrackSound({ track, edit }: { track: ProjectTrack; edit: EditPro
       }
     >
       {track.channel === 9 ? (
-        <>
-          <option value="tr-808">TR-808</option>
-          <option value="tr-909">TR-909</option>
-        </>
-      ) : (
-        Object.entries(presets).map(([id, sound]) => (
-          <option key={id} value={id}>
-            {sound.label}
+        KITS.map((kit) => (
+          <option key={kit} value={kitId(kit)}>
+            {kit}
           </option>
         ))
+      ) : (
+        <MelodicSounds />
       )}
     </select>
   );
@@ -174,7 +190,7 @@ export function AddTrack({
     const form = event.currentTarget;
     const data = new FormData(form);
     const sound = String(data.get('sound'));
-    const channel = sound.startsWith('tr-')
+    const channel = isKitId(sound)
       ? 9
       : (Array.from({ length: 16 }, (_, index) => index).find(
           (index) => index !== 9 && !project.tracks.some((track) => track.channel === index),
@@ -183,7 +199,9 @@ export function AddTrack({
       id: editorId('track'),
       name:
         String(data.get('name')).trim() ||
-        (channel === 9 ? 'Drums' : presets[sound as keyof typeof presets].label),
+        (channel === 9
+          ? 'Drums'
+          : (engineOf(sound)?.label ?? presets[sound as keyof typeof presets].label)),
       kind: 'midi',
       channel,
       role: channel === 9 ? 'drums' : 'instrument',
@@ -210,13 +228,12 @@ export function AddTrack({
           <label>
             Instrument
             <select name="sound">
-              <option value="tr-808">TR-808 drums</option>
-              <option value="tr-909">TR-909 drums</option>
-              {Object.entries(presets).map(([id, sound]) => (
-                <option key={id} value={id}>
-                  {sound.label}
+              {KITS.map((kit) => (
+                <option key={kit} value={kitId(kit)}>
+                  {kit} drums
                 </option>
               ))}
+              <MelodicSounds />
             </select>
           </label>
           <label>

@@ -3,6 +3,8 @@ import { EFFECT_SETTINGS, EFFECT_TYPES, MAX_CHANNEL_EFFECTS } from './channel-ef
 import type { ChannelEffect } from './channel-effects.js';
 import { TB303_WAVES } from './tb303-settings.js';
 import type { Tb303Settings } from './tb303-settings.js';
+import { MAX_PATCH_VALUES } from './instrument-patch.js';
+import type { InstrumentPatch } from './instrument-patch.js';
 
 export const PROJECT_SCHEMA_VERSION = 1;
 const MAX_TICK = 0x0fffffff;
@@ -95,6 +97,8 @@ export interface ProjectTrack {
   readonly effects?: readonly ChannelEffect[];
   /** Knobs of the TB-303 sound */
   readonly tb303?: Tb303Settings;
+  /** Program and controls of a synth engine, for tracks whose sound is one */
+  readonly patch?: InstrumentPatch;
   /** Tracks without it get a color from their place in the project. */
   readonly color?: number;
   readonly presetId: string | null;
@@ -271,6 +275,18 @@ function validateTb303(value: unknown): Tb303Settings {
   };
 }
 
+function validatePatch(value: unknown): InstrumentPatch {
+  const patch = record(value, 'instrument patch');
+  const values = Object.entries(record(patch.values, 'instrument controls'));
+  if (values.length > MAX_PATCH_VALUES) invalid('instrument controls');
+  return {
+    program: id(patch.program),
+    values: Object.fromEntries(
+      values.map(([name, value]) => [id(name), number(value, -1e6, 1e6, 'instrument control')]),
+    ),
+  };
+}
+
 /** Validate an untrusted snapshot and return only the fields supported by this schema. */
 export function validateProject(value: unknown): Project {
   const input = record(value, 'snapshot');
@@ -337,6 +353,7 @@ export function validateProject(value: unknown): Project {
       ...(Object.keys(automation).length ? { automation } : {}),
       ...(effects.length ? { effects } : {}),
       ...(track.tb303 === undefined ? {} : { tb303: validateTb303(track.tb303) }),
+      ...(track.patch === undefined ? {} : { patch: validatePatch(track.patch) }),
       ...(track.drumLevels === undefined
         ? {}
         : { drumLevels: validateDrumLevels(track.drumLevels) }),

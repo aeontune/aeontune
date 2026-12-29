@@ -11,6 +11,7 @@ import type { Instrument } from './instruments.js';
 import { filterFrequency, MAX_RESONANCE_DB } from './filter-values.js';
 import { ChannelEffects } from './channel-effects.js';
 import { Tb303Voice } from './tb303-node.js';
+import type { EngineVoice } from './engines/engine.js';
 import { DEFAULT_TB303 } from '../shared/tb303-settings.js';
 
 /** A TB-303 step is accented or not. The Accent switch of a note compiles to at least 115. */
@@ -45,20 +46,34 @@ type ChannelBus = {
   filter?: FilterBus;
   /** Plays every note of a TB-303 track as one voice */
   synth?: { voice: Tb303Voice; lanes: Lanes };
+  /** Plays every note of a track whose sound is a synth engine */
+  engine?: { id: string; voice: EngineVoice };
   effects: ChannelEffects;
   meter?: AnalyserNode;
 };
+
+/** What turns the notes of an engine track into the notes that sound */
+function articulation(channel: Channel | undefined) {
+  const { engine, values } = channel?.engine ?? {};
+  if (!engine) return '';
+  return JSON.stringify([engine.arpeggio?.(values!), engine.monophonic?.(values!)]);
+}
 
 export function playbackEvents(song: CompiledArrangement, range: Range, channels?: Channel[]) {
   const events: Event[] = [];
   song.tracks.forEach(({ notes, channel }, track) => {
     const sound = channel === 9 ? undefined : channels?.[track];
-    const played =
-      sound?.preset === 'arp'
-        ? arpeggiate(notes, song.ppq, range, sound.arp ?? defaultArpeggio)
-        : sound?.preset === 'acid'
-          ? monophonic(notes, range.end)
-          : notes;
+    const { engine, values } = sound?.engine ?? {};
+    const arpeggio = engine
+      ? engine.arpeggio?.(values!)
+      : sound?.preset === 'arp'
+        ? (sound.arp ?? defaultArpeggio)
+        : undefined;
+    const played = arpeggio
+      ? arpeggiate(notes, song.ppq, range, arpeggio)
+      : (engine ? engine.monophonic?.(values!) : sound?.preset === 'acid')
+        ? monophonic(notes, range.end)
+        : notes;
     for (const note of played) {
       if (note.tick >= range.end) break;
       if (note.tick < range.start && (channel === 9 || note.tick + note.duration <= range.start))
@@ -138,6 +153,8 @@ export class Transport {
         return (
           ch.preset !== old?.preset ||
           ch.arp !== old.arp ||
+          ch.engine?.engine !== old.engine?.engine ||
+          articulation(ch) !== articulation(old) ||
           ch.kit !== old.kit ||
           ch.automation?.velocity !== old.automation?.velocity ||
           ((!ch.filter || !old.filter) &&
@@ -162,6 +179,7 @@ export class Transport {
     }
     for (const bus of this.buses.splice(song.tracks.length)) {
       bus.synth?.voice.stop();
+      bus.engine?.voice.stop();
       bus.effects.dispose();
       bus.pan.disconnect();
     }
@@ -213,7 +231,23 @@ export class Transport {
   private updateSynth(bus: ChannelBus, index: number, old: Channel | undefined, now: number) {
     const channel = this.mix.channels[index];
     const settings = channel.acid ?? DEFAULT_TB303;
-    if (channel.preset !== 'acid' || this.song.tracks[index].channel === 9) {
+    const drum = this.song.tracks[index].channel === 9;
+    const sound = drum ? undefined : channel.engine;
+    if (bus.engine && bus.engine.id !== sound?.engine.id) {
+      bus.engine.voice.stop();
+      bus.engine.voice.node.disconnect();
+      bus.engine = undefined;
+    }
+    if (sound && !bus.engine) {
+      const voice = sound.engine.create(this.context, sound.values, this.song.bpm);
+      if (voice) {
+        voice.node.connect(bus.input);
+        bus.engine = { id: sound.engine.id, voice };
+      }
+    } else if (sound && bus.engine && sound.values !== old?.engine?.values) {
+      bus.engine.voice.set(sound.values);
+    }
+    if (sound || channel.preset !== 'acid' || drum) {
       bus.synth?.voice.stop();
       bus.synth = undefined;
     } else if (!bus.synth) {
@@ -260,7 +294,10 @@ export class Transport {
       }
     }
     this.sources.clear();
-    for (const { synth } of this.buses) synth?.voice.silence();
+    for (const { synth, engine } of this.buses) {
+      synth?.voice.silence();
+      engine?.voice.silence();
+    }
     this.resetFilters(now);
     this.buses.forEach((bus, index) => bus.effects.reset(this.mix.channels[index].effects ?? []));
     this.pump();
@@ -294,7 +331,8 @@ export class Transport {
     const switched = this.mix.channels.map(
       (channel, index) =>
         previous[index] &&
-        previous[index].preset !== channel.preset &&
+        (previous[index].preset !== channel.preset ||
+          previous[index].engine?.engine !== channel.engine?.engine) &&
         this.song.tracks[index].channel !== 9,
     );
     this.from = this.context.currentTime;
@@ -311,7 +349,10 @@ export class Transport {
         this.hat = source;
       }
     }
-    for (const { synth } of this.buses) synth?.voice.clear();
+    for (const { synth, engine } of this.buses) {
+      synth?.voice.clear();
+      engine?.voice.clear();
+    }
     // A cancelled future hat may have scheduled an early stop on the current one.
     if (this.hat) {
       const current = this.sources.get(this.hat);
@@ -343,7 +384,24 @@ export class Transport {
     const { preset, automation } = channel;
     const samples = (channel.kit && this.mix.kits.get(channel.kit)) ?? NO_SAMPLES;
     const remaining = (this.range.end - tick) * this.secondsPerTick;
-    const { synth } = this.buses[track];
+    const { synth, engine } = this.buses[track];
+    if (engine) {
+      engine.voice.add({
+        start: when,
+        end: when + Math.min(remaining, (note.tick + note.duration - tick) * this.secondsPerTick),
+        pitch: note.pitch,
+        velocity:
+          Math.max(
+            1,
+            Math.min(
+              127,
+              note.velocity * 2 * automationValue(automation?.velocity ?? [], tick, 0.5),
+            ),
+          ) / 127,
+        ...(tick === note.tick && note.slideFrom !== undefined && { slideFrom: note.slideFrom }),
+      });
+      return;
+    }
     if (synth) {
       // The TB-303 has no velocity, only accents. A recorded velocity lane still scales the level.
       synth.voice.add({
@@ -614,6 +672,7 @@ export class Transport {
     this.limiter.disconnect();
     for (const bus of this.buses) {
       bus.synth?.voice.stop();
+      bus.engine?.voice.stop();
       bus.effects.dispose();
     }
     for (const source of this.sources.keys()) source.stop();

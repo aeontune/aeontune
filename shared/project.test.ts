@@ -133,6 +133,35 @@ describe('TB-303 settings', () => {
   });
 });
 
+describe('instrument patches', () => {
+  it('saves the program and controls of a track and drops them with its sound', () => {
+    const project = composeProject(DEFAULT_BRIEF, 'patch');
+    const trackId = project.tracks[1].id;
+    const change = { type: 'set-track-patch', expectedRevision: 0, trackId } as const;
+    const patch = { program: 'wide-pluck', values: { cutoff: 0.4, detune: 12 } };
+    const saved = applyProjectEdit(project, { ...change, patch });
+    expect(parseProjectJson(serializeProject(saved)).tracks[1].patch).toEqual(patch);
+    expect(saved.tracks[0]).toEqual(project.tracks[0]);
+    const other = applyProjectEdit(saved, {
+      type: 'set-track-sound',
+      expectedRevision: saved.revisionId,
+      trackId,
+      presetId: 'pad',
+    });
+    expect(other.tracks[1].patch).toBeUndefined();
+    for (const bad of [
+      { program: '', values: {} },
+      { program: 'a', values: { cutoff: NaN } },
+      { program: 'a', values: { 'bad key': 1 } },
+      {
+        program: 'a',
+        values: Object.fromEntries(Array.from({ length: 129 }, (_, i) => ['v' + i, 0])),
+      },
+    ])
+      expect(() => applyProjectEdit(project, { ...change, patch: bad })).toThrow('Invalid project');
+  });
+});
+
 describe('versioned projects', () => {
   it('round-trips the native JSON and preserves stable identities', () => {
     const project = projectFixture();

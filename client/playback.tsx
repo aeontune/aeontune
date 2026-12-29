@@ -13,12 +13,15 @@ import { automationValue, recordAutomation } from '../shared/automation.js';
 import type { LoopPlace } from '../shared/automation.js';
 import type { TrackMix } from '../shared/project-edits.js';
 import type { EditProject } from './editor-controls.js';
-import { decodeKit, drumSound, trackKit } from './drum-kit.js';
+import { decodeKit, drumSound, KITS, trackKit } from './drum-kit.js';
 import type { Kit, Samples } from './drum-kit.js';
 import { defaultArpeggio } from '../shared/articulation.js';
 import type { Arpeggio } from '../shared/articulation.js';
 import { defaultPreset, presets, synthVoice } from './instruments.js';
 import { loadTb303, Tb303Voice } from './tb303-node.js';
+import { engineProgram, engineValues } from './engines/engine.js';
+import { engineOf, engines } from './engines/registry.js';
+import type { InstrumentPatch } from '../shared/instrument-patch.js';
 import { DEFAULT_TB303 } from '../shared/tb303-settings.js';
 import type { Tb303Settings } from '../shared/tb303-settings.js';
 import { Transport } from './preview.js';
@@ -41,7 +44,9 @@ export interface PlaybackControls {
 
 function initialChannel(track: ProjectTrack): Channel {
   const { muted, solo, gain, pan, role, presetId } = track;
+  const engine = track.channel === 9 ? undefined : engineOf(presetId);
   return {
+    ...(engine && { engine: { engine, values: engineValues(engine, track.patch) } }),
     muted,
     solo,
     gain,
@@ -198,6 +203,7 @@ function Mixer({
   commit,
   commitMaster,
   commitTb303,
+  commitPatch,
   commitFilter,
   commitDrumLevels,
   commitEffects,
@@ -215,6 +221,7 @@ function Mixer({
   commit: (index: number, mix: Partial<TrackMix>) => void;
   commitMaster: (value: number) => void;
   commitTb303: (index: number, settings: Tb303Settings) => void;
+  commitPatch: (index: number, patch: InstrumentPatch) => void;
   commitFilter: (index: number, filter: TrackFilter) => void;
   commitDrumLevels: (index: number, levels: DrumLevels) => void;
   commitEffects: (index: number, effects: readonly ChannelEffect[]) => void;
@@ -314,26 +321,44 @@ function Mixer({
               >
                 Effects{track.effects?.length ? ` (${track.effects.length})` : ''}
               </button>
-              {track.channel !== 9 && (channel.preset === 'acid' || channel.preset === 'arp') && (
-                <details>
-                  <summary>Sound settings</summary>
-                  {channel.preset === 'acid' ? (
-                    <Tb303Controls
-                      track={track}
-                      lanes={lanes}
-                      settings={channel.acid ?? DEFAULT_TB303}
-                      change={(acid) => change(index, { acid })}
-                      commit={(acid) => commitTb303(index, acid)}
-                    />
-                  ) : (
-                    <ArpeggioControls
-                      channel={channel}
-                      locked={track.locked}
-                      change={(patch) => change(index, patch)}
-                    />
-                  )}
-                </details>
+              {channel.engine && (
+                <select
+                  aria-label={`Program of ${track.name}`}
+                  disabled={track.locked}
+                  value={engineProgram(channel.engine.engine, track.patch)?.id}
+                  onChange={(event) =>
+                    commitPatch(index, { program: event.target.value, values: {} })
+                  }
+                >
+                  {channel.engine.engine.programs.map(({ id, name, category }) => (
+                    <option key={id} value={id}>
+                      {category} · {name}
+                    </option>
+                  ))}
+                </select>
               )}
+              {!channel.engine &&
+                track.channel !== 9 &&
+                (channel.preset === 'acid' || channel.preset === 'arp') && (
+                  <details>
+                    <summary>Sound settings</summary>
+                    {channel.preset === 'acid' ? (
+                      <Tb303Controls
+                        track={track}
+                        lanes={lanes}
+                        settings={channel.acid ?? DEFAULT_TB303}
+                        change={(acid) => change(index, { acid })}
+                        commit={(acid) => commitTb303(index, acid)}
+                      />
+                    ) : (
+                      <ArpeggioControls
+                        channel={channel}
+                        locked={track.locked}
+                        change={(patch) => change(index, patch)}
+                      />
+                    )}
+                  </details>
+                )}
             </div>
           );
         })}
@@ -621,10 +646,12 @@ export function Playback({
       await clock.resume();
       if (request !== generation.current) return;
       await loadTb303(clock);
+      // An engine that cannot load leaves its tracks on the simple sound.
+      await Promise.all(engines.map((engine) => engine.load(clock).catch(() => undefined)));
       if (request !== generation.current) return;
       const loaded = new Map(banks);
       if (repeat || song.tracks.some((track) => track.channel === 9)) {
-        const needed = (['TR-808', 'TR-909'] as const).filter((kit) => !loaded.has(kit));
+        const needed = KITS.filter((kit) => !loaded.has(kit));
         await Promise.all(needed.map(async (kit) => loaded.set(kit, await decodeKit(kit, clock))));
       }
       if (request !== generation.current) return;
@@ -705,11 +732,25 @@ export function Playback({
         source.start();
         return;
       }
-      if (channel.preset === 'acid') await loadTb303(clock);
+      if (channel.engine) await channel.engine.engine.load(clock).catch(() => undefined);
+      else if (channel.preset === 'acid') await loadTb303(clock);
       if (request !== generation.current) return;
       const when = clock.currentTime;
+      const sound = channel.engine?.engine.create(clock, channel.engine.values, song.bpm);
+      if (sound) {
+        const level = clock.createGain();
+        level.gain.value = master * 0.6;
+        sound.node.connect(level).connect(clock.destination);
+        auditionSources.current.add(sound);
+        sound.add({ start: when, end: when + 0.28, pitch, velocity: 96 / 127 });
+        sound.finish(() => {
+          auditionSources.current.delete(sound);
+          level.disconnect();
+        });
+        return;
+      }
       const tb303 =
-        channel.preset === 'acid'
+        !channel.engine && channel.preset === 'acid'
           ? Tb303Voice.create(clock, channel.acid ?? DEFAULT_TB303)
           : undefined;
       if (tb303) {
@@ -750,7 +791,11 @@ export function Playback({
   }
 
   function change(index: number, patch: Partial<Channel>) {
-    if (tracks[index].locked && (patch.preset || patch.acid || patch.arp || patch.filter)) return;
+    if (
+      tracks[index].locked &&
+      (patch.preset || patch.acid || patch.arp || patch.filter || patch.engine)
+    )
+      return;
     const channel = { ...overrides.get(tracks[index].id), ...patch };
     setOverrides(new Map(overrides).set(tracks[index].id, channel));
   }
@@ -775,6 +820,12 @@ export function Playback({
     const track = tracks[index];
     edit({ type: 'set-track-tb303', trackId: track.id, tb303 });
     drop(track, ['acid']);
+  }
+
+  function commitPatch(index: number, patch: InstrumentPatch) {
+    const track = tracks[index];
+    edit({ type: 'set-track-patch', trackId: track.id, patch });
+    drop(track, ['engine']);
   }
 
   function commitFilter(index: number, filter: TrackFilter) {
@@ -1085,6 +1136,7 @@ export function Playback({
             commit={commit}
             commitMaster={commitMaster}
             commitTb303={commitTb303}
+            commitPatch={commitPatch}
             commitFilter={commitFilter}
             commitDrumLevels={commitDrumLevels}
             commitEffects={commitEffects}

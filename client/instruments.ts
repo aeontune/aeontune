@@ -2,6 +2,7 @@ import type { PlayedNote, Arpeggio } from '../shared/articulation.js';
 import type { Tb303Settings } from '../shared/tb303-settings.js';
 import { isHat } from './drum-kit.js';
 import type { Samples } from './drum-kit.js';
+import type { EngineValues, InstrumentEngine } from './engines/engine.js';
 
 export const presets = {
   sub: { label: 'Sub bass', wave: 'triangle', cutoff: 550, attack: 0.006, level: 0.29 },
@@ -17,6 +18,8 @@ export interface Instrument {
   preset: Preset;
   acid?: Tb303Settings;
   arp?: Arpeggio;
+  /** The synth engine that plays the track in place of the preset, with its controls */
+  engine?: { readonly engine: InstrumentEngine; readonly values: EngineValues };
 }
 
 export function defaultPreset(role: string, presetId: string | null): Preset {

@@ -10,6 +10,7 @@ import { replaceChords, replaceRange } from './range-edits.js';
 import type { BarRange, ChordFields, RangeNoteFields } from './range-edits.js';
 import type { ChannelEffect } from './channel-effects.js';
 import type { Tb303Settings } from './tb303-settings.js';
+import type { InstrumentPatch } from './instrument-patch.js';
 import type {
   TrackAutomation,
   Workflow,
@@ -69,6 +70,7 @@ export type ProjectChange =
   | { type: 'set-drum-levels'; trackId: string; levels: DrumLevels }
   | { type: 'set-track-effects'; trackId: string; effects: readonly ChannelEffect[] }
   | { type: 'set-track-tb303'; trackId: string; tb303: Tb303Settings }
+  | { type: 'set-track-patch'; trackId: string; patch: InstrumentPatch }
   | { type: 'set-track-mix'; trackId: string; mix: Partial<TrackMix> }
   | { type: 'set-track-workflow'; trackId: string; workflow: Workflow }
   | { type: 'set-track-color'; trackId: string; color: number }
@@ -433,11 +435,13 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
     case 'set-track-workflow':
     case 'set-track-color':
     case 'set-track-tb303':
+    case 'set-track-patch':
     case 'set-track-effects': {
       requireEditableTrack(source, edit.trackId);
       const patch =
         edit.type === 'set-track-sound'
-          ? { presetId: edit.presetId }
+          ? // A patch belongs to the sound that it was made on.
+            { presetId: edit.presetId, patch: undefined }
           : edit.type === 'set-track-automation'
             ? { automation: edit.automation, ...(edit.filter && { filter: edit.filter }) }
             : edit.type === 'set-track-filter'
@@ -450,7 +454,9 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
                     ? { color: edit.color }
                     : edit.type === 'set-track-tb303'
                       ? { tb303: edit.tb303 }
-                      : { effects: edit.effects };
+                      : edit.type === 'set-track-patch'
+                        ? { patch: edit.patch }
+                        : { effects: edit.effects };
       return validateProject({
         ...revised,
         tracks: source.tracks.map((track) =>
