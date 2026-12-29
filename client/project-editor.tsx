@@ -190,7 +190,13 @@ export function ProjectEditor({
               ai: {
                 title: 'AI edit',
                 content: (
-                  <AiPanel ai={ai} track={track} loopBars={loopBars} setLoopBars={setLoopBars} />
+                  <AiPanel
+                    ai={ai}
+                    audio={audio}
+                    track={track}
+                    loopBars={loopBars}
+                    setLoopBars={setLoopBars}
+                  />
                 ),
               },
             }),

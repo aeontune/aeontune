@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.73 – 2026-12-29
+
+### Added
+
+- Each version in **AI edit** has a play button that loops its bars with the other tracks. A button beside **Current** plays the bars as they are now. Switching while the loop plays keeps the place.
+
 ## 0.1.72 – 2026-12-29
 
 ### Added
