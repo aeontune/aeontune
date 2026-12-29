@@ -147,7 +147,10 @@ async function check(client, label = 'Test') {
          AND NOT has_table_privilege(access_table, 'DELETE')
       FROM (SELECT to_regclass('public.auth_user_access') AS access_table) AS access
       WHERE access_table IS NOT NULL
-    ), false) AS ready
+    ), false) AND NOT EXISTS (
+      SELECT 1 FROM (VALUES ('ai_limits'), ('ai_usage')) AS usage(table_name)
+      WHERE has_table_privilege(to_regclass('public.' || table_name), 'INSERT, UPDATE, DELETE, TRUNCATE')
+    ) AS ready
     FROM (VALUES
       ('auth_users', 'SELECT'), ('auth_users', 'INSERT'), ('auth_users', 'UPDATE'),
       ('auth_login_transactions', 'SELECT'), ('auth_login_transactions', 'INSERT'),

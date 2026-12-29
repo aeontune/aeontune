@@ -32,7 +32,19 @@ Blocking sign-in revokes all current sessions in the same transaction. Session r
 
 The production entry point leaves these routes unavailable until `AUTH_PRODUCTION_ENABLED=true` is set on the production Render service. Beta entitlement is distinct from provider availability. The compose endpoint continues to return HTTP 503 for all users.
 
-Every AI request must be authenticated and checked server-side for current beta entitlement, environment enablement, quotas and request validation before invoking a provider. Deny by default (401 unauthenticated, 403 authenticated without permission, 503 disabled, 429 quota exceeded). Client displays features based on server-reported capabilities; hiding a button does not enforce authorization. Recheck revoked permissions on subsequent requests. Use durable access grants and usage accounting (storage choice pending); per-user and global limits, concurrent request cap, request size, output token limit, timeouts, monthly cost limits and a server-side emergency off switch. Fail closed if policy or usage storage is unavailable. Separate provider projects, keys and budgets; never expose keys to browser. Do not rely on CORS, provider budget or client logic alone.
+Every AI request must be authenticated and checked server-side for current beta entitlement, environment enablement, quotas and request validation before invoking a provider. Deny by default (401 unauthenticated, 403 authenticated without permission, 503 disabled, 429 quota exceeded). Client displays features based on server-reported capabilities; hiding a button does not enforce authorization. Recheck revoked permissions on subsequent requests. Use durable access grants and usage accounting (see below); per-user and global limits, concurrent request cap, request size, output token limit, timeouts, monthly cost limits and a server-side emergency off switch. Fail closed if policy or usage storage is unavailable. Separate provider projects, keys and budgets; never expose keys to browser. Do not rely on CORS, provider budget or client logic alone.
+
+Usage accounting and limits are in PostgreSQL ([ADR 0005](adr/0005-ai-usage-limits.md)). `claim_ai_usage` checks the emergency switch, the current grant and block state, the user's requests in a UTC day and in a minute, the running requests and the monthly budget, and reserves the highest possible cost, all in one step. `settle_ai_usage` records the real cost. Every version of an edit is a request of its own. The runtime role can only call the functions. It cannot read or change the limits or the usage. An error from the store must refuse the request. No route uses the store yet, and the switch is off after the migration. Turning it on does not enable any AI route.
+
+| Limit | Value chosen by the owner or proposed |
+| --- | --- |
+| Requests of a user in a UTC day | 60 (owner, 2026-12-29) |
+| Cost of all requests in a UTC month | 20 USD (owner, 2026-12-29) |
+| Requests of a user in a minute | 12 (proposed) |
+| Running requests of a user, and of all users | 6 and 12 (proposed) |
+| Highest cost of one request | 0.20 USD (proposed) |
+
+An active administrator can stop AI with `stop_ai`. Only the database owner can turn it on again or change a limit, so a stolen administrator session cannot raise the budget.
 
 ## Frontend and data
 

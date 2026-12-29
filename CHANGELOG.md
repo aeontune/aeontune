@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.70 – 2026-12-29
+
+### Added
+
+- Limits for AI requests in the database: requests of each user in a day and in a minute, running requests, the cost of one request, a monthly budget and an emergency stop. Nothing uses them yet, and AI stays disabled.
+
 ## 0.1.69 – 2026-12-29
 
 ### Added
