@@ -1027,10 +1027,55 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
 .ai-fields .ai-prompt {
   flex: 1 1 240px;
 }
+.ai-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 13px;
+}
+.ai-scope legend {
+  padding: 0 0 4px;
+}
+.ai-scope label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+}
+.ai-scope input {
+  width: 18px;
+  min-height: 0;
+  height: 18px;
+  margin: 0;
+}
+.ai-chords {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 12px;
+  margin: 0;
+  font-size: 13px;
+}
+.ai-chords dd {
+  margin: 0;
+  font-weight: 600;
+}
+.ai-changes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .ai-changes svg {
+  margin-top: 4px;
   display: block;
   width: 100%;
-  height: 110px;
+  height: 72px;
   border: 1px solid var(--line);
   background: var(--field);
 }
@@ -1046,7 +1091,6 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
 .ai-legend {
   display: flex;
   gap: 14px;
-  padding-top: 6px;
 }
 .ai-legend span::before {
   content: '';

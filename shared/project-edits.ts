@@ -6,8 +6,8 @@ import {
   resizePattern,
 } from './pattern-workflow.js';
 import { validateProject } from './project.js';
-import { replaceRange } from './range-edits.js';
-import type { RangeNoteFields, TrackRange } from './range-edits.js';
+import { replaceChords, replaceRange } from './range-edits.js';
+import type { BarRange, ChordFields, RangeNoteFields } from './range-edits.js';
 import type { ChannelEffect } from './channel-effects.js';
 import type { Tb303Settings } from './tb303-settings.js';
 import type {
@@ -90,7 +90,12 @@ export type ProjectChange =
       pattern?: Pattern;
     }
   | { type: 'repeat-pattern'; clipId: string; repeats: number }
-  | ({ type: 'replace-range'; notes: readonly RangeNoteFields[] } & TrackRange)
+  /** New generated notes, and chords if given, for the same bars of one or more tracks */
+  | ({
+      type: 'replace-range';
+      tracks: readonly { readonly trackId: string; readonly notes: readonly RangeNoteFields[] }[];
+      chords?: readonly ChordFields[];
+    } & BarRange)
   | { type: 'set-master-gain'; gain: number }
   | { type: 'add-clip'; clip: Clip; pattern?: Pattern }
   | { type: 'update-clip'; clipId: string; placement: ClipPlacement }
@@ -548,10 +553,21 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
         clip: idAllocator(`clip-${revisionId}`, used),
         note: idAllocator(`note-${revisionId}`, used),
       };
-      return validateProject({
-        ...revised,
-        ...replaceRange(source, edit, edit.notes, (kind) => ids[kind]()),
-      });
+      const { startTick, durationTicks, tracks, chords } = edit;
+      if (new Set(tracks.map(({ trackId }) => trackId)).size !== tracks.length)
+        throw new Error('A track can be replaced only once');
+      if (!tracks.length && !chords) throw new Error('Invalid project edit');
+      let next = source;
+      for (const { trackId, notes } of tracks) {
+        const range = { trackId, startTick, durationTicks };
+        next = { ...next, ...replaceRange(next, range, notes, (kind) => ids[kind]()) };
+      }
+      if (chords)
+        next = {
+          ...next,
+          ...replaceChords(next, edit, chords, idAllocator(`chord-${revisionId}`, used)),
+        };
+      return validateProject({ ...next, revisionId });
     }
     case 'set-master-gain':
       return validateProject({ ...revised, masterGain: edit.gain });

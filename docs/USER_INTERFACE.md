@@ -22,7 +22,7 @@ The lane shows the automation as a curve. Tap an empty place to add a point, dra
 
 ## AI edit
 
-Shown only in local development, where a test generator stands in for AI. Choose a track by its name, set the loop or choose a section of up to 16 bars, describe the change and choose **Propose**. The studio then shows and plays the proposal. **Current** and **Proposal** switch between the two, also during playback. The picture marks new, replaced and kept notes. **Accept** adds the proposal as one Undo step, **Reject** drops it and **Another version** asks again. The project cannot be edited while the proposal is shown. An edit made in the **Current** view drops the proposal.
+Shown only in local development, where a test generator stands in for AI. Choose what can change: the track of the note editor, any other tracks and the chord progression. Set the loop or choose a section of up to 16 bars, describe the change and choose **Propose**. The studio then shows and plays the proposal. **Current** and **Proposal** switch between the two, also during playback. A picture of each changed track marks new, replaced and kept notes, and new chords are listed below the old ones. The panel warns about tracks that keep old notes under new chords. **Accept** adds the proposal as one Undo step, **Reject** drops it and **Another version** asks again. The project cannot be edited while the proposal is shown. An edit made in the **Current** view drops the proposal.
 
 ## Visual direction
 

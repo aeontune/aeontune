@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.67 – 2026-12-29
+
+### Added
+
+- **AI edit** in local development can change several tracks at once, and the chord progression with them. The proposal shows the old and new chords and the changes of each track. Accepting is still one Undo step.
+- A request about one part, such as the bass, leaves the other chosen tracks as they are. The panel warns about tracks whose old notes may not fit new chords.
+
 ## 0.1.66 – 2026-12-29
 
 ### Added

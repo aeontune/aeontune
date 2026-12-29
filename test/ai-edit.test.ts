@@ -6,8 +6,9 @@ import {
   parseEditProposal,
   parseEditRequest,
   planEdit,
+  trackRole,
 } from '../shared/ai-edit.js';
-import type { EditProposal } from '../shared/ai-edit.js';
+import type { EditProposal, EditScope } from '../shared/ai-edit.js';
 import { composeProject, GENRES } from '../shared/music.js';
 import { applyProjectEdit } from '../shared/project-edits.js';
 import type { Project } from '../shared/project.js';
@@ -20,12 +21,13 @@ import { REFERENCE_BRIEFS } from './fixtures/reference-briefs.js';
 
 const BAR = 1920;
 const project = composeProject(REFERENCE_BRIEFS['progressive-house'], 'secret-project-id');
-const range = (trackId: string, bar = 8, bars = 4) => ({
-  trackId,
+const range = (trackIds: string | string[], bar = 8, bars = 4, chords = false): EditScope => ({
+  trackIds: [trackIds].flat(),
+  chords,
   startTick: bar * BAR,
   durationTicks: bars * BAR,
 });
-const ask = async (source: Project, target: ReturnType<typeof range>, prompt: string) => {
+const ask = async (source: Project, target: EditScope, prompt: string) => {
   const request = createEditRequest(source, target, prompt);
   const answer = await mockEditProvider(request, new AbortController().signal);
   return planEdit(source, target, parseEditProposal(answer, request));
@@ -34,37 +36,64 @@ const proposal = (notes: unknown[], extra = {}) => ({
   version: AI_EDIT_VERSION,
   revisionId: 0,
   summary: 'Test',
-  notes,
+  tracks: [{ notes }],
   ...extra,
 });
+const chord = { startTick: 0, durationTicks: BAR, root: 0, quality: 'major' };
 const valid = { startTick: 0, durationTicks: 120, pitch: 60, velocity: 90 };
 
 describe('AI edit contract', () => {
   it('sends only the musical context of the chosen bars', () => {
     const request = createEditRequest(project, range('bass'), ' Make it roll ');
-    expect(request).toMatchObject({ prompt: 'Make it roll', part: 'poly', bars: 4 });
+    expect(request).toMatchObject({
+      prompt: 'Make it roll',
+      bars: 4,
+      canChangeChords: false,
+      tracks: [{ part: 'poly', role: 'bass', kept: [] }],
+    });
     expect(request.chords).toHaveLength(4);
     expect(request.chords[0]).toMatchObject({ startTick: 0, durationTicks: BAR, root: 5 });
-    expect(request.replaced.length).toBeGreaterThan(0);
-    expect(request.kept).toEqual([]);
+    expect(request.tracks[0].replaced.length).toBeGreaterThan(0);
     const sent = JSON.stringify(request);
-    for (const text of ['secret-project-id', 'Afterglow', 'Bass', 'pattern-', 'note-'])
+    for (const text of ['secret-project-id', 'Afterglow', 'Bass', 'Lead', 'pattern-', 'note-'])
       expect(sent).not.toContain(text);
     expect(parseEditRequest(JSON.parse(sent))).toEqual(request);
   });
 
+  it('knows what a track does even in bars where it is silent', () => {
+    const roles = project.tracks.map(({ id }) => [id, trackRole(project, id)]);
+    expect(Object.fromEntries(roles)).toMatchObject({
+      kick: 'drums',
+      bass: 'bass',
+      chords: 'chords',
+      lead: 'lead',
+    });
+    expect(createEditRequest(project, range('lead', 0), 'Go').tracks[0]).toEqual({
+      part: 'poly',
+      role: 'lead',
+      kept: [],
+      replaced: [],
+    });
+  });
+
   it('refuses requests outside the limits', () => {
     const request = createEditRequest(project, range('bass'), 'Go');
+    const [track] = request.tracks;
     for (const change of [
-      { version: 2 },
+      { version: 1 },
       { prompt: ' ' },
       { prompt: 'a'.repeat(501) },
       { bars: 17 },
       { bars: 0 },
-      { part: 'vocals' },
+      { tracks: [] },
+      { tracks: Array(17).fill(track) },
+      { tracks: [{ ...track, part: 'vocals' }] },
+      { tracks: [{ ...track, role: 'vocals' }] },
+      { tracks: [{ ...track, kept: [[0, 1, 200, 90]] }] },
+      // The limit is for all tracks together.
+      { tracks: Array(3).fill({ ...track, replaced: Array(700).fill([0, 1, 60, 90]) }) },
+      { canChangeChords: 'yes' },
       { bpm: Number.NaN },
-      { kept: [[0, 1, 200, 90]] },
-      { replaced: Array(1025).fill([0, 1, 60, 90]) },
       { chords: [{ startTick: 0, durationTicks: 99999, root: 0, quality: 'major' }] },
     ])
       expect(() => parseEditRequest({ ...request, ...change })).toThrow();
@@ -75,11 +104,32 @@ describe('AI edit contract', () => {
     expect(() => createEditRequest(locked, range('bass'), 'Go')).toThrow('locked');
   });
 
+  it('accepts only known chords that do not overlap, and only when the user allows it', () => {
+    const request = createEditRequest(project, range([], 8, 4, true), 'Go');
+    const check = (chords: unknown) =>
+      parseEditProposal(proposal([], { tracks: [], chords }), request).chords;
+    const next = { ...chord, startTick: BAR };
+    expect(check([next, chord])).toEqual([chord, next]);
+    for (const bad of [
+      null,
+      [chord, chord],
+      [{ ...chord, quality: 'loud' }],
+      [{ ...chord, root: 12 }],
+      [{ ...chord, durationTicks: 5 * BAR }],
+    ])
+      expect(() => check(bad)).toThrow();
+  });
+
+  it('refuses a proposal that changes nothing', () => {
+    const nothing = proposal([], { tracks: [null] }) as EditProposal;
+    expect(() => planEdit(project, range('bass'), nothing)).toThrow('changes nothing');
+  });
+
   it('refuses a whole proposal for one bad value and drops unknown fields', () => {
     const request = createEditRequest(project, range('bass'), 'Go');
     for (const bad of [
       null,
-      proposal([valid], { version: 2 }),
+      proposal([valid], { version: 1 }),
       proposal([valid], { revisionId: 1 }),
       proposal([valid], { summary: '' }),
       proposal([valid, { ...valid, pitch: 128 }]),
@@ -87,7 +137,10 @@ describe('AI edit contract', () => {
       proposal([{ ...valid, startTick: 4 * BAR }]),
       proposal([{ ...valid, durationTicks: 4 * BAR + 1 }]),
       proposal([{ ...valid, slide: 'yes' }]),
-      proposal(Array(1025).fill(valid)),
+      proposal(Array(2049).fill(valid)),
+      proposal([], { tracks: [] }),
+      proposal([], { tracks: [null, null] }),
+      proposal([valid], { chords: [chord] }),
     ])
       expect(() => parseEditProposal(bad, request)).toThrow();
     const checked = parseEditProposal(
@@ -112,7 +165,7 @@ describe('AI edit contract', () => {
       ),
     };
     const target = range('lead');
-    const kept = createEditRequest(own, target, 'Go').kept;
+    const kept = createEditRequest(own, target, 'Go').tracks[0].kept;
     expect(kept).toHaveLength(1);
     const [[startTick, durationTicks, pitch]] = kept;
     const plan = planEdit(
@@ -124,9 +177,11 @@ describe('AI edit contract', () => {
         { ...valid, startTick: 500 },
       ]) as EditProposal,
     );
-    expect(plan).toMatchObject({ added: 1, kept: 1, skipped: 2, removed: 31 });
+    expect(plan).toMatchObject({
+      tracks: [{ trackId: 'lead', added: 1, kept: 1, skipped: 2, removed: 31 }],
+    });
     const after = applyProjectEdit(own, { ...plan.change, expectedRevision: 0 });
-    expect(createEditRequest(after, target, 'Go').kept).toEqual(kept);
+    expect(createEditRequest(after, target, 'Go').tracks[0].kept).toEqual(kept);
     expect(() => planEdit({ ...own, revisionId: 3 }, target, proposal([]) as EditProposal)).toThrow(
       'revision conflict',
     );
@@ -144,7 +199,7 @@ describe('mock provider', () => {
       for (const track of song.tracks) {
         for (const prompt of ['Something new', 'Sparse and lower', 'Busier and higher']) {
           const plan = await ask(song, range(track.id), prompt);
-          expect(plan.added).toBeGreaterThan(0);
+          expect(plan.tracks[0].added).toBeGreaterThan(0);
           expect(plan).toEqual(await ask(song, range(track.id), prompt));
           applyProjectEdit(song, { ...plan.change, expectedRevision: song.revisionId });
         }
@@ -157,7 +212,7 @@ describe('mock provider', () => {
       ['bass', 'chords', 'lead', 'hats'].map(async (track) => {
         const request = createEditRequest(project, range(track), 'Busier', variation);
         const answer = await mockEditProvider(request, new AbortController().signal);
-        return parseEditProposal(answer, request).notes;
+        return parseEditProposal(answer, request).tracks[0]!.notes;
       }),
     );
     const notes = (await Promise.all(answers)).map((item) => JSON.stringify(item));
@@ -175,10 +230,39 @@ describe('mock provider', () => {
     expect(after.patterns.length - song.patterns.length).toBe(2);
   });
 
+  it('changes only the tracks that the prompt names', async () => {
+    const all = project.tracks.map(({ id }) => id);
+    const changed = async (prompt: string, chords = false) =>
+      (await ask(project, range(all, 8, 8, chords), prompt)).tracks.map(({ trackId }) => trackId);
+    expect(await changed('A busier bass')).toEqual(['bass']);
+    expect(await changed('Something new')).toEqual(all);
+    const melodic = all.filter((id) => trackRole(project, id) !== 'drums');
+    expect(await changed('New chords', true)).toEqual(melodic);
+  });
+
+  it('writes a new progression in the key and lets the tracks follow it', async () => {
+    for (const brief of Object.values(REFERENCE_BRIEFS)) {
+      const song = composeProject(brief, 'song');
+      const all = song.tracks.map(({ id }) => id);
+      const scope = range(all, 8, 8, true);
+      const plan = await ask(song, scope, 'Something new');
+      const { chords } = plan.change;
+      expect(chords).toHaveLength(8);
+      expect(chords).not.toEqual(createEditRequest(song, scope, 'x').chords);
+      const after = applyProjectEdit(song, { ...plan.change, expectedRevision: 0 });
+      const bass = createEditRequest(after, range('bass', 8, 8), 'x');
+      expect(bass.chords).toEqual(chords);
+      for (const [startTick, , pitch] of bass.tracks[0].replaced) {
+        const { root } = bass.chords[Math.floor(startTick / BAR)];
+        expect([0, 6, 7]).toContain((((pitch - root) % 12) + 12) % 12);
+      }
+    }
+  });
+
   it('keeps the bass on chord tones from E1 up', async () => {
     const { change } = await ask(project, range('bass'), 'Rolling');
     const chords = createEditRequest(project, range('bass'), 'x').chords;
-    for (const note of change.notes) {
+    for (const note of change.tracks[0].notes) {
       expect(note.pitch).toBeGreaterThanOrEqual(28);
       const chord = chords.find(({ startTick }) => note.startTick < startTick + BAR)!;
       expect([0, 6, 7]).toContain((((note.pitch - chord.root) % 12) + 12) % 12);
@@ -232,7 +316,9 @@ describe('edit endpoint', () => {
     });
     const response = await post(url, JSON.stringify(request));
     expect(response.status).toBe(200);
-    expect(parseEditProposal(await response.json(), request).notes.length).toBeGreaterThan(0);
+    expect(
+      parseEditProposal(await response.json(), request).tracks[0]!.notes.length,
+    ).toBeGreaterThan(0);
     expect((await fetch(url + 'compose', { method: 'POST' })).status).toBe(503);
   });
 

@@ -10,7 +10,7 @@ import {
 import { patternBank } from './pattern-workflow.js';
 import { compileProject } from './project.js';
 import type { Clip, Pattern, Project, ProjectNote } from './project.js';
-import { rangeNotes } from './range-edits.js';
+import { rangeChords, rangeNotes } from './range-edits.js';
 
 const BAR = 1920;
 const note = (id: string, startTick: number, fields: Partial<ProjectNote> = {}): ProjectNote => ({
@@ -64,10 +64,14 @@ const replace = (
   applyProjectEdit(project, {
     type: 'replace-range',
     expectedRevision: project.revisionId,
-    trackId: 'lead',
     startTick: startBar * BAR,
     durationTicks: bars * BAR,
-    notes: notes.map((item) => ({ pitch: 72, velocity: 80, durationTicks: 120, ...item })),
+    tracks: [
+      {
+        trackId: 'lead',
+        notes: notes.map((item) => ({ pitch: 72, velocity: 80, durationTicks: 120, ...item })),
+      },
+    ],
   });
 
 const played = (project: Project, track = 0) =>
@@ -165,10 +169,9 @@ describe('replacing the generated notes of a range', () => {
     const after = applyProjectEdit(before, {
       type: 'replace-range',
       expectedRevision: 0,
-      trackId: 'bass',
       startTick: 9 * BAR,
       durationTicks: 4 * BAR,
-      notes: [],
+      tracks: [{ trackId: 'bass', notes: [] }],
     });
     for (const [index, track] of before.tracks.entries()) {
       if (track.id === 'bass')
@@ -180,10 +183,11 @@ describe('replacing the generated notes of a range', () => {
     const whole = applyProjectEdit(before, {
       type: 'replace-range',
       expectedRevision: 0,
-      trackId: 'bass',
       startTick: 8 * BAR,
       durationTicks: 8 * BAR,
-      notes: [{ startTick: 0, durationTicks: 120, pitch: 40, velocity: 90 }],
+      tracks: [
+        { trackId: 'bass', notes: [{ startTick: 0, durationTicks: 120, pitch: 40, velocity: 90 }] },
+      ],
     });
     const place = (project: Project) =>
       project.patterns.map(({ id }) => (id.startsWith('pattern-bass-section-2') ? 'new' : id));
@@ -209,10 +213,9 @@ describe('replacing the generated notes of a range', () => {
       applyProjectEdit(before, {
         type: 'replace-range',
         expectedRevision: 9,
-        trackId: 'lead',
         startTick: 0,
         durationTicks: BAR,
-        notes: [],
+        tracks: [{ trackId: 'lead', notes: [] }],
       }),
     ).toThrow('revision conflict');
     const held = song({
@@ -254,15 +257,69 @@ describe('replacing the generated notes of a range', () => {
     const history = commitProjectEdit(createProjectHistory(acid), {
       type: 'replace-range',
       expectedRevision: acid.revisionId,
-      trackId: track.id,
       startTick: 16 * BAR,
       durationTicks: 4 * BAR,
-      notes: [{ startTick: 0, durationTicks: 100, pitch: 40, velocity: 90 }],
+      tracks: [
+        {
+          trackId: track.id,
+          notes: [{ startTick: 0, durationTicks: 100, pitch: 40, velocity: 90 }],
+        },
+      ],
     });
     expect(outside(history.current, 16 * BAR, 20 * BAR, 1)).toEqual(
       outside(acid, 16 * BAR, 20 * BAR, 1),
     );
     const undone = undoProjectEdit(history, history.current.revisionId).current;
     expect({ ...undone, revisionId: acid.revisionId }).toEqual(createProjectHistory(acid).current);
+  });
+
+  it('changes several tracks and the chords as one edit or not at all', () => {
+    const before = composeProject(DEFAULT_BRIEF, 'song');
+    const bars = { startTick: 8 * BAR, durationTicks: 4 * BAR };
+    const notes = [{ startTick: 0, durationTicks: 120, pitch: 40, velocity: 90 }];
+    const chord = { startTick: 0, durationTicks: 2 * BAR, root: 9, quality: 'sus4' };
+    const same = rangeChords(before, bars)[3];
+    const change = {
+      type: 'replace-range',
+      expectedRevision: 0,
+      ...bars,
+      tracks: ['bass', 'lead'].map((trackId) => ({ trackId, notes })),
+      chords: [same, chord],
+    } as const;
+    const history = commitProjectEdit(createProjectHistory(before), change);
+    const after = history.current;
+    expect(after.revisionId).toBe(1);
+    for (const trackId of ['bass', 'lead'])
+      expect(rangeNotes(after, { trackId, ...bars })).toHaveLength(1);
+    expect(rangeChords(after, bars)).toEqual([chord, same]);
+    // The chord that did not change is still the same one, and so are those outside.
+    const old = before.harmony.filter(
+      ({ startTick }) => startTick < 8 * BAR || startTick >= 11 * BAR,
+    );
+    expect(after.harmony).toEqual(expect.arrayContaining([...old]));
+    expect(after.harmony).toHaveLength(old.length + 1);
+    const added = after.harmony.find(({ root, quality }) => root === 9 && quality === 'sus4')!;
+    expect(after.sections[1].chordIds).toEqual([added.id, ...before.sections[1].chordIds.slice(3)]);
+    expect(after.sections.filter((_, index) => index !== 1)).toEqual(
+      before.sections.filter((_, index) => index !== 1),
+    );
+    expect(undoProjectEdit(history, 1).current).toEqual({ ...before, revisionId: 2 });
+
+    const locked = {
+      ...before,
+      tracks: before.tracks.map((track) => ({ ...track, locked: track.id === 'lead' })),
+    };
+    expect(() => applyProjectEdit(locked, change)).toThrow('locked track');
+    expect(() =>
+      applyProjectEdit(before, { ...change, tracks: [change.tracks[0], change.tracks[0]] }),
+    ).toThrow('only once');
+    expect(() => applyProjectEdit(before, { ...change, chords: [chord, chord] })).toThrow('fit');
+    expect(() =>
+      applyProjectEdit(before, { ...change, chords: [{ ...chord, durationTicks: 5 * BAR }] }),
+    ).toThrow('fit');
+    expect(() => applyProjectEdit(before, { ...change, tracks: [], chords: undefined })).toThrow();
+    expect(() =>
+      applyProjectEdit(after, { ...change, expectedRevision: 1, startTick: 9 * BAR, tracks: [] }),
+    ).toThrow('chord crosses the edge');
   });
 });
