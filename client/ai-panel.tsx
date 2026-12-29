@@ -8,10 +8,10 @@ import {
 } from '../shared/ai-edit.js';
 import type { EditScope, PlannedEdit } from '../shared/ai-edit.js';
 import { isProtected, rangeChords, rangeNotes } from '../shared/range-edits.js';
-import type { ChordFields, RangeNote } from '../shared/range-edits.js';
+import type { RangeNote } from '../shared/range-edits.js';
 import type { Project, ProjectTrack } from '../shared/project.js';
 import { accountRequest } from './api.js';
-import { PITCH_NAMES } from './editor-controls.js';
+import { chordNames } from './editor-controls.js';
 
 /** A proposal that is not part of the project yet */
 export interface Proposal {
@@ -35,17 +35,6 @@ export interface AiEditing {
 }
 
 const count = (value: number, noun: string) => `${value} ${noun}${value === 1 ? '' : 's'}`;
-
-const CHORD_SIGNS: Record<string, string> = {
-  major: '',
-  minor: 'm',
-  diminished: 'dim',
-  augmented: 'aug',
-};
-const chordNames = (chords: readonly ChordFields[]) =>
-  chords
-    .map(({ root, quality }) => PITCH_NAMES[root] + (CHORD_SIGNS[quality] ?? quality))
-    .join(' ') || 'none';
 
 function NoteChanges({
   before,

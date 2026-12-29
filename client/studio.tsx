@@ -1,7 +1,10 @@
 import { download } from './download.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { composeProject, DEFAULT_BRIEF, GENRES } from '../shared/music.js';
-import type { Brief } from '../shared/music.js';
+import type { Brief, SongPlan } from '../shared/music.js';
+import { AI_SONG_VERSION, parseSongProposal } from '../shared/ai-song.js';
+import type { SongProposal, SongRequest } from '../shared/ai-song.js';
+import { MAX_PROMPT_LENGTH } from '../shared/ai-edit.js';
 import { composeRandomAcid, MAX_ACID_SEED } from '../shared/random-acid.js';
 import { exportMidi } from '../shared/midi.js';
 import { compileProject } from '../shared/project.js';
@@ -19,6 +22,7 @@ import type { AiEditing, Proposal } from './ai-panel.js';
 import { Icon } from './icons.js';
 import { ProjectCards } from './project-cards.js';
 import { ProjectEditor } from './project-editor.js';
+import { SongOutline } from './song-outline.js';
 import type { EditProject } from './editor-controls.js';
 import { editorId } from './editor-controls.js';
 import { Playback } from './playback.js';
@@ -36,7 +40,7 @@ const KEYS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
 const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 
-function newProject(brief: Brief) {
+function newProject(brief: Brief | SongPlan) {
   const project = composeProject(brief, editorId('project'));
   const [drums, ...instruments] = project.tracks.filter(
     (track, index) => track.channel !== 9 || index === 0,
@@ -89,7 +93,7 @@ export function Studio({
   onOpen: () => void;
   onUnsavedChange: (unsaved: boolean) => void;
 }) {
-  const [creation, setCreation] = useState<'blank' | 'local' | 'acid'>();
+  const [creation, setCreation] = useState<'blank' | 'local' | 'acid' | 'describe'>();
   const [brief, setBrief] = useState<Brief>(DEFAULT_BRIEF);
   const [acid, setAcid] = useState(() => ({ title: '', bpm: 120, seed: randomSeed() }));
   const [blankTitle, setBlankTitle] = useState('');
@@ -113,6 +117,14 @@ export function Studio({
     return createProjectLibrary(scope);
   }, [subject]);
   const [aiEdits, setAiEdits] = useState(false);
+  const [aiSongs, setAiSongs] = useState(false);
+  const [songPrompt, setSongPrompt] = useState('');
+  const [songAnswer, setSongAnswer] = useState<{ request: SongRequest; proposal: SongProposal }>();
+  const [askingSong, setAskingSong] = useState(false);
+  const songQuestion = useRef<AbortController>(undefined);
+  // A proposal belongs to its prompt.
+  const songProposal =
+    songAnswer?.request.prompt === songPrompt.trim() ? songAnswer.proposal : undefined;
   const [latestProposal, setProposal] = useState<Proposal>();
   const [showProposal, setShowProposal] = useState(false);
   // An edit of the project makes the proposal out of date.
@@ -151,6 +163,8 @@ export function Studio({
     return () => controller.abort();
   }, [library]);
 
+  useEffect(() => () => songQuestion.current?.abort(), []);
+
   useEffect(() => onUnsavedChange(dirty), [dirty, onUnsavedChange]);
 
   useEffect(() => {
@@ -159,11 +173,14 @@ export function Studio({
       credentials: 'omit',
       signal: controller.signal,
     })
-      .then((response) => response.json() as Promise<{ mockEdit?: boolean }>)
+      .then((response) => response.json() as Promise<{ mockEdit?: boolean; mockSong?: boolean }>)
       .then(
-        ({ mockEdit }) => setAiEdits(mockEdit === true),
+        ({ mockEdit, mockSong }) => {
+          setAiEdits(mockEdit === true);
+          setAiSongs(mockSong === true);
+        },
         () => {
-          // The studio works without the server. It then offers no AI edits.
+          // The studio works without the server. It then offers nothing from AI.
         },
       );
     return () => controller.abort();
@@ -299,6 +316,47 @@ export function Studio({
     } catch {
       setStatus('Check the Random Acid fields.');
     }
+  }
+
+  async function askSong(variation: number) {
+    songQuestion.current?.abort();
+    const controller = new AbortController();
+    songQuestion.current = controller;
+    const { signal } = controller;
+    const request: SongRequest = { version: AI_SONG_VERSION, prompt: songPrompt.trim(), variation };
+    setAskingSong(true);
+    setStatus('Writing a proposal…');
+    try {
+      const response = await accountRequest('/api/v1/song', {
+        method: 'POST',
+        // Only the local mock answers, and it has no accounts.
+        credentials: 'omit',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(request),
+        signal,
+      });
+      const proposal = parseSongProposal(await response.json());
+      if (signal.aborted) return;
+      setSongAnswer({ request, proposal });
+      setStatus('');
+    } catch {
+      if (!signal.aborted) setStatus('Could not get a proposal. Try again.');
+    } finally {
+      if (songQuestion.current === controller) setAskingSong(false);
+    }
+  }
+
+  function stopAskingSong() {
+    songQuestion.current?.abort();
+    setAskingSong(false);
+    setStatus('');
+  }
+
+  function createSong(proposal: SongProposal) {
+    if (!confirmDiscard()) return;
+    showProject(newProject(proposal.plan), null);
+    setFileStatus('');
+    setSongAnswer(undefined);
   }
 
   async function fileAction(action: (signal: AbortSignal) => Promise<void>, failure: string) {
@@ -520,7 +578,10 @@ export function Studio({
                   className="project-creation"
                   onSubmit={(event) => {
                     event.preventDefault();
-                    if (creation === 'acid') generateAcid();
+                    if (creation === 'describe') {
+                      if (songProposal) createSong(songProposal);
+                      else void askSong(0);
+                    } else if (creation === 'acid') generateAcid();
                     else generate(creation === 'blank');
                   }}
                 >
@@ -563,9 +624,43 @@ export function Studio({
                         />{' '}
                         Random Acid
                       </label>
+                      {aiSongs && (
+                        <label>
+                          <input
+                            type="radio"
+                            name="creation"
+                            checked={creation === 'describe'}
+                            onChange={() => {
+                              setCreation('describe');
+                              setStatus('');
+                            }}
+                          />{' '}
+                          Describe a song
+                        </label>
+                      )}
                     </div>
                   </fieldset>
-                  {creation === 'blank' ? (
+                  {creation === 'describe' ? (
+                    <>
+                      <label className="song-prompt">
+                        What kind of song?
+                        <textarea
+                          value={songPrompt}
+                          maxLength={MAX_PROMPT_LENGTH}
+                          rows={3}
+                          required
+                          disabled={askingSong}
+                          placeholder="Uplifting trance in F# minor, 140 BPM"
+                          onChange={(event) => setSongPrompt(event.target.value)}
+                        />
+                      </label>
+                      <p>
+                        Test generator in local development. It understands genres, keys, tempo and
+                        words such as short, long and calm, and is not AI.
+                      </p>
+                      {songProposal && <SongOutline proposal={songProposal} />}
+                    </>
+                  ) : creation === 'blank' ? (
                     <div className="fields blank-project-fields">
                       <label>
                         Project name
@@ -649,13 +744,30 @@ export function Studio({
                     composeControls
                   )}
                   <div className="editor-actions">
-                    <button type="submit" className="button-primary" disabled={busy}>
-                      {creation === 'blank'
-                        ? 'Create project'
-                        : creation === 'acid'
-                          ? 'Generate acid'
-                          : 'Generate local'}
+                    <button
+                      type="submit"
+                      className="button-primary"
+                      disabled={
+                        busy || (creation === 'describe' && (askingSong || !songPrompt.trim()))
+                      }
+                    >
+                      {creation === 'describe' && !songProposal
+                        ? 'Propose'
+                        : creation === 'blank' || creation === 'describe'
+                          ? 'Create project'
+                          : creation === 'acid'
+                            ? 'Generate acid'
+                            : 'Generate local'}
                     </button>
+                    {creation === 'describe' && songAnswer && songProposal && (
+                      <button
+                        type="button"
+                        disabled={askingSong}
+                        onClick={() => void askSong(songAnswer.request.variation + 1)}
+                      >
+                        Another version
+                      </button>
+                    )}
                     {creation === 'acid' && (
                       <button
                         type="button"
@@ -667,8 +779,9 @@ export function Studio({
                     <button
                       type="button"
                       onClick={() => {
-                        setCreation(undefined);
-                        setStatus('');
+                        stopAskingSong();
+                        // Cancel stops a request first and closes the form after that.
+                        if (!askingSong) setCreation(undefined);
                       }}
                     >
                       Cancel

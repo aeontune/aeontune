@@ -8,7 +8,7 @@ export type EditProvider = (request: EditRequest, signal: AbortSignal) => Promis
 
 const SCALES = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10] };
 /** Degrees of the scale, one for each bar */
-const PROGRESSIONS = {
+export const PROGRESSIONS = {
   major: [
     [0, 4, 5, 3],
     [5, 3, 0, 4],
@@ -87,13 +87,13 @@ const CHORD_RHYTHMS: Record<Density, [number, number][][]> = {
   ],
 };
 
-function hash(text: string) {
+export function hash(text: string) {
   let value = 2166136261;
   for (const char of text) value = Math.imul(value ^ char.codePointAt(0)!, 16777619);
   return value >>> 0;
 }
 
-function randomFrom(seed: number) {
+export function randomFrom(seed: number) {
   let state = seed;
   return () => {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;

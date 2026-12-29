@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { createApp } from './app.js';
 import { createHostedAuth } from './hosted-auth.js';
 import { mockEditProvider } from './mock-edit-provider.js';
+import { mockSongProvider } from './mock-song-provider.js';
 
 let auth;
 try {
@@ -13,9 +14,11 @@ try {
   process.exit(1);
 }
 const port = Number(process.env.PORT || 4201);
+const mock = !auth && process.env.AI_MOCK === 'true';
 const app = createApp({
   auth,
-  mockEdit: !auth && process.env.AI_MOCK === 'true' ? mockEditProvider : undefined,
+  mockEdit: mock ? mockEditProvider : undefined,
+  mockSong: mock ? mockSongProvider : undefined,
   origins: auth
     ? [auth.frontendOrigin]
     : (process.env.ALLOWED_ORIGINS || 'http://localhost:4200').split(',').map((s) => s.trim()),

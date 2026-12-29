@@ -15,16 +15,29 @@ const LOWEST_BASS_PITCH = 28;
 export const GENRES = ['Progressive House', 'Melodic House & Techno', 'Trance'] as const;
 export type Genre = (typeof GENRES)[number];
 
-export interface Brief {
+interface Music {
   title: string;
   genre: Genre;
   bpm: number;
   root: number;
   mode: 'major' | 'minor';
-  barsPerSection: 8 | 16 | 32;
   chordDegrees: number[];
   motifDegrees: number[];
   seed: number;
+}
+
+/** A song with the four sections of the local generator */
+export interface Brief extends Music {
+  barsPerSection: 8 | 16 | 32;
+}
+
+export const SECTION_LENGTHS = [4, 8, 16, 32] as const;
+const MAX_SECTIONS = 16;
+const MAX_SONG_BARS = 256;
+
+/** A song with its own order of sections. The role of a section decides what plays in it. */
+export interface SongPlan extends Music {
+  sections: { role: ProjectSection['role']; bars: (typeof SECTION_LENGTHS)[number] }[];
 }
 
 export interface Note {
@@ -49,7 +62,7 @@ export interface Section {
 
 export interface Song {
   schemaVersion: 1;
-  brief: Brief;
+  brief: Brief | SongPlan;
   ppq: number;
   sections: Section[];
   tracks: Track[];
@@ -71,9 +84,7 @@ export const DEFAULT_BRIEF: Brief = {
 const isInt = (value: unknown, min: number, max: number): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
 
-export function validateBrief(value: unknown): Brief {
-  if (!value || typeof value !== 'object') throw new Error('Invalid brief');
-  const b = value as Record<string, unknown>;
+function validateMusic(b: Record<string, unknown>): Music {
   if (
     typeof b.title !== 'string' ||
     b.title.trim().length === 0 ||
@@ -82,7 +93,6 @@ export function validateBrief(value: unknown): Brief {
     !isInt(b.bpm, 100, 160) ||
     !isInt(b.root, 0, 11) ||
     (b.mode !== 'major' && b.mode !== 'minor') ||
-    ![8, 16, 32].includes(b.barsPerSection as number) ||
     !isInt(b.seed, 0, 4294967295) ||
     !Array.isArray(b.chordDegrees) ||
     b.chordDegrees.length !== 4 ||
@@ -99,10 +109,93 @@ export function validateBrief(value: unknown): Brief {
     bpm: b.bpm,
     root: b.root,
     mode: b.mode,
-    barsPerSection: b.barsPerSection as Brief['barsPerSection'],
     chordDegrees: [...b.chordDegrees] as number[],
     motifDegrees: [...b.motifDegrees] as number[],
     seed: b.seed,
+  };
+}
+
+export function validateBrief(value: unknown): Brief {
+  if (!value || typeof value !== 'object') throw new Error('Invalid brief');
+  const b = value as Record<string, unknown>;
+  if (![8, 16, 32].includes(b.barsPerSection as number))
+    throw new Error('Brief outside supported musical ranges');
+  return { ...validateMusic(b), barsPerSection: b.barsPerSection as Brief['barsPerSection'] };
+}
+
+export function validateSongPlan(value: unknown): SongPlan {
+  if (!value || typeof value !== 'object') throw new Error('Invalid song plan');
+  const plan = value as Record<string, unknown>;
+  if (!Array.isArray(plan.sections) || !plan.sections.length || plan.sections.length > MAX_SECTIONS)
+    throw new Error('Invalid song sections');
+  const sections = plan.sections.map((item: unknown): SongPlan['sections'][number] => {
+    const { role, bars } = (item ?? {}) as Record<string, unknown>;
+    const length = SECTION_LENGTHS.find((value) => value === bars);
+    if (typeof role !== 'string' || !Object.hasOwn(SECTION_STYLES, role) || !length)
+      throw new Error('Invalid song sections');
+    return { role: role as ProjectSection['role'], bars: length };
+  });
+  if (sections.reduce((sum, { bars }) => sum + bars, 0) > MAX_SONG_BARS)
+    throw new Error('The song is too long');
+  return { ...validateMusic(plan), sections };
+}
+
+const SECTION_STYLES: Record<
+  ProjectSection['role'],
+  { label: string; energy: number; motifStart: number }
+> = {
+  intro: { label: 'Intro', energy: 0.35, motifStart: 0 },
+  a: { label: 'A', energy: 0.8, motifStart: 0 },
+  b: { label: 'B', energy: 0.9, motifStart: 2 },
+  c: { label: 'C', energy: 0.85, motifStart: 4 },
+  breakdown: { label: 'Breakdown', energy: 0.3, motifStart: 0 },
+  build: { label: 'Build', energy: 0.6, motifStart: 0 },
+  drop: { label: 'Drop', energy: 1, motifStart: 2 },
+  outro: { label: 'Outro', energy: 0.4, motifStart: 0 },
+};
+
+export interface ArrangedSection {
+  role: ProjectSection['role'];
+  label: string;
+  bars: number;
+  /** Whether the chords and the melody stop four bars before the end */
+  fades: boolean;
+}
+
+/** The sections of a song in order. A section that comes back gets a number. */
+export function arrangeSections(brief: Brief | SongPlan): ArrangedSection[] {
+  if (!('sections' in brief)) {
+    const bars = brief.barsPerSection;
+    return [
+      { role: 'intro', label: 'Intro', bars, fades: false },
+      { role: 'a', label: 'A', bars, fades: false },
+      { role: 'breakdown', label: 'Breakdown', bars, fades: false },
+      { role: 'b', label: 'B / Outro', bars, fades: true },
+    ];
+  }
+  return brief.sections.map(({ role, bars }, index, all) => {
+    const { label } = SECTION_STYLES[role];
+    const place = all.slice(0, index + 1).filter((item) => item.role === role).length;
+    const repeated = all.filter((item) => item.role === role).length > 1;
+    return { role, bars, label: repeated ? `${label} ${place}` : label, fades: role === 'outro' };
+  });
+}
+
+/** What plays in a bar of a section */
+function layers({ role, bars, fades }: ArrangedSection, bar: number) {
+  const intro = role === 'intro';
+  const calm = role === 'breakdown' || role === 'build';
+  const fading = fades && bar >= bars - 4;
+  return {
+    kick: !calm,
+    hats: role !== 'breakdown' && (!intro || bar >= 2),
+    bass: !calm && (!intro || bar >= 4),
+    chords: !fading && (!intro || bar >= 4),
+    lead: !intro && role !== 'outro' && !fading,
+    /** A calm melody plays every other note. */
+    calm,
+    /** The second half of a build claps on every beat. */
+    rising: role === 'build' && bar >= bars / 2,
   };
 }
 
@@ -123,15 +216,17 @@ function degreeInScale(mode: Brief['mode'], degree: number): number {
   return SCALES[mode][degree % 7] + 12 * Math.floor(degree / 7);
 }
 
-export function compose(input: Brief): Song {
-  const brief = validateBrief(input);
+export function compose(input: Brief | SongPlan): Song {
+  const brief = 'sections' in input ? validateSongPlan(input) : validateBrief(input);
   const random = randomGenerator(brief.seed);
   const degree = (n: number) => degreeInScale(brief.mode, n);
-  const sections: Section[] = ['Intro', 'A', 'Breakdown', 'B / Outro'].map((name, i) => ({
-    name,
-    tick: i * brief.barsPerSection * BAR,
-    duration: brief.barsPerSection * BAR,
-  }));
+  const arrangement = arrangeSections(brief);
+  let totalBars = 0;
+  const sections = arrangement.map(({ label, bars }): Section => {
+    const tick = totalBars * BAR;
+    totalBars += bars;
+    return { name: label, tick, duration: bars * BAR };
+  });
   const track = (id: string, name: string, channel: number): Track => ({
     id,
     name,
@@ -149,25 +244,23 @@ export function compose(input: Brief): Song {
     t.notes.push({ pitch, tick, duration, velocity });
   };
 
-  const totalBars = brief.barsPerSection * sections.length;
-  for (let bar = 0; bar < totalBars; bar++) {
-    const start = bar * BAR;
-    const section = Math.floor(bar / brief.barsPerSection);
-    const localBar = bar % brief.barsPerSection;
-    const chord = brief.chordDegrees[bar % 4];
-    const lowBass = 24 + brief.root + degree(chord);
-    const bassPitch = lowBass < LOWEST_BASS_PITCH ? lowBass + 12 : lowBass;
-    const breakdown = section === 2;
-    const outro = section === 3 && localBar >= brief.barsPerSection - 4;
-    for (let beat = 0; beat < 4; beat++) {
-      const t = start + beat * PPQ;
-      if (!breakdown) {
-        add(kick, 36, t, 100, 112);
-        if (section !== 0 || localBar >= 2) {
+  for (const [index, section] of arrangement.entries()) {
+    const firstBar = sections[index].tick / BAR;
+    for (let localBar = 0; localBar < section.bars; localBar++) {
+      const bar = firstBar + localBar;
+      const start = bar * BAR;
+      const plays = layers(section, localBar);
+      const chord = brief.chordDegrees[bar % 4];
+      const lowBass = 24 + brief.root + degree(chord);
+      const bassPitch = lowBass < LOWEST_BASS_PITCH ? lowBass + 12 : lowBass;
+      for (let beat = 0; beat < 4; beat++) {
+        const t = start + beat * PPQ;
+        if (plays.kick) add(kick, 36, t, 100, 112);
+        if (plays.hats) {
           add(hats, 42, t + PPQ / 2, 100, 65 + Math.floor(random() * 18));
-          if (beat % 2 === 1) add(clap, 39, t, 120, 94);
+          if (plays.rising || beat % 2 === 1) add(clap, 39, t, 120, 94);
         }
-        if (section !== 0 || localBar >= 4) {
+        if (plays.bass) {
           add(bass, bassPitch, t + PPQ / 2, 205, 91);
           if (brief.genre !== 'Trance' && beat % 2 === 1) {
             add(bass, bassPitch, t + (3 * PPQ) / 4, 95, 78);
@@ -176,41 +269,40 @@ export function compose(input: Brief): Song {
           }
         }
       }
-    }
-    if (!outro && (section !== 0 || localBar >= 4)) {
-      for (const interval of [0, 2, 4]) {
-        add(chords, 60 + brief.root + degree(chord + interval), start, BAR - 24, 66);
+      if (plays.chords) {
+        for (const interval of [0, 2, 4]) {
+          add(chords, 60 + brief.root + degree(chord + interval), start, BAR - 24, 66);
+        }
       }
-    }
-    if (section > 0 && !outro) {
-      for (let step = 0; step < 8; step++) {
-        if (breakdown && step % 2 !== 0) continue;
-        const d = brief.motifDegrees[(step + (section === 3 ? 2 : 0)) % 8];
-        add(
-          lead,
-          72 + brief.root + degree(d),
-          start + (step * PPQ) / 2,
-          175,
-          72 + Math.floor(random() * 20),
-        );
+      if (plays.lead) {
+        for (let step = 0; step < 8; step++) {
+          if (plays.calm && step % 2 !== 0) continue;
+          const d = brief.motifDegrees[(step + SECTION_STYLES[section.role].motifStart) % 8];
+          add(
+            lead,
+            72 + brief.root + degree(d),
+            start + (step * PPQ) / 2,
+            175,
+            72 + Math.floor(random() * 20),
+          );
+        }
       }
     }
   }
   return { schemaVersion: 1, brief, ppq: PPQ, sections, tracks, duration: totalBars * BAR };
 }
 
-/** Create a versioned project from the realized Foundation arrangement. */
-export function composeProject(input: Brief, projectId: string): Project {
+/** Create a versioned project from a brief or a song plan. */
+export function composeProject(input: Brief | SongPlan, projectId: string): Project {
   const song = compose(input);
   const { brief } = song;
-  const roles = ['intro', 'a', 'breakdown', 'b'] as const;
-  const energy = [0.35, 0.8, 0.3, 0.9];
+  const roles = arrangeSections(brief).map(({ role }) => role);
   const sections: ProjectSection[] = [];
   const harmony: HarmonyEvent[] = [];
   for (const [index, section] of song.sections.entries()) {
     const chordIds: string[] = [];
     const firstBar = section.tick / BAR;
-    for (let bar = firstBar; bar < firstBar + brief.barsPerSection; bar++) {
+    for (let bar = firstBar; bar < firstBar + section.duration / BAR; bar++) {
       const degree = brief.chordDegrees[bar % brief.chordDegrees.length];
       const root = degreeInScale(brief.mode, degree);
       const third = degreeInScale(brief.mode, degree + 2) - root;
@@ -233,7 +325,7 @@ export function composeProject(input: Brief, projectId: string): Project {
       role: roles[index],
       startTick: section.tick,
       durationTicks: section.duration,
-      energy: energy[index],
+      energy: SECTION_STYLES[roles[index]].energy,
       chordIds,
     });
   }

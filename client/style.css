@@ -1524,6 +1524,38 @@ a {
   margin-bottom: 6px;
   font-weight: 650;
 }
+.song-prompt {
+  margin-bottom: 8px;
+}
+.song-prompt textarea {
+  width: 100%;
+  resize: vertical;
+}
+.song-outline {
+  margin-block: 14px;
+  padding: 12px;
+  border: 1px solid var(--line);
+}
+.song-outline :is(h3, p) {
+  margin: 0 0 6px;
+}
+.song-outline ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.song-outline li {
+  flex-basis: 76px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  font-size: 13px;
+}
+.song-outline li strong {
+  display: block;
+}
 .project-cards {
   list-style: none;
   display: grid;

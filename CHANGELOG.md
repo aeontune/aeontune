@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.68 – 2026-12-29
+
+### Added
+
+- **Describe a song** in local development: write what kind of song you want, see the proposed key, tempo, chords and sections, ask for another version, and create the project when you like it. The plan comes from a test generator, not from AI.
+- The song generator can build songs from 1–16 sections in any order, including builds, drops and outros. Songs of the **Local generator** are unchanged.
+
 ## 0.1.67 – 2026-12-29
 
 ### Added

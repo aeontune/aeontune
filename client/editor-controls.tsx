@@ -1,3 +1,4 @@
+import type { ChordFields } from '../shared/range-edits.js';
 import type { KeyboardEvent } from 'react';
 import type { ProjectChange } from '../shared/project-edits.js';
 import type { Project } from '../shared/project.js';
@@ -90,3 +91,14 @@ export function navigateGrid(event: KeyboardEvent<HTMLDivElement>) {
   event.preventDefault();
   next?.focus();
 }
+
+const CHORD_SIGNS: Record<string, string> = {
+  major: '',
+  minor: 'm',
+  diminished: 'dim',
+  augmented: 'aug',
+};
+export const chordNames = (chords: readonly ChordFields[]) =>
+  chords
+    .map(({ root, quality }) => PITCH_NAMES[root] + (CHORD_SIGNS[quality] ?? quality))
+    .join(' ') || 'none';

@@ -24,14 +24,23 @@ Only the mock provider exists. It runs with `npm run dev`, or with `AI_MOCK=true
 
 The panel names the tracks that keep old notes under new chords. It does not change them.
 
-Still open in #39: full songs from a prompt, and more than one proposal side by side.
+## Songs from a description
+
+A provider writes a plan, not notes: title, genre, tempo, key, four chord degrees, an eight-step motif, a seed and 1–16 sections with a role and a length of 4, 8, 16 or 32 bars, at most 256 bars in all. `parseSongProposal` checks it on the server and in the browser, and one bad value refuses the plan. The local song generator then writes the notes. A plan can therefore not give an invalid song, and the same plan always gives the same song.
+
+The user sees the plan before it becomes a project, and can ask for another version. The user can then change the notes with edits of chosen bars. The request holds only the prompt and the number of the version.
+
+`/api/v1/song` exists for the local mock and follows the same rules as `/api/v1/edit`. `/api/v1/compose` stays closed until live AI is approved.
+
+Still open in #39: more than one proposal side by side, and a listening review of the results with the rubric in [LISTENING.md](LISTENING.md).
 
 ## Proposed API v1
 
 - GET /health: lightweight health status, no paid provider call.
-- GET /api/v1/capabilities: protocol version and supported features. `ai` stays `false` until live AI is approved. `mockEdit` is present only with the local mock.
+- GET /api/v1/capabilities: protocol version and supported features. `ai` stays `false` until live AI is approved. `mockEdit` and `mockSong` are present only with the local mocks.
 - POST /api/v1/compose: brief and optional context -> composition proposal.
 - POST /api/v1/edit: revision, context, prompt -> notes for the chosen tracks and, if allowed, chords. Format version 2. Implemented for the local mock. 400 invalid request, 413 too large, 502 no usable proposal, 503 disabled.
+- POST /api/v1/song: prompt -> song plan. Implemented for the local mock, with the same errors as edit.
 - Later: job endpoints for long-running generation, cancellation and vocals.
 
 Use schema-checked JSON requests/responses, bounded payload and event counts, predictable error codes, request IDs, timeout/cancellation and explicit retry policy. Rate-limit and authorize every AI route before invoking a paid provider. CORS is not authentication. Never accept arbitrary model-generated code or URLs for execution. Do not log prompts or musical content by default.
