@@ -4,10 +4,13 @@ type Note = CompiledArrangement['tracks'][number]['notes'][number];
 export type PlayedNote = Note;
 
 export interface Arpeggio {
-  direction: 'up' | 'down' | 'up-down';
-  division: 8 | 16;
+  direction: 'up' | 'down' | 'up-down' | 'random';
+  /** Steps in a whole note. 12 and 24 are eighth and sixteenth triplets. */
+  division: 4 | 8 | 12 | 16 | 24 | 32;
   octaves: number;
   gate: number;
+  /** Picks the order of a random arpeggio. The same seed plays the same notes. */
+  seed?: number;
 }
 
 export const defaultArpeggio: Arpeggio = { direction: 'up', division: 16, octaves: 1, gate: 65 };
@@ -36,8 +39,22 @@ export function* monophonic(notes: readonly Note[], end: number): Generator<Play
   if (previous) yield previous;
 }
 
-function pitchIndex(index: number, count: number, direction: Arpeggio['direction']) {
+/** A number that depends only on the step and the seed, so a seek lands on the same notes */
+function scramble(index: number, seed: number) {
+  let x = (Math.imul(index + 1, 0x9e3779b1) ^ Math.imul(seed + 1, 0x85ebca6b)) >>> 0;
+  x = Math.imul(x ^ (x >>> 16), 0x7feb352d);
+  x = Math.imul(x ^ (x >>> 15), 0x846ca68b);
+  return (x ^ (x >>> 16)) >>> 0;
+}
+
+function pitchIndex(index: number, count: number, { direction, seed = 0 }: Arpeggio) {
   if (count === 1) return 0;
+  if (direction === 'random') {
+    const pick = scramble(index, seed) % count;
+    // Step aside where the step before drew the same note, so that few notes repeat.
+    if (index === 0 || pick !== scramble(index - 1, seed) % count) return pick;
+    return (pick + 1 + (scramble(index, seed + 1) % (count - 1))) % count;
+  }
   if (direction === 'down') return count - 1 - (index % count);
   if (direction === 'up') return index % count;
   const phase = index % (2 * count - 2);
@@ -86,7 +103,7 @@ export function* arpeggiate(
       }
     }
     const pitches = [...voices.keys()].sort((a, b) => a - b);
-    const pitch = pitches[pitchIndex((tick - phrase) / step, pitches.length, settings.direction)];
+    const pitch = pitches[pitchIndex((tick - phrase) / step, pitches.length, settings)];
     const source = voices.get(pitch);
     if (!source) throw new RangeError('Invalid arpeggio pitch');
     yield {
