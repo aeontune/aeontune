@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.64 – 2026-12-29
+
+### Fixed
+
+- Turning an automated knob in the mixer no longer rearranges the knobs or pushes them past the edge of the channel.
+
 ## 0.1.62 – 2026-12-28
 
 ### Added
