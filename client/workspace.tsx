@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { UserAccess } from '../server/access.js';
 import { AccountPanel, AdministrationPanel } from './account.js';
+import { AiUsagePanel } from './ai-usage-panel.js';
 import { accountRequest } from './api.js';
 import { AppPage } from './app-page.js';
 import { Studio } from './studio.js';
@@ -109,7 +110,10 @@ export function Workspace({
         {page === 'administration' &&
           user &&
           (isAdministrator ? (
-            <AdministrationPanel subject={user.subject} />
+            <>
+              <AiUsagePanel />
+              <AdministrationPanel subject={user.subject} />
+            </>
           ) : (
             <section>
               <h2>Administration</h2>

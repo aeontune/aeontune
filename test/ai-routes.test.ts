@@ -14,6 +14,15 @@ import { FRONTEND, hostedAuth } from './fixtures/hosted-ai.js';
 
 const cookieOf = (name: string) => name.padEnd(43, 'x');
 const digest = (name: string) => createHash('sha256').update(cookieOf(name)).digest('hex');
+const REPORT = {
+  enabled: true,
+  limits: { userDailyRequests: 60, userMinuteRequests: 12, monthlyCostMicros: 20_000_000 },
+  monthRequests: 0,
+  monthCostMicros: 0,
+  todayRequests: 0,
+  running: 0,
+  accounts: [],
+};
 const song: SongRequest = { version: AI_SONG_VERSION, prompt: 'Trance', variation: 0 };
 
 describe('cost of an AI request', () => {
@@ -40,7 +49,12 @@ describe('hosted AI routes', () => {
     return {
       claim: vi.fn<AiUsageStore['claim']>(claim),
       settle: vi.fn<AiUsageStore['settle']>(async () => true),
-      stop: vi.fn<AiUsageStore['stop']>(),
+      stop: vi.fn<AiUsageStore['stop']>(async (actor) =>
+        actor === 'admin' ? 'stopped' : 'forbidden',
+      ),
+      report: vi.fn<AiUsageStore['report']>(async (actor) =>
+        actor === 'admin' ? REPORT : undefined,
+      ),
     };
   }
 
@@ -126,6 +140,28 @@ describe('hosted AI routes', () => {
     expect((await post('tester')).status).toBe(401);
     expect(usage.claim).not.toHaveBeenCalled();
     expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('shows usage and the emergency stop to administrators only', async () => {
+    const { post, usage } = await start();
+    for (const path of ['admin/ai', 'admin/ai/stop']) {
+      const status = async (name?: string, origin?: string) =>
+        (await post(name, {}, origin, path)).status;
+      expect(await status()).toBe(401);
+      expect(await status('admin', 'https://aeontune.com')).toBe(403);
+      expect(usage.report.mock.calls.length + usage.stop.mock.calls.length).toBe(
+        path === 'admin/ai' ? 0 : 2,
+      );
+      expect(await status('tester')).toBe(403);
+      expect(await status('admin')).toBe(path === 'admin/ai' ? 200 : 204);
+    }
+    const response = await post('admin', {}, FRONTEND, 'admin/ai');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.json()).toEqual(REPORT);
+    usage.stop.mockRejectedValueOnce(new Error('secret'));
+    const failed = await post('admin', {}, FRONTEND, 'admin/ai/stop');
+    expect(failed.status).toBe(503);
+    expect(await failed.text()).not.toContain('secret');
   });
 
   it('does not count a request that is not valid, and never logs it', async () => {

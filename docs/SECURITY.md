@@ -53,7 +53,7 @@ Refusals carry a `reason`, and 429 answers have `Retry-After`. The highest cost 
 | Running requests of a user, and of all users | 6 and 12 (proposed) |
 | Highest cost of one request | 0.20 USD (proposed) |
 
-An active administrator can stop AI with `stop_ai`. Only the database owner can turn it on again or change a limit, so a stolen administrator session cannot raise the budget.
+**Administration** shows an active administrator the usage and cost of the month and the emergency stop. `ai_usage_report` returns them, with at most 50 accounts, and the runtime role still cannot read the tables. An active administrator can stop AI with `stop_ai`. Only the database owner can turn it on again or change a limit, so a stolen administrator session cannot raise the budget.
 
 ## Frontend and data
 
@@ -62,6 +62,8 @@ Review XSS, dependency integrity, unsafe HTML, CSP and security headers for stat
 The production site loads one third-party script, Umami page view analytics from `https://cloud.umami.is`, which reports to `https://gateway.umami.is`. The content site and the app both load it. The build adds it only with `PUBLIC_LANDING=true` and a `UMAMI_WEBSITE_ID`, and it runs only on `aeontune.com`. It receives the page address without its query string, title, referrer, language and screen size. Do not send account details or project content as events. The script runs with the page's privileges and is updated by Umami, so a pinned integrity hash is not used. Include it in the frontend review below and in any future CSP. The public [privacy page](../site/src/content/pages/privacy.md) describes the analytics, account data and cookies to visitors. Update it with any change to what is collected, stored or shared.
 
 ## Mandatory pre-AI release gate
+
+The evidence, the hosted checks and the recovery steps are in [AI_ACCEPTANCE.md](AI_ACCEPTANCE.md).
 
 - Google login, logout, session expiry and invalid-token rejection work in deployed test environment.
 - Ordinary authenticated users can use all available non-AI features but receive 403 on direct AI API calls; unapproved, signed-out, revoked and cross-environment requests cannot reach provider.

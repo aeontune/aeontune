@@ -250,6 +250,53 @@ describe.skipIf(!connectionString)('AI usage limits in PostgreSQL', () => {
     expect(await claim()).toBe('budget');
   });
 
+  it('reports usage to an active administrator only', async () => {
+    for (const actor of ['tester', 'unknown']) expect(await usage.report(actor)).toBeUndefined();
+    const empty = {
+      enabled: true,
+      limits: { userDailyRequests: 100, userMinuteRequests: 100, monthlyCostMicros: 1_000_000 },
+      monthRequests: 0,
+      monthCostMicros: 0,
+      todayRequests: 0,
+      running: 0,
+      accounts: [],
+    };
+    expect(await usage.report('admin')).toEqual(empty);
+    await pool.query("UPDATE auth_users SET login_blocked = true WHERE google_subject = 'admin'");
+    expect(await usage.report('admin')).toBeUndefined();
+    await pool.query("UPDATE auth_users SET login_blocked = false WHERE google_subject = 'admin'");
+
+    await pool.query(`
+      INSERT INTO auth_users (google_subject, email) VALUES ('leaving', 'l@example.com');
+      INSERT INTO auth_user_access (google_subject, ai_beta) VALUES ('leaving', true)`);
+    await usage.settle(await claimId('leaving', 500), 400);
+    await pool.query("DELETE FROM auth_users WHERE google_subject = 'leaving'");
+    await usage.settle(await claimId('other', 1000), 30);
+    await usage.settle(await claimId('other', 1000));
+    await claimId('tester', 100);
+    // A request of the last month is not in the report.
+    await pool.query(
+      "UPDATE ai_usage SET claimed_at = claimed_at - interval '32 days' WHERE id = $1",
+      [await claimId('tester', 700)],
+    );
+    expect(await usage.report('admin')).toEqual({
+      ...empty,
+      monthRequests: 4,
+      monthCostMicros: 1530,
+      todayRequests: 4,
+      running: 1,
+      accounts: [
+        { email: 'o@example.com', todayRequests: 2, monthRequests: 2, monthCostMicros: 1030 },
+        { email: 't@example.com', todayRequests: 1, monthRequests: 1, monthCostMicros: 100 },
+      ],
+    });
+    // The report and the claims must agree on what is left of the budget.
+    await limits({ monthly_cost_micros: 1630 });
+    expect([await claim('tester', 101), await claim('tester', 100)]).toEqual(['budget', 'claimed']);
+    await usage.stop('admin');
+    expect((await usage.report('admin'))?.enabled).toBe(false);
+  });
+
   it('lets only an active administrator stop AI, and nobody start it', async () => {
     expect(await usage.stop('tester')).toBe('forbidden');
     expect(await claim()).toBe('claimed');

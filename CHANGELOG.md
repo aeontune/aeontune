@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.72 – 2026-12-29
+
+### Added
+
+- **Administration** shows the AI requests and cost of the month, by account, and has a **Stop AI** button. Only the database owner can turn AI on again.
+- Acceptance checks and recovery steps for AI in `docs/AI_ACCEPTANCE.md`.
+
 ## 0.1.71 – 2026-12-29
 
 ### Added

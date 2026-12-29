@@ -110,7 +110,7 @@ describe('test authentication database command', () => {
         expect(
           (await target.query('SELECT count(*)::int AS applied FROM auth_schema_migrations'))
             .rows[0],
-        ).toEqual({ applied: 4 });
+        ).toEqual({ applied: 5 });
         const check = (url: URL) =>
           run('check-production-runtime', { DATABASE_URL: url.href, RENDER_SERVICE_ID: '' });
         const restrictedError = {
@@ -144,7 +144,8 @@ describe('test authentication database command', () => {
         });
         await target.query(`
           GRANT EXECUTE ON FUNCTION public.claim_ai_usage(text, text, bigint, integer),
-            public.settle_ai_usage(uuid, bigint), public.stop_ai(text) TO aeontune_ci_production;
+            public.settle_ai_usage(uuid, bigint), public.stop_ai(text),
+            public.ai_usage_report(text) TO aeontune_ci_production;
         `);
         expect((await check(runtimeUrl)).stdout.trim()).toBe(
           'Production authentication database and runtime grants verified.',
@@ -173,9 +174,10 @@ describe('test authentication database command', () => {
                  if (!rows[0].grant_admin || rows[0].update_admin) throw new Error('Unexpected administrator grants');
                  const { rows: usage } = await runtime.query(\`SELECT
                    (SELECT outcome FROM public.claim_ai_usage('nobody', 'edit', 1, 60)) AS claim,
+                   (SELECT public.ai_usage_report('nobody')) AS report,
                    has_table_privilege('public.ai_limits', 'SELECT, UPDATE') AS limits,
                    has_table_privilege('public.ai_usage', 'SELECT, UPDATE, DELETE') AS usage\`);
-                 if (usage[0].claim !== 'disabled' || usage[0].limits || usage[0].usage) throw new Error('Unexpected AI usage grants');
+                 if (usage[0].claim !== 'disabled' || usage[0].report !== null || usage[0].limits || usage[0].usage) throw new Error('Unexpected AI usage grants');
                } finally {
                  await runtime.end();
                }
@@ -264,7 +266,8 @@ describe('test authentication database command', () => {
           ON auth_user_access TO aeontune_ci_runtime;
         GRANT EXECUTE ON FUNCTION public.set_account_administrator(text, text, boolean),
           public.claim_ai_usage(text, text, bigint, integer),
-          public.settle_ai_usage(uuid, bigint), public.stop_ai(text) TO aeontune_ci_runtime
+          public.settle_ai_usage(uuid, bigint), public.stop_ai(text),
+          public.ai_usage_report(text) TO aeontune_ci_runtime
       `);
       expect((await run('check', runtime)).stdout.trim()).toBe(
         'Test authentication database and runtime grants verified.',
@@ -408,7 +411,9 @@ describe('test authentication database command', () => {
       await copyFile(loginBlock, join(selected, '0003-login-block.sql'));
       const usage = new URL('../server/migrations/0004-ai-usage.sql', import.meta.url);
       await copyFile(usage, join(selected, '0004-ai-usage.sql'));
-      const next = join(selected, '0005-add-test-note.sql');
+      const report = new URL('../server/migrations/0005-ai-usage-report.sql', import.meta.url);
+      await copyFile(report, join(selected, '0005-ai-usage-report.sql'));
+      const next = join(selected, '0006-add-test-note.sql');
       await writeFile(next, 'ALTER TABLE auth_users ADD COLUMN test_note text;');
       expect((await run('migrate', migration, selected)).stdout.trim()).toBe(
         'Test authentication schema migrated.',

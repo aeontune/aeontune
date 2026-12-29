@@ -153,7 +153,7 @@ async function check(client, label = 'Test') {
     ) AND NOT EXISTS (
       SELECT 1 FROM (VALUES
         ('public.claim_ai_usage(text,text,bigint,integer)'), ('public.settle_ai_usage(uuid,bigint)'),
-        ('public.stop_ai(text)')
+        ('public.stop_ai(text)'), ('public.ai_usage_report(text)')
       ) AS usage(signature)
       WHERE NOT has_function_privilege(to_regprocedure(signature), 'EXECUTE')
     ) AS ready

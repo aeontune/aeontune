@@ -243,6 +243,30 @@ export function createAuthRouter(config?: AuthConfig) {
     res.status(204).end();
   }
 
+  // The administrator permission is checked in the database, as for accounts.
+  router.post('/api/v1/admin/ai', async (req, res) => {
+    const admin = await adminRequest(req, res);
+    if (!admin) return;
+    if (!config?.usage) {
+      res.status(503).json({ error: 'AI usage is unavailable' });
+      return;
+    }
+    const report = await config.usage.report(admin.actor);
+    if (report) res.json(report);
+    else res.status(403).json({ error: 'Administrator access required' });
+  });
+
+  router.post('/api/v1/admin/ai/stop', async (req, res) => {
+    const admin = await adminRequest(req, res);
+    if (!admin) return;
+    if (!config?.usage) {
+      res.status(503).json({ error: 'AI usage is unavailable' });
+      return;
+    }
+    if ((await config.usage.stop(admin.actor)) === 'stopped') res.status(204).end();
+    else res.status(403).json({ error: 'Administrator access required' });
+  });
+
   router.post('/api/v1/admin/beta', (req, res) => updateAccount(req, res, 'beta'));
   router.post('/api/v1/admin/login-block', (req, res) => updateAccount(req, res, 'login-block'));
   router.post('/api/v1/admin/administrator', (req, res) =>
