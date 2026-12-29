@@ -8,7 +8,7 @@
 
 ### Fixed
 
-- Generated songs play the bass one octave lower. Existing projects keep their notes.
+- Generated songs play the bass one octave lower, but no lower than E1. Existing projects keep their notes.
 
 ## 0.1.53 – 2026-12-28
 

@@ -105,10 +105,32 @@ describe.each(Object.entries(REFERENCE_BRIEFS))(
 it.each([
   ['progressive-house', [29, 37, 32, 39]],
   ['melodic-house-techno', [33, 38, 41, 40]],
-  ['trance', [26, 34, 36, 33]],
+  ['trance', [38, 34, 36, 33]],
 ])('plays the %s bass in its intended octave', (id, pitches) => {
   const bass = compose(REFERENCE_BRIEFS[id]).tracks.find((track) => track.id === 'bass')!;
   expect([...new Set(bass.notes.map(({ pitch }) => pitch))]).toEqual(pitches);
+});
+
+it('keeps the generated bass between E1 and A#2 in every key', () => {
+  for (const mode of ['major', 'minor'] as const) {
+    for (let root = 0; root < 12; root++) {
+      for (let chord = 0; chord < 7; chord++) {
+        const brief = {
+          ...REFERENCE_BRIEFS.trance,
+          mode,
+          root,
+          chordDegrees: Array(4).fill(chord),
+        };
+        const bass = compose(brief).tracks.find((track) => track.id === 'bass')!;
+        const pitches = new Set(bass.notes.map(({ pitch }) => pitch));
+        expect(pitches.size).toBe(1);
+        const [pitch] = pitches;
+        expect(pitch).toBeGreaterThanOrEqual(28);
+        expect(pitch).toBeLessThanOrEqual(46);
+        expect(pitch % 12).toBe(compose(brief).tracks[4].notes[0].pitch % 12);
+      }
+    }
+  }
 });
 
 describe('MIDI export edge cases', () => {
