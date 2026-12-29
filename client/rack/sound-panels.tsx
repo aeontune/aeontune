@@ -84,8 +84,8 @@ export function Tb303Panel({
   );
 }
 
-const DIRECTIONS = ['up', 'down', 'up-down'] as const;
-const DIVISIONS = [8, 16] as const;
+const DIRECTIONS = ['up', 'down', 'up-down', 'random'] as const;
+const DIVISIONS = [4, 8, 12, 16, 24, 32] as const;
 
 /** The arpeggiator of Bright arp. Its settings last for the listening session. */
 export function ArpeggioPanel({
@@ -102,14 +102,14 @@ export function ArpeggioPanel({
       <RackGroup label="Arpeggiator" columns={4}>
         <RackOption
           label="Direction"
-          options={['Up', 'Down', 'Up / down']}
+          options={['Up', 'Down', 'Up / down', 'Random']}
           value={DIRECTIONS.indexOf(arp.direction)}
           disabled={locked}
           change={(direction) => change({ ...arp, direction: DIRECTIONS[direction] })}
         />
         <RackOption
           label="Rate"
-          options={['1/8', '1/16']}
+          options={['1/4', '1/8', '1/8 T', '1/16', '1/16 T', '1/32']}
           value={DIVISIONS.indexOf(arp.division)}
           disabled={locked}
           change={(division) => change({ ...arp, division: DIVISIONS[division] })}
