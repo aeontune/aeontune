@@ -1,35 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  createEditRequest,
-  MAX_EDIT_BARS,
-  MAX_PROMPT_LENGTH,
-  parseEditProposal,
-  planEdit,
-} from '../shared/ai-edit.js';
-import type { EditScope, PlannedEdit } from '../shared/ai-edit.js';
+import { MAX_EDIT_BARS, MAX_PROMPT_LENGTH } from '../shared/ai-edit.js';
 import { isProtected, rangeChords, rangeNotes } from '../shared/range-edits.js';
 import type { RangeNote } from '../shared/range-edits.js';
 import type { Project, ProjectTrack } from '../shared/project.js';
+import { askVersions, FIRST_VERSIONS, MAX_VERSIONS } from './ai-versions.js';
+import type { Proposal, Question } from './ai-versions.js';
 import { accountRequest } from './api.js';
 import { chordNames } from './editor-controls.js';
 
-/** A proposal that is not part of the project yet */
-export interface Proposal {
-  plan: PlannedEdit;
-  /** The project as it would be after accepting */
-  project: Project;
-}
-
 export interface AiEditing {
-  /** The project without the proposal */
+  /** The project without any proposal */
   current: Project;
-  proposal: Proposal | undefined;
-  /** Whether an edit of the project has made the last proposal useless */
+  /** Versions of the same edit. Only one of them can be accepted. */
+  proposals: readonly Proposal[];
+  /** The version that was shown last, and that Accept takes */
+  chosen: Proposal | undefined;
+  /** Whether an edit of the project has made the last proposals useless */
   outdated: boolean;
-  /** Whether the studio shows and plays the proposal in place of the project */
+  /** Whether the studio shows and plays the chosen version in place of the project */
   shown: boolean;
-  propose: (plan: PlannedEdit) => void;
-  show: (proposal: boolean) => void;
+  propose: (proposals: readonly Proposal[], variation: number) => void;
+  /** Show a version, or the current project without a number */
+  show: (variation?: number) => void;
   accept: () => void;
   reject: () => void;
 }
@@ -67,6 +59,52 @@ function NoteChanges({
   );
 }
 
+/** What one version changes */
+function Changes({ current, proposal }: { current: Project; proposal: Proposal }) {
+  const { tracks, chords, length } = useMemo(() => {
+    const { change, tracks } = proposal.plan;
+    const { startTick, durationTicks } = change;
+    return {
+      length: durationTicks,
+      tracks: tracks.map((counts) => {
+        const { trackId } = counts;
+        const bars = { trackId, startTick, durationTicks };
+        return {
+          ...counts,
+          name: current.tracks.find(({ id }) => id === trackId)?.name,
+          before: rangeNotes(current, bars),
+          after: rangeNotes(proposal.project, bars),
+        };
+      }),
+      chords: change.chords && chordNames(rangeChords(proposal.project, change)),
+    };
+  }, [current, proposal]);
+  return (
+    <>
+      <p>{proposal.plan.summary}</p>
+      {chords && (
+        <p>
+          Chords <strong>{chords}</strong>
+        </p>
+      )}
+      <ul className="ai-changes">
+        {tracks.map(({ trackId, name, before, after, added, removed, kept, skipped }) => (
+          <li key={trackId}>
+            <p>
+              <strong>{name}</strong> {count(added, 'new note')}, {removed} replaced
+              {kept > 0 && `, ${kept} of your own or locked kept`}.
+              {skipped > 0 && ` ${count(skipped, 'proposed note')} left out to avoid overlaps.`}
+            </p>
+            {(before.length > 0 || after.length > 0) && (
+              <NoteChanges before={before} after={after} length={length} />
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 /** Ask for new notes in the loop, and compare them before they become an edit. */
 export function AiPanel({
   ai,
@@ -79,14 +117,14 @@ export function AiPanel({
   loopBars: { start: number; end: number };
   setLoopBars: (range: { start: number; end: number }) => void;
 }) {
-  const { current, proposal } = ai;
+  const { current, proposals, chosen } = ai;
   const [prompt, setPrompt] = useState('');
   const [status, setStatus] = useState('');
   // Follows the track of the editor until the user picks tracks here.
   const [picked, setPicked] = useState<readonly string[]>();
   const [chords, setChords] = useState(false);
   const [asking, setAsking] = useState(false);
-  const last = useRef<{ scope: EditScope; prompt: string; variation: number }>(undefined);
+  const last = useRef<{ question: Question; next: number }>(undefined);
   const running = useRef<AbortController>(undefined);
   useEffect(() => () => running.current?.abort(), []);
 
@@ -121,30 +159,40 @@ export function AiPanel({
         )
       : [];
 
-  async function ask(next: NonNullable<typeof last.current>) {
+  async function ask(question: Question, first: number, known: readonly Proposal[]) {
     running.current?.abort();
     const controller = new AbortController();
     running.current = controller;
     const { signal } = controller;
+    const amount = known.length ? 1 : FIRST_VERSIONS;
     setAsking(true);
-    setStatus('Writing a proposal…');
+    setStatus(known.length ? 'Writing another version…' : 'Writing proposals…');
     try {
-      const request = createEditRequest(current, next.scope, next.prompt, next.variation);
-      const response = await accountRequest('/api/v1/edit', {
-        method: 'POST',
-        // Only the local mock answers, and it has no accounts.
-        credentials: 'omit',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(request),
-        signal,
-      }).catch(() => {
-        throw new Error('Could not get a proposal. Try again.');
-      });
-      const answer = parseEditProposal(await response.json(), request);
+      const fresh = await askVersions(
+        current,
+        question,
+        Array.from({ length: amount }, (_, index) => first + index),
+        known,
+        async (request) => {
+          const response = await accountRequest('/api/v1/edit', {
+            method: 'POST',
+            // Only the local mock answers, and it has no accounts.
+            credentials: 'omit',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(request),
+            signal,
+          }).catch(() => {
+            throw new Error('Could not get a proposal. Try again.');
+          });
+          return response.json();
+        },
+      );
       if (signal.aborted) return;
-      ai.propose(planEdit(current, next.scope, answer));
-      last.current = next;
-      setStatus('');
+      last.current = { question, next: first + amount };
+      if (fresh.length) {
+        ai.propose([...known, ...fresh], fresh[0].variation);
+        setStatus('');
+      } else setStatus('The new version is the same as one of these. Ask again for another.');
     } catch (error) {
       if (!signal.aborted)
         setStatus(error instanceof Error ? error.message : 'Could not get a proposal.');
@@ -159,94 +207,74 @@ export function AiPanel({
     setStatus('');
   }
 
-  const changes = useMemo(() => {
-    if (!proposal) return undefined;
-    const { change, tracks } = proposal.plan;
-    const { startTick, durationTicks } = change;
-    return {
-      tracks: tracks.map((counts) => {
-        const { trackId } = counts;
-        const bars = { trackId, startTick, durationTicks };
-        return {
-          ...counts,
-          name: current.tracks.find(({ id }) => id === trackId)?.name,
-          before: rangeNotes(current, bars),
-          after: rangeNotes(proposal.project, bars),
-        };
-      }),
-      chords: change.chords && {
-        before: chordNames(rangeChords(current, change)),
-        after: chordNames(rangeChords(proposal.project, change)),
-      },
-    };
-  }, [current, proposal]);
-
-  if (proposal && changes) {
-    const { plan } = proposal;
-    const { change } = plan;
+  if (chosen) {
+    const { change } = chosen.plan;
     const start = change.startTick / bar + 1;
+    const number = proposals.indexOf(chosen) + 1;
     return (
       <div className="ai-panel">
         <h3>
           Bars {start}–{start + change.durationTicks / bar - 1}
         </h3>
-        <p role="status">{plan.summary}</p>
-        {changes.chords && (
-          <dl className="ai-chords">
-            <dt>Chords now</dt>
-            <dd>{changes.chords.before}</dd>
-            <dt>Proposed</dt>
-            <dd>{changes.chords.after}</dd>
-          </dl>
-        )}
-        <ul className="ai-changes">
-          {changes.tracks.map(({ trackId, name, before, after, added, removed, kept, skipped }) => (
-            <li key={trackId}>
-              <p>
-                <strong>{name}</strong> {count(added, 'new note')}, {removed} replaced
-                {kept > 0 && `, ${kept} of your own or locked kept`}.
-                {skipped > 0 && ` ${count(skipped, 'proposed note')} left out to avoid overlaps.`}
-              </p>
-              {(before.length > 0 || after.length > 0) && (
-                <NoteChanges before={before} after={after} length={change.durationTicks} />
-              )}
-            </li>
-          ))}
-        </ul>
-        {changes.tracks.length > 0 && (
-          <p className="ai-legend" aria-hidden="true">
-            <span data-kind="added">New</span>
-            <span data-kind="removed">Replaced</span>
-            <span data-kind="kept">Kept</span>
-          </p>
-        )}
         <div className="ai-actions">
           <div className="button-group" role="group" aria-label="Show and play">
-            <button type="button" aria-pressed={!ai.shown} onClick={() => ai.show(false)}>
+            <button type="button" aria-pressed={!ai.shown} onClick={() => ai.show()}>
               Current
             </button>
-            <button type="button" aria-pressed={ai.shown} onClick={() => ai.show(true)}>
-              Proposal
-            </button>
+            {proposals.map((proposal, index) => (
+              <button
+                key={proposal.variation}
+                type="button"
+                aria-label={`Version ${index + 1}`}
+                aria-pressed={ai.shown && proposal === chosen}
+                onClick={() => ai.show(proposal.variation)}
+              >
+                {index + 1}
+              </button>
+            ))}
           </div>
           <button type="button" className="button-primary" disabled={asking} onClick={ai.accept}>
-            Accept
-          </button>
-          <button type="button" disabled={asking} onClick={ai.reject}>
-            Reject
+            Accept version {number}
           </button>
           <button
             type="button"
             disabled={asking}
             onClick={() => {
-              const previous = last.current;
-              if (previous) void ask({ ...previous, variation: previous.variation + 1 });
+              setStatus('');
+              ai.reject();
+            }}
+          >
+            {proposals.length > 1 ? 'Reject all' : 'Reject'}
+          </button>
+          <button
+            type="button"
+            disabled={asking || proposals.length >= MAX_VERSIONS}
+            onClick={() => {
+              if (last.current) void ask(last.current.question, last.current.next, proposals);
             }}
           >
             Another version
           </button>
         </div>
-        {status && <p role="status">{status}</p>}
+        <p role="status">{status}</p>
+        {change.chords && (
+          <p>
+            Chords now <strong>{chordNames(rangeChords(current, change))}</strong>
+          </p>
+        )}
+        <ol className="ai-versions">
+          {proposals.map((proposal, index) => (
+            <li key={proposal.variation} data-chosen={proposal === chosen || undefined}>
+              <h4>Version {index + 1}</h4>
+              <Changes current={current} proposal={proposal} />
+            </li>
+          ))}
+        </ol>
+        <p className="ai-legend" aria-hidden="true">
+          <span data-kind="added">New</span>
+          <span data-kind="removed">Replaced</span>
+          <span data-kind="kept">Kept</span>
+        </p>
       </div>
     );
   }
@@ -256,11 +284,7 @@ export function AiPanel({
       className="ai-panel"
       onSubmit={(event) => {
         event.preventDefault();
-        void ask({
-          scope: { ...range, trackIds, chords },
-          prompt,
-          variation: 0,
-        });
+        void ask({ scope: { ...range, trackIds, chords }, prompt }, 0, []);
       }}
     >
       <fieldset className="ai-scope" disabled={asking}>
@@ -344,7 +368,7 @@ export function AiPanel({
       <p role="status">
         {problem ||
           status ||
-          (ai.outdated && 'The project changed, so the proposal was dropped. Ask again.')}
+          (ai.outdated && 'The project changed, so the proposals were dropped. Ask again.')}
       </p>
       {clashing.length > 0 && (
         <p>

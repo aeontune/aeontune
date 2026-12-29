@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.69 – 2026-12-29
+
+### Added
+
+- **AI edit** in local development proposes three versions at once and shows them side by side. Switch between the current notes and each version while the song plays, and accept the one you like. **Another version** adds more, up to six, and earlier versions stay.
+
 ## 0.1.68 – 2026-12-29
 
 ### Added

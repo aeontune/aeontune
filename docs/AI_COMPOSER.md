@@ -19,6 +19,7 @@ The first working part of [#39](https://github.com/aeontune/aeontune/issues/39) 
 3. `parseEditProposal` runs on the server and again in the browser. One invalid value refuses the whole proposal.
 4. `planEdit` leaves out proposed notes that would cover a protected note or each other, and counts them for the user.
 5. The studio shows and plays the result without changing the project. Accepting commits one `replace-range` edit for all tracks and chords against the revision that the request was made from. Any other edit makes the proposal out of date.
+6. The browser asks for three versions at once, each as its own request with its own version number, and can add more up to six. All start from the same revision and only one can be accepted. Versions with the same result are shown once, and one failed request does not drop the others. A live provider would be paid for each version, so quotas ([#44](https://github.com/aeontune/aeontune/issues/44)) must count versions, not clicks.
 
 Only the mock provider exists. It runs with `npm run dev`, or with `AI_MOCK=true` where hosted sign-in is off, and it makes no network calls. The server refuses to start with both hosted sign-in and the mock. The hosted `/api/v1/edit` answers 503 until the session check, beta access, quotas and rate limits of [#44](https://github.com/aeontune/aeontune/issues/44) are in front of it.
 
@@ -32,7 +33,7 @@ The user sees the plan before it becomes a project, and can ask for another vers
 
 `/api/v1/song` exists for the local mock and follows the same rules as `/api/v1/edit`. `/api/v1/compose` stays closed until live AI is approved.
 
-Still open in #39: more than one proposal side by side, and a listening review of the results with the rubric in [LISTENING.md](LISTENING.md).
+The owner listened to songs and edits from the test generator and found them OK. See the results in [LISTENING.md](LISTENING.md). The quality of a live provider needs a review of its own.
 
 ## Proposed API v1
 
