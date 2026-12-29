@@ -167,9 +167,17 @@ export function ProgramList({
   const list = useRef<HTMLDivElement>(null);
   const current = engineProgram(engine, track.patch);
   useEffect(() => {
-    const chosen = list.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    chosen?.scrollIntoView({ block: 'nearest' });
-    (chosen ?? list.current)?.focus({ preventScroll: true });
+    const box = list.current;
+    const chosen = box?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    // The rack moves only as far as the list needs, and the list shows its current program.
+    box?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (box && chosen) {
+      const from = box.getBoundingClientRect();
+      const at = chosen.getBoundingClientRect();
+      if (at.bottom > from.bottom || at.top < from.top)
+        box.scrollTop += at.top - from.top - (from.height - at.height) / 2;
+    }
+    (chosen ?? box)?.focus({ preventScroll: true });
   }, []);
   return (
     <div

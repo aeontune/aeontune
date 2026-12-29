@@ -6,13 +6,16 @@ import type { DrumLevels, Project, ProjectTrack } from '../../shared/project.js'
 import { DEFAULT_TB303 } from '../../shared/tb303-settings.js';
 import type { Tb303Settings } from '../../shared/tb303-settings.js';
 import type { Lanes } from '../automation-lanes.js';
+import { kitId, trackKit } from '../drum-kit.js';
 import { DrumLevelControls } from '../drum-levels.js';
 import type { EditProject } from '../editor-controls.js';
 import { Icon } from '../icons.js';
+import { presets } from '../instruments.js';
 import type { Channel } from '../preview.js';
 import { trackColor, TrackSound } from '../track-controls.js';
 import { foldInstrument } from '../workspace-layout.js';
 import { setWorkspaceSizes, useWorkspaceSize } from '../workspace-sizes.js';
+import { InstrumentBadge } from './badge.js';
 import { EnginePanel, ProgramBar, ProgramList } from './engine-panel.js';
 import { dropPlace } from './reorder.js';
 import { ArpeggioPanel, Tb303Panel } from './sound-panels.js';
@@ -31,6 +34,22 @@ export function moduleKind(track: ProjectTrack, channel: Channel) {
   if (track.channel === 9) return 'drums';
   if (channel.engine) return 'engine';
   return channel.preset === 'acid' ? 'tb303' : channel.preset === 'arp' ? 'arp' : 'preset';
+}
+
+/** A track sounds unless it is muted or another track plays solo. */
+export const audible = (
+  channel: Pick<Channel, 'muted' | 'solo'>,
+  channels: readonly Pick<Channel, 'muted' | 'solo'>[],
+) => !channel.muted && (channel.solo || !channels.some(({ solo }) => solo));
+
+/** The ID that picks the badge of a module, and the name on its model plate */
+export function moduleModel(track: ProjectTrack, channel: Channel) {
+  if (track.channel === 9) {
+    const kit = trackKit(track);
+    return { id: kitId(kit), name: kit as string };
+  }
+  if (channel.engine) return { id: channel.engine.engine.id, name: channel.engine.engine.label };
+  return { id: channel.preset as string, name: presets[channel.preset].label };
 }
 
 /**
@@ -172,6 +191,7 @@ export function InstrumentRack({
               track={track}
               index={index}
               channel={channel}
+              audible={audible(channel, channels)}
               lanes={lanes}
               edit={edit}
               sounds={sounds}
@@ -201,6 +221,7 @@ function RackModule({
   track,
   index,
   channel,
+  audible,
   lanes,
   edit,
   sounds,
@@ -215,6 +236,8 @@ function RackModule({
   track: ProjectTrack;
   index: number;
   channel: Channel;
+  /** Whether the lamp of the module is lit */
+  audible: boolean;
   lanes: Lanes;
   edit: EditProject;
   sounds: RackSounds;
@@ -230,6 +253,7 @@ function RackModule({
   const listId = useId();
   const kind = moduleKind(track, channel);
   const engine = kind === 'engine' ? channel.engine : undefined;
+  const model = moduleModel(track, channel);
   const count = project.tracks.length;
   return (
     <article
@@ -239,6 +263,7 @@ function RackModule({
       aria-label={track.name}
       data-kind={kind}
       data-engine={engine?.engine.id}
+      data-audible={audible || undefined}
       data-folded={folded || undefined}
       data-dragging={dragging || undefined}
       data-drop={drop}
@@ -257,6 +282,7 @@ function RackModule({
           >
             <Icon name="grip" />
           </button>
+          <InstrumentBadge id={model.id} />
           <h4 className="rack-module-name">
             {track.name}
             {track.locked && ' · Locked'}
@@ -352,6 +378,11 @@ function RackModule({
                     change={(arp) => sounds.preview(track, { arp })}
                   />
                 )}
+              </div>
+              {/* The model plate at the end of the faceplate: decoration, the name is in the menu. */}
+              <div className="rack-plate" aria-hidden="true">
+                <InstrumentBadge id={model.id} />
+                <span>{model.name}</span>
               </div>
               {engine && browsing && (
                 <div className="program-layer">
