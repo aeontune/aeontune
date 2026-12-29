@@ -97,7 +97,7 @@ The **Instruments** panel is a rack with one module for each track. The title st
 
 A knob shows its value in place of its name while it turns, and you hear it at once. Releasing it saves the change as one Undo step. For a synth engine, the project stores the program and only the controls that differ from it. A locked track keeps its instrument and controls.
 
-Below the timeline the modules stand in a row of one height, and the sections of a module fill that height column by column, so a module with many controls is wide and the rack scrolls sideways. A taller rack makes such a module narrower. Beside the timeline the modules stack, and their sections wrap to the width. On touch screens the rack is 40 px taller for the same size, since the controls are taller.
+Below the timeline the modules stand in a row of one height, and the sections of a module fill that height column by column, so a module with many controls is wide and the rack scrolls sideways. A taller rack makes such a module narrower. Beside the timeline the modules stack, and their sections wrap to the width. On touch screens the rack is 48 px taller for the same size, since the controls are taller.
 
 Drag a module by its grip to another place, or focus the grip and use the arrow keys, Home and End. The order of the modules is the order of the tracks in the project: the timeline, the mixer and a MIDI export follow it, and Undo restores it. A move keeps the color of every track, plays on without a break, and is allowed for a locked track, since it changes none of its music. This browser remembers which instruments are folded in each project.
 

@@ -2895,7 +2895,7 @@ a {
 @media (pointer: coarse) {
   /* Controls are taller on touch, so the same size of the rack holds the same rows of them. */
   .instrument-rack {
-    --rack-touch: 40px;
+    --rack-touch: 48px;
   }
 }
 .rack-modules {
@@ -2907,9 +2907,8 @@ a {
   height: min(var(--rack-height) + var(--rack-touch, 0px), 75dvh);
   padding: var(--gap);
   overflow: auto hidden;
+  /* No scroll snapping: it would pull the rack to a module whenever that module changes width. */
   overscroll-behavior-x: contain;
-  scroll-snap-type: x proximity;
-  scroll-padding-inline: var(--gap);
 }
 .rack-module {
   position: relative;
@@ -2920,7 +2919,6 @@ a {
   max-width: none;
   border: 2px solid var(--edge);
   background: var(--surface);
-  scroll-snap-align: start;
 }
 .rack-module:is([data-folded], [data-kind='preset']) {
   align-self: flex-start;
@@ -3041,6 +3039,10 @@ a {
   flex: 1 1 200px;
   min-width: 0;
 }
+/* With Reset the bar needs a row of its own where the strip is narrow. */
+.program-bar:has(.program-reset) {
+  flex-basis: 300px;
+}
 .program-bar > button + button {
   margin-left: -1px;
 }
@@ -3055,16 +3057,27 @@ a {
   border-color: var(--ink);
   box-shadow: inset 0 -3px var(--ink);
 }
+/* The category gives way to the name of the program. */
 .program-category-name {
-  flex: none;
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
   color: var(--quiet);
   font-size: 11px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
+@container (max-width: 480px) {
+  /* A phone shows the name of the program alone. The list still groups by category. */
+  .program-category-name {
+    display: none;
+  }
+}
 .program-name {
-  min-width: 0;
+  flex: 0 1 auto;
+  min-width: min(100%, 6ch);
   overflow: hidden;
+  white-space: nowrap;
   font-weight: 600;
   text-overflow: ellipsis;
 }
@@ -3128,14 +3141,28 @@ a {
 .rack-controls .knob {
   font-size: 11px;
 }
-.rack-controls .knob > span:last-child {
+/* A long name takes a second line before it is cut. */
+.rack-controls .knob > span:last-child,
+.rack-option > span {
+  display: -webkit-box;
   max-width: var(--cell);
   overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.15;
+  overflow-wrap: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.rack-controls .knob > .knob-label[data-value] {
+  display: block;
+  overflow: visible;
   white-space: nowrap;
 }
-.rack-controls .knob-label[data-value] {
-  overflow: visible;
+/* A long value may reach over the names beside it while the knob turns. */
+.rack-controls .knob-label[data-value]::after {
+  z-index: 1;
+  padding-inline: 3px;
+  background: var(--surface);
 }
 /* A control with positions, in the cell of a knob */
 .rack-option {
@@ -3149,11 +3176,8 @@ a {
   line-height: 1.3;
   text-align: center;
 }
-.rack-option > span {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.rack-select > span {
+  max-width: calc(2 * var(--cell));
 }
 .rack-select {
   grid-column: span 2;
@@ -3205,7 +3229,8 @@ a {
 .program-list {
   position: sticky;
   left: 0;
-  width: min(100%, 100cqi - 2 * var(--gap) - 4px);
+  /* Below its program bar and no wider than a comfortable list, so it stays in view. */
+  width: min(100%, 100cqi - 2 * var(--gap) - 4px, 760px);
   height: 100%;
   display: grid;
   align-content: start;
@@ -3227,7 +3252,7 @@ a {
 }
 .program-buttons {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 144px), 1fr));
   gap: 4px;
 }
 .program-buttons button {
@@ -3259,28 +3284,46 @@ a {
   .workspace-panel[data-dock='side'] .rack-module-stage {
     flex: none;
   }
-  .workspace-panel[data-dock='side'] .rack-module-stage[data-browsing] {
-    min-height: 260px;
+  /* The list of programs takes the place of the panel, at its own height. */
+  .workspace-panel[data-dock='side'] .rack-module-stage[data-browsing] .rack-module-body {
+    display: none;
+  }
+  .workspace-panel[data-dock='side'] .program-layer {
+    position: static;
+    flex: 1 1 auto;
+    width: 100%;
   }
   .workspace-panel[data-dock='side'] .rack-module-body {
     overflow: visible;
   }
   .workspace-panel[data-dock='side'] .program-list {
     position: static;
-    width: auto;
+    width: 100%;
   }
+  .workspace-panel[data-dock='side'] .program-bar {
+    flex-basis: 100%;
+  }
+  /* Sections of three controls in a row fill balanced columns, so a large panel stays short. */
   .workspace-panel[data-dock='side'] .rack-panel {
+    display: block;
     height: auto;
+    columns: calc(3 * var(--cell) + 14px);
+    column-gap: var(--gap);
     writing-mode: horizontal-tb;
   }
+  .workspace-panel[data-dock='side'] .rack-panel > * {
+    margin-bottom: var(--gap);
+    break-inside: avoid;
+  }
   .workspace-panel[data-dock='side'] .rack-group {
-    max-width: 100%;
+    width: auto;
   }
   .workspace-panel[data-dock='side'] .rack-controls {
-    grid-template-columns: repeat(auto-fill, minmax(var(--cell), 1fr));
+    grid-template-columns: repeat(auto-fill, var(--cell));
+    justify-content: space-evenly;
   }
   .workspace-panel[data-dock='side'] .rack-notes {
-    width: 100%;
+    width: auto;
   }
   .workspace-panel[data-dock='side'] .rack-module[data-drop]::after {
     inset: calc(-2px - var(--gap) / 2 - 2px) -2px auto;
