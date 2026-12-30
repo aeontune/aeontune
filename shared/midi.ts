@@ -1,3 +1,4 @@
+import { trackGmProgram } from './general-midi.js';
 import type { Song } from './music.js';
 import { compileProject } from './project.js';
 import type { Project } from './project.js';
@@ -42,6 +43,11 @@ export function exportMidi(input: Song | Project): Uint8Array {
     'brief' in input
       ? { ...input, title: input.brief.title, bpm: input.brief.bpm }
       : compileProject(input);
+  // Only a track that plays the General MIDI instrument names a program. Every other sound of
+  // the studio has no General MIDI number, and its track is written without one.
+  const programs = new Map(
+    'brief' in input ? [] : input.tracks.map((track) => [track.id, trackGmProgram(track)]),
+  );
   const tempo = Math.round(60000000 / song.bpm);
   const conductor: Event[] = [
     { tick: 0, order: 0, bytes: meta(3, ascii(song.title)) },
@@ -66,6 +72,11 @@ export function exportMidi(input: Song | Project): Uint8Array {
       throw new Error('Invalid MIDI channel');
     }
     const events: Event[] = [{ tick: 0, order: 0, bytes: meta(3, ascii(track.name)) }];
+    const program = programs.get(track.id);
+    // The Program Change comes after the name and before the first note of the track.
+    if (program !== undefined) {
+      events.push({ tick: 0, order: 1, bytes: [0xc0 | track.channel, program] });
+    }
     for (const note of track.notes) {
       if (
         ![note.tick, note.duration, note.pitch, note.velocity].every(Number.isInteger) ||

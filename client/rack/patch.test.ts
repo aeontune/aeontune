@@ -128,6 +128,34 @@ describe('instrument patches of the rack', () => {
     ]);
   });
 
+  it('leaves a hidden value out of the panel and keeps it in the values of a program', () => {
+    const hidden: EngineParam = {
+      id: 'table',
+      label: 'Table',
+      group: 'Table',
+      min: 0,
+      max: 9,
+      initial: 0,
+      options: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'],
+      hidden: true,
+    };
+    const tabled: InstrumentEngine = {
+      ...engine,
+      params: [hidden, ...engine.params],
+      programs: [
+        { id: 'one', name: 'One', category: 'Bass', values: { table: 4 } },
+        { id: 'two', name: 'Two', category: 'Lead', values: { table: 7 } },
+      ],
+    };
+    expect(panelGroups(tabled.params).map(({ group }) => group)).toEqual(['Osc', 'Filter']);
+    expect(panelGroups([hidden])).toEqual([]);
+    expect(programValues(tabled, { program: 'two', values: {} }).table).toBe(7);
+    // Turning a drawn control keeps the value of the program and does not save it.
+    const turned = turnedPatch(tabled, { program: 'two', values: {} }, 'tune', 0.9);
+    expect(turned).toEqual({ program: 'two', values: { tune: 0.9 } });
+    expect(isEdited(tabled, { program: 'two', values: {} })).toBe(false);
+  });
+
   it('lays a section out in one row up to four cells and in two rows beyond', () => {
     const knobs = (count: number) =>
       Array.from({ length: count }, (_, index) => knob('k' + index, 'Group'));
