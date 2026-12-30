@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import type { InstrumentPatch } from '../../shared/instrument-patch.js';
 import type { ProjectTrack } from '../../shared/project.js';
 import { engineProgram, formatValue } from '../engines/engine.js';
@@ -40,43 +40,105 @@ export function EnginePanel({
   preview: (values: EngineValues) => void;
   commit: (patch: InstrumentPatch) => void;
 }) {
-  const base = programValues(engine, track.patch);
-  const save = (id: string, value: number) => commit(turnedPatch(engine, track.patch, id, value));
+  // The knobs call what the last render gave, so the panel can skip renders that change nothing.
+  const latest = useRef({ preview, commit });
+  useEffect(() => {
+    latest.current = { preview, commit };
+  });
+  const [calls] = useState(() => ({
+    preview: (next: EngineValues) => latest.current.preview(next),
+    commit: (patch: InstrumentPatch) => latest.current.commit(patch),
+  }));
   return (
-    <div className="rack-panel engine-panel" inert={hidden}>
-      {panelGroups(engine.params).map(({ group, params }) => (
-        <RackGroup key={group} label={group} columns={groupColumns(params)}>
-          {params.map((param) =>
-            param.options ? (
-              <RackOption
-                key={param.id}
-                label={param.label}
-                options={param.options}
-                value={Math.round(values[param.id] - param.min)}
-                disabled={track.locked}
-                change={(position) => save(param.id, param.min + position)}
-              />
-            ) : (
-              <Knob
-                key={param.id}
-                label={param.label}
-                value={knobPosition(param, values[param.id])}
-                format={(position) => formatValue(param, knobValue(param, position))}
-                brief
-                initial={knobPosition(param, base[param.id])}
-                disabled={track.locked}
-                change={(position) =>
-                  preview({ ...values, [param.id]: knobValue(param, position) })
-                }
-                commit={(position) => save(param.id, knobValue(param, position))}
-              />
-            ),
-          )}
-        </RackGroup>
-      ))}
-    </div>
+    <EngineKnobs
+      engine={engine}
+      patch={track.patch}
+      locked={track.locked}
+      values={values}
+      hidden={hidden}
+      preview={calls.preview}
+      commit={calls.commit}
+    />
   );
 }
+
+interface EngineKnobsProps {
+  engine: InstrumentEngine;
+  patch: InstrumentPatch | undefined;
+  locked: boolean;
+  values: EngineValues;
+  hidden?: boolean;
+  preview: (values: EngineValues) => void;
+  commit: (patch: InstrumentPatch) => void;
+}
+
+const sameNumbers = (a: EngineValues, b: EngineValues) => {
+  if (a === b) return true;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+};
+
+/**
+ * The knobs of the panel. An engine has dozens of them and a song has many engines, so they are
+ * drawn again only when their own sound changed, and not on every edit of the project.
+ */
+const EngineKnobs = memo(
+  function EngineKnobs({
+    engine,
+    patch,
+    locked,
+    values,
+    hidden,
+    preview,
+    commit,
+  }: EngineKnobsProps) {
+    const base = programValues(engine, patch);
+    const save = (id: string, value: number) => commit(turnedPatch(engine, patch, id, value));
+    return (
+      <div className="rack-panel engine-panel" inert={hidden}>
+        {panelGroups(engine.params).map(({ group, params }) => (
+          <RackGroup key={group} label={group} columns={groupColumns(params)}>
+            {params.map((param) =>
+              param.options ? (
+                <RackOption
+                  key={param.id}
+                  label={param.label}
+                  options={param.options}
+                  value={Math.round(values[param.id] - param.min)}
+                  disabled={locked}
+                  change={(position) => save(param.id, param.min + position)}
+                />
+              ) : (
+                <Knob
+                  key={param.id}
+                  label={param.label}
+                  value={knobPosition(param, values[param.id])}
+                  format={(position) => formatValue(param, knobValue(param, position))}
+                  brief
+                  initial={knobPosition(param, base[param.id])}
+                  disabled={locked}
+                  change={(position) =>
+                    preview({ ...values, [param.id]: knobValue(param, position) })
+                  }
+                  commit={(position) => save(param.id, knobValue(param, position))}
+                />
+              ),
+            )}
+          </RackGroup>
+        ))}
+      </div>
+    );
+  },
+  (before, after) =>
+    before.engine === after.engine &&
+    before.locked === after.locked &&
+    before.hidden === after.hidden &&
+    before.preview === after.preview &&
+    before.commit === after.commit &&
+    before.patch?.program === after.patch?.program &&
+    sameNumbers(before.patch?.values ?? {}, after.patch?.values ?? {}) &&
+    sameNumbers(before.values, after.values),
+);
 
 /** The current program with buttons for the one before and after it, and the button of the list */
 export function ProgramBar({

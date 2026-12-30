@@ -1,4 +1,12 @@
-import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import {
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import type { CSSProperties, ReactNode, Ref } from 'react';
 import type { CompiledArrangement, DrumLevels, Project, ProjectTrack } from '../shared/project.js';
 import type { ChannelEffect } from '../shared/channel-effects.js';
@@ -24,6 +32,8 @@ import type { InstrumentPatch } from '../shared/instrument-patch.js';
 import { DEFAULT_TB303 } from '../shared/tb303-settings.js';
 import type { Tb303Settings } from '../shared/tb303-settings.js';
 import { Transport } from './preview.js';
+import { beatClock } from './beat-clock.js';
+import type { BeatClock } from './beat-clock.js';
 import type { Channel, Mix } from './preview.js';
 import { playAsMedia } from './audio-session.js';
 import { Icon } from './icons.js';
@@ -254,6 +264,17 @@ const NO_POINTS: readonly AutomationPoint[] = [];
 
 const laneKey = (track: ProjectTrack, parameter: AutomationParameter) => `${track.id}:${parameter}`;
 
+/** The bar and the beat that play, such as 3.1. It alone is drawn again on a new beat. */
+function BeatNumber({ clock, ppq }: { clock: BeatClock; ppq: number }) {
+  const tick = useSyncExternalStore(clock.subscribe, clock.get);
+  const beat = Math.floor(tick / ppq);
+  return (
+    <>
+      {Math.floor(beat / 4) + 1}.{(beat % 4) + 1}
+    </>
+  );
+}
+
 function toggled(set: ReadonlySet<string>, key: string, on: boolean) {
   const next = new Set(set);
   if (on) next.add(key);
@@ -369,7 +390,8 @@ export function Playback({
   const [mode, setMode] = useState<'stopped' | 'playing' | 'paused'>('stopped');
   const [loop, setLoop] = useState(false);
   const [range, setRange] = useState({ start: 0, end: 0 });
-  const [position, setPosition] = useState(0);
+  // The beat that plays. It is not state, so a beat does not render the studio again.
+  const [beat] = useState(() => beatClock());
   // Where the play marker stands while the song is stopped, and where it starts to play
   const [cursor, setCursor] = useState(0);
   const cursorTick = useRef(0);
@@ -398,7 +420,7 @@ export function Playback({
     tickAt: (time) => transport.current?.tickAt(time),
     play: () => play(false),
     // A new clip lands on the bar where the song stands.
-    place: () => Math.floor(position / bar) * bar,
+    place: () => Math.floor(beat.get() / bar) * bar,
   });
   const channels = useMemo(
     () =>
@@ -489,7 +511,7 @@ export function Playback({
     setLoading(false);
     setMode('stopped');
     setPreview(undefined);
-    setPosition(tick);
+    beat.set(tick);
     playhead(Math.floor(tick / bar) + 1);
   }
 
@@ -555,7 +577,7 @@ export function Playback({
         { start, end, loop: repeat },
         { ...mix, kits: loaded },
         (tick) => {
-          setPosition(Math.floor(tick / song.ppq) * song.ppq);
+          beat.set(Math.floor(tick / song.ppq) * song.ppq);
           if (!pattern) playhead(Math.floor(tick / bar) + 1);
         },
         (message) => {
@@ -579,7 +601,7 @@ export function Playback({
     const player = transport.current;
     if (!player || preview || loading) {
       if (!player) {
-        setPosition(next);
+        beat.set(next);
         playhead(Math.floor(next / bar) + 1);
       }
       return;
@@ -872,7 +894,7 @@ export function Playback({
               // Before the first point the lane has the value of the knob.
               automationValue(
                 points,
-                (!preview && transport.current?.position()) || position,
+                (!preview && transport.current?.position()) || beat.get(),
                 baseValue(track, parameter),
               )
           : undefined,
@@ -984,7 +1006,6 @@ export function Playback({
 
   const active = mode !== 'stopped';
   const looping = mode === 'playing' && loop && !preview;
-  const barNumber = (tick: number) => Math.floor(tick / bar) + 1;
 
   return (
     <div ref={root} className="playback" role="group" aria-label="Playback">
@@ -1041,7 +1062,7 @@ export function Playback({
           <div>
             <dt>{preview ? 'Pattern' : active && loop ? 'Loop' : 'Bar'}</dt>
             <dd>
-              {barNumber(position)}.{(Math.floor(position / song.ppq) % 4) + 1}
+              <BeatNumber clock={beat} ppq={song.ppq} />
             </dd>
           </div>
           <div>
