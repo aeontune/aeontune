@@ -41,6 +41,17 @@ export const GLYPHS = {
     '.#.#....',
     '#...#...',
   ],
+  /** A chip with its pins, for the C-64 */
+  chip: [
+    '..#..#..',
+    '.######.',
+    '##....##',
+    '.#....#.',
+    '.#....#.',
+    '##....##',
+    '.######.',
+    '..#..#..',
+  ],
   /** An acid line */
   squiggle: [
     '........',
@@ -160,6 +171,7 @@ const BADGES: Readonly<Record<string, GlyphName>> = {
   otava: 'plough',
   ukko: 'bolt',
   kullervo: 'sword',
+  c64: 'chip',
   sampo: 'mill',
   acid: 'squiggle',
   'tr-808': 'drum',
