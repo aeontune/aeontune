@@ -3,28 +3,35 @@
  *
  * Plain TypeScript without Web Audio or DOM types, so the same class runs in an AudioWorklet and
  * in Node for tests and measurements. Nothing is sampled: a string is a delay line with a loop
- * filter, the pick is a pair of pulses and a burst of seeded noise, and the amplifier and the
+ * filter, the pick is a wave of two levels and a burst of seeded noise, and the amplifier and the
  * cabinet are a waveshaper between filters.
  *
- *   strings (1 to 3) + pick noise ─ high-pass ─ pickup ─ drive (4x) ─ level ─ cabinet ─┐  a take
- *                                                                                      ▼
- *                                         take A, take B (detuned, late) ─ width ─ volume ─ out
+ *   strings (up to 6) + pick noise + scrape ─ [wah, flanger] ─ high-pass ─ pickup ─ drive (4x)
+ *       ─ level ─ cabinet ─ [wah, flanger] ─┐                                       one take
+ *                                           ▼
+ *              take A, take B (detuned, late) ─ width ─ volume ─ out
  */
 import {
   ACCENT_DECIBELS,
   ACCENT_VELOCITY,
   CHORD_SEMITONES,
   DETUNE_CENTS,
+  FLANGER_BASE_SECONDS,
+  FLANGER_SWEEP_SECONDS,
   GUITAR_PARAMS,
   HIGHEST_PITCH,
   LOOSE_SECONDS,
   LOWEST_PITCH,
+  MAX_FLANGER_FEEDBACK,
+  MAX_NOTES,
   MUTE_STEPS,
   PRESENCE_DECIBELS,
   VELOCITY_DECIBELS,
   cabinetHz,
   dampDecibels,
   driveDecibels,
+  flangerHz,
+  glideSeconds,
   lowCutHz,
   muteSeconds,
   pickHz,
@@ -32,6 +39,8 @@ import {
   tightHz,
   toneHz,
   voiceHz,
+  wahHz,
+  wahRateHz,
 } from './params.js';
 
 export interface GuitarNote {
@@ -41,6 +50,8 @@ export interface GuitarNote {
   readonly pitch: number;
   /** From 0 to 1 */
   readonly velocity: number;
+  /** The pitch that a note slides from without a new pick, as a finger bends or moves */
+  readonly slideFrom?: number;
 }
 
 export type GuitarValues = Readonly<Record<string, number>>;
@@ -52,8 +63,13 @@ const P = Object.fromEntries(GUITAR_PARAMS.map(({ id }, index) => [id, index])) 
 
 const CHUNK = 32;
 const MAX_QUEUE = 4096;
-/** Strings of one chord: the note, its fifth or fourth, and the octave */
-const COURSES = 3;
+/** Strings of a take: six that sound, and as many that fade while their notes give way */
+const STRINGS = 12;
+/** The string that a scrape runs along: the low E */
+const SCRAPE_HZ = 82.41;
+/** Grains a second at the slow and at the fast end of a scrape */
+const SCRAPE_SLOW = 160;
+const SCRAPE_FAST = 1500;
 /** Seconds in which the note before gives way to a new one */
 const CHOKE_SECONDS = 0.003;
 /** Seconds between the strings of a chord, as a pick crosses them */
@@ -82,6 +98,14 @@ const TAIL_SECONDS = 0.06;
 
 const TAU = 2 * Math.PI;
 const gain = (decibels: number) => 10 ** (decibels / 20);
+/** Where the output starts to bend, so that a peak of an effect stays under full scale */
+const KNEE = 0.7;
+/** The output as it is up to the knee, and rounded off towards full scale above it */
+function ceiling(x: number) {
+  if (x > KNEE) return KNEE + (1 - KNEE) * Math.tanh((x - KNEE) / (1 - KNEE));
+  if (x < -KNEE) return -KNEE - (1 - KNEE) * Math.tanh((-x - KNEE) / (1 - KNEE));
+  return x;
+}
 const clamp = (value: number, low: number, high: number) =>
   value < low ? low : value > high ? high : value;
 
@@ -222,26 +246,26 @@ const allPassDelay = (a: number, w: number) =>
 
 // The state of a string, by index into its array of numbers
 const S_DELAY = 0;
-const S_TUNE = 1;
-const S_STIFF = 2;
-const S_DAMP = 3;
-const S_GAIN = 4;
-const S_TUNE_IN = 5;
-const S_TUNE_OUT = 6;
-const S_STIFF_IN = 7;
-const S_STIFF_OUT = 8;
-const S_DAMP_IN = 9;
-const S_PICK_1 = 10;
-const S_PICK_2 = 11;
-const S_PICK_SLEW = 12;
-const S_AMP = 13;
+const S_DELAY_AIM = 1;
+const S_GLIDE = 2;
+const S_STIFF = 3;
+const S_DAMP = 4;
+const S_GAIN = 5;
+const S_STIFF_IN = 6;
+const S_STIFF_OUT = 7;
+const S_DAMP_OUT = 8;
+const S_PICK_1 = 9;
+const S_PICK_2 = 10;
+const S_PICK_SLEW = 11;
+const S_AMP = 12;
+const S_SHARE = 13;
 const S_FADE = 14;
 const S_FADE_STEP = 15;
 const S_PICKUP = 16;
 const S_PERIOD = 17;
 const S_HZ = 18;
 const S_PEAK = 19;
-const S_SHARE = 20;
+const S_DECAY = 20;
 const S_STATE = 21;
 
 /** One string: a delay line whose loop loses a little of its treble on every round */
@@ -249,6 +273,8 @@ class GuitarString {
   private readonly line: Float64Array;
   private readonly mask: number;
   private readonly s = new Float64Array(S_STATE);
+  /** Cosine of 4 kHz, where the loss of treble is counted */
+  private readonly turn: number;
   private write = 0;
   private age = 0;
   /** The samples at which the wave of the pick changes its level, and where it ends */
@@ -261,16 +287,52 @@ class GuitarString {
   private watched = 0;
   active = false;
   fading = false;
+  /** The note that the string plays */
+  tag = 0;
 
   constructor(private readonly rate: number) {
     let size = 1024;
     while (size < rate / 36) size *= 2;
     this.line = new Float64Array(size);
     this.mask = size - 1;
+    this.turn = Math.cos((TAU * Math.min(4000, 0.4 * rate)) / rate);
+  }
+
+  /** The pole of the loop low-pass with which 4 kHz falls by so many decibels a second */
+  private pole(treble: number, hz: number) {
+    const through = 10 ** (-treble / hz / 10);
+    if (through >= 1) return 0;
+    const { turn } = this;
+    return (
+      (1 - through * turn - Math.sqrt((1 - through * turn) ** 2 - (1 - through) ** 2)) /
+      (1 - through)
+    );
   }
 
   /**
-   * Pick the string.
+   * The length of the delay line with which the loop is in tune at a frequency: the period
+   * without the delays of the two filters. The line is read between two samples, and that
+   * reading delays a little less than its share says, so the share is solved for.
+   */
+  private reach(hz: number) {
+    const { s, rate } = this;
+    const w = (TAU * hz) / rate;
+    const keep = s[S_DAMP];
+    const total =
+      rate / hz -
+      Math.atan2(keep * Math.sin(w), 1 - keep * Math.cos(w)) / w -
+      allPassDelay(s[S_STIFF], w);
+    const whole = Math.max(1, Math.floor(total));
+    const wanted = clamp(total - whole, 0, 1);
+    let share = wanted;
+    for (let i = 0; i < 3; i++) {
+      share += wanted - Math.atan2(share * Math.sin(w), 1 - share + share * Math.cos(w)) / w;
+    }
+    return whole + clamp(share, 0, 1);
+  }
+
+  /**
+   * Pick the string. With no level the string is only set up, for a scrape to play on.
    * @param decay decibels a second that the fundamental falls
    * @param treble decibels a second that 4 kHz falls on top of that
    * @param pickSlew coefficient of the low-pass that rounds the pick
@@ -279,6 +341,7 @@ class GuitarString {
    * @param wait samples until the pick strikes
    */
   strike(
+    tag: number,
     hz: number,
     amp: number,
     decay: number,
@@ -288,49 +351,41 @@ class GuitarString {
     pickup: number,
     wait: number,
   ) {
-    const { s, rate } = this;
+    const { s, rate, turn } = this;
     this.line.fill(0);
     s.fill(0);
+    this.tag = tag;
     const period = rate / hz;
-    const w = TAU / period;
-    // The loop filter: a low-pass of one pole, which takes a little of the treble on every
-    // round. `keep` is its pole, found from the loss that 4 kHz is to have in one period.
-    const through = 10 ** (-treble / hz / 10);
-    const turn = Math.cos((TAU * Math.min(4000, 0.4 * rate)) / rate);
-    const keep =
-      through >= 1
-        ? 0
-        : (1 - through * turn - Math.sqrt((1 - through * turn) ** 2 - (1 - through) ** 2)) /
-          (1 - through);
-    const dampDelay = Math.atan2(keep * Math.sin(w), 1 - keep * Math.cos(w)) / w;
     // Stiffness: an all-pass that delays the low partials more, so the high ones run sharp and
     // the shape of the wave keeps moving, as it does on a steel string.
     const slow = 1 + STIFFNESS * period;
-    const stiff = (1 - slow) / (1 + slow);
-    const stiffDelay = allPassDelay(stiff, w);
-    const whole = Math.max(1, Math.floor(period - dampDelay - stiffDelay - 0.5));
-    const fraction = period - dampDelay - stiffDelay - whole;
-    s[S_DELAY] = whole;
-    s[S_TUNE] = Math.sin(((1 - fraction) * w) / 2) / Math.sin(((1 + fraction) * w) / 2);
-    s[S_STIFF] = stiff;
-    s[S_DAMP] = keep;
+    s[S_STIFF] = (1 - slow) / (1 + slow);
+    // The loop filter: a low-pass of one pole, which takes a little of the treble on every
+    // round. Reading the line between two samples takes some treble too, by the place between
+    // them, so the low-pass takes that much less and every pitch is as bright.
+    s[S_DAMP] = this.pole(treble, hz);
+    const rough = this.reach(hz);
+    const share = rough - Math.floor(rough);
+    const read = -10 * Math.log10(1 - 2 * share * (1 - share) * (1 - turn)) * hz;
+    s[S_DAMP] = this.pole(Math.max(0, treble - read), hz);
+    s[S_DELAY] = s[S_DELAY_AIM] = this.reach(hz);
     s[S_PERIOD] = period;
     s[S_HZ] = hz;
     this.decay(decay);
     // A plucked string leaves the pick as a wave of two levels: one for as long as the pick is
     // from the bridge, the other for the rest of the period. It has no mean, and it is scaled so
     // that every pitch and every place of the pick has the same level. Two low-passes round it.
-    const share = clamp(position, 0.02, 0.5);
+    const place = clamp(position, 0.02, 0.5);
     s[S_PICK_SLEW] = pickSlew;
-    s[S_AMP] = amp / Math.sqrt(share * (1 - share));
-    s[S_SHARE] = share;
-    const gap = Math.max(1, share * period);
+    s[S_AMP] = amp / Math.sqrt(place * (1 - place));
+    s[S_SHARE] = place;
+    const gap = Math.max(1, place * period);
     this.first = wait;
     this.second = wait + Math.floor(gap);
     this.split = gap - Math.floor(gap);
     this.last = wait + Math.round(period);
     this.excited = this.last + 2 + Math.ceil(20 / pickSlew);
-    s[S_PICKUP] = Math.max(1, pickup * period);
+    s[S_PICKUP] = pickup;
     s[S_FADE] = 1;
     this.write = 0;
     this.age = 0;
@@ -342,11 +397,25 @@ class GuitarString {
   /** Let the fundamental fall by so many decibels a second from now on. */
   decay(decibels: number) {
     const { s } = this;
+    s[S_DECAY] = decibels;
     const w = TAU / s[S_PERIOD];
     const keep = s[S_DAMP];
-    const loop = (1 - keep) / Math.sqrt(1 - 2 * keep * Math.cos(w) + keep * keep);
+    const share = s[S_DELAY_AIM] - Math.floor(s[S_DELAY_AIM]);
+    const loop =
+      ((1 - keep) / Math.sqrt(1 - 2 * keep * Math.cos(w) + keep * keep)) *
+      Math.sqrt(1 - 2 * share * (1 - share) * (1 - Math.cos(w)));
     // A loop gain over one would let the string grow below its fundamental.
     s[S_GAIN] = Math.min(1, 10 ** (-decibels / s[S_HZ] / 20) / loop);
+  }
+
+  /** Slide to another pitch without a new pick. `slew` is the share of the way in a sample. */
+  glide(ratio: number, slew: number) {
+    const { s, rate } = this;
+    s[S_HZ] *= ratio;
+    s[S_PERIOD] = rate / s[S_HZ];
+    s[S_DELAY_AIM] = this.reach(s[S_HZ]);
+    s[S_GLIDE] = slew;
+    this.decay(s[S_DECAY]);
   }
 
   /** Give way to the next note. */
@@ -360,52 +429,62 @@ class GuitarString {
     this.fading = false;
   }
 
-  /** Add the pickup signal of the string to `out`. */
-  run(out: Float64Array, length: number) {
+  /** Add the pickup signal of the string to `out`. What `feed` holds also drives the string. */
+  run(out: Float64Array, length: number, feed?: Float64Array) {
     const { s, line, mask, first, second, split, last, excited } = this;
-    const delay = s[S_DELAY];
-    const tune = s[S_TUNE];
     const stiff = s[S_STIFF];
     const keep = s[S_DAMP];
     const loop = s[S_GAIN];
     const slew = s[S_PICK_SLEW];
     const amp = s[S_AMP];
-    const share = s[S_SHARE];
+    const place = s[S_SHARE];
     const fadeStep = this.fading ? s[S_FADE_STEP] : 0;
-    const pickup = s[S_PICKUP];
+    const aim = s[S_DELAY_AIM];
+    let delay = s[S_DELAY];
+    let glide = s[S_GLIDE];
+    let whole = Math.floor(delay);
+    let share = delay - whole;
+    // The pickup stays at its place on the string while the string changes its length.
+    const pickup = Math.max(1, s[S_PICKUP] * (delay + 2));
     const reach = Math.floor(pickup);
     const part = pickup - reach;
-    let tuneIn = s[S_TUNE_IN];
-    let tuneOut = s[S_TUNE_OUT];
     let stiffIn = s[S_STIFF_IN];
     let stiffOut = s[S_STIFF_OUT];
-    let damped = s[S_DAMP_IN];
+    let damped = s[S_DAMP_OUT];
     let pick1 = s[S_PICK_1];
     let pick2 = s[S_PICK_2];
     let fade = s[S_FADE];
     let { write, age } = this;
     let peak = 0;
     for (let i = 0; i < length; i++) {
-      let x = 0;
+      let x = feed ? feed[i] : 0;
       if (age <= excited) {
         let pulse = 0;
         if (age >= first && age < last) {
-          if (age < second) pulse = amp * (1 - share);
-          else if (age === second) pulse = amp * (split - share);
-          else pulse = -amp * share;
+          if (age < second) pulse = amp * (1 - place);
+          else if (age === second) pulse = amp * (split - place);
+          else pulse = -amp * place;
         }
         pick1 += slew * (pulse - pick1);
         pick2 += slew * (pick1 - pick2);
-        x = pick2;
+        x += pick2;
       }
-      const back = line[(write - delay) & mask];
+      if (glide > 0) {
+        delay += glide * (aim - delay);
+        if (Math.abs(aim - delay) < 1e-3) {
+          delay = aim;
+          glide = 0;
+        }
+        whole = Math.floor(delay);
+        share = delay - whole;
+      }
+      const at = write - whole;
+      const near = line[at & mask];
+      const back = near + share * (line[(at - 1) & mask] - near);
       const stiffened = stiff * (back - stiffOut) + stiffIn;
       stiffIn = back;
       stiffOut = stiffened;
-      const tuned = tune * (stiffened - tuneOut) + tuneIn;
-      tuneIn = stiffened;
-      tuneOut = tuned;
-      damped = tuned + keep * (damped - tuned);
+      damped = stiffened + keep * (damped - stiffened);
       const value = x + loop * damped;
       line[write] = value;
       // The pickup hears the string at one place, which takes out the partials that rest there.
@@ -423,11 +502,11 @@ class GuitarString {
         break;
       }
     }
-    s[S_TUNE_IN] = tuneIn;
-    s[S_TUNE_OUT] = tuneOut;
+    s[S_DELAY] = delay;
+    s[S_GLIDE] = glide;
     s[S_STIFF_IN] = stiffIn;
     s[S_STIFF_OUT] = stiffOut;
-    s[S_DAMP_IN] = damped;
+    s[S_DAMP_OUT] = damped;
     s[S_PICK_1] = pick1;
     s[S_PICK_2] = pick2;
     s[S_FADE] = fade;
@@ -438,10 +517,112 @@ class GuitarString {
     if (peak > s[S_PEAK]) s[S_PEAK] = peak;
     this.watched += length;
     if (this.watched > 4 * s[S_PERIOD]) {
-      if (age > excited && s[S_PEAK] < 1e-7) this.stop();
+      if (age > excited && !feed && s[S_PEAK] < 1e-7) this.stop();
       this.watched = 0;
       s[S_PEAK] = 0;
     }
+  }
+}
+
+/** A flanger: the sound and a copy of it that is late by a time that swings, with feedback */
+class Flanger {
+  private readonly line: Float64Array;
+  private readonly mask: number;
+  private write = 0;
+  private phase: number;
+
+  constructor(
+    private readonly rate: number,
+    phase: number,
+  ) {
+    let size = 256;
+    while (size < (FLANGER_BASE_SECONDS + FLANGER_SWEEP_SECONDS) * rate + 4) size *= 2;
+    this.line = new Float64Array(size);
+    this.mask = size - 1;
+    this.phase = phase;
+  }
+
+  reset() {
+    this.line.fill(0);
+  }
+
+  process(
+    x: Float64Array,
+    length: number,
+    hz: number,
+    depth: number,
+    feedback: number,
+    mix: number,
+  ) {
+    const { line, mask, rate } = this;
+    const step = hz / rate;
+    const base = FLANGER_BASE_SECONDS * rate;
+    const sweep = FLANGER_SWEEP_SECONDS * rate * depth;
+    const scale = 1 / (1 + 0.8 * mix);
+    let { write, phase } = this;
+    for (let i = 0; i < length; i++) {
+      phase += step;
+      if (phase >= 1) phase -= 1;
+      // A triangle with rounded turns
+      const up = phase < 0.5 ? 2 * phase : 2 - 2 * phase;
+      const late = base + sweep * up * up * (3 - 2 * up);
+      const whole = Math.floor(late);
+      const near = line[(write - whole) & mask];
+      const wet = near + (late - whole) * (line[(write - whole - 1) & mask] - near);
+      line[write] = x[i] + feedback * wet;
+      write = (write + 1) & mask;
+      x[i] = scale * (x[i] + mix * wet);
+    }
+    this.write = write;
+    this.phase = phase;
+  }
+}
+
+/** A wah: a low-pass with a peak, whose corner follows the playing, a swing or both */
+class Wah {
+  private low = 0;
+  private band = 0;
+  private phase: number;
+  /** The corner of the block before, as the tangent that the filter works with */
+  private bend = 0;
+
+  constructor(
+    private readonly rate: number,
+    phase: number,
+  ) {
+    this.phase = phase;
+  }
+
+  reset() {
+    this.low = this.band = this.bend = 0;
+  }
+
+  /** `position` is where the pedal stands, from 0 to 1, with what the playing adds. */
+  process(x: Float64Array, length: number, position: number, hz: number, sweep: number, q: number) {
+    const { rate } = this;
+    this.phase += (hz * length) / rate;
+    this.phase -= Math.floor(this.phase);
+    const swing = 0.5 - 0.5 * Math.cos(TAU * this.phase);
+    const aim = Math.tan((Math.PI * Math.min(wahHz(position + sweep * swing), 0.3 * rate)) / rate);
+    let bend = this.bend || aim;
+    const step = (aim - bend) / length;
+    const k = 1 / q;
+    const scale = 1 / Math.sqrt(q);
+    let { low, band } = this;
+    for (let i = 0; i < length; i++) {
+      bend += step;
+      const a1 = 1 / (1 + bend * (bend + k));
+      const a2 = bend * a1;
+      const v3 = x[i] - low;
+      const v1 = a1 * band + a2 * v3;
+      const v2 = low + a2 * band + bend * a2 * v3;
+      band = 2 * v1 - band;
+      low = 2 * v2 - low;
+      x[i] = scale * v2;
+    }
+    this.low = low;
+    this.band = band;
+    this.bend = aim;
   }
 }
 
@@ -455,7 +636,7 @@ const F_HIGH_1 = 5 * BIQUAD;
 const F_HIGH_2 = 6 * BIQUAD;
 const FILTERS = 7 * BIQUAD;
 
-// What a take is told for a block
+/** What a take is told for a block */
 export interface TakeSettings {
   tightHz: number;
   lowCutHz: number;
@@ -466,20 +647,44 @@ export interface TakeSettings {
   /** Gains of the two stages of the drive */
   first: number;
   second: number;
+  /** 0 for off, 1 for before the drive and 2 for after it */
+  flanger: number;
+  flangerHz: number;
+  flangerDepth: number;
+  flangerFeedback: number;
+  flangerMix: number;
+  wah: number;
+  wahPedal: number;
+  wahEnvelope: number;
+  wahHz: number;
+  wahSweep: number;
+  wahQ: number;
 }
 
-/** One guitarist: the strings of a chord, the pick, the amplifier and the cabinet */
+/** One guitarist: the strings, the pick, the amplifier and the cabinet */
 class Take {
-  /** Two sets of strings, so that the note before can fade while the new one starts */
   private readonly strings: GuitarString[];
-  private set = 0;
   private readonly f = new Float64Array(FILTERS);
   private readonly outer = new HalfBand(8, 5.65);
   private readonly inner = new HalfBand(4, 5.4);
+  private readonly flanger: Flanger;
+  private readonly wah: Wah;
   /** The burst of noise that the pick makes, and where the sounding one is in it */
   private readonly click: Float64Array;
   private clickAt = Infinity;
   private clickGain = 0;
+  /** A scrape: the string it runs along, the samples it has left and the grains of the pick */
+  private scraped: GuitarString | undefined;
+  private scrapeLeft = 0;
+  private scrapeAge = 0;
+  private scrapeRate = 0;
+  private scrapeStep = 1;
+  private scrapePhase = 0;
+  private scrapeGain = 0;
+  private scrapeSeed = 1;
+  private scrapeLow = 0;
+  private readonly scrapeEdge: number;
+  private readonly grains = new Float64Array(CHUNK);
   /** Between the two stages of the drive, at four times the rate */
   private blocked = 0;
   private blockedIn = 0;
@@ -493,6 +698,13 @@ class Take {
   /** The gentle low-pass of the Tone control */
   private tilt = 0;
   private tiltSlew = 1;
+  /** How hard the strings are played, for the wah */
+  private follow = 0;
+  private readonly followUp: number;
+  private readonly followDown: number;
+  /** Where the effects were in the block before */
+  private flangerPlace = 0;
+  private wahPlace = 0;
   private readonly mix = new Float64Array(CHUNK);
   private quiet = 0;
   resting = true;
@@ -501,11 +713,17 @@ class Take {
     private readonly rate: number,
     private readonly index: number,
   ) {
-    this.strings = Array.from({ length: 2 * COURSES }, () => new GuitarString(rate));
+    this.strings = Array.from({ length: STRINGS }, () => new GuitarString(rate));
     this.blockSlew = Math.exp((-TAU * 30) / (4 * rate));
     this.roundSlew = 1 - Math.exp((-TAU * 9000) / (4 * rate));
     this.levelSlew = 1 - Math.exp(-1 / (LEVEL_SECONDS * rate));
+    this.followUp = 1 - Math.exp(-1 / (0.004 * rate));
+    this.followDown = 1 - Math.exp(-1 / (0.12 * rate));
+    this.scrapeEdge = Math.round(0.012 * rate);
     this.click = new Float64Array(Math.round(0.02 * rate));
+    // The second take swings a quarter of a turn behind, so the two sides move apart.
+    this.flanger = new Flanger(rate, index * 0.25);
+    this.wah = new Wah(rate, index * 0.25);
     lowPass(this.f, F_PICKUP, PICKUP_HZ[index], 1.3, rate);
   }
 
@@ -538,50 +756,91 @@ class Take {
     for (let i = 0; i < click.length; i++) click[i] /= peak;
   }
 
-  /** Pick a note: the strings of its chord start, and the ones that sound give way. */
+  private free() {
+    return this.strings.find((string) => !string.active);
+  }
+
+  /** Pick one string for a note. Nothing happens if every string is taken. */
   strike(
-    hz: readonly number[],
+    tag: number,
+    hz: number,
     amp: number,
-    level: number,
-    click: number,
     decay: number,
     treble: number,
     pickSlew: number,
     position: number,
+    wait: number,
   ) {
-    const { strings, rate, index } = this;
-    for (let i = 0; i < COURSES; i++) {
-      const old = strings[this.set * COURSES + i];
-      if (old.active) old.choke(Math.max(1, Math.round(CHOKE_SECONDS * rate)));
-    }
-    this.set = 1 - this.set;
-    const strum = Math.round(STRUM_SECONDS * rate);
-    for (let i = 0; i < hz.length && i < COURSES; i++) {
-      strings[this.set * COURSES + i].strike(
-        hz[i],
-        // The strings of a chord share the level of one string.
-        amp / Math.sqrt(hz.length),
-        decay,
-        treble,
-        pickSlew,
-        position,
-        PICKUP[index],
-        i * strum,
-      );
-    }
-    this.levelAim = level;
-    this.clickAt = 0;
-    this.clickGain = click;
+    this.free()?.strike(tag, hz, amp, decay, treble, pickSlew, position, PICKUP[this.index], wait);
     this.resting = false;
     this.quiet = 0;
   }
 
-  /** The strings of the sounding note fall by so many decibels a second from now on. */
-  decay(decibels: number) {
-    for (let i = 0; i < COURSES; i++) {
-      const string = this.strings[this.set * COURSES + i];
-      if (string.active && !string.fading) string.decay(decibels);
+  /** The noise of the pick, and the level of the note behind the drive */
+  pick(click: number, level: number) {
+    this.levelAim = level;
+    this.clickAt = 0;
+    this.clickGain = click;
+  }
+
+  /** Whether a string still plays the note */
+  has(tag: number) {
+    return this.strings.some((string) => string.active && !string.fading && string.tag === tag);
+  }
+
+  /** The strings of a note fall by so many decibels a second from now on. */
+  decay(tag: number, decibels: number) {
+    for (const string of this.strings) {
+      if (string.active && !string.fading && string.tag === tag) string.decay(decibels);
     }
+  }
+
+  /** The strings of a note slide to another pitch. */
+  glide(tag: number, ratio: number, slew: number) {
+    for (const string of this.strings) {
+      if (string.active && !string.fading && string.tag === tag) string.glide(ratio, slew);
+    }
+  }
+
+  /** The strings of a note give way. Without a note, every string does. */
+  choke(tag?: number) {
+    const samples = Math.max(1, Math.round(CHOKE_SECONDS * this.rate));
+    for (const string of this.strings) {
+      if (string.active && !string.fading && (tag === undefined || string.tag === tag)) {
+        string.choke(samples);
+        if (string === this.scraped) this.endScrape();
+      }
+    }
+  }
+
+  /**
+   * Run the pick along a string for so many samples. The windings of the string strike the
+   * edge of the pick one after the other, faster or slower as the pick moves.
+   */
+  scrape(tag: number, samples: number, rising: boolean, gain: number, level: number) {
+    const { rate, index } = this;
+    const string = this.free();
+    if (!string) return;
+    // The string is held loosely, so it rings for a moment and adds its own tone.
+    string.strike(tag, SCRAPE_HZ * (index ? 1.004 : 1), 0, 180, 250, 0.5, 0.1, PICKUP[index], 0);
+    this.scraped = string;
+    this.scrapeLeft = samples;
+    this.scrapeAge = 0;
+    const [from, to] = rising ? [SCRAPE_SLOW, SCRAPE_FAST] : [SCRAPE_FAST, SCRAPE_SLOW];
+    this.scrapeRate = from / rate;
+    this.scrapeStep = (to / from) ** (1 / samples);
+    this.scrapePhase = 1;
+    this.scrapeGain = gain;
+    this.scrapeSeed = index ? 0x51ed270b : 0x2545f491;
+    this.levelAim = level;
+    this.resting = false;
+    this.quiet = 0;
+  }
+
+  /** Lift the pick: the scrape fades in a few milliseconds. */
+  endScrape() {
+    this.scrapeLeft = Math.min(this.scrapeLeft, this.scrapeEdge);
+    this.scraped?.decay(700);
   }
 
   tune(settings: TakeSettings) {
@@ -603,9 +862,13 @@ class Take {
     for (const string of this.strings) string.stop();
     this.outer.reset();
     this.inner.reset();
-    this.blocked = this.blockedIn = this.rounded = this.tilt = 0;
+    this.flanger.reset();
+    this.wah.reset();
+    this.blocked = this.blockedIn = this.rounded = this.tilt = this.follow = 0;
     this.level = this.levelAim = 0;
     this.clickAt = Infinity;
+    this.scraped = undefined;
+    this.scrapeLeft = 0;
     this.resting = true;
     this.quiet = 0;
   }
@@ -615,20 +878,87 @@ class Take {
     return this.strings.some((string) => string.active);
   }
 
+  /** The grains of a scrape for a block: one pulse for each winding, of uneven height */
+  private scratch(length: number) {
+    const { grains, scrapeEdge } = this;
+    let { scrapeRate, scrapePhase, scrapeSeed, scrapeLow, scrapeLeft, scrapeAge } = this;
+    for (let i = 0; i < length; i++) {
+      let grain = 0;
+      if (scrapeLeft > 0) {
+        scrapePhase += scrapeRate;
+        scrapeRate *= this.scrapeStep;
+        if (scrapePhase >= 1) {
+          scrapePhase -= 1;
+          scrapeSeed ^= scrapeSeed << 13;
+          scrapeSeed ^= scrapeSeed >>> 17;
+          scrapeSeed ^= scrapeSeed << 5;
+          const edge = Math.min(1, scrapeAge / scrapeEdge, scrapeLeft / scrapeEdge);
+          grain = this.scrapeGain * edge * (0.4 + (0.6 * (scrapeSeed >>> 0)) / 0xffffffff);
+        }
+        scrapeLeft--;
+        scrapeAge++;
+      }
+      scrapeLow += 0.5 * (grain - scrapeLow);
+      grains[i] = scrapeLow;
+    }
+    this.scrapeRate = scrapeRate;
+    this.scrapePhase = scrapePhase;
+    this.scrapeSeed = scrapeSeed;
+    this.scrapeLow = scrapeLow;
+    this.scrapeLeft = scrapeLeft;
+    this.scrapeAge = scrapeAge;
+    if (scrapeLeft <= 0 && Math.abs(scrapeLow) < 1e-9) this.scraped = undefined;
+  }
+
   /** Render the take into `out`. */
-  run(out: Float64Array, length: number, first: number, second: number) {
-    const { mix, strings, f, click, outer, inner, blockSlew, roundSlew, levelSlew } = this;
+  run(out: Float64Array, length: number, settings: TakeSettings) {
+    const { mix, strings, f, click, outer, inner, grains } = this;
+    const { blockSlew, roundSlew, levelSlew, followUp, followDown } = this;
+    const { first, second } = settings;
     mix.fill(0, 0, length);
-    for (const string of strings) if (string.active) string.run(mix, length);
+    const scraped = this.scraped;
+    if (scraped) {
+      this.scratch(length);
+      // The grains go to the amplifier as they are, and they also set the string moving.
+      for (let i = 0; i < length; i++) mix[i] += 0.6 * grains[i];
+    }
+    for (const string of strings) {
+      if (string.active) string.run(mix, length, string === scraped ? grains : undefined);
+    }
     if (this.clickAt < click.length) {
       const count = Math.min(length, click.length - this.clickAt);
       for (let i = 0; i < count; i++) mix[i] += this.clickGain * click[this.clickAt + i];
       this.clickAt += count;
     }
+    // How hard the strings are played moves the wah. It is read before any effect.
+    let { follow } = this;
+    for (let i = 0; i < length; i++) {
+      const size = mix[i] < 0 ? -mix[i] : mix[i];
+      follow += (size > follow ? followUp : followDown) * (size - follow);
+    }
+    this.follow = follow;
+    if (settings.flanger !== this.flangerPlace) this.flanger.reset();
+    if (settings.wah !== this.wahPlace) this.wah.reset();
+    this.flangerPlace = settings.flanger;
+    this.wahPlace = settings.wah;
+    const pedal =
+      settings.wahPedal + settings.wahEnvelope * Math.min(1, follow / (1.6 * STRING_LEVEL));
+    if (settings.wah === 1) {
+      this.wah.process(mix, length, pedal, settings.wahHz, settings.wahSweep, settings.wahQ);
+    }
+    if (settings.flanger === 1) {
+      this.flanger.process(
+        mix,
+        length,
+        settings.flangerHz,
+        settings.flangerDepth,
+        settings.flangerFeedback,
+        settings.flangerMix,
+      );
+    }
     let { blocked, blockedIn, rounded, level, tilt } = this;
     const { tiltSlew } = this;
     const aim = this.levelAim;
-    let peak = 0;
     for (let i = 0; i < length; i++) {
       let x = mix[i];
       // Less bass into the drive keeps the low strings from turning to mud.
@@ -641,7 +971,8 @@ class Take {
       f[F_PICKUP + Z2] = f[F_PICKUP + B2] * x - f[F_PICKUP + A2] * y;
 
       // The drive, at four times the sample rate: a soft stage that leans to one side, then a
-      // hard one, with a high-pass and a low-pass between them.
+      // hard one, with a high-pass and a low-pass between them. Every string goes through it
+      // together, which is what makes a chord growl.
       outer.up(y);
       const late = outer.odd;
       let pair = 0;
@@ -690,22 +1021,50 @@ class Take {
       f[F_HIGH_2 + Z1] = f[F_HIGH_2 + B1] * x - f[F_HIGH_2 + A1] * y + f[F_HIGH_2 + Z2];
       f[F_HIGH_2 + Z2] = f[F_HIGH_2 + B2] * x - f[F_HIGH_2 + A2] * y;
       out[i] = y;
-      const size = y < 0 ? -y : y;
-      if (size > peak) peak = size;
     }
     this.blocked = blocked;
     this.blockedIn = blockedIn;
     this.rounded = rounded;
     this.level = level;
     this.tilt = tilt;
-    // The take rests once its strings have stopped and the cabinet has rung out.
-    if (this.ringing || this.clickAt < click.length || peak > 1e-6) this.quiet = 0;
+    if (settings.wah === 2) {
+      this.wah.process(out, length, pedal, settings.wahHz, settings.wahSweep, settings.wahQ);
+    }
+    if (settings.flanger === 2) {
+      this.flanger.process(
+        out,
+        length,
+        settings.flangerHz,
+        settings.flangerDepth,
+        settings.flangerFeedback,
+        settings.flangerMix,
+      );
+    }
+    let peak = 0;
+    for (let i = 0; i < length; i++) {
+      const size = out[i] < 0 ? -out[i] : out[i];
+      if (size > peak) peak = size;
+    }
+    // The take rests once its strings have stopped and the cabinet and the effects have rung out.
+    if (this.ringing || this.scraped || this.clickAt < click.length || peak > 1e-6) this.quiet = 0;
     else this.quiet += length;
     if (this.quiet > TAIL_SECONDS * this.rate) this.reset();
   }
 }
 
-/** The machine guitar of one track: one note at a time, played by one or two takes */
+/** A note that sounds: its strings carry its tag */
+interface Sounding {
+  tag: number;
+  /** Seconds at which the note ends, and whether it is still held until then */
+  end: number;
+  held: boolean;
+  pitch: number;
+  /** Frequency of the note */
+  root: number;
+  scrape: boolean;
+}
+
+/** The machine guitar of one track, played by one or two takes */
 export class MachineGuitar {
   private readonly target = Float64Array.from(GUITAR_PARAMS, ({ initial }) => initial);
   private readonly smooth = Float64Array.from(GUITAR_PARAMS, ({ initial }) => initial);
@@ -725,15 +1084,28 @@ export class MachineGuitar {
     cabinetHz: 0,
     first: 1,
     second: 1,
+    flanger: 0,
+    flangerHz: 1,
+    flangerDepth: 0,
+    flangerFeedback: 0,
+    flangerMix: 0,
+    wah: 0,
+    wahPedal: 0,
+    wahEnvelope: 0,
+    wahHz: 1,
+    wahSweep: 0,
+    wahQ: 4,
   };
-  /** The positions that the filters were last worked out for */
+  /** The positions that the filters and the pick noise were last worked out for */
   private readonly seen = new Float64Array(GUITAR_PARAMS.length).fill(Number.NaN);
+  private pickSeen = Number.NaN;
+  /** Samples rendered. Blocks end on a grid of it, whatever sizes the caller asks for. */
   private clock = 0;
-  /** The note that sounds: its end in seconds, and whether it rings open and is still held */
-  private end = 0;
-  private held = false;
-  /** Frequency of the note that sounds */
-  private root = 110;
+  private sounding: Sounding[] = [];
+  private serial = 0;
+  /** The sample of the last pick, and how many strings were picked at that moment */
+  private struck = -1;
+  private strummed = 0;
   private cut = 0;
   private readonly cutSamples: number;
   private readonly slew: number;
@@ -761,17 +1133,23 @@ export class MachineGuitar {
     }
   }
 
+  /** Add notes. Notes that start together are picked from the lowest up, as a strum. */
   add(notes: readonly GuitarNote[]) {
     for (const note of notes) {
       if (![note.start, note.end, note.pitch, note.velocity].every(Number.isFinite)) continue;
       if (this.queue.length >= MAX_QUEUE) continue;
       let index = this.queue.length;
-      while (index > 0 && this.queue[index - 1].start > note.start) index--;
+      while (index > 0) {
+        const before = this.queue[index - 1];
+        if (before.start < note.start) break;
+        if (before.start === note.start && before.pitch <= note.pitch) break;
+        index--;
+      }
       this.queue.splice(index, 0, note);
     }
   }
 
-  /** Forget the notes that have not started. The sounding note runs to its end. */
+  /** Forget the notes that have not started. Sounding notes run to their end. */
   clear() {
     this.queue = [];
   }
@@ -803,11 +1181,9 @@ export class MachineGuitar {
   }
 
   private strike(note: GuitarNote) {
-    const { target, rate } = this;
-    const sixteenth = 15 / this.bpm;
-    const limit = MUTE_STEPS[clamp(Math.round(target[P.muteMode]), 0, MUTE_STEPS.length - 1)];
-    // A note that is shorter than the Mute switch says is played with the hand on the strings.
-    const muted = note.end - note.start < limit * sixteenth * 0.97;
+    const { target, rate, takes } = this;
+    const mono = Math.round(target[P.voices]) === 0;
+    const wide = target[P.width] > 0;
     const velocity = clamp(note.velocity, 0, 1);
     const accented = velocity >= ACCENT_VELOCITY;
     const soft = Math.min(velocity, ACCENT_VELOCITY) / ACCENT_VELOCITY;
@@ -817,12 +1193,50 @@ export class MachineGuitar {
     );
     // A harder pick also drives the amplifier harder.
     const amp = STRING_LEVEL * (0.5 + 0.5 * velocity) * (accented ? 1.4 : 1);
+    // Notes that have ended and whose strings have stopped are forgotten.
+    this.sounding = this.sounding.filter(({ held, tag }) => held || takes[0].has(tag));
+    const tag = ++this.serial;
+
+    if (note.pitch < LOWEST_PITCH) {
+      // A scrape: even keys run towards the bridge and rise, odd keys fall.
+      if (mono) {
+        for (const take of takes) take.choke();
+        this.sounding = [];
+      }
+      const samples = Math.max(0.03, note.end - note.start) * rate;
+      const rising = Math.round(note.pitch) % 2 === 0;
+      const strength = 5 * amp * (0.3 + 0.7 * target[P.pick]);
+      for (let t = 0; t < (wide ? 2 : 1); t++)
+        takes[t].scrape(tag, samples, rising, strength, level);
+      this.sounding.push({
+        tag,
+        end: note.end,
+        held: true,
+        pitch: note.pitch,
+        root: 0,
+        scrape: true,
+      });
+      return;
+    }
+
     const pitch = clamp(note.pitch, LOWEST_PITCH, HIGHEST_PITCH);
     const root = 440 * 2 ** ((pitch - 69) / 12);
-    const chord =
-      CHORD_SEMITONES[clamp(Math.round(target[P.chord]), 0, CHORD_SEMITONES.length - 1)];
-    const wide = target[P.width] > 0;
-    const cents = wide ? DETUNE_CENTS * target[P.detune] : 0;
+    const last = this.sounding.at(-1);
+    if (mono && note.slideFrom !== undefined && last?.held && !last.scrape) {
+      // A slide or a bend: the strings that sound move to the new pitch, and no pick strikes.
+      const ratio = 2 ** ((pitch - last.pitch) / 12);
+      const slew = 1 - Math.exp(-3 / (glideSeconds(target[P.glide]) * rate));
+      for (const take of takes) take.glide(last.tag, ratio, slew);
+      last.pitch = pitch;
+      last.root = root;
+      last.end = note.end;
+      return;
+    }
+
+    const sixteenth = 15 / this.bpm;
+    const limit = MUTE_STEPS[clamp(Math.round(target[P.muteMode]), 0, MUTE_STEPS.length - 1)];
+    // A note that is shorter than the Mute switch says is played with the hand on the strings.
+    const muted = note.end - note.start < limit * sixteenth * 0.97;
     const tone = muted ? 0.12 + 0.5 * target[P.muteTone] : 1;
     const pickSlew =
       1 - Math.exp((-TAU * Math.min(pickHz(target[P.pickTone]) * tone, 0.4 * rate)) / rate);
@@ -830,33 +1244,65 @@ export class MachineGuitar {
       ? this.fall(muteSeconds(target[P.muteTime]), root)
       : sustainDecibels(target[P.sustain]);
     const treble = muted ? 400 + 4000 * (1 - target[P.muteTone]) : dampDecibels(target[P.damp]);
+    const cents = wide ? DETUNE_CENTS * target[P.detune] : 0;
+    const strum = Math.round(STRUM_SECONDS * rate);
+    let semitones: readonly number[] = [0];
+    let wait = 0;
+    let share = Math.SQRT1_2;
+    if (mono) {
+      for (const take of takes) take.choke();
+      this.sounding = [];
+      const chord =
+        CHORD_SEMITONES[clamp(Math.round(target[P.chord]), 0, CHORD_SEMITONES.length - 1)];
+      semitones = [0, ...chord].filter((added) => pitch + added <= HIGHEST_PITCH + 12);
+      // The strings of a chord share the level of one string.
+      share = 1 / Math.sqrt(semitones.length);
+    } else {
+      // A string that is picked again starts anew, and a seventh note takes the oldest string.
+      const same = this.sounding.findIndex((sounding) => sounding.pitch === pitch);
+      if (same >= 0) {
+        for (const take of takes) take.choke(this.sounding[same].tag);
+        this.sounding.splice(same, 1);
+      }
+      if (this.sounding.length >= MAX_NOTES) {
+        const oldest = this.sounding.shift()!;
+        for (const take of takes) take.choke(oldest.tag);
+      }
+      // Notes that start together are strummed: each string a moment after the one below.
+      this.strummed = this.clock === this.struck ? this.strummed + 1 : 0;
+      wait = this.strummed * strum;
+    }
+    this.struck = this.clock;
     const click = 4 * target[P.pick] ** 2 * amp * (muted ? 0.7 : 1);
     for (let t = 0; t < (wide ? 2 : 1); t++) {
       const offset = wide ? (t ? cents / 2 : -cents / 2) : 0;
-      const hz = [0, ...chord]
-        .filter((semitones) => pitch + semitones <= HIGHEST_PITCH + 12)
-        .map((semitones) => 440 * 2 ** ((pitch + semitones - 69 + offset / 100) / 12));
-      this.takes[t].strike(
-        hz,
-        amp,
-        level,
-        click,
-        decay,
-        treble,
-        pickSlew,
-        // The second take picks a little nearer to the neck.
-        0.06 + 0.24 * target[P.pickPosition] + 0.02 * t,
-      );
+      semitones.forEach((added, index) => {
+        takes[t].strike(
+          tag,
+          root * 2 ** ((added + offset / 100) / 12),
+          amp * share,
+          decay,
+          treble,
+          pickSlew,
+          // The second take picks a little nearer to the neck.
+          0.06 + 0.24 * target[P.pickPosition] + 0.02 * t,
+          wait + index * strum,
+        );
+      });
+      // The pick is heard once for a strum.
+      if (wait === 0) takes[t].pick(click, level);
     }
-    this.end = note.end;
-    this.held = !muted;
-    this.root = root;
+    this.sounding.push({ tag, end: note.end, held: !muted, pitch, root, scrape: false });
   }
 
-  private release() {
-    this.held = false;
-    const decay = this.fall(RELEASE_SECONDS, this.root);
-    for (const take of this.takes) take.decay(decay);
+  private release(sounding: Sounding) {
+    sounding.held = false;
+    if (sounding.scrape) {
+      for (const take of this.takes) take.endScrape();
+      return;
+    }
+    const decay = this.fall(RELEASE_SECONDS, sounding.root);
+    for (const take of this.takes) take.decay(sounding.tag, decay);
   }
 
   render(left: Float32Array, right: Float32Array, time: number) {
@@ -876,9 +1322,10 @@ export class MachineGuitar {
           this.strike(queue.shift()!);
         }
         let next = queue.length ? Math.ceil(queue[0].start * rate - origin) : Infinity;
-        if (this.held) {
-          const end = Math.ceil(this.end * rate - origin);
-          if (end <= position) this.release();
+        for (const sounding of this.sounding) {
+          if (!sounding.held) continue;
+          const end = Math.ceil(sounding.end * rate - origin);
+          if (end <= position) this.release(sounding);
           else if (end < next) next = end;
         }
         if (next - position < length) length = next - position;
@@ -915,42 +1362,56 @@ export class MachineGuitar {
       takes[0].tune(settings);
       takes[1].tune(settings);
     }
+    if (!(Math.abs(target[P.pickTone] - this.pickSeen) <= 1e-4)) {
+      this.pickSeen = target[P.pickTone];
+      for (const take of takes) take.shapeClick(1500 + 3500 * this.pickSeen);
+    }
     const drive = driveDecibels(smooth[P.drive]);
-    const first = gain(0.6 * drive);
-    const second = gain(0.4 * drive);
+    settings.first = gain(0.6 * drive);
+    settings.second = gain(0.4 * drive);
+    settings.flanger = Math.round(target[P.flanger]);
+    settings.flangerHz = flangerHz(smooth[P.flangerRate]);
+    settings.flangerDepth = smooth[P.flangerDepth];
+    settings.flangerFeedback = MAX_FLANGER_FEEDBACK * smooth[P.flangerFeedback];
+    settings.flangerMix = smooth[P.flangerMix];
+    settings.wah = Math.round(target[P.wah]);
+    settings.wahPedal = smooth[P.wahPedal];
+    settings.wahEnvelope = smooth[P.wahEnvelope];
+    settings.wahHz = wahRateHz(smooth[P.wahRate]);
+    settings.wahSweep = smooth[P.wahSweep];
+    settings.wahQ = 1.5 + 8 * smooth[P.wahPeak];
     const width = clamp(smooth[P.width], 0, 1);
     const volume = 0.2 * smooth[P.volume] ** 2;
     if (takes[0].resting) a.fill(0, 0, length);
-    else takes[0].run(a, length, first, second);
-    const doubled = !takes[1].resting;
-    if (doubled) takes[1].run(b, length, first, second);
-    else b.fill(0, 0, length);
+    else takes[0].run(a, length, settings);
+    if (takes[1].resting) b.fill(0, 0, length);
+    else takes[1].run(b, length, settings);
     // One take in the middle with no width. With width the two takes move apart, and the second
     // one fades in over the first third of the travel.
     const angle = ((1 - width) * Math.PI) / 4;
     const near = Math.cos(angle);
     const far = Math.sin(angle);
     const share = Math.min(1, width / 0.3);
-    const second2 = share * share * (3 - 2 * share);
+    const doubled = share * share * (3 - 2 * share);
     // The two sides together are as loud with two takes as with one.
-    const scale = (volume * Math.SQRT2) / Math.sqrt(1 + second2 * second2);
+    const scale = (volume * Math.SQRT2) / Math.sqrt(1 + doubled * doubled);
     const wait = clamp(Math.round(LOOSE_SECONDS * smooth[P.loose] * rate), 0, late.length - 1);
     let cut = this.cut;
     for (let i = 0; i < length; i++) {
       late[this.lateAt] = b[i];
       let from = this.lateAt - wait;
       if (from < 0) from += late.length;
-      const other = late[from] * second2;
+      const other = late[from] * doubled;
       this.lateAt = this.lateAt + 1 === late.length ? 0 : this.lateAt + 1;
       let fade = 1;
       if (cut > 0) fade = --cut / this.cutSamples;
-      left[position + i] = scale * fade * (near * a[i] + far * other);
-      right[position + i] = scale * fade * (far * a[i] + near * other);
+      left[position + i] = ceiling(scale * fade * (near * a[i] + far * other));
+      right[position + i] = ceiling(scale * fade * (far * a[i] + near * other));
     }
     if (this.cut > 0 && cut === 0) {
       for (const take of takes) take.reset();
       late.fill(0);
-      this.held = false;
+      this.sounding = [];
     }
     this.cut = cut;
   }

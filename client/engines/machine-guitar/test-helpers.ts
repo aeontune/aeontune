@@ -5,11 +5,18 @@ import type { OfflineOptions } from './offline.js';
 
 export const RATE = 48_000;
 
-export const note = (start: number, end: number, pitch = 50, velocity = 0.75): GuitarNote => ({
+export const note = (
+  start: number,
+  end: number,
+  pitch = 50,
+  velocity = 0.75,
+  slideFrom?: number,
+): GuitarNote => ({
   start,
   end,
   pitch,
   velocity,
+  ...(slideFrom !== undefined && { slideFrom }),
 });
 export const hz = (pitch: number) => 440 * 2 ** ((pitch - 69) / 12);
 

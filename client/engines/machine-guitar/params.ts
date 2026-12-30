@@ -13,6 +13,12 @@ export const CHORDS = ['Single', 'Fifth', 'Fourth', 'Octave', 'Fifth + octave'] 
 /** Semitones above the note that each chord adds */
 export const CHORD_SEMITONES: readonly (readonly number[])[] = [[], [7], [5], [12], [7, 12]];
 
+export const VOICES = ['Mono', 'Chords'] as const;
+/** Notes that sound at once in Chords, as a guitar has six strings */
+export const MAX_NOTES = 6;
+export const EFFECT_PLACES = ['Off', 'Before drive', 'After drive'] as const;
+
+/** Notes below this are not played as notes: they are scrapes of the pick along a string. */
 export const LOWEST_PITCH = 28;
 export const HIGHEST_PITCH = 96;
 
@@ -41,6 +47,18 @@ export const tonePosition = (hz: number) => Math.log(hz / 400) / Math.log(30);
 /** Corner of the steep low-pass of the cabinet */
 export const cabinetHz = (position: number) => 2500 * 3.2 ** position;
 export const cabinetPosition = (hz: number) => Math.log(hz / 2500) / Math.log(3.2);
+/** Seconds in which a slide covers most of the way to its note */
+export const glideSeconds = (position: number) => 0.005 * 80 ** position;
+export const glidePosition = (seconds: number) => Math.log(seconds / 0.005) / Math.log(80);
+export const flangerHz = (position: number) => 0.05 * 240 ** position;
+export const flangerPosition = (hz: number) => Math.log(hz / 0.05) / Math.log(240);
+/** The longest delay of the flanger in seconds, on top of its shortest */
+export const FLANGER_SWEEP_SECONDS = 0.005;
+export const FLANGER_BASE_SECONDS = 0.0003;
+export const MAX_FLANGER_FEEDBACK = 0.9;
+export const wahHz = (position: number) => 280 * 10 ** Math.min(1, Math.max(0, position));
+export const wahRateHz = (position: number) => 0.1 * 120 ** position;
+export const wahRatePosition = (hz: number) => Math.log(hz / 0.1) / Math.log(120);
 export const ACCENT_DECIBELS = 12;
 /** Decibels between the softest and the hardest note that is not accented, at full depth */
 export const VELOCITY_DECIBELS = 24;
@@ -77,6 +95,24 @@ export const GUITAR_PARAMS: readonly EngineParam[] = [
     max: CHORDS.length - 1,
     initial: 0,
     options: CHORDS,
+  },
+  {
+    id: 'voices',
+    label: 'Voices',
+    group: 'String',
+    min: 0,
+    max: VOICES.length - 1,
+    initial: 0,
+    options: VOICES,
+  },
+  {
+    id: 'glide',
+    label: 'Slide',
+    group: 'String',
+    min: 0,
+    max: 1,
+    initial: glidePosition(0.06),
+    format: (value) => `${(1000 * glideSeconds(value)).toFixed(0)} ms`,
   },
   {
     id: 'muteMode',
@@ -160,6 +196,57 @@ export const GUITAR_PARAMS: readonly EngineParam[] = [
     initial: cabinetPosition(5000),
     format: (value) => hertz(cabinetHz(value)),
   },
+  {
+    id: 'flanger',
+    label: 'Flanger',
+    group: 'Flanger',
+    min: 0,
+    max: EFFECT_PLACES.length - 1,
+    initial: 0,
+    options: EFFECT_PLACES,
+  },
+  {
+    id: 'flangerRate',
+    label: 'Rate',
+    group: 'Flanger',
+    min: 0,
+    max: 1,
+    initial: flangerPosition(2),
+    format: (value) => `${flangerHz(value).toFixed(2)} Hz`,
+  },
+  { id: 'flangerDepth', label: 'Depth', group: 'Flanger', min: 0, max: 1, initial: 0.6 },
+  { id: 'flangerFeedback', label: 'Feedback', group: 'Flanger', min: 0, max: 1, initial: 0.6 },
+  { id: 'flangerMix', label: 'Mix', group: 'Flanger', min: 0, max: 1, initial: 1 },
+  {
+    id: 'wah',
+    label: 'Wah',
+    group: 'Wah',
+    min: 0,
+    max: EFFECT_PLACES.length - 1,
+    initial: 0,
+    options: EFFECT_PLACES,
+  },
+  {
+    id: 'wahPedal',
+    label: 'Pedal',
+    group: 'Wah',
+    min: 0,
+    max: 1,
+    initial: 0.2,
+    format: (value) => hertz(wahHz(value)),
+  },
+  { id: 'wahEnvelope', label: 'Envelope', group: 'Wah', min: 0, max: 1, initial: 0.6 },
+  {
+    id: 'wahRate',
+    label: 'Rate',
+    group: 'Wah',
+    min: 0,
+    max: 1,
+    initial: wahRatePosition(4),
+    format: (value) => `${wahRateHz(value).toFixed(2)} Hz`,
+  },
+  { id: 'wahSweep', label: 'Sweep', group: 'Wah', min: 0, max: 1, initial: 0 },
+  { id: 'wahPeak', label: 'Peak', group: 'Wah', min: 0, max: 1, initial: 0.6 },
   { id: 'width', label: 'Width', group: 'Double', min: 0, max: 1, initial: 0 },
   {
     id: 'detune',

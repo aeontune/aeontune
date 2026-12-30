@@ -144,4 +144,135 @@ describe('machine guitar prototype', () => {
     expect(peak(left.subarray(Math.round(1.1 * RATE)))).toBe(0);
     expect(synth.finished).toBe(true);
   });
+
+  describe('slides and bends', () => {
+    it('slides to a connected note without a new pick', () => {
+      const slid = render({ drive: 0 }, [note(0.05, 0.5, 57), note(0.5, 2, 59, 0.75, 57)], 2, BPM);
+      expect(Math.abs(offset(slid.left, hz(59), 0.9, 1))).toBeLessThan(2);
+      const picked = render({ drive: 0 }, [note(0.05, 0.5, 57), note(0.5, 2, 59)], 2, BPM);
+      // A pick is a burst of treble at the start of the note, and a slide has none.
+      const burst = (audio: Float32Array) => octave(audio, 4000, 0.45, 0.65);
+      expect(burst(slid.left)).toBeLessThan(burst(picked.left) - 10);
+    });
+
+    it('takes the time of the Slide control to arrive', () => {
+      const late = (glide: number) => {
+        const { left } = render(
+          { drive: 0, glide },
+          [note(0.05, 0.5, 57), note(0.5, 2, 59, 0.75, 57)],
+          2,
+          BPM,
+        );
+        // Right after the slide starts, how much of the sound is still at the old pitch
+        return probe(left, hz(57), 0.5, 0.1) - probe(left, hz(59), 0.5, 0.1);
+      };
+      expect(late(1)).toBeGreaterThan(late(0) + 10);
+    });
+
+    it('picks a note that slides from nothing', () => {
+      const { left } = render({}, [note(0.5, 1, 59, 0.75, 57)], 1.5, BPM);
+      expect(level(left, 0.5, 0.9)).toBeGreaterThan(-40);
+    });
+  });
+
+  describe('chords', () => {
+    const chord = [40, 47, 52, 55, 59, 64];
+    const strum = (start: number, end: number) => chord.map((pitch) => note(start, end, pitch));
+
+    it('plays six strings at once in Chords and one note in Mono', () => {
+      const open = render({ voices: 1, drive: 0, sustain: 1 }, strum(0.05, 2), 1.5, BPM).left;
+      for (const pitch of chord) {
+        expect(Math.abs(offset(open, hz(pitch))), `pitch ${pitch}`).toBeLessThan(3);
+      }
+      const mono = render({ voices: 0, drive: 0, sustain: 1 }, strum(0.05, 2), 1.5, BPM).left;
+      // The highest of notes that start together is the one that Mono plays.
+      expect(probe(mono, hz(64))).toBeGreaterThan(probe(mono, hz(40)) + 30);
+      expect(probe(open, hz(40))).toBeGreaterThan(probe(mono, hz(40)) + 30);
+    });
+
+    it('ends each note of a chord at its own end', () => {
+      const notes = [note(0.05, 0.6, 45), note(0.05, 2, 64)];
+      const { left } = render({ voices: 1, drive: 0, sustain: 1 }, notes, 2, BPM);
+      expect(probe(left, hz(45), 1, 0.5)).toBeLessThan(probe(left, hz(45), 0.1, 0.5) - 40);
+      expect(probe(left, hz(64), 1, 0.5)).toBeGreaterThan(probe(left, hz(64), 0.1, 0.5) - 10);
+    });
+
+    it('gives the oldest string to a seventh note', () => {
+      // The first note is the only long one. Six more take every string, so it ends with them.
+      const seven = [70, ...chord].map((pitch, index) =>
+        note(0.05 + 0.1 * index, index ? 1 : 3, pitch),
+      );
+      const stolen = render({ voices: 1, sustain: 1 }, seven, 2.5, BPM).left;
+      const kept = render({ voices: 1, sustain: 1 }, seven.slice(0, 6), 2.5, BPM).left;
+      expect(level(kept, 1.5, 2.4)).toBeGreaterThan(-40);
+      expect(level(stolen, 1.5, 2.4)).toBeLessThan(-100);
+    });
+
+    it('stays under full scale with six strings and every effect', () => {
+      const values = { voices: 1, drive: 1, width: 1, flanger: 2, flangerFeedback: 1, wah: 2 };
+      const { left, right } = render(values, [...strum(0.05, 1), ...strum(1, 2)], 2.5, BPM);
+      expect(Math.max(peak(left), peak(right))).toBeLessThan(1);
+      expect(left.every(Number.isFinite)).toBe(true);
+    });
+  });
+
+  describe('scrapes', () => {
+    it('plays a key below E1 as a scrape that lasts as long as its note', () => {
+      const { left, synth } = render({}, [note(0.05, 0.55, 24)], 1.2, BPM);
+      expect(level(left, 0.15, 0.5)).toBeGreaterThan(-45);
+      expect(level(left, 0.9, 1.1)).toBeLessThan(level(left, 0.15, 0.5) - 60);
+      expect(synth.finished).toBe(true);
+    });
+
+    it('rises on even keys and falls on odd ones', () => {
+      const bright = (pitch: number, from: number) => {
+        const { left } = render({ drive: 0.2 }, [note(0.05, 0.65, pitch)], 1, BPM);
+        return octave(left, 2000, from, from + 0.25) - octave(left, 250, from, from + 0.25);
+      };
+      expect(bright(24, 0.4)).toBeGreaterThan(bright(24, 0.05) + 3);
+      expect(bright(25, 0.05)).toBeGreaterThan(bright(25, 0.4) + 3);
+    });
+  });
+
+  describe('flanger and wah', () => {
+    const wall = { voices: 1, drive: 0.8, sustain: 1 };
+    const chord = [40, 47, 52, 55, 59, 64].map((pitch) => note(0.05, 2, pitch));
+    const difference = (a: Float32Array, b: Float32Array) => {
+      let sum = 0;
+      for (let i = 0; i < a.length; i++) sum += (a[i] - b[i]) ** 2;
+      return 10 * Math.log10(sum / a.length + 1e-20);
+    };
+
+    it('leaves the sound alone while they are off', () => {
+      const plain = render(wall, chord, 2, BPM).left;
+      const turned = { ...wall, flangerDepth: 1, flangerFeedback: 1, wahSweep: 1, wahPedal: 1 };
+      expect(render(turned, chord, 2, BPM).left).toEqual(plain);
+    });
+
+    it('sounds different before and after the drive', () => {
+      const plain = render(wall, chord, 2, BPM).left;
+      for (const effect of ['flanger', 'wah']) {
+        const extra: Record<string, number> = effect === 'wah' ? { wahSweep: 0.6 } : {};
+        const before = render({ ...wall, ...extra, [effect]: 1 }, chord, 2, BPM).left;
+        const after = render({ ...wall, ...extra, [effect]: 2 }, chord, 2, BPM).left;
+        expect(difference(before, plain), effect).toBeGreaterThan(level(plain, 0, 2) - 12);
+        expect(difference(after, plain), effect).toBeGreaterThan(level(plain, 0, 2) - 12);
+        expect(difference(before, after), effect).toBeGreaterThan(level(plain, 0, 2) - 12);
+      }
+    });
+
+    it('moves the wah with the playing and with its own swing', () => {
+      // The corner of the wah is where the sound has its peak: higher with the pedal down.
+      const tilt = (values: Record<string, number>) => {
+        const { left } = render({ ...wall, wah: 2, ...values }, chord, 2, BPM);
+        return octave(left, 2000, 0.3, 1.8) - octave(left, 500, 0.3, 1.8);
+      };
+      expect(tilt({ wahPedal: 0.9, wahEnvelope: 0 })).toBeGreaterThan(
+        tilt({ wahPedal: 0.1, wahEnvelope: 0 }) + 10,
+      );
+      expect(tilt({ wahPedal: 0.1, wahEnvelope: 1 })).toBeGreaterThan(
+        tilt({ wahPedal: 0.1, wahEnvelope: 0 }) + 3,
+      );
+    });
+  });
 });
