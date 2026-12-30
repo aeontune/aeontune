@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { wholeAudioClip } from '../../shared/audio-clips.js';
+import { audioTicks, audioTrackImports, wholeAudioClip } from '../../shared/audio-clips.js';
 import { MAX_SOUND_BYTES } from '../../shared/project.js';
 import type { AudioAsset, Project, ProjectTrack } from '../../shared/project.js';
 import { editorId } from '../editor-controls.js';
@@ -13,8 +13,12 @@ import {
   DEFAULT_DECODE_RATE,
   MAX_AUDIO_SECONDS,
   recordingName,
+  roomProblem,
   soundFile,
+  wavSeconds,
 } from './import.js';
+import { importReport, inNameOrder, keepStored, readFiles } from './import-files.js';
+import type { ImportProgress } from './import-files.js';
 import { emptyTrack } from '../../shared/project-edits.js';
 import { loopPattern } from '../../shared/sampler.js';
 import { importLoop as readLoop } from '../sampler/loop-file.js';
@@ -55,8 +59,14 @@ export interface AudioTracks {
   state: (audioId: string) => AudioState;
   /** Peaks from 0 to 1 of a stretch of a recording, one for each column of a drawing */
   outline: (asset: AudioAsset, fromFrame: number, toFrame: number, columns: number) => number[];
-  /** Add a file as a clip of a track, at a tick or where new clips land */
-  importFile: (track: ProjectTrack, file: File, startTick?: number) => Promise<void>;
+  /**
+   * Add a file as a clip of a track, at a tick or where new clips land. Several files get an audio
+   * track each, all from the same tick and in one step, and the track takes the first one while it
+   * is empty.
+   */
+  importFiles: (track: ProjectTrack, files: readonly File[], startTick?: number) => Promise<void>;
+  /** The file that an import of several is at */
+  importing: ImportProgress | undefined;
   /**
    * Load a file as the loop of a slice sampler. A track without patterns also gets a pattern that
    * plays it.
@@ -89,6 +99,10 @@ export interface AudioTracks {
 const decoded = new Map<string, AudioBuffer>();
 const outlines = new Map<string, Float32Array>();
 let chosenDevice = '';
+/** The project that the decoded sounds were kept for last */
+let decodedFor = '';
+
+const decodedBytes = (channels: number, frames: number) => channels * frames * 4;
 
 function remember(sha256: string, buffer: AudioBuffer) {
   decoded.set(sha256, buffer);
@@ -119,6 +133,9 @@ export function useAudioTracks(
   const [ready, setReady] = useState<ReadonlyMap<string, AudioBuffer>>(new Map());
   const [missing, setMissing] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState<string>();
+  const [importing, setImporting] = useState<ImportProgress>();
+  // An import of several files takes a while, and a second one would share its memory.
+  const reading = useRef(false);
   const [problems, setProblems] = useState<ReadonlyMap<string, string>>(new Map());
   const [devices, setDevices] = useState<readonly InputDevice[]>([]);
   const [device, setDevice] = useState(chosenDevice);
@@ -169,6 +186,18 @@ export function useAudioTracks(
       mounted.current = false;
     };
   }, []);
+  useEffect(() => {
+    // Undo may bring back any sound of this project. Those of another project only take memory.
+    if (decodedFor !== project.projectId) {
+      decodedFor = project.projectId;
+      const used = new Set((current.current.project.audio ?? []).map(({ file }) => file.sha256));
+      for (const key of [...decoded.keys()]) {
+        if (used.has(key)) continue;
+        decoded.delete(key);
+        outlines.delete(key);
+      }
+    }
+  }, [project.projectId]);
   useEffect(() => {
     const wanted = new Map(
       (current.current.project.audio ?? []).map(({ file }) => [file.sha256, file]),
@@ -261,49 +290,116 @@ export function useAudioTracks(
     [keep],
   );
 
-  const importFile = useCallback(
-    async (track: ProjectTrack, file: File, startTick?: number) => {
-      const problem = audioFileProblem(file);
-      if (problem || track.locked) {
-        fail(track.id, problem ?? 'This track is locked.');
+  /** Read and decode a file, or say why it cannot be a recording. */
+  const read = useCallback(async (file: File, others: readonly AudioAsset[] = []) => {
+    const problem = audioFileProblem(file);
+    if (problem) throw new Error(problem);
+    const tooLong = `Recordings can be up to ${MAX_AUDIO_SECONDS / 60} minutes long.`;
+    const bytes = await file.arrayBuffer().catch((): never => {
+      throw new Error('This file could not be read.');
+    });
+    if ((wavSeconds(bytes) ?? 0) > MAX_AUDIO_SECONDS) throw new Error(tooLong);
+    let rate = DEFAULT_DECODE_RATE;
+    try {
+      rate = current.current.controls.clock().sampleRate;
+    } catch {
+      // Decoded at the default rate.
+    }
+    let buffer: AudioBuffer;
+    try {
+      buffer = await decodeAudio(bytes, rate);
+    } catch {
+      throw new Error('This file could not be read as MP3 or WAV audio.');
+    }
+    if (!buffer.length) throw new Error('This file has no sound.');
+    if (buffer.duration > MAX_AUDIO_SECONDS) throw new Error(tooLong);
+    const asset = audioAsset(
+      editorId('audio'),
+      recordingName(file.name),
+      await soundFile(bytes),
+      buffer,
+      bufferChannels(buffer),
+    );
+    const sounds = new Map(
+      [...(current.current.project.audio ?? []), ...others, asset].map(
+        ({ file, channels, frames, sampleRate }) => [
+          file.sha256,
+          { file, decoded: decodedBytes(channels, (frames / sampleRate) * rate) },
+        ],
+      ),
+    );
+    const full = roomProblem([...sounds.values()]);
+    if (full) throw new Error(full);
+    return { asset, buffer, bytes };
+  }, []);
+
+  /** The tick where an import starts: the given one, or where the song stands, inside the project */
+  const importTick = useCallback((startTick?: number) => {
+    const place = startTick ?? current.current.controls.place();
+    return place >= 0 && place < current.current.project.durationTicks ? place : 0;
+  }, []);
+
+  const importFiles = useCallback(
+    async (track: ProjectTrack, files: readonly File[], startTick?: number) => {
+      if (!files.length) return;
+      if (track.locked) {
+        fail(track.id, 'This track is locked.');
         return;
       }
+      if (reading.current) {
+        fail(track.id, 'Another import is still running.');
+        return;
+      }
+      reading.current = true;
       setBusy(track.id);
       fail(track.id, '');
+      const { projectId } = current.current.project;
+      // Another project may be open once the files are read, and it must not get them.
+      const here = () => mounted.current && current.current.project.projectId === projectId;
       try {
-        const bytes = await file.arrayBuffer();
-        let rate = DEFAULT_DECODE_RATE;
-        try {
-          rate = current.current.controls.clock().sampleRate;
-        } catch {
-          // Decoded at the default rate.
+        if (files.length === 1) {
+          const { asset, buffer, bytes } = await read(files[0]);
+          if (!here()) return;
+          await add(track.id, asset, buffer, bytes, importTick(startTick));
+          return;
         }
-        let buffer: AudioBuffer;
-        try {
-          buffer = await decodeAudio(bytes, rate);
-        } catch {
-          throw new Error('This file could not be read as MP3 or WAV audio.');
-        }
-        if (!buffer.length) throw new Error('This file has no sound.');
-        if (buffer.duration > MAX_AUDIO_SECONDS)
-          throw new Error(`Recordings can be up to ${MAX_AUDIO_SECONDS / 60} minutes long.`);
-        const asset = audioAsset(
-          editorId('audio'),
-          recordingName(file.name),
-          await soundFile(bytes),
-          buffer,
-          bufferChannels(buffer),
+        // The song may play on while the files are read, and all of them start together.
+        const tick = importTick(startTick);
+        const assets: AudioAsset[] = [];
+        const stored = new Map<string, File>();
+        const { recordings, failed } = await readFiles(
+          inNameOrder(files),
+          async (file) => {
+            const { asset, buffer, bytes } = await read(file, assets);
+            await keep(asset, buffer, bytes);
+            assets.push(asset);
+            stored.set(asset.file.sha256, file);
+            return asset;
+          },
+          (file, name) => setImporting({ trackId: track.id, file, files: files.length, name }),
+          here,
         );
-        const place = startTick ?? current.current.controls.place();
-        const { durationTicks } = current.current.project;
-        await add(track.id, asset, buffer, bytes, place >= 0 && place < durationTicks ? place : 0);
+        if (!here()) return;
+        const { project, edit } = current.current;
+        if (recordings.length) {
+          const imports = audioTrackImports(project, track.id, recordings, tick, editorId);
+          if (!edit({ type: 'import-audio-tracks', imports }))
+            throw new Error('The recordings could not be added to the project.');
+          await keepStored(store, stored);
+        }
+        const cut = recordings.filter(
+          (asset) => tick + audioTicks(project, asset, asset.frames) > project.durationTicks,
+        ).length;
+        fail(track.id, importReport(files.length, failed, cut));
       } catch (error) {
         fail(track.id, error instanceof Error ? error.message : 'The file could not be imported.');
       } finally {
+        reading.current = false;
         setBusy(undefined);
+        setImporting(undefined);
       }
     },
-    [add, fail],
+    [add, fail, importTick, keep, read, store],
   );
 
   const importLoop = useCallback(
@@ -479,7 +575,8 @@ export function useAudioTracks(
           (peak) => peak / 255,
         );
       },
-      importFile,
+      importFiles,
+      importing,
       importLoop,
       busy,
       problem: (trackId) => problems.get(trackId) ?? '',
@@ -499,7 +596,8 @@ export function useAudioTracks(
     [
       buffers,
       missingIds,
-      importFile,
+      importFiles,
+      importing,
       importLoop,
       busy,
       problems,

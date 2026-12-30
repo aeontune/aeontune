@@ -4,6 +4,8 @@ Status: accepted for the instrument rack spike, 2026-12-30. Recording was tried 
 
 Changed by [ADR 0014](0014-aeon-file-as-zip-archive.md): an `.aeon` file carries the sounds, the browser keeps them under the hash of their file in place of a random ID, and the schema version is 2.
 
+Changed by [ADR 0017](0017-gain-and-fades-of-audio-clips.md): clips have a gain and fades, several files come in at once, and a WAV file can be 256 MB.
+
 Context: the owner wants tracks that play a waveform: an imported WAV or MP3, or a take recorded from an input device. A project is a JSON document of integer ticks that is saved in the browser, exported as an `.aeon` file and sent to the server for AI edit proposals. Sound is megabytes of samples per minute. The hosted product has no storage for user files, the privacy page promises what leaves the browser, and no upload may happen without a decision on storage, cost and consent.
 
 Decision: the samples of an audio track stay in the browser that imported or recorded them, and the project describes them.

@@ -58,7 +58,7 @@ The **chord editor** writes whole chords to a clip. Undo and redo cover your cha
 - **General MIDI:** the 128 standard programs as simple synthesised sounds. MIDI export names the program, so another player picks the same instrument.
 - **Voice:** Vipunen, a machine voice that speaks and sings the words you write on its notes through a vocoder, in English and Finnish. It is made by rule, without recordings of anyone.
 - **Loops:** Sampo, a sampler that cuts a loop into slices and plays them with notes, so the loop follows your tempo and can be transposed. It opens REX files with their own slices, and WAV and MP3 files.
-- **Audio:** a track for your own recordings. Import MP3 and WAV files, or record a take from the input you choose while the song plays. Move and cut the clips by their waveforms on the timeline.
+- **Audio:** a track for your own recordings. Import MP3 and WAV files, or record a take from the input you choose while the song plays. Move, cut and fade the clips by their waveforms on the timeline, and set the gain of each. Several files at once, such as the stems of a song, get a track each.
 
 ![TB-303 waveform menu and knobs for tuning, cutoff, resonance, envelope modulation, decay and accent](../../assets/studio/tb303.webp)
 

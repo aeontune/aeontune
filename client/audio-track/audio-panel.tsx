@@ -3,6 +3,7 @@ import type { ProjectTrack } from '../../shared/project.js';
 import { Dropdown } from '../dropdown.js';
 import { RackGroup } from '../rack/rack-group.js';
 import { AUDIO_FILE_ACCEPT, MAX_AUDIO_SECONDS } from './import.js';
+import { ImportStatus } from './import-status.js';
 import type { AudioTracks } from './use-audio-tracks.js';
 
 /** The time of a recording that runs, counted on the page for the eye only */
@@ -73,16 +74,17 @@ export function AudioPanel({ track, audio }: { track: ProjectTrack; audio: Audio
             ref={picker}
             type="file"
             hidden
+            multiple
             accept={AUDIO_FILE_ACCEPT}
             onChange={(event) => {
-              const [file] = event.currentTarget.files ?? [];
+              const files = [...(event.currentTarget.files ?? [])];
               event.currentTarget.value = '';
-              if (file) void audio.importFile(track, file);
+              void audio.importFiles(track, files);
             }}
           />
           <button
             type="button"
-            title="Add an MP3 or a WAV file as a clip"
+            title="Add an MP3 or a WAV file as a clip. Several files get an audio track each."
             disabled={track.locked || working || recording}
             onClick={() => picker.current?.click()}
           >
@@ -94,15 +96,18 @@ export function AudioPanel({ track, audio }: { track: ProjectTrack; audio: Audio
       <div className="rack-notes audio-notes">
         <p role="status" data-problem={problem ? true : undefined}>
           {problem ||
-            (recording
-              ? 'Recording. Stop here or stop the song to add the clip.'
-              : working
-                ? 'Adding the clip…'
-                : 'Record a take, import a file here, or drop one on the track.')}
+            (recording ? (
+              'Recording. Stop here or stop the song to add the clip.'
+            ) : working ? (
+              <ImportStatus track={track} audio={audio} />
+            ) : (
+              'Record a take, import files here, or drop them on the track. Several files get a track each.'
+            ))}
         </p>
         <p>
           Recordings stay in this browser and are not uploaded. An .aeon file that you export
-          contains them. Up to {MAX_AUDIO_SECONDS / 60} minutes and 64 MB for each import.
+          contains them. Up to {MAX_AUDIO_SECONDS / 60} minutes for each file, 256 MB as WAV and 64
+          MB as MP3.
         </p>
       </div>
     </div>

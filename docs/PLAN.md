@@ -40,7 +40,7 @@ The vocoder speech spike ([#124](https://github.com/aeontune/aeontune/issues/124
 
 An `.aeon` file is a ZIP archive that carries the sounds of the song: imported files, takes and loops ([#133](https://github.com/aeontune/aeontune/issues/133), [ADR 0014](adr/0014-aeon-file-as-zip-archive.md)). Files and saved projects from before that change do not open.
 
-Song conversion ([#137](https://github.com/aeontune/aeontune/issues/137)) tests the studio with finished songs: a [skill](../.agents/skills/aeontune-song-conversion/SKILL.md) describes how stems become notes, instruments and recordings, and `npm run analyze:stems` reads the structure of a song. The songs themselves stay out of the repository. What the conversion shows to be missing becomes issues.
+Song conversion ([#137](https://github.com/aeontune/aeontune/issues/137)) tests the studio with finished songs: a [skill](../.agents/skills/aeontune-song-conversion/SKILL.md) describes how stems become notes, instruments and recordings, and `npm run analyze:stems` reads the structure of a song. The songs themselves stay out of the repository. What the conversion shows to be missing becomes issues. Clips of recordings have a gain and fades, and several stems come in at once ([#142](https://github.com/aeontune/aeontune/issues/142), [ADR 0017](adr/0017-gain-and-fades-of-audio-clips.md)); the owner has not listened to them yet.
 
 ## Visual identity
 

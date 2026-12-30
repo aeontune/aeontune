@@ -144,9 +144,9 @@ Work around these, and tell the owner when a song needs one:
 
 - **One tempo and 4/4.** No tempo changes and no other meters.
 - **No stretching.** A recording does not follow a change of tempo.
-- **Clips of recordings have no gain and no fades** beyond 4 ms against clicks. Set levels in the cut file, or use two tracks.
+- **Clips of recordings have one gain and straight fades**: `gainDb`, `fadeInTicks` and `fadeOutTicks`. A level that moves inside a clip needs several clips.
 - **No automation of volume, pan or effects.** Only the filter and the velocity of notes move, and the panel of the TB-303.
 - **Channel effects are Delay and Overdrive.** No reverb, compressor, equalizer or sidechain on a channel. A vocal needs its reverb in the recording. The pumping of a sidechain can be written as velocity or cutoff on synth tracks.
 - **No pitch bend**, only a slide between connected mono notes.
 - **No lyrics on audio tracks** and no view of the words while the song plays.
-- **The studio imports one recording at a time by hand.** A project that a tool builds can have them all.
+- **A project holds 1 GB of sound files** and an import stops at 3 GB decoded: 12 stereo stems of five minutes with 24 bits at 48 kHz.

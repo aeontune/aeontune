@@ -1,4 +1,5 @@
 import { monophonic } from './articulation.js';
+import { compiledLevel, MAX_CLIP_GAIN_DB, MIN_CLIP_GAIN_DB } from './clip-level.js';
 import { EFFECT_SETTINGS, EFFECT_TYPES, MAX_CHANNEL_EFFECTS } from './channel-effects.js';
 import type { ChannelEffect } from './channel-effects.js';
 import { replacedSound } from './replaced-sounds.js';
@@ -172,6 +173,11 @@ export interface AudioClip {
   readonly durationTicks: number;
   /** Frames of the recording that the clip leaves out at its start */
   readonly offsetFrames: number;
+  /** Decibels that the clip is louder or softer than its recording. 0 is left out. */
+  readonly gainDb?: number;
+  /** Ticks from its start in which it fades in, and up to its end in which it fades out */
+  readonly fadeInTicks?: number;
+  readonly fadeOutTicks?: number;
 }
 
 /** Gain of the sounds of a drum machine by MIDI pitch. A sound without one plays at 1. */
@@ -265,6 +271,13 @@ export interface CompiledAudioClip {
   duration: number;
   /** Seconds into the recording where the clip starts */
   offset: number;
+  /** Gain as a factor. A clip without one plays at 1. */
+  gain?: number;
+  /** Ticks of the fades */
+  fadeIn?: number;
+  fadeOut?: number;
+  /** Ticks from the start of the clip to the end of its fade-out, also where the song ends before */
+  fadeEnd?: number;
 }
 
 export interface CompiledArrangement {
@@ -356,6 +369,24 @@ function span(value: Record<string, unknown>, end: number, field: string) {
   const startTick = int(value.startTick, 0, end - 1, `${field} start`);
   const durationTicks = int(value.durationTicks, 1, end - startTick, `${field} duration`);
   return { startTick, durationTicks };
+}
+
+/** The gain and fades of an audio clip. What changes nothing is left out. */
+function validateClipLevel(clip: Record<string, unknown>, durationTicks: number) {
+  const fade = (value: unknown) =>
+    value === undefined ? 0 : int(value, 0, durationTicks, 'audio clip fade');
+  const gainDb =
+    clip.gainDb === undefined
+      ? 0
+      : number(clip.gainDb, MIN_CLIP_GAIN_DB, MAX_CLIP_GAIN_DB, 'audio clip gain');
+  const fadeInTicks = fade(clip.fadeInTicks);
+  const fadeOutTicks = fade(clip.fadeOutTicks);
+  if (fadeInTicks + fadeOutTicks > durationTicks) invalid('audio clip fades');
+  return {
+    ...(gainDb ? { gainDb } : {}),
+    ...(fadeInTicks ? { fadeInTicks } : {}),
+    ...(fadeOutTicks ? { fadeOutTicks } : {}),
+  };
 }
 
 function timeOrder<T extends { startTick: number }>(items: readonly T[]): T[] {
@@ -669,12 +700,14 @@ export function validateProject(value: unknown): Project {
           const audioId = id(clip.audioId);
           const asset = audioIndex.get(audioId);
           if (!asset || tracksById.get(trackId)?.kind !== 'audio') invalid('audio clip reference');
+          const place = span(clip, durationTicks, 'audio clip');
           return {
             id: entityId(clip.id),
             trackId,
             audioId,
-            ...span(clip, durationTicks, 'audio clip'),
+            ...place,
             offsetFrames: int(clip.offsetFrames, 0, asset.frames - 1, 'audio clip offset'),
+            ...validateClipLevel(clip, place.durationTicks),
           };
         });
   const chordIndex = new Map(harmony.map((chord) => [chord.id, chord]));
@@ -800,12 +833,14 @@ export function compileProject(project: Project): CompiledArrangement {
   const recordings = new Map((source.audio ?? []).map((asset) => [asset.id, asset]));
   for (const clip of source.audioClips ?? []) {
     if (clip.startTick >= end) continue;
+    const asset = recordings.get(clip.audioId)!;
     trackIndex.get(clip.trackId)!.audio!.push({
       id: clip.id,
       audioId: clip.audioId,
       tick: clip.startTick,
       duration: Math.min(clip.durationTicks, end - clip.startTick),
-      offset: clip.offsetFrames / recordings.get(clip.audioId)!.sampleRate,
+      offset: clip.offsetFrames / asset.sampleRate,
+      ...compiledLevel(source, asset, clip),
     });
   }
   for (const track of tracks) {
