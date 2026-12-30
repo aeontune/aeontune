@@ -1585,11 +1585,29 @@ a {
   padding: 0;
   list-style: none;
 }
+.song-outline-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.song-outline-title :is(h3, button) {
+  margin: 0;
+}
 .song-outline li {
   flex-basis: 76px;
+}
+.song-outline li button {
+  display: block;
+  width: 100%;
+  height: auto;
   padding: 6px 8px;
-  border: 1px solid var(--line);
   font-size: 13px;
+  text-align: left;
+}
+.song-outline li button[aria-current] {
+  background: var(--green);
+  color: #000;
 }
 .song-outline li strong {
   display: block;
