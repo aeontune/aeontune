@@ -1,6 +1,6 @@
 {
   "name": "aeontune",
-  "version": "0.1.83",
+  "version": "0.1.84",
   "private": true,
   "type": "module",
   "engines": {
@@ -20,6 +20,7 @@
     "start": "node dist-server/server/index.js",
     "reference:midi": "tsx tools/write-reference-midi.ts",
     "examples:songs": "tsx tools/write-example-songs.ts",
+    "analyze:stems": "tsx tools/analyze-stems.ts",
     "auth:db": "node tools/auth-database.mjs",
     "start:app": "npm run build && node dist-server/server/index.js --serve-frontend",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit && astro check --root site",

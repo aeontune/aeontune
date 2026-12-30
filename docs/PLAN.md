@@ -40,6 +40,8 @@ The vocoder speech spike ([#124](https://github.com/aeontune/aeontune/issues/124
 
 An `.aeon` file is a ZIP archive that carries the sounds of the song: imported files, takes and loops ([#133](https://github.com/aeontune/aeontune/issues/133), [ADR 0014](adr/0014-aeon-file-as-zip-archive.md)). Files and saved projects from before that change do not open.
 
+Song conversion ([#137](https://github.com/aeontune/aeontune/issues/137)) tests the studio with finished songs: a [skill](../.agents/skills/aeontune-song-conversion/SKILL.md) describes how stems become notes, instruments and recordings, and `npm run analyze:stems` reads the structure of a song. The songs themselves stay out of the repository. What the conversion shows to be missing becomes issues.
+
 ## Visual identity
 
 Apply the selected Vector direction across the public site and studio ([#64](https://github.com/aeontune/aeontune/issues/64)). Show a light product photograph with an AeonTune arrangement on the public homepage ([#65](https://github.com/aeontune/aeontune/issues/65)), using the approved Steps mark and wordmark ([#66](https://github.com/aeontune/aeontune/issues/66)).
