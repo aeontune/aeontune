@@ -137,6 +137,7 @@ const VOLUMES: Readonly<Record<string, number>> = {
   'vowel-lead': -12.5,
   'pulse-lead': -12.6,
   'glass-pluck': -10.3,
+  'sub-bass': -9.6,
   'phase-pluck': -6,
   'digital-pluck': -8.5,
   'northern-pad': -12.4,
@@ -895,6 +896,19 @@ export const UKKO_PROGRAMS: readonly UkkoProgram[] = [
     glide: glide(0.08),
     dCurve: SOFT,
     dAmount: 0.1,
+  }),
+  // The Sub bass of the first sound set: a triangle whose filter closes after the attack
+  program('Bass', 'sub-bass', 'Sub Bass', 33, 2, 'A round triangle sub with a soft pluck', BASS, {
+    aTable: table('Basic'),
+    aPos: TRIANGLE_WAVE,
+    aLevel: db(0),
+    fType: LP12,
+    cutoff: hz(190),
+    modCut: envCut(1.5),
+    modA: attack(0.001),
+    modD: decay(0.25),
+    modS: 0,
+    ampA: attack(0.006),
   }),
   program('Bass', 'reese', 'Reese', 33, 2, 'Detuned saws that beat against each other', BASS, {
     aTable: table('Basic'),

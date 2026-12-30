@@ -158,6 +158,18 @@ export const OTAVA_PROGRAMS: readonly EngineProgram[] = [
     delay('1/4', 0.35, 0.22),
     arp('up-down', '1/8T', 2, 80),
   ),
+  // The Bright arp of the first sound set: one open saw that runs up the chord in sixteenths
+  program(
+    'Arp',
+    'Bright Arp',
+    0,
+    { osc1Wave: SAW },
+    filter(FILTER.lp12, 2300, 0.05, 0.3, 0.3),
+    filterEnv(0.001, 0.25, 0, 0.2),
+    ampEnv(0.002, 0.4, 0.6, 0.12),
+    { velLevel: 0.4 },
+    arp('up', '1/16', 1, 65),
+  ),
   // One saw and a sub that climb three octaves
   program(
     'Arp',
@@ -416,6 +428,17 @@ export const OTAVA_PROGRAMS: readonly EngineProgram[] = [
     delay('1/4', 0.4, 0.2),
   ),
 
+  // The Warm pad of the first sound set: one saw behind a low filter, with a slow start
+  program(
+    'Pad',
+    'Warm Pad',
+    0,
+    { osc1Wave: SAW },
+    filter(FILTER.lp12, 500, 0.05, 0.3, 0.3),
+    filterEnv(0.001, 0.25, 0, 0.3),
+    ampEnv(0.08, 1, 1, 0.35),
+    { chorus: 0.25, velLevel: 0.3 },
+  ),
   program(
     'Bass',
     'Deep Sub',

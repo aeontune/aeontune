@@ -13,7 +13,7 @@ through one voice object, which renders every note of the track on the audio thr
 | ------------- | ---------------------------------------------------------------------------------- |
 | `engine.ts`   | The `InstrumentEngine`: identity, controls, programs, arpeggio and mono mapping    |
 | `params.ts`   | The controls, their groups and the curves from a knob position to a physical value |
-| `programs.ts` | 34 programs, written in seconds, hertz and switch names                            |
+| `programs.ts` | 36 programs, written in seconds, hertz and switch names                            |
 | `dsp.ts`      | The signal model: plain arithmetic that runs in the worklet and in Node            |
 | `worklet.ts`  | The audio worklet processor around the model                                       |
 | `node.ts`     | Loads the worklet and wraps the node as an `EngineVoice`                           |
@@ -101,13 +101,14 @@ type) waits for a 2 ms dip of the voices, so it does not click either.
 
 ## Programs
 
-34 programs. The first, Plough Pluck, is the sound of a new track.
+36 programs. The first, Plough Pluck, is the sound of a new track. Bright Arp and Warm Pad
+follow the sounds of the same name in the first sound set, which they replace.
 
-- **Arp** (16), each with its arpeggiator set: Plough Pluck, Gate Runner, Hollow Step, Glass Bell,
-  Soft Lantern, Octave Hopper, Blip Stream, Night Runner, Sync Sparks, Rubber Square, Acid Thread,
+- **Arp** (17), each with its arpeggiator set: Plough Pluck, Gate Runner, Hollow Step, Glass Bell,
+  Soft Lantern, Bright Arp, Octave Hopper, Blip Stream, Night Runner, Sync Sparks, Rubber Square, Acid Thread,
   Fifth Cascade, Tin Rain, Slow Tide, Triplet Chimes, Wobble Steps
 - **Lead** (5): North Lead, Sync Blade, Square One, Soft Whistle, Storm Lead
-- **Pad** (5): Seven Sisters, Polar Strings, Dark Hall, Glass Pad, Tidal Sweep
+- **Pad** (6): Seven Sisters, Polar Strings, Dark Hall, Glass Pad, Tidal Sweep, Warm Pad
 - **Bass** (4): Deep Sub, Rolling Bass, Rubber Bass, Growl Bass
 - **Stab** (4): Warehouse Stab, Fifth Stab, Organ Stab, Brass Stab
 

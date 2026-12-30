@@ -12,7 +12,7 @@ Engine identity: `id: 'ukko'`, `label: 'Ukko'`, `order: 20`.
 | ----------------- | --------------------------------------------------------------------------- |
 | `engine.ts`       | The `InstrumentEngine` the registry picks up                                |
 | `params.ts`       | The 65 controls, their units and the tempo divisions                        |
-| `programs.ts`     | The 46 programs                                                             |
+| `programs.ts`     | The 47 programs                                                             |
 | `tables.ts`       | The ten wavetables and their band-limited copies                            |
 | `dsp.ts`          | The synth itself. Plain TypeScript with no Web Audio, so it renders in Node |
 | `worklet.ts`      | The AudioWorklet processor that runs `dsp.ts` on the audio thread           |
@@ -135,7 +135,7 @@ or distortion curve cross-fades.
 
 ## Programs
 
-46 programs. The Volume of each is calibrated so that one note at full velocity peaks at -12 dBFS.
+47 programs. The Volume of each is calibrated so that one note at full velocity peaks at -12 dBFS.
 The tests keep that note between -13.5 and -10.5 dBFS, and the same program an octave higher or
 lower under -3 dBFS.
 
@@ -189,11 +189,12 @@ longer one holds the end state.
 The noise programs ignore the pitch of the note apart from key follow. The pitched ones start at the
 written note and move from there.
 
-### Bass (6), Lead (4), Pluck (3), Pad (4)
+### Bass (7), Lead (4), Pluck (3), Pad (4)
 
 | Category | Program       | Intended use                                             |
 | -------- | ------------- | -------------------------------------------------------- |
 | Bass     | Sub Sine      | A clean sub bass                                         |
+| Bass     | Sub Bass      | A round triangle sub with a soft pluck                   |
 | Bass     | Reese         | Detuned saws that beat against each other                |
 | Bass     | Rubber Bass   | A plucked pulse bass for short notes                     |
 | Bass     | FM Donk       | A hollow FM bass with a knock at the start               |

@@ -51,11 +51,11 @@ The track saves a patch: the program and the controls that were turned away from
 
 ### Otava
 
-[Otava](../client/engines/otava/README.md) is a virtual-analog polysynth with a seven-saw oscillator, a second oscillator with ring modulation or sync, a sub, a multimode filter, two envelopes, an LFO, a chorus, a tempo-synced echo and an arpeggiator. It has 46 controls and 34 programs, 16 of them arpeggio sounds. It plays eight voices, or one with legato glide.
+[Otava](../client/engines/otava/README.md) is a virtual-analog polysynth with a seven-saw oscillator, a second oscillator with ring modulation or sync, a sub, a multimode filter, two envelopes, an LFO, a chorus, a tempo-synced echo and an arpeggiator. It has 46 controls and 36 programs, 17 of them arpeggio sounds. It plays eight voices, or one with legato glide.
 
 ### Ukko
 
-[Ukko](../client/engines/ukko/README.md) is a wavetable synth for wobble basses and build-up effects. Two oscillators morph through ten tables that are computed from formulas and stored band-limited. A sub, noise, a multimode filter, distortion, two envelopes, two LFOs and a small reverb follow. The Ramp runs from the start of a note over 1/16 note to 16 bars, in time with the tempo, and moves pitch, cutoff, table position, noise, LFO rate or level. It has 65 controls and 46 programs, among them 15 wobbles and 14 risers.
+[Ukko](../client/engines/ukko/README.md) is a wavetable synth for wobble basses and build-up effects. Two oscillators morph through ten tables that are computed from formulas and stored band-limited. A sub, noise, a multimode filter, distortion, two envelopes, two LFOs and a small reverb follow. The Ramp runs from the start of a note over 1/16 note to 16 bars, in time with the tempo, and moves pitch, cutoff, table position, noise, LFO rate or level. It has 65 controls and 47 programs, among them 15 wobbles and 14 risers.
 
 Neither engine models a particular instrument. Their sound has been measured on offline renders for pitch, level, aliasing and timing, and the owner has not yet listened to the programs.
 
