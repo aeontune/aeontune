@@ -13,7 +13,7 @@ Decision:
 - **Points are joined by straight lines** in gain and in pan, on the audio clock. A new pass of a loop starts with the value of its first tick.
 - **The level correction of the reverb follows the pan lane.** The correction is a curve over the pan, so its line gets extra points at every sixteenth of the way between the left and the right. It stays within 0.04 dB of the curve.
 - **What the user does while the song plays glides over 10 ms**: an edit, a control that takes over from its lane, bypass, mute and solo. On a jump the old value holds until the new place sounds.
-- **The schema version stays 2.** `volume` and `pan` are two more names in the optional lanes of a track, and `set-automation` edits them as it edits the others. A project without them is stored and scheduled as before.
+- **The schema version stays 2.** `volume` and `pan` are two more names in the optional lanes of a track, and `set-track-automation` edits them as it edits the others. A project without them is stored and scheduled as before.
 
 Alternatives that were not taken: a lane that scales the fader (the fader would then trim the whole song at once, but the curve would not show the level that is heard, and the lanes would work in two ways), points in dB (they would match the scale of the fader, but silence has no place on it), and a mute lane (a volume of 0 does the same).
 
