@@ -184,15 +184,12 @@ describe('MIDI export of General MIDI programs', () => {
   it('writes no Program Change for a project without the General MIDI instrument', () => {
     expect(programChanges(plainBytes)).toEqual([[], [], [], [], [], [], []]);
     // The sounds and patches of other instruments leave the file byte for byte as it was.
-    const others = withTracks((track) =>
-      track.id === 'lead'
-        ? { presetId: 'otava', patch: { program: 'gm-074-flute', values: { cutoff: 0.4 } } }
-        : track.id === 'bass'
-          ? { presetId: 'acid' }
-          : track.id === 'chords'
-            ? { presetId: 'ukko', patch: { program: 'thunder-wobble', values: {} } }
-            : {},
-    );
+    const sounds: Record<string, Partial<ProjectTrack>> = {
+      lead: { presetId: 'otava', patch: { program: 'gm-074-flute', values: { cutoff: 0.4 } } },
+      bass: { presetId: 'acid' },
+      chords: { presetId: 'ukko', patch: { program: 'thunder-wobble', values: {} } },
+    };
+    const others = withTracks((track) => sounds[track.id] ?? {});
     expect(exportMidi(others)).toEqual(plainBytes);
     expect(exportMidi(compose(brief))).toEqual(plainBytes);
   });
@@ -296,9 +293,10 @@ describe('MIDI export of General MIDI programs', () => {
         : {
             presetId: GM_ENGINE_ID,
             patch: {
-              program: { bass: 'gm-034-electric-bass-finger', chords: 'gm-049-string-ensemble-1' }[
-                track.id
-              ] ?? 'gm-081-lead-1-square',
+              program:
+                { bass: 'gm-034-electric-bass-finger', chords: 'gm-049-string-ensemble-1' }[
+                  track.id
+                ] ?? 'gm-081-lead-1-square',
               values: {},
             },
           },
