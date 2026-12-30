@@ -59,6 +59,20 @@ The track saves a patch: the program and the controls that were turned away from
 
 Neither engine models a particular instrument. Their sound has been measured on offline renders for pitch, level, aliasing and timing, and the owner has not yet listened to the programs.
 
+### MIDI
+
+[MIDI](../client/engines/midi/README.md) is an engine without sound: its voice sends the notes of the track to a MIDI output through the Web MIDI API, as [ADR 0006](adr/0006-web-midi-instrument.md) decides. It is the only engine that also plays drum tracks. The notes are those that playback gives every engine, after the arpeggio or mono articulation of the track and with the velocity lane applied.
+
+Playback queues notes on the audio clock, and the voice keeps each until 100 ms before it is due, or 1.5 s on a hidden page. It then sends the note on with a timestamp: the `performance.now()` time at which the listener hears that moment of the audio, taken from `AudioContext.getOutputTimestamp()`. Where a browser does not pair the two clocks, the current time and the output latency of the context stand in. One reading of the clocks is off by up to a millisecond, so the offset follows new readings slowly and jumps only after a pause or a change of the output device. A 25 ms timer hands messages over and never decides when one sounds.
+
+A message that is sent cannot be taken back. A stop, a seek or an edit can therefore be heard up to 100 ms late on the gear, and a note whose note on is already out gets its note off at the same time. Nothing is left hanging: a note off goes to the port and channel of its note on, a sounding pitch ends before it is struck again, and stop, a removed track or another sound end every note and send All Notes Off. A seek and a moved loop end every note. Pause stops the audio clock, so sounding notes end and waiting ones play after resume. Mute, and solo on another track, end the notes and drop those that come. Leaving the page stops playback as before.
+
+The fader, pan, filter, inserts and meters of the channel do nothing on a MIDI track, since no audio returns from the gear. Note audition in the editors plays through the output as well.
+
+The input of a track plays through to its output at once, without a timestamp: notes, controllers, pressure and pitch bend, moved to the channel of the track. System messages do not pass. Held keys and the sustain pedal are lifted when the ports, the channel or the project change, when the keyboard is unplugged and when the page goes away. Input is not recorded, and it does not play the instruments of other tracks.
+
+The scheduling, the note offs and the input were tested with stand-ins for Web MIDI and the audio clock, and in Chromium with a stand-in for `navigator.requestMIDIAccess`. No MIDI device was used, so the timing at the gear is not measured.
+
 ## Synthesised drum machines
 
 The CR-78, TR-606, Chip, SID and Hex kits have no samples. [Their code](../client/drum-synth/README.md) renders each sound once for a sample rate, from resonators, filtered noise, square-wave clusters and models of two sound chips, with seeded noise so that a sound is the same every time. Playback uses the rendered sounds like the sampled ones, with the same hat choke and drum volumes. The levels are computed against the TR-808 and TR-909, and the circuit values are estimates that have not been compared with the machines.

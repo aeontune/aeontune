@@ -1,0 +1,19 @@
+# ADR 0006: Live MIDI goes through an instrument, and MIDI files are still not imported
+
+Status: proposed, 2026-12-30. The spike of the instrument rack builds it.
+
+Context: the owner wants tracks of the studio to play hardware synths and drum machines, and a keyboard to play that gear through the studio. The scope so far says "no MIDI import". That sentence is about MIDI files: reading a file means mapping unknown tempo maps, channels and controllers to the project model, and the project is the only source of the music. Live MIDI is a different thing. It adds no way for music to enter a project, and it needs no server.
+
+Decision: Web MIDI input and output are in scope as an instrument named **MIDI**. Importing MIDI files stays out of scope, and exporting them does not change.
+
+- MIDI is a synth engine like any other (`client/engines/midi/`), whose voice sends note on and note off in place of audio. Playback already gives every engine its notes on the audio clock and tells it about edits, seeks and stops, so the transport needed two lines: an engine may play a drum track, and a voice is told the fader level of its channel so that mute and solo reach gear that has no audio in the browser.
+- Time comes from the audio clock. A note gets the `performance.now()` time at which the listener hears its audio, from `AudioContext.getOutputTimestamp()`, as the timestamp of `MIDIOutput.send()`. A timer only hands messages over. It never decides when a note sounds.
+- A sent message cannot be taken back. Chromium does not implement `MIDIOutput.clear()`, and clearing a port would also drop the messages of every other track on it. So a voice holds a note until 100 ms before it is due, or 1.5 s while the page is hidden, which is as far as playback itself queues there. A stop, a seek or an edit can be late on the gear by that much. Each note off goes to the port and channel of its note on, and a voice sends All Notes Off when it stops.
+- The project stores the channel and nothing else, as the `channel` control of the `patch` of the track. A track without one uses its own channel, which is 10 for drums. A MIDI drum track stays a drum track with its drum notes.
+- Ports are devices of one computer. Their IDs and names stay in the local storage of the browser, by project and track, and are found again by name. They are never in a project file and never sent to the server.
+- The browser is asked for MIDI access only after a click on **Connect MIDI devices**. Where the user has allowed it before, a project with a MIDI track connects without a question, which the Permissions API tells apart. System exclusive messages are not requested.
+- The input of a track plays through to its output: notes, controllers, pressure and pitch bend, moved to the channel of the track. It listens to the channel of the track, or to every channel where the user asks for it.
+
+Not decided here, and not built: recording the input into a pattern, playing the instrument of another track from the input, MIDI clock and transport messages, program changes and controllers from the project, and a delay setting for the latency of the gear. Recording would write user-entered notes through the validated edits, one Undo step for each take.
+
+Consequences: the instrument works where the browser has Web MIDI, which is Chrome, Edge, Opera and Firefox on a computer and Chrome on Android. Safari has none, on any Apple device, and the module says so while the other tracks play as before. The fader, the pan, the filter, the inserts and the meters of a MIDI track do nothing, since no audio comes back from the gear. The exported MIDI file keeps the channel of each track and ignores the chosen one, so files of existing projects stay the same byte for byte. The privacy page names the local storage key. The work was tested with a stand-in for Web MIDI and not with hardware.

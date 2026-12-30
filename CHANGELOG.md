@@ -13,6 +13,7 @@
 - Projects save the program and controls of a synth engine in an optional `patch` of the track.
 - **Env mod**, **Decay** and **Accent** of the TB-303 have automation lanes beside Cutoff and Resonance. Their knobs in the instrument module follow, take over and record the lanes.
 - The curve button of a track is filled and coloured when the track has automation, and its tooltip counts the lanes.
+- **MIDI**, an instrument that plays external synths and drum machines through Web MIDI in place of a sound of the browser, on melodic and drum tracks. Its module has the output port, the channel, the input port of a keyboard that plays through to the output, **Panic** and the state of the connection. The channel is saved with the project, and the ports stay in this browser. It needs Chrome, Edge or Firefox, and it has not yet been tested with hardware.
 
 ### Changed
 
