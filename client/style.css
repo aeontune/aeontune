@@ -2312,6 +2312,41 @@ a {
   cursor: ew-resize;
   background: color-mix(in srgb, var(--track-color, var(--teal)), #000 35%);
 }
+/* The words of a note. They may run past a short note, over the empty grid after it. */
+.roll-note .roll-note-lyric {
+  position: absolute;
+  inset: 0 auto 0 4px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  max-width: 12em;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1;
+  text-overflow: ellipsis;
+  text-shadow:
+    0 0 2px var(--field),
+    0 0 2px var(--field);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.lyrics-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.lyrics-field > span {
+  flex: none;
+  color: var(--quiet);
+  font-size: 12px;
+}
+.lyrics-field > input {
+  flex: 1 1 0;
+  min-width: 0;
+}
 /* A larger target than the edge that is drawn, so that a near miss does not add a note */
 .roll-note .roll-note-resize::after {
   content: '';

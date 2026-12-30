@@ -30,6 +30,8 @@ Google sign-in is required for the hosted workspace. Non-AI features are availab
 
 The instrument spike adds a rack where each track has its instrument with its own controls ([ADR 0008](adr/0008-instrument-engines.md)), the Otava, Ukko and Kullervo synth engines, a General MIDI instrument and kit as a compatibility layer whose program goes into exported MIDI, five synthesised drum machines, audio tracks whose sound stays in the browser ([ADR 0009](adr/0009-audio-tracks-in-browser-storage.md)), a play marker that can be dragged, empty tracks that then get their instrument, a free order of tracks and a sidebar for the assistant. The owner reviews it by ear and by hand before any of it is merged.
 
+The vocoder speech spike ([#124](https://github.com/aeontune/aeontune/issues/124)) adds Vipunen, an engine that speaks and sings the words of its notes through a channel vocoder, in English and Finnish, without samples or a service. Words are a field of a note ([ADR 0010](adr/0010-words-on-notes.md)), and the piano roll takes them as a line for a pattern. Its sound is measured and not yet heard: the owner listens before it is merged.
+
 ## Visual identity
 
 Apply the selected Vector direction across the public site and studio ([#64](https://github.com/aeontune/aeontune/issues/64)). Show a light product photograph with an AeonTune arrangement on the public homepage ([#65](https://github.com/aeontune/aeontune/issues/65)), using the approved Steps mark and wordmark ([#66](https://github.com/aeontune/aeontune/issues/66)).

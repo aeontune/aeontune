@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.76 – 2026-12-30
+
+### Added
+
+- **Vipunen**, a machine voice that speaks and sings through a vocoder. It says words in English or Finnish by rule, without samples or a service, and the notes of its track give it the pitch. It has 16 controls and 9 programs, from Speaking machine to Machine choir and Whisper. This is a spike, and nobody has listened to it yet.
+- A **Words** line above the piano roll of a track that plays Vipunen. Write the words of the pattern there: every note gets a syllable in the order the notes start, and the notes show their words. A hyphen splits a word where you want it, `_` lets a note carry on the vowel before it, `+` keeps words on one note, and the last note takes every word that is left, which is how one long note says a sentence.
+- Projects keep the words in an optional `lyric` of a note. The schema version stays 1, and MIDI export leaves the words out.
+
 ## 0.1.75 – 2026-12-30
 
 ### Added

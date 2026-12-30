@@ -6,6 +6,7 @@ import { newPattern, PatternBar, PreviewButton, randomBar } from './pattern-bank
 import { ChordEditor } from './chord-editor.js';
 import type { EditProject } from './editor-controls.js';
 import { DrumGrid, MonoSequencer, PianoRoll } from './note-editors.js';
+import { LyricsField } from './lyrics-field.js';
 import { StudioWorkspace } from './studio-workspace.js';
 import type { TimelineAudio } from './playback.js';
 import { patternCells } from '../shared/pattern-workflow.js';
@@ -293,6 +294,15 @@ export function ProjectEditor({
                       </button>
                     )}
                   </div>
+                  {pattern && !recordings && editor !== 'drums' && editor !== 'chords' && (
+                    <LyricsField
+                      key={`words-${editorKey}`}
+                      track={track}
+                      pattern={pattern}
+                      target={noteProps(pattern).target}
+                      edit={editNotes}
+                    />
+                  )}
                   {recordings ? (
                     <AudioEditor
                       project={project}

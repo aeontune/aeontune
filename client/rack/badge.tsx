@@ -41,6 +41,17 @@ export const GLYPHS = {
     '.#.#....',
     '#...#...',
   ],
+  /** A speech bubble, for the words of Vipunen */
+  bubble: [
+    '.######.',
+    '#......#',
+    '#......#',
+    '#......#',
+    '.#..###.',
+    '.#.#....',
+    '.##.....',
+    '........',
+  ],
   /** An acid line */
   squiggle: [
     '........',
@@ -149,6 +160,7 @@ const BADGES: Readonly<Record<string, GlyphName>> = {
   otava: 'plough',
   ukko: 'bolt',
   kullervo: 'sword',
+  vipunen: 'bubble',
   acid: 'squiggle',
   'tr-808': 'drum',
   'tr-909': 'drum',
