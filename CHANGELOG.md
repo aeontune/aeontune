@@ -37,6 +37,7 @@
 
 ### Fixed
 
+- The note editor no longer adds a note when a note is dragged or stretched and released over the grid. A note is added only by a press and a release on the same empty place, and the edge that stretches a note is easier to grab.
 - An automated knob shows its own value before the first point of its lane, as playback uses it, and no longer zero.
 
 ## 0.1.74 – 2026-12-30

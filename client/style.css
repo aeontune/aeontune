@@ -2297,9 +2297,16 @@ a {
   box-shadow: inset 0 -3px var(--focus);
 }
 .roll-note .roll-note-resize {
+  position: relative;
   flex: 0 0 min(8px, 42%);
   cursor: ew-resize;
   background: color-mix(in srgb, var(--track-color, var(--teal)), #000 35%);
+}
+/* A larger target than the edge that is drawn, so that a near miss does not add a note */
+.roll-note .roll-note-resize::after {
+  content: '';
+  position: absolute;
+  inset: 0 -4px 0 -2px;
 }
 /* Rows of steps, as on a drum machine, in the form of the timeline */
 .step-editor {
