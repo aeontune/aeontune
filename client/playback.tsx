@@ -432,6 +432,11 @@ export interface TimelineAudio {
   preview: (pattern: PatternPlace | undefined) => void;
   previewing: boolean;
   playing: boolean;
+  /** Whether the loop of the arrangement plays, or is about to */
+  looping: boolean;
+  /** Play the loop, or keep it playing if it already does */
+  playLoop: () => void;
+  stop: () => void;
   /** The tick that plays, in the song or in the previewed pattern */
   position: () => number | undefined;
   audition: (track: ProjectTrack, pitch: number) => void;
@@ -987,6 +992,7 @@ export function Playback({
   }
 
   const active = mode !== 'stopped';
+  const looping = mode === 'playing' && loop && !preview;
   const barNumber = (tick: number) => Math.floor(tick / bar) + 1;
 
   return (
@@ -1009,7 +1015,7 @@ export function Playback({
             className="icon-button transport-loop"
             aria-label="Play loop"
             title="Play loop"
-            data-on={(mode === 'playing' && loop && !preview) || undefined}
+            data-on={looping || undefined}
             disabled={loading || !tracks.length}
             onClick={() => void play(true)}
           >
@@ -1072,6 +1078,11 @@ export function Playback({
         },
         previewing: !!preview && active,
         playing: mode === 'playing' && !loading,
+        looping,
+        playLoop: () => {
+          if (!looping) void play(true);
+        },
+        stop: () => stop(),
         position: () => transport.current?.position(),
         mixer: (
           <Mixer

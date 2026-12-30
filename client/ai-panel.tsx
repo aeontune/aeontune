@@ -7,6 +7,8 @@ import type { Project, ProjectTrack } from '../shared/project.js';
 import { askVersions, FIRST_VERSIONS, MAX_VERSIONS } from './ai-versions.js';
 import type { Proposal, Question } from './ai-versions.js';
 import { chordNames } from './editor-controls.js';
+import { Icon } from './icons.js';
+import type { TimelineAudio } from './playback.js';
 
 export interface AiEditing {
   /** The project without any proposal */
@@ -107,14 +109,42 @@ function Changes({ current, proposal }: { current: Project; proposal: Proposal }
   );
 }
 
+function HearButton({
+  name,
+  on,
+  hear,
+  stop,
+}: {
+  name: string;
+  on: boolean;
+  hear: () => void;
+  stop: () => void;
+}) {
+  const label = on ? 'Stop' : `Hear ${name}`;
+  return (
+    <button
+      type="button"
+      className="icon-button preview-button"
+      aria-label={label}
+      title={label}
+      data-on={on || undefined}
+      onClick={on ? stop : hear}
+    >
+      <Icon name={on ? 'stop' : 'play'} />
+    </button>
+  );
+}
+
 /** Ask for new notes in the loop, and compare them before they become an edit. */
 export function AiPanel({
   ai,
+  audio,
   track,
   loopBars,
   setLoopBars,
 }: {
   ai: AiEditing;
+  audio: Pick<TimelineAudio, 'looping' | 'playLoop' | 'stop'>;
   track: ProjectTrack;
   loopBars: { start: number; end: number };
   setLoopBars: (range: { start: number; end: number }) => void;
@@ -200,13 +230,28 @@ export function AiPanel({
   if (chosen) {
     const { change } = chosen.plan;
     const start = change.startTick / bar + 1;
+    const end = start + change.durationTicks / bar - 1;
+    // The user can move the loop after asking.
+    const heard = audio.looping && loopBars.start === start && loopBars.end === end;
+    /** Play the bars of the proposals. Switching while they play keeps the place in the loop. */
+    const hear = (variation?: number) => {
+      ai.show(variation);
+      if (loopBars.start !== start || loopBars.end !== end) setLoopBars({ start, end });
+      audio.playLoop();
+    };
     const number = proposals.indexOf(chosen) + 1;
     return (
       <div className="ai-panel">
         <h3>
-          Bars {start}–{start + change.durationTicks / bar - 1}
+          Bars {start}–{end}
         </h3>
         <div className="ai-actions">
+          <HearButton
+            name="current notes"
+            on={heard && !ai.shown}
+            hear={() => hear()}
+            stop={audio.stop}
+          />
           <div className="button-group" role="group" aria-label="Show and play">
             <button type="button" aria-pressed={!ai.shown} onClick={() => ai.show()}>
               Current
@@ -255,7 +300,15 @@ export function AiPanel({
         <ol className="ai-versions">
           {proposals.map((proposal, index) => (
             <li key={proposal.variation} data-chosen={proposal === chosen || undefined}>
-              <h4>Version {index + 1}</h4>
+              <div className="ai-version-title">
+                <HearButton
+                  name={`version ${index + 1}`}
+                  on={heard && ai.shown && proposal === chosen}
+                  hear={() => hear(proposal.variation)}
+                  stop={audio.stop}
+                />
+                <h4>Version {index + 1}</h4>
+              </div>
               <Changes current={current} proposal={proposal} />
             </li>
           ))}
