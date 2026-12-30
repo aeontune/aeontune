@@ -1172,6 +1172,80 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   border: 0;
 }
 
+/* Save WAV */
+.wav-dialog {
+  width: min(30rem, calc(100vw - 24px));
+  padding: 0;
+  border: 2px solid var(--control);
+  color: var(--ink);
+  background: var(--surface);
+}
+.wav-dialog::backdrop {
+  background: rgb(21 23 33 / 45%);
+}
+.wav-dialog form {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+}
+.wav-dialog :is(h2, p) {
+  margin: 0;
+}
+.wav-dialog h2 {
+  font-size: 18px;
+}
+.wav-dialog fieldset {
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.wav-dialog legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+.wav-dialog fieldset label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  cursor: pointer;
+}
+.wav-dialog input[type='radio'] {
+  width: auto;
+  margin: 3px 0 0;
+}
+.wav-dialog label span {
+  display: grid;
+  gap: 2px;
+}
+.wav-dialog small,
+.wav-dialog-note,
+.wav-dialog-progress {
+  color: var(--quiet);
+  font-size: 13px;
+}
+.wav-dialog-progress {
+  display: grid;
+  gap: 4px;
+}
+.wav-dialog progress {
+  width: 100%;
+  accent-color: var(--focus);
+}
+.wav-dialog [role='alert'] {
+  color: var(--red);
+}
+.wav-dialog-actions {
+  display: flex;
+  justify-content: end;
+  gap: 8px;
+}
+
 /* Versions that the assistant proposes */
 .ai-panel {
   display: grid;

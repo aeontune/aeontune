@@ -2,7 +2,7 @@
 
 AI-assisted composition and arrangement for electronic music. Create a song from a prompt, edit individual notes and patterns, refine the arrangement with AI, audition it in the browser, and export MIDI to a DAW.
 
-**Status:** Production supports Google sign-in. Invited testers can sign in to the active development preview. The signed-in workspace offers deterministic composition, browser project storage and MIDI export. Live AI is disabled. AeonTune is a working name pending trademark clearance.
+**Status:** Production supports Google sign-in. Invited testers can sign in to the active development preview. The signed-in workspace offers deterministic composition, browser project storage, MIDI export and WAV export. Live AI is disabled. AeonTune is a working name pending trademark clearance.
 
 ## Scope
 
@@ -41,6 +41,7 @@ The hosted workspace requires Google sign-in. All authenticated users may use no
 - [Listening review](docs/LISTENING.md)
 - [User interface](docs/USER_INTERFACE.md)
 - [MIDI export](docs/MIDI_EXPORT.md)
+- [WAV export](docs/WAV_EXPORT.md)
 - [Vocal research](docs/VOCAL_ENGINE.md)
 - [Deployment](docs/DEPLOYMENT.md)
 - [Security and beta access](docs/SECURITY.md)
