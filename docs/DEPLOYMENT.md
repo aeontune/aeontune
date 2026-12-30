@@ -34,7 +34,7 @@ Run `npm run auth:db -- check-production-runtime` from the production API shell 
 | --- | --- | --- |
 | API_URL | Variable | https://api.aeontune.com |
 | API_TEST_URL | Variable | https://api-test.aeontune.com |
-| UMAMI_WEBSITE_ID | Variable | Umami website ID for the production frontend. Public in the built page; without it the site is built without analytics |
+| UMAMI_WEBSITE_ID | Variable | Umami website ID for the content pages of the production frontend. Public in the built pages; without it the site is built without analytics. The app has no analytics |
 | RENDER_SERVICE_ID | Variable | Production srv-... |
 | RENDER_TEST_SERVICE_ID | Variable | Test srv-... |
 | RENDER_API_KEY | Environment secret: render-management | Key authorized to read and deploy both services and resume/suspend the test service |
