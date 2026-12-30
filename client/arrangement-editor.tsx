@@ -268,7 +268,7 @@ function Timeline({
     Object.values(track.automation ?? {}).filter((points) => points?.length).length;
   const laneCount = (lanes: number) => (lanes === 1 ? '1 lane' : `${lanes} lanes`);
   function curve(track: ProjectTrack) {
-    const { parameter, points, base, bypassed } = audio.lane(track);
+    const { parameter, points, base, bypassed, format } = audio.lane(track);
     return (
       <AutomationCurve
         key={parameter}
@@ -281,6 +281,7 @@ function Timeline({
         duration={project.durationTicks}
         ticksPerPixel={bar / barWidth}
         view={{ start: viewport.start * bar, end: viewport.end * bar }}
+        format={format}
         commit={(next) =>
           edit({
             type: 'set-track-automation',

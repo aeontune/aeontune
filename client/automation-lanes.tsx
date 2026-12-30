@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react';
 import { automationParameters } from '../shared/project.js';
-import type { AutomationParameter, ProjectTrack } from '../shared/project.js';
+import type { AutomationParameter, MixParameter, ProjectTrack } from '../shared/project.js';
 import type { Knob, KnobAutomation } from './knob.js';
 
 /** Connects the controls of a track to its automation lanes */
@@ -23,16 +23,31 @@ const LANE_NAMES: Record<AutomationParameter, string> = {
   envMod: 'env mod',
   decay: 'decay',
   accent: 'accent',
+  volume: 'volume',
+  pan: 'pan',
 };
+
+/** The lanes of the fader and the pan in the mixer */
+export const MIX_PARAMETERS: readonly MixParameter[] = ['volume', 'pan'];
 
 /** The knobs of a track that follow lanes: its filter, and the other knobs of a TB-303 */
 function knobParameters(track: ProjectTrack) {
-  return automationParameters(track).filter((name) => name !== 'velocity');
+  return automationParameters(track).filter(
+    (name) => name !== 'velocity' && !MIX_PARAMETERS.some((mix) => mix === name),
+  );
 }
 
-/** Buttons that return bypassed knobs to their lanes */
-export function BackToAutomation({ track, lanes }: { track: ProjectTrack; lanes: Lanes }) {
-  return knobParameters(track)
+/** Buttons that return bypassed controls to their lanes: the knobs of the sound, or those named */
+export function BackToAutomation({
+  track,
+  lanes,
+  parameters = knobParameters(track),
+}: {
+  track: ProjectTrack;
+  lanes: Lanes;
+  parameters?: readonly AutomationParameter[];
+}) {
+  return parameters
     .filter((name) => lanes.state(track, name) === 'bypassed')
     .map((name) => (
       <button key={name} type="button" onClick={() => lanes.bypass(track, name, false)}>

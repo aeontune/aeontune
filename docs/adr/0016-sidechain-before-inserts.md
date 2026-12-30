@@ -20,7 +20,7 @@ Alternatives that were not taken: a tap behind the fader (muting the kick would 
 
 Consequences:
 
-- An overdrive or a delay on the source is not heard by the sidechain, and neither is a later automation of its volume.
+- An overdrive or a delay on the source is not heard by the sidechain, and neither is the automation of its volume ([ADR 0018](0018-volume-and-pan-lanes-replace-the-fader.md)).
 - A version of the studio from before this change refuses a project with the new effects.
-- The panner of Web Audio plays a mono sound and the same sound in stereo at different levels. A reverb makes a mono channel stereo, so the inserts correct the level by the pan of the channel. Automation of the pan has to drive this correction as well.
+- The panner of Web Audio plays a mono sound and the same sound in stereo at different levels. A reverb makes a mono channel stereo, so the inserts correct the level by the pan of the channel. Automation of the pan drives this correction as well.
 - The tests of the graph check its connections, and the processors are tested as plain code. The two together run only in a browser.

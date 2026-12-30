@@ -20,6 +20,8 @@ A track whose sound is a [synth engine](#synth-engines) plays through one voice 
 
 Each configured channel sums its voices into a mixer filter before gain and pan. The filter can run in low-pass or high-pass mode, with a dry path for bypass. Cutoff and resonance automation follow the audio clock continuously across notes and reset at the loop boundary. The saved settings apply before the first automation point. A bypassed filter retains its automation lanes for later use. A track with automation and no explicit channel filter keeps the original per-voice low-pass processing.
 
+The `volume` and `pan` lanes of a track take the place of its fader and pan ([ADR 0018](adr/0018-volume-and-pan-lanes-replace-the-fader.md)). `client/mix-lane.ts` writes them as straight lines on the audio clock, for each pass of a loop from the value of its first tick, and an offline render writes the same lines. The fader or the pan applies before the first point. Mute and solo stand above the volume lane, the gain and fades of clips multiply with it, and a sidechain does not hear it. An edit, a take-over, bypass and mute glide over 10 ms, and a jump holds the old value until the new place sounds. After the end of the song a render keeps the last level for the tails.
+
 The channel has up to six serial inserts between the filter output and the fader. Delay uses feedback capped at 70% and Overdrive uses waveshaping. Each insert has a wet mix and bypass. Enabling or bypassing an insert ramps the dry and wet gains. Reordering retains the existing effect nodes, including delay tails. Moving the playback range clears those tails, and removing an insert or stopping playback disconnects its graph. Mute, solo, pan and level apply to the combined output of the inserts.
 
 ### Reverb and compressor
@@ -30,7 +32,7 @@ The channel has up to six serial inserts between the filter output and the fader
 - **Compressor** turns its channel down above the threshold by the ratio, with a knee of 6 dB. The detector follows the peaks of both sides together and has no look-ahead. Attack runs from 1 to 200 ms and release from 10 ms to 1 second. Make-up belongs to the wet path, so a wet mix below 100% is parallel compression.
 - **Sidechain**: a compressor can listen to another track. It hears that track behind its channel filter and before its inserts, mute, fader and pan. A muted source still ducks, and two channels that listen to each other make no loop. A source without sound turns nothing down. [ADR 0016](adr/0016-sidechain-before-inserts.md) has the reasons.
 - A jump of the playhead builds both anew. They open when the new place begins to sound, so no tail and no reduction of the old place is left. A loop goes on without a jump, and tails cross its boundary.
-- A mono channel becomes stereo behind a reverb, which the panner of Web Audio would play louder. The inserts correct that by the pan of the channel, also while the reverb is bypassed.
+- A mono channel becomes stereo behind a reverb, which the panner of Web Audio would play louder. The inserts correct that by the pan of the channel, also while the reverb is bypassed. A pan lane moves the correction with it.
 
 Peak meters tap the signal with analyser nodes that are created when the mixer first reads them. They do not change the audio path.
 
@@ -77,7 +79,7 @@ A synth engine is a folder under `client/engines/` whose `engine.ts` exports an 
 
 One voice object plays every note of a track and renders on the audio thread. Playback sends it notes on the audio clock, at most 1.5 seconds ahead. The voice gets the tempo when it is made, for tempo-synced modulation and echoes. An engine can ask for an arpeggio or for mono notes that glide, and playback then prepares the notes as it does for Bright arp and the TB-303.
 
-The track saves a patch: the program and the controls that were turned away from it. A changed sound drops the patch. Automation lanes of an engine track move the channel filter. The controls of the engine have no lanes yet.
+The track saves a patch: the program and the controls that were turned away from it. A changed sound drops the patch. Automation lanes of an engine track move the channel filter, the volume and the pan. The controls of the engine have no lanes yet.
 
 ### Otava
 
@@ -121,7 +123,7 @@ Playback queues notes on the audio clock, and the voice keeps each until 100 ms 
 
 A message that is sent cannot be taken back. A stop, a seek or an edit can therefore be heard up to 100 ms late on the gear, and a note whose note on is already out gets its note off at the same time. Nothing is left hanging: a note off goes to the port and channel of its note on, a sounding pitch ends before it is struck again, and stop, a removed track or another sound end every note and send All Notes Off. A seek and a moved loop end every note. Pause stops the audio clock, so sounding notes end and waiting ones play after resume. Mute, and solo on another track, end the notes and drop those that come. Leaving the page stops playback as before.
 
-The fader, pan, filter, inserts and meters of the channel do nothing on a MIDI track, since no audio returns from the gear. Note audition in the editors plays through the output as well.
+The fader, pan, filter, inserts and meters of the channel, and the lanes that move them, do nothing on a MIDI track, since no audio returns from the gear. Note audition in the editors plays through the output as well.
 
 The input of a track plays through to its output at once, without a timestamp: notes, controllers, pressure and pitch bend, moved to the channel of the track. System messages do not pass. Held keys and the sustain pedal are lifted when the ports, the channel or the project change, when the keyboard is unplugged and when the page goes away. Input is not recorded, and it does not play the instruments of other tracks.
 

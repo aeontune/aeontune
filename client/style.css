@@ -1692,6 +1692,34 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   border-radius: 0;
   background: linear-gradient(to bottom, #ccc 42%, #000 42% 58%, #ccc 58%);
 }
+.mixer-fader {
+  position: relative;
+}
+/* The dot of a knob, beside the fader */
+.mixer-fader[data-automation]::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 7px;
+  height: 7px;
+  border: 1px solid transparent;
+  border-radius: 50%;
+}
+.mixer-fader[data-automation='automated']::before {
+  background: var(--focus);
+}
+.mixer-fader[data-automation='bypassed']::before {
+  border-color: var(--quiet);
+}
+.mixer-fader[data-automation='armed']::before {
+  background: var(--red);
+}
+.mixer-strip > button:not(.mixer-effects) {
+  padding-block: 4px;
+  font-size: 12px;
+  white-space: normal;
+}
 .mixer-fader .mixer-level {
   grid-column: 1 / -1;
   white-space: nowrap;

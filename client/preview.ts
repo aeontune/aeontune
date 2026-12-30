@@ -1,4 +1,4 @@
-import { automationValue, nextAutomationPoint } from '../shared/automation.js';
+import { automationValue, laneOfPan } from '../shared/automation.js';
 import type { AutomationPoint, ControlParameter } from '../shared/project.js';
 import type { Kit } from './drum-kit.js';
 import { arpeggiate, monophonic } from '../shared/articulation.js';
@@ -12,10 +12,13 @@ import { drumVoice, makeNoise, presets, synthVoice } from './instruments.js';
 import type { Instrument } from './instruments.js';
 import { filterFrequency, MAX_RESONANCE_DB } from './filter-values.js';
 import { ChannelEffects } from './channel-effects.js';
+import { stretches, writeLane } from './lane-schedule.js';
+import { FADER_SMOOTHING, MixLane, NO_POINTS, panTargets, volumeTarget } from './mix-lane.js';
 import { Tb303Voice } from './tb303-node.js';
 import type { EngineSample, EngineVoice } from './engines/engine.js';
 import { DEFAULT_TB303, TB303_KNOBS } from '../shared/tb303-settings.js';
 import { AudioClipPlayer } from './audio-track/clip-player.js';
+import type { ClipTiming } from './audio-track/clip-player.js';
 
 /** A TB-303 step is accented or not. The Accent switch of a note compiles to at least 115. */
 export const ACCENT_VELOCITY = 110;
@@ -85,8 +88,26 @@ const JUMP_LEAD = 0.025;
 const CHASE_SECONDS = 1;
 
 export function channelLevel(channel: Channel, anySolo: boolean) {
-  return channel.muted || (anySolo && !channel.solo) ? 0 : channel.gain;
+  return silenced(channel, anySolo) ? 0 : channel.gain;
 }
+
+/** A muted channel, and one that another solo silences, is silent whatever its lane says. */
+const silenced = (channel: Channel, anySolo: boolean) =>
+  channel.muted || (anySolo && !channel.solo);
+
+/** The lane that moves the fader of a channel in place of its volume */
+export const volumeLane = (channel: Channel, anySolo: boolean) =>
+  silenced(channel, anySolo) ? NO_POINTS : (channel.automation?.volume ?? NO_POINTS);
+
+/** Whether a channel is loud at any place of the song */
+export function everHeard(channel: Channel, anySolo: boolean) {
+  const lane = volumeLane(channel, anySolo);
+  const base = channelLevel(channel, anySolo) > 0;
+  // The volume of the channel counts only before the first point of its lane.
+  return lane.length ? lane.some(({ value }) => value > 0) || (base && lane[0].tick > 0) : base;
+}
+
+const panLane = (channel: Channel) => channel.automation?.pan ?? NO_POINTS;
 
 type Event = { track: number; note: PlayedNote; tick: number; lyric?: SungLyric };
 /** Controls that the lanes of a track move: a channel filter, or the knobs of a TB-303 */
@@ -99,6 +120,9 @@ type ChannelBus = {
   postFilter: GainNode;
   level: GainNode;
   pan: StereoPannerNode;
+  /** The automation of `level` and of `pan` */
+  volumeLane: MixLane;
+  panLane: MixLane;
   filter?: FilterBus;
   /** Plays every note of a TB-303 track as one voice */
   synth?: { voice: Tb303Voice; lanes: Lanes };
@@ -269,7 +293,25 @@ export class Transport {
       level.connect(pan).connect(this.master);
       const effects = new ChannelEffects(this.context, postFilter, level, this.sidechainOf);
       effects.pan(channel.pan);
-      this.buses.push({ input, dry, postFilter, level, pan, effects });
+      const fader = [volumeTarget(level.gain)];
+      this.buses.push({
+        input,
+        dry,
+        postFilter,
+        level,
+        pan,
+        effects,
+        volumeLane: new MixLane(
+          () => fader,
+          volumeLane(channel, solo),
+          channelLevel(channel, solo),
+        ),
+        panLane: new MixLane(
+          () => panTargets(pan.pan, effects.panTrim),
+          panLane(channel),
+          laneOfPan(channel.pan),
+        ),
+      });
     }
     for (const bus of this.buses.splice(song.tracks.length)) {
       bus.synth?.voice.stop();
@@ -283,11 +325,18 @@ export class Transport {
     this.buses.forEach((bus, index) => {
       const channel = mix.channels[index];
       const old = previous[index];
-      bus.level.gain.setTargetAtTime(channelLevel(channel, solo), now, 0.006);
-      bus.pan.pan.setTargetAtTime(channel.pan, now, 0.006);
-      bus.effects.pan(channel.pan);
+      const level = channelLevel(channel, solo);
+      const automated = (lane: MixLane, points: readonly AutomationPoint[], base: number) =>
+        lane.follow(points, base, this.passes(), now, now + this.ahead());
+      if (!automated(bus.volumeLane, volumeLane(channel, solo), level))
+        bus.level.gain.setTargetAtTime(level, now, FADER_SMOOTHING);
       if (channel.effects !== old?.effects || channel.effects?.length) {
         bus.effects.update(channel.effects ?? []);
+      }
+      // After the inserts, because the pan also moves what they correct by it.
+      if (!automated(bus.panLane, panLane(channel), laneOfPan(channel.pan))) {
+        bus.pan.pan.setTargetAtTime(channel.pan, now, FADER_SMOOTHING);
+        bus.effects.pan(channel.pan);
       }
       const newFilter = channel.filter && !bus.filter;
       if (channel.filter && !bus.filter) {
@@ -449,6 +498,7 @@ export class Transport {
     this.length = (this.range.end - this.range.start) * next;
     // The lanes were written on the clock at the tempo before. They are written again from here.
     this.resetFilters(now);
+    this.rewriteMix(now);
     this.sync?.located(this.timeline(), 'tempo');
   }
 
@@ -526,9 +576,11 @@ export class Transport {
       engine?.voice.silence();
     }
     this.resetFilters(now);
-    this.buses.forEach((bus, index) =>
-      bus.effects.reset(this.mix.channels[index].effects ?? [], now + JUMP_LEAD),
-    );
+    this.buses.forEach((bus, index) => {
+      bus.effects.reset(this.mix.channels[index].effects ?? [], now + JUMP_LEAD);
+      bus.volumeLane.jump(now, this.entry.time);
+      bus.panLane.jump(now, this.entry.time);
+    });
     this.audioClips.reset(now);
     this.sync?.located(this.timeline(), 'jump');
     this.pump();
@@ -537,6 +589,7 @@ export class Transport {
   setLoop(enabled: boolean) {
     this.lastCycle = enabled ? Infinity : this.currentCycle();
     this.resetFilters(this.context.currentTime);
+    this.rewriteMix(this.context.currentTime);
     this.refill();
   }
 
@@ -545,6 +598,25 @@ export class Transport {
     lanes.nextCycle = undefined;
   }
 
+  /** The passes of the range on the audio clock, for what is written ahead of it */
+  private passes(): ClipTiming {
+    return {
+      anchor: this.anchor,
+      length: this.length,
+      range: this.range,
+      secondsPerTick: this.secondsPerTick,
+      lastCycle: this.lastCycle,
+    };
+  }
+
+  private rewriteMix(now: number) {
+    for (const { volumeLane, panLane } of this.buses) {
+      for (const lane of [volumeLane, panLane])
+        lane.rewrite(this.passes(), now, now + this.ahead());
+    }
+  }
+
+  /** The lanes of the filters and of the TB-303 are written again from here. */
   private resetFilters(now: number) {
     for (const { filter, synth } of this.buses) {
       if (filter) this.resetLanes(filter.lanes, now);
@@ -680,21 +752,20 @@ export class Transport {
       const filter = this.context.createBiquadFilter();
       filter.type = 'lowpass';
       const last = tick + duration / this.secondsPerTick;
-      this.scheduleAutomation(
+      const stretch = { when, first: tick, last };
+      writeLane(
         filter.frequency,
         automation.cutoff ?? [],
-        tick,
-        last,
-        when,
+        stretch,
+        this.secondsPerTick,
         1,
         this.cutoffFrequency,
       );
-      this.scheduleAutomation(
+      writeLane(
         filter.Q,
         automation.resonance ?? [],
-        tick,
-        last,
-        when,
+        stretch,
+        this.secondsPerTick,
         0,
         (value) => value * MAX_RESONANCE_DB,
       );
@@ -722,37 +793,6 @@ export class Transport {
     };
     source.start(when);
     source.stop(when + duration);
-  }
-
-  private scheduleAutomation(
-    param: AudioParam,
-    points: readonly AutomationPoint[],
-    first: number,
-    last: number,
-    when: number,
-    fallback: number,
-    scale: (value: number) => number,
-    exponential = false,
-  ) {
-    let index = nextAutomationPoint(points, first);
-    param.setValueAtTime(scale(automationValue(points, first, fallback)), when);
-    const ramp = (tick: number, value: number) => {
-      const time = when + (tick - first) * this.secondsPerTick;
-      if (exponential) param.exponentialRampToValueAtTime(scale(value), time);
-      else param.linearRampToValueAtTime(scale(value), time);
-    };
-    if (index === 0 && points[0]?.tick <= last) {
-      param.setValueAtTime(
-        scale(points[0].value),
-        when + (points[0].tick - first) * this.secondsPerTick,
-      );
-      index++;
-    }
-    while (index < points.length && points[index].tick <= last) {
-      const point = points[index++];
-      ramp(point.tick, point.value);
-    }
-    if (index > 0 && index < points.length) ramp(last, automationValue(points, last, fallback));
   }
 
   private cutoffFrequency = (value: number) =>
@@ -785,33 +825,21 @@ export class Transport {
     // Without points the knobs keep the value that the first cycle gave them.
     if (lanes.nextCycle !== undefined && !names.some((name) => automation?.[name]?.length)) return;
     const same = (value: number) => value;
-    const current = this.currentCycle();
-    for (
-      let cycle = Math.max(lanes.nextCycle ?? current, current);
-      cycle <= this.lastCycle;
-      cycle++
-    ) {
-      const start = this.anchor + cycle * this.length;
-      if (start >= horizon) break;
-      const when = Math.max(start, now);
-      const first = this.range.start + (when - start) / this.secondsPerTick;
-      // Leave the boundary for the next cycle's initial value, including any jump.
-      const last = Math.max(first, this.range.end - 0.000001);
+    for (const stretch of stretches(this.passes(), lanes.nextCycle, now, horizon)) {
       for (const name of names) {
         const scaled = name === 'cutoff' || name === 'resonance' ? scale?.[name] : undefined;
-        this.scheduleAutomation(
+        writeLane(
           lanes.params[name]!,
           automation?.[name] ?? [],
-          first,
-          last,
-          when,
+          stretch,
+          this.secondsPerTick,
           base[name] ?? 0,
           scaled ?? same,
           // A channel filter sweeps its frequency in octaves.
           !!scale && name === 'cutoff',
         );
       }
-      lanes.nextCycle = cycle + 1;
+      lanes.nextCycle = stretch.cycle + 1;
     }
   }
 
@@ -869,8 +897,13 @@ export class Transport {
     // What steers the transport may have found that the song is over.
     if (this.ended) return;
     this.progress(this.position());
-    this.queue(now + (typeof document !== 'undefined' && document.hidden ? 1.5 : 0.18));
+    this.queue(now + this.ahead());
   };
+
+  /** Seconds that are queued ahead. The timer of a hidden page comes less often. */
+  private ahead() {
+    return typeof document !== 'undefined' && document.hidden ? 1.5 : 0.18;
+  }
 
   /**
    * Schedule what starts before a time of the audio clock. An offline render calls it between
@@ -879,17 +912,11 @@ export class Transport {
   queue(horizon: number) {
     const now = this.context.currentTime;
     this.scheduleFilters(now, horizon);
-    this.audioClips.pump(
-      {
-        anchor: this.anchor,
-        length: this.length,
-        range: this.range,
-        secondsPerTick: this.secondsPerTick,
-        lastCycle: this.lastCycle,
-      },
-      now,
-      horizon,
-    );
+    for (const { volumeLane, panLane } of this.buses) {
+      volumeLane.schedule(this.passes(), now, horizon);
+      panLane.schedule(this.passes(), now, horizon);
+    }
+    this.audioClips.pump(this.passes(), now, horizon);
     // A render goes on behind the last pass for the tails, and nothing starts there.
     if (!this.events.length || this.currentCycle() > this.lastCycle) return;
     if (this.cycle < this.currentCycle()) {

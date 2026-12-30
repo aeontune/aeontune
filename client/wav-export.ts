@@ -5,7 +5,7 @@ import { encodeWav } from './audio-track/wav.js';
 import { loadEffects } from './effects/node.js';
 import { decodeKit, isHat } from './drum-kit.js';
 import type { Kit, Samples } from './drum-kit.js';
-import { channelLevel, playbackEvents, Transport, TRANSPORT_LEAD } from './preview.js';
+import { everHeard, playbackEvents, Transport, TRANSPORT_LEAD } from './preview.js';
 import type { Channel, Tap } from './preview.js';
 import { loadTb303 } from './tb303-node.js';
 import { zip } from '../shared/zip.js';
@@ -73,7 +73,7 @@ export function heardTracks(song: CompiledArrangement, channels: readonly Channe
   return song.tracks.map(
     (track, index) =>
       !external(channels[index]) &&
-      channelLevel(channels[index], solo) > 0 &&
+      everHeard(channels[index], solo) &&
       (track.notes.length > 0 || !!track.audio?.length),
   );
 }

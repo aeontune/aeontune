@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.87 – 2026-12-30
+
+### Added
+
+- **Automation of volume and pan** on every track, audio tracks included. Draw the lanes on the timeline, or arm the track and move its fader or pan in the mixer while the song plays. A lane takes the place of the fader or the pan from its first point on. Playback, loops, seeks and saved WAV files follow it.
+- A fader or pan with automation follows its lane and shows a dot. Move it to take over, and return with **Back to volume automation** or **Back to pan automation**.
+- The curve of a track names the values of its points: dB for volume, left and right for pan, and percent for the others.
+
+### Changed
+
+- The track shows the lane that is being recorded.
+- Knobs that follow their automation move smoothly in place of once per beat.
+
 ## 0.1.86 – 2026-12-30
 
 ### Added

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   automationValue,
+  laneOfPan,
   moveAutomationPoint,
+  panOfLane,
   putAutomationPoint,
   recordAutomation,
   simplifyAutomation,
@@ -13,8 +15,14 @@ import {
   createProjectHistory,
   undoProjectEdit,
 } from './project-edits.js';
-import { compileProject, DEFAULT_TRACK_FILTER, validateProject } from './project.js';
-import type { Pattern } from './project.js';
+import {
+  compileProject,
+  DEFAULT_TRACK_FILTER,
+  parseProjectJson,
+  serializeProject,
+  validateProject,
+} from './project.js';
+import type { Pattern, Project, TrackAutomation } from './project.js';
 
 describe('timeline patterns and track automation', () => {
   const song = composeProject(DEFAULT_BRIEF, 'timeline-fixture');
@@ -91,6 +99,67 @@ describe('timeline patterns and track automation', () => {
         ],
       }),
     ).toThrow('automation tick');
+  });
+
+  it('saves volume and pan lanes on tracks of notes and of audio, with undo', () => {
+    const audio = applyProjectEdit(song, {
+      type: 'add-track',
+      expectedRevision: song.revisionId,
+      track: {
+        ...bass,
+        id: 'voice',
+        name: 'Voice',
+        kind: 'audio',
+        role: 'audio',
+        presetId: 'audio',
+        editor: undefined,
+        automation: undefined,
+      },
+    });
+    const added = audio.tracks.at(-1)!;
+    expect(added.kind).toBe('audio');
+    const automation = {
+      volume: [
+        { tick: 0, value: 0 },
+        { tick: 960, value: 0.8 },
+      ],
+      pan: [{ tick: 480, value: laneOfPan(-0.5) }],
+    };
+    for (const { id } of [bass, added]) {
+      const set = (automation: TrackAutomation, expectedRevision = audio.revisionId) =>
+        ({ type: 'set-track-automation', trackId: id, automation, expectedRevision }) as const;
+      const before = createProjectHistory(audio);
+      const edited = commitProjectEdit(before, set(automation));
+      const track = (project: Project) => project.tracks.find((track) => track.id === id)!;
+      const reopened = parseProjectJson(serializeProject(edited.current));
+      expect(reopened.schemaVersion).toBe(audio.schemaVersion);
+      expect(track(reopened).automation).toEqual(automation);
+      // The lanes leave the fader and the pan of the track as they are.
+      expect(track(reopened)).toMatchObject({ gain: track(audio).gain, pan: track(audio).pan });
+      const undone = undoProjectEdit(edited, edited.current.revisionId).current;
+      expect(track(undone)).toEqual(track(audio));
+
+      for (const volume of [
+        [{ tick: 0, value: 1.01 }],
+        [{ tick: 0.5, value: 1 }],
+        [{ tick: audio.durationTicks, value: 1 }],
+        [
+          { tick: 9, value: 1 },
+          { tick: 9, value: 0 },
+        ],
+      ])
+        expect(() => applyProjectEdit(audio, set({ volume }))).toThrow(/automation/);
+      const locked = applyProjectEdit(audio, {
+        type: 'set-track-lock',
+        trackId: id,
+        locked: true,
+        expectedRevision: audio.revisionId,
+      });
+      expect(() => applyProjectEdit(locked, set(automation, locked.revisionId))).toThrow(
+        /locked track/,
+      );
+    }
+    for (let pan = -100; pan <= 100; pan++) expect(panOfLane(laneOfPan(pan / 100))).toBe(pan / 100);
   });
 
   it('switches the filter on together with a recording', () => {

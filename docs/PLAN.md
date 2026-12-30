@@ -54,7 +54,7 @@ Markdown pages in the Astro site present the studio, a first-track guide, the au
 
 ## Later
 
-Investigate SoulX-Singer for sung vocals, speech synthesis, robotic voice and vocoder; export aligned WAV stems. The mixer includes [automatable channel filters](https://github.com/aeontune/aeontune/issues/81) and [serial channel effects](https://github.com/aeontune/aeontune/issues/80) with Delay, Overdrive, Reverb and a [Compressor with sidechain](https://github.com/aeontune/aeontune/issues/140). [Optional cloud project storage](https://github.com/aeontune/aeontune/issues/79), collaboration, subscriptions and commercial deployment are separate decisions. No MIDI file import is planned.
+Investigate SoulX-Singer for sung vocals, speech synthesis, robotic voice and vocoder; export aligned WAV stems. The mixer includes [automation of volume and pan](https://github.com/aeontune/aeontune/issues/141) ([ADR 0018](adr/0018-volume-and-pan-lanes-replace-the-fader.md)), [automatable channel filters](https://github.com/aeontune/aeontune/issues/81) and [serial channel effects](https://github.com/aeontune/aeontune/issues/80) with Delay, Overdrive, Reverb and a [Compressor with sidechain](https://github.com/aeontune/aeontune/issues/140). [Optional cloud project storage](https://github.com/aeontune/aeontune/issues/79), collaboration, subscriptions and commercial deployment are separate decisions. No MIDI file import is planned.
 
 ## Milestones
 

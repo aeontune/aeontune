@@ -18,7 +18,7 @@ import {
   DEFAULT_TRACK_FILTER,
 } from '../shared/project.js';
 import type { AutomationParameter, AutomationPoint, TrackFilter } from '../shared/project.js';
-import { automationValue, recordAutomation } from '../shared/automation.js';
+import { automationValue, laneOfPan, panOfLane, recordAutomation } from '../shared/automation.js';
 import type { LoopPlace } from '../shared/automation.js';
 import type { TrackMix } from '../shared/project-edits.js';
 import { editorId } from './editor-controls.js';
@@ -43,9 +43,10 @@ import type { Channel, Mix } from './preview.js';
 import { playAsMedia } from './audio-session.js';
 import { Icon } from './icons.js';
 import { trackColor } from './track-controls.js';
-import { CommitSlider } from './commit-slider.js';
 import { Knob } from './knob.js';
+import { BackToAutomation, MIX_PARAMETERS } from './automation-lanes.js';
 import type { Lanes } from './automation-lanes.js';
+import { Fader, formatPan, PanKnob } from './mix-controls.js';
 import { InstrumentRack } from './rack/instrument-rack.js';
 import { midiSound, useMidiTracks } from './midi-io/track.js';
 import { midiClock, transportSync } from './midi-io/studio.js';
@@ -143,25 +144,27 @@ function Mixer({
             >
               <strong>{track.name}</strong>
               <div className="mixer-pan">
-                <Knob
-                  label="Pan"
-                  min={-1}
+                <PanKnob
                   value={channel.pan}
-                  format={(pan) =>
-                    pan === 0 ? 'Center' : (pan < 0 ? 'L' : 'R') + percent(Math.abs(pan))
-                  }
-                  initial={0}
                   disabled={track.locked}
-                  change={(pan) => change(index, { pan })}
-                  commit={(pan) => commit(index, { pan })}
+                  lane={lanes.knob(
+                    track,
+                    'pan',
+                    (value) => change(index, { pan: panOfLane(value) }),
+                    (value) => commit(index, { pan: panOfLane(value) }),
+                  )}
                 />
               </div>
               <Fader
                 label="Volume"
                 value={channel.gain}
                 disabled={track.locked}
-                change={(gain) => change(index, { gain })}
-                commit={(gain) => commit(index, { gain })}
+                {...lanes.knob(
+                  track,
+                  'volume',
+                  (gain) => change(index, { gain }),
+                  (gain) => commit(index, { gain }),
+                )}
                 meter={<LevelMeter active={metering} read={() => peak(index)} />}
               />
               <div className="mix-switches">
@@ -188,6 +191,7 @@ function Mixer({
                   S
                 </button>
               </div>
+              <BackToAutomation track={track} lanes={lanes} parameters={MIX_PARAMETERS} />
               <FilterControls
                 track={track}
                 filter={channel.filter}
@@ -236,38 +240,6 @@ function Mixer({
   );
 }
 
-function Fader({
-  label,
-  value,
-  disabled,
-  change,
-  commit,
-  meter,
-}: {
-  label: string;
-  value: number;
-  disabled?: boolean;
-  change: (n: number) => void;
-  commit: (n: number) => void;
-  meter: ReactNode;
-}) {
-  return (
-    <label className="mixer-fader">
-      <CommitSlider
-        min={0}
-        value={value}
-        disabled={disabled}
-        label={label}
-        valueText={formatDecibels(value)}
-        change={change}
-        commit={commit}
-      />
-      {meter}
-      <span className="mixer-level">{formatDecibels(value)}</span>
-    </label>
-  );
-}
-
 /** A knob that is held while its track records */
 interface Gesture {
   samples: (LoopPlace & { value: number })[];
@@ -300,6 +272,8 @@ function toggled(set: ReadonlySet<string>, key: string, on: boolean) {
 
 function baseValue(track: ProjectTrack, parameter: AutomationParameter) {
   if (parameter === 'velocity') return 0.5;
+  if (parameter === 'volume') return track.gain;
+  if (parameter === 'pan') return laneOfPan(track.pan);
   if (track.presetId === 'acid') return (track.tb303 ?? DEFAULT_TB303)[parameter];
   // Only the TB-303 plays the lanes of its other knobs.
   if (parameter !== 'cutoff' && parameter !== 'resonance') return DEFAULT_TB303[parameter];
@@ -313,6 +287,8 @@ const LANE_NAMES: Record<AutomationParameter, string> = {
   envMod: 'Env mod',
   decay: 'Decay',
   accent: 'Accent',
+  volume: 'Volume',
+  pan: 'Pan',
 };
 const KNOB_NAMES: Record<AutomationParameter, string> = {
   ...LANE_NAMES,
@@ -321,9 +297,18 @@ const KNOB_NAMES: Record<AutomationParameter, string> = {
   velocity: 'Velocity',
 };
 
+/** The value of a lane as its control shows it */
+const LANE_FORMATS: Partial<Record<AutomationParameter, (value: number) => string>> = {
+  volume: formatDecibels,
+  pan: (value) => formatPan(panOfLane(value)),
+};
+const laneFormat = (parameter: AutomationParameter) =>
+  LANE_FORMATS[parameter] ?? ((value: number) => percent(value) + '%');
+
 /** The lane that the automation row of a track shows: the chosen one if its sound plays it */
 function shownParameter(track: ProjectTrack, chosen: AutomationParameter | undefined) {
-  return chosen && automationParameters(track).includes(chosen) ? chosen : 'cutoff';
+  if (chosen && automationParameters(track).includes(chosen)) return chosen;
+  return track.kind === 'audio' ? 'volume' : 'cutoff';
 }
 
 interface PatternPlace {
@@ -372,6 +357,7 @@ export interface TimelineAudio {
     points: readonly AutomationPoint[];
     base: number;
     bypassed: boolean;
+    format: (value: number) => string;
   };
 }
 
@@ -965,8 +951,8 @@ export function Playback({
 
   /** The filter that a recording switches on so that its lane is heard */
   function recordingFilter(track: ProjectTrack, parameter: AutomationParameter) {
-    if (parameter === 'velocity' || track.presetId === 'acid' || track.filter?.enabled)
-      return undefined;
+    const filtered = parameter === 'cutoff' || parameter === 'resonance';
+    if (!filtered || track.presetId === 'acid' || track.filter?.enabled) return undefined;
     return { ...(track.filter ?? DEFAULT_TRACK_FILTER), enabled: true };
   }
 
@@ -989,6 +975,8 @@ export function Playback({
     if (!gesture && armed.has(track.id) && playing && player) {
       gesture = { samples: [], range };
       gestures.current.set(key, gesture);
+      // The row of the track shows what is recorded, also from the mixer or an instrument.
+      setParameters((previous) => new Map(previous).set(track.id, parameter));
       const filter = recordingFilter(track, parameter);
       if (filter) change(tracks.indexOf(track), { filter });
     }
@@ -1037,7 +1025,7 @@ export function Playback({
       return bypassed.has(laneKey(track, parameter)) ? 'bypassed' : 'automated';
     },
     bypass,
-    knob(track, parameter, preview, save) {
+    knob(track, parameter, show, save) {
       const points = track.automation?.[parameter] ?? [];
       const followed = points.length > 0 && !bypassed.has(laneKey(track, parameter));
       return {
@@ -1053,9 +1041,9 @@ export function Playback({
           : undefined,
         moving: followed && playing,
         change(value) {
-          if (turn(track, parameter, value) || !preview) return;
+          if (turn(track, parameter, value) || !show) return;
           if (followed) bypass(track, parameter, true);
-          preview(value);
+          show(value);
         },
         commit(value) {
           // A double tap has no length, so it does not record.
@@ -1067,13 +1055,46 @@ export function Playback({
     },
   };
 
+  /** The control that a lane moves: its value, and how it is heard while it turns and saved */
+  function laneControl(track: ProjectTrack, parameter: AutomationParameter) {
+    const index = tracks.indexOf(track);
+    const channel = channels[index];
+    if (parameter === 'volume')
+      return {
+        value: channel?.gain ?? track.gain,
+        show: (gain: number) => change(index, { gain }),
+        save: (gain: number) => commit(index, { gain }),
+      };
+    if (parameter === 'pan')
+      return {
+        value: laneOfPan(channel?.pan ?? track.pan),
+        show: (value: number) => change(index, { pan: panOfLane(value) }),
+        save: (value: number) => commit(index, { pan: panOfLane(value) }),
+      };
+    if (parameter !== 'velocity' && track.presetId === 'acid') {
+      const acid = channel?.acid ?? DEFAULT_TB303;
+      return {
+        value: acid[parameter],
+        show: (value: number) => change(index, { acid: { ...acid, [parameter]: value } }),
+        save: (value: number) => commitTb303(index, { ...acid, [parameter]: value }),
+      };
+    }
+    if (parameter === 'cutoff' || parameter === 'resonance') {
+      const filter = { ...(channel?.filter ?? DEFAULT_TRACK_FILTER), enabled: true };
+      return {
+        value: filter[parameter],
+        show: (value: number) => change(index, { filter: { ...filter, [parameter]: value } }),
+        save: (value: number) => commitFilter(index, { ...filter, [parameter]: value }),
+      };
+    }
+    return { value: baseValue(track, parameter) };
+  }
+
   function automation(track: ProjectTrack) {
     const parameter = shownParameter(track, parameters.get(track.id));
     const points = track.automation?.[parameter]?.length ?? 0;
     const on = armed.has(track.id);
-    const index = tracks.indexOf(track);
-    const acid = channels[index]?.acid ?? DEFAULT_TB303;
-    const filter = { ...(channels[index]?.filter ?? DEFAULT_TRACK_FILTER), enabled: true };
+    const control = laneControl(track, parameter);
     const isBypassed = bypassed.has(laneKey(track, parameter));
     return (
       <div className="track-automation" role="group" aria-label={track.name + ' automation'}>
@@ -1092,32 +1113,11 @@ export function Playback({
         <Knob
           key={parameter}
           label={KNOB_NAMES[parameter]}
-          value={
-            parameter === 'velocity'
-              ? baseValue(track, parameter)
-              : track.presetId === 'acid'
-                ? acid[parameter]
-                : parameter === 'cutoff' || parameter === 'resonance'
-                  ? filter[parameter]
-                  : baseValue(track, parameter)
-          }
-          format={(value) => percent(value) + '%'}
+          value={control.value}
+          format={laneFormat(parameter)}
+          initial={parameter === 'pan' ? 0.5 : undefined}
           disabled={track.locked || (parameter === 'velocity' && !(on && playing))}
-          {...(parameter === 'velocity'
-            ? lanes.knob(track, parameter)
-            : track.presetId === 'acid'
-              ? lanes.knob(
-                  track,
-                  parameter,
-                  (value) => change(index, { acid: { ...acid, [parameter]: value } }),
-                  (value) => commitTb303(index, { ...acid, [parameter]: value }),
-                )
-              : lanes.knob(
-                  track,
-                  parameter,
-                  (value) => change(index, { filter: { ...filter, [parameter]: value } }),
-                  (value) => commitFilter(index, { ...filter, [parameter]: value }),
-                ))}
+          {...lanes.knob(track, parameter, control.show, control.save)}
         />
         <div className="editor-actions">
           <button
@@ -1148,7 +1148,7 @@ export function Playback({
               ? 'Hold and turn the knob to record.'
               : 'Start playback to record.'
             : `${points} ${points === 1 ? 'point' : 'points'} · Turn on Rec to record`}
-          {parameter !== 'velocity' &&
+          {(parameter === 'cutoff' || parameter === 'resonance') &&
             track.presetId !== 'acid' &&
             track.filter?.enabled === false &&
             ' · Filter bypassed'}
@@ -1324,6 +1324,7 @@ export function Playback({
             points: track.automation?.[parameter] ?? NO_POINTS,
             base: baseValue(track, parameter),
             bypassed: bypassed.has(laneKey(track, parameter)),
+            format: laneFormat(parameter),
           };
         },
       })}

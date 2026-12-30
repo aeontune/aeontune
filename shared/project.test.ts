@@ -744,6 +744,8 @@ describe('project transactions', () => {
       }),
     ).toThrow(/automation value/);
     expect(automationParameters({ presetId: 'acid' })).toEqual([
+      'volume',
+      'pan',
       'cutoff',
       'resonance',
       'envMod',
@@ -752,6 +754,8 @@ describe('project transactions', () => {
       'velocity',
     ]);
     expect(automationParameters({ presetId: 'otava' })).toEqual([
+      'volume',
+      'pan',
       'cutoff',
       'resonance',
       'velocity',

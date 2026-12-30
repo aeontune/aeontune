@@ -74,7 +74,7 @@ Every channel has volume, pan, mute, solo and a level meter. Add a low-pass or h
 
 ![Mixer with channels for drums, bass, lead and master, and volume knobs for the drums](../../assets/studio/mixer.webp)
 
-Arm a track and turn a knob while the song plays to record the movement. Turn cutoff or resonance to take over from recorded automation, then return to it with one button. Add, move and remove the points of the curve on the timeline.
+Arm a track and move its fader or a knob while the song plays to record the movement. Volume, pan, cutoff and resonance have lanes on every track, recordings included. Move a control to take over from its automation, then return to it with one button. Add, move and remove the points of the curve on the timeline.
 
 ## Save and export
 

@@ -40,6 +40,7 @@ export function AutomationCurve({
   duration,
   ticksPerPixel,
   view,
+  format,
   commit,
 }: {
   label: string;
@@ -53,6 +54,8 @@ export function AutomationCurve({
   ticksPerPixel: number;
   /** Visible ticks */
   view: { start: number; end: number };
+  /** The value of a point in words */
+  format: (value: number) => string;
   commit: (points: readonly AutomationPoint[]) => void;
 }) {
   const lane = useRef<HTMLDivElement>(null);
@@ -182,7 +185,7 @@ export function AutomationCurve({
   // Lines for sixteenth notes or beats, when they have room
   const lines = [grid, ppq].find((ticks) => ticks / ticksPerPixel >= 12);
   const describe = ({ tick, value }: AutomationPoint) =>
-    `${barPosition(tick, ppq)}, ${Math.round(value * 100)}%`;
+    `${barPosition(tick, ppq)}, ${format(value)}`;
   const held = draft && shown[draft.index];
 
   return (
