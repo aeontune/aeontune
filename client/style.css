@@ -816,10 +816,14 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
 .play-marker {
   position: absolute;
   inset-block: 0;
-  left: calc(var(--track-heading-width) + var(--at, 0px));
+  left: var(--track-heading-width);
   z-index: 5;
   width: 0;
   pointer-events: none;
+  /* The line moves on every frame while the song plays. A transform keeps the layout and the
+     paint of the lanes out of it. */
+  transform: translateX(var(--at, 0px));
+  will-change: transform;
 }
 .play-marker::before {
   content: '';
@@ -3701,6 +3705,11 @@ a {
   flex: 1 1 100%;
   align-items: center;
   gap: 8px;
+}
+/* The menu takes the room beside its label and stays inside the sidebar. */
+.assistant-composer .ai-bars .dropdown {
+  flex: 1 1 0;
+  width: auto;
 }
 .assistant-input {
   display: flex;

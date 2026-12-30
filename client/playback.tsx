@@ -502,9 +502,13 @@ export function Playback({
       window.removeEventListener('pagehide', leave);
       generation.current++;
       transport.current?.stop();
+      transport.current = null;
       if (context.current) context.current.onstatechange = null;
-      void context.current?.close();
-      void auditionContext.current?.close();
+      // A context is closed once. The next play makes a new one.
+      for (const clock of [context, auditionContext]) {
+        if (clock.current && clock.current.state !== 'closed') void clock.current.close();
+        clock.current = null;
+      }
     };
   }, []);
 
