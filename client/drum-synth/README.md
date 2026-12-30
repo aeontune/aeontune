@@ -1,6 +1,6 @@
 # Synthesised drum machines
 
-Five drum kits that AeonTune makes from code. They ship no recordings: every sound is rendered into a buffer when the kit loads, from oscillators, filters and seeded noise. The two sampled kits (TR-808, TR-909) are in [`client/samples/`](../samples/README.md) and are not touched by this code.
+Six drum kits that AeonTune makes from code. They ship no recordings: every sound is rendered into a buffer when the kit loads, from oscillators, filters and seeded noise. The two sampled kits (TR-808, TR-909) are in [`client/samples/`](../samples/README.md) and are not touched by this code.
 
 | Kit | Stored sound (`presetId`) | Character |
 | --- | --- | --- |
@@ -9,6 +9,7 @@ Five drum kits that AeonTune makes from code. They ship no recordings: every sou
 | Chip | `chip` | 8-bit console sound chip: triangle, pulse and shift-register noise in 60 Hz frames |
 | SID | `sid` | 6581-style home-computer voice: wave tables in 50 Hz frames through a driven filter |
 | Hex | `hex` | Hexagonal-pad drum synthesiser of the early 1980s: falling pitch and closing filter |
+| GM | `gm` | No machine: a sound for every key of the General MIDI percussion map (35 to 81) |
 
 **No sound here has been verified by ear.** The author of this code cannot listen. Everything below was checked by measurement only (see [What the tests measure](#what-the-tests-measure)). Expect to adjust levels, decays and tunings after listening.
 
@@ -24,30 +25,50 @@ Five drum kits that AeonTune makes from code. They ship no recordings: every sou
 
 MIDI export keeps these pitches. The first pitch is the row of the step editor and the others are aliases that play the same sound.
 
-| Sound | Pitches | CR-78 | TR-606 | Chip | SID | Hex |
-| --- | --- | :-: | :-: | :-: | :-: | :-: |
-| Kick (BD) | 36, 35 | ● | ● | ● | ● | ● |
-| Snare (SD) | 38, 40 | ● | ● | ● | ● | ● |
-| Clap (CP) | 39 |  |  | ● | ● | ● |
-| Closed hi-hat (CH) | 42, 44 | ● | ● | ● | ● | ● |
-| Open hi-hat (OH) | 46 | ● | ● | ● | ● | ● |
-| Rim (RS) | 37 | ● |  | ● | ● | ● |
-| Low tom (LT) | 41, 43 |  | ● | ● | ● | ● |
-| Mid tom (MT) | 45, 47 |  |  | ● | ● | ● |
-| High tom (HT) | 48, 50 |  | ● | ● | ● | ● |
-| Crash (CY) | 49, 57 | ● | ● | ● | ● | ● |
-| Ride (RD) | 51, 53, 59 |  |  | ● |  |  |
-| Cowbell (CB) | 56 | ● |  | ● | ● |  |
-| High bongo (HB) | 60 | ● |  |  |  |  |
-| Low bongo (LB) | 61 | ● |  |  |  |  |
-| Low conga (LC) | 64 | ● |  |  |  |  |
-| Maracas (MA) | 70 | ● |  |  |  |  |
-| Claves (CL) | 75 | ● |  | ● |  |  |
-| Tambourine (TB) | 54 | ● |  |  |  |  |
-| Güiro (GU) | 73 | ● |  |  |  |  |
-| Metallic beat (MB) | 81 | ● |  |  |  |  |
+| Sound | Pitches | CR-78 | TR-606 | Chip | SID | Hex | GM |
+| --- | --- | :-: | :-: | :-: | :-: | :-: | :-: |
+| Kick (BD) | 36, 35 | ● | ● | ● | ● | ● | ● |
+| Snare (SD) | 38, 40 | ● | ● | ● | ● | ● | ● |
+| Clap (CP) | 39 |  |  | ● | ● | ● | ● |
+| Closed hi-hat (CH) | 42, 44 | ● | ● | ● | ● | ● | ● |
+| Open hi-hat (OH) | 46 | ● | ● | ● | ● | ● | ● |
+| Rim (RS) | 37 | ● |  | ● | ● | ● | ● |
+| Low tom (LT) | 41, 43 |  | ● | ● | ● | ● | ● |
+| Mid tom (MT) | 45, 47 |  |  | ● | ● | ● | ● |
+| High tom (HT) | 48, 50 |  | ● | ● | ● | ● | ● |
+| Crash (CY) | 49, 57 | ● | ● | ● | ● | ● | ● |
+| Ride (RD) | 51, 53, 59 |  |  | ● |  |  | ● |
+| Cowbell (CB) | 56 | ● |  | ● | ● |  | ● |
+| High bongo (HB) | 60 | ● |  |  |  |  | ● |
+| Low bongo (LB) | 61 | ● |  |  |  |  | ● |
+| Mute high conga (HC) | 62 |  |  |  |  |  | ● |
+| Open high conga (MC) | 63 |  |  |  |  |  | ● |
+| Low conga (LC) | 64 | ● |  |  |  |  | ● |
+| Maracas (MA) | 70 | ● |  |  |  |  | ● |
+| Claves (CL) | 75 | ● |  | ● |  |  | ● |
+| Tambourine (TB) | 54 | ● |  |  |  |  | ● |
+| Güiro, in GM short güiro (GU) | 73 | ● |  |  |  |  | ● |
+| Metallic beat, in GM open triangle (MB) | 81 | ● |  |  |  |  | ● |
+| Chinese cymbal (CC) | 52 |  |  |  |  |  | ● |
+| Splash cymbal (SC) | 55 |  |  |  |  |  | ● |
+| Vibraslap (VS) | 58 |  |  |  |  |  | ● |
+| High timbale (TH) | 65 |  |  |  |  |  | ● |
+| Low timbale (TL) | 66 |  |  |  |  |  | ● |
+| High agogo (AH) | 67 |  |  |  |  |  | ● |
+| Low agogo (AL) | 68 |  |  |  |  |  | ● |
+| Cabasa (CA) | 69 |  |  |  |  |  | ● |
+| Short whistle (WS) | 71 |  |  |  |  |  | ● |
+| Long whistle (WL) | 72 |  |  |  |  |  | ● |
+| Long güiro (GL) | 74 |  |  |  |  |  | ● |
+| High wood block (WH) | 76 |  |  |  |  |  | ● |
+| Low wood block (WO) | 77 |  |  |  |  |  | ● |
+| Mute cuíca (QM) | 78 |  |  |  |  |  | ● |
+| Open cuíca (QO) | 79 |  |  |  |  |  | ● |
+| Mute triangle (TM) | 80 |  |  |  |  |  | ● |
 
 General MIDI has no metallic beat. It uses 81 (open triangle), the nearest metal percussion. The new sounds (54, 60, 61, 73, 81) have one pitch each, so no pitch that an existing project uses changes its meaning. The hats of every kit are on 42, 44 and 46, which is what makes them choke each other.
+
+The GM kit has all 38 rows, which cover the 47 keys from 35 to 81. Keys that share a row play one sound: both kicks (35, 36), both snares (38, 40), the closed and the pedal hat (42, 44), the pairs of toms (41 and 43, 45 and 47, 48 and 50), both crashes (49, 57) and the two rides with the ride bell (51, 53, 59). The TR-808 has its high and mid conga on 62 and 63, where General MIDI has the mute and the open high conga, so those two rows have another name in the GM kit, as the güiro and the metallic beat do.
 
 ## The kits
 
@@ -91,15 +112,23 @@ A drum is one voice whose waveform and pitch change on every 50 Hz frame (`sidDr
 - **Estimates:** everything numeric: tunings (kick 52 Hz, snare 172 Hz, toms 84, 120 and 166 Hz), bend depths and times, filter ranges and decays.
 - The kit has a neutral name because it does not follow one particular machine.
 
+### GM ([`gm.ts`](gm.ts))
+
+A compatibility kit, not a model of anything: a drum part that was written for a General MIDI player finds a sound on every key. It belongs to the [General MIDI instrument](../engines/general-midi/README.md) in purpose, and works on any drum track.
+
+- **Borrowed:** 18 sounds are the renders of the other kits, sample for sample. Kick, snare, clap, the three toms and the crash come from Hex, the closed and open hat from the TR-606, and rim, cowbell, bongos, low conga, maracas, claves, tambourine and short güiro from the CR-78. Their levels are those of the kit they come from.
+- **New, all estimates:** 20 simple sounds from the same building blocks. Ride, Chinese cymbal and splash are five square oscillators that are not in tune, band-passed, with noise. The triangles are three resonators at 4480, 6120 and 9300 Hz, ringing for about a second or damped. Congas and timbales are a tuned resonator with a short noise slap (mute conga 320 Hz, open conga 300 Hz, timbales 520 and 350 Hz with a ringing shell). Agogos (1180 and 790 Hz) and wood blocks (1100 and 760 Hz) are two resonators each. The cabasa is a short burst of high noise. The whistles are a tone that flutters in pitch and level. The long güiro and the vibraslap are streams of ticks that ring a band near 2.8 kHz, speeding up for the güiro and slowing down for the vibraslap. The cuícas are a tone that glides up in pitch.
+- **Not modelled:** any real instrument. The pedal hat is the closed hat, the ride bell is the ride, and the second kick, snare and crash of General MIDI are the first.
+
 ## Levels
 
 Each level in the voice table was computed, not chosen by ear: it brings the loudest 50 ms of the sound (RMS) to about that of the same kind of sound in the TR-808 and TR-909 kits at their levels (kick 0.19, snare 0.10, toms 0.13, hats 0.05, cymbal 0.06, percussion 0.05 to 0.12). Equal RMS is not equal loudness, in particular for the bright chip sounds, so these are a starting point.
 
 ## Render time
 
-Measured in Node 22.23.5 on an Apple M5 Max, at 48 kHz, in a fresh process (nothing warmed up): all 56 sounds of the five kits, 19.3 seconds of audio, render in **about 80 ms** (five runs: 78 to 96 ms, while other work was running on the machine). CR-78 25 ms, TR-606 8 ms, Chip 16 ms, SID 21 ms, Hex 9 ms. A second render in the same process takes about 45 to 50 ms.
+Measured in Node 22.23.5 on an Apple M5 Max, at 48 kHz, in a fresh process (nothing warmed up): all 56 sounds of the five machines, 19.3 seconds of audio, render in **about 80 ms** (five runs: 78 to 96 ms, while other work was running on the machine). CR-78 25 ms, TR-606 8 ms, Chip 16 ms, SID 21 ms, Hex 9 ms. A second render in the same process takes about 45 to 50 ms. The 38 sounds of the GM kit, 15.3 seconds of audio, take another 75 to 79 ms in a fresh process (three runs); the kit renders its borrowed sounds again and does not share the cache of the kit they come from.
 
-In the browser pane of the desktop app on the same machine, `decodeKit` for all five kits took 58 ms at 44.1 kHz (with the CR-78 already rendered) and 83 ms at 96 kHz.
+In the browser pane of the desktop app on the same machine, `decodeKit` for the five machines took 58 ms at 44.1 kHz (with the CR-78 already rendered) and 83 ms at 96 kHz. The GM kit was not timed in the browser.
 
 Playback loads every kit before it starts, so this is paid once per page load and sample rate on the main thread; after that `renderDrum` returns the cached samples. A slower machine will take longer; that was not measured.
 
@@ -114,6 +143,7 @@ Playback loads every kit before it starts, so this is paid once per page load an
 - the Chip kit steps pitch and volume once per 60 Hz frame, plays timer-quantised pitches, and its short noise mode has the pitch of a 93-step loop;
 - the SID kit switches waveform and pitch once per 50 Hz frame, its envelope follows the stepped decay curve, and each of its sounds differs in spectrum from the Chip sound of the same name;
 - the band-limited square and the downsampler suppress aliases;
+- the GM kit has a row for every key from 35 to 81, its borrowed sounds equal those of the kit they come from, and of each pair the long sound is longer than the short one (triangles, whistles, güiros, cuícas, congas);
 - the kit table: stored ids, `trackKit`, `drumRows`, distinct pitches, a renderer and a balanced level for every row, unchanged TR-808 and TR-909 rows, and `decodeKit` building buffers at the rate of the context.
 
 What they cannot tell: whether a sound is pleasant, whether it resembles the machine it is named after, and whether the kits sit well in a mix.

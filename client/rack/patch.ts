@@ -64,10 +64,11 @@ export function programCategories(programs: readonly EngineProgram[]) {
   return [...categories].map(([category, list]) => ({ category, programs: list }));
 }
 
-/** Controls by group, in the order in which the groups first appear */
+/** The drawn controls by group, in the order in which the groups first appear */
 export function panelGroups(params: readonly EngineParam[]) {
   const groups = new Map<string, EngineParam[]>();
   for (const param of params) {
+    if (param.hidden) continue;
     const list = groups.get(param.group) ?? [];
     list.push(param);
     groups.set(param.group, list);

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { GM_KIT_ID, GM_PERCUSSION_FIRST, GM_PERCUSSION_LAST } from '../shared/general-midi.js';
 import {
   decodeKit,
   drumRows,
@@ -37,8 +38,18 @@ function fakeContext(sampleRate: number) {
 
 describe('drum machines', () => {
   it('lists the sampled kits first and stores each kit as a lower-case sound', () => {
-    expect(KITS).toEqual(['TR-808', 'TR-909', 'CR-78', 'TR-606', 'Chip', 'SID', 'Hex']);
-    expect(KITS.map(kitId)).toEqual(['tr-808', 'tr-909', 'cr-78', 'tr-606', 'chip', 'sid', 'hex']);
+    expect(KITS).toEqual(['TR-808', 'TR-909', 'CR-78', 'TR-606', 'Chip', 'SID', 'Hex', 'GM']);
+    expect(KITS.map(kitId)).toEqual([
+      'tr-808',
+      'tr-909',
+      'cr-78',
+      'tr-606',
+      'chip',
+      'sid',
+      'hex',
+      'gm',
+    ]);
+    expect(kitId('GM')).toBe(GM_KIT_ID);
     for (const kit of KITS) {
       expect(kitId(kit)).toMatch(/^[a-z0-9][a-z0-9-]*$/);
       expect(isKitId(kitId(kit))).toBe(true);
@@ -146,11 +157,67 @@ describe('drum machines', () => {
       expect(randomSteps(pitch, () => 0.5).length).toBeGreaterThan(0);
     }
     // Notes of sounds that the kit lacks keep their rows below
-    const extra = [...drumRows(kit, [{ pitch: 36 }, { pitch: 58 }, { pitch: 79 }])];
-    expect(extra.slice(rows.length)).toEqual([
-      [58, 'Vibraslap'],
-      [79, 'Open cuíca'],
+    const extra = [...drumRows(kit, [{ pitch: 36 }, { pitch: 58 }, { pitch: 79 }, { pitch: 90 }])];
+    expect(extra.slice(rows.length)).toEqual(
+      kit === 'GM'
+        ? [[90, 'Note 90']]
+        : [
+            [58, 'Vibraslap'],
+            [79, 'Open cuíca'],
+            [90, 'Note 90'],
+          ],
+    );
+  });
+
+  it('has a sound in the GM kit for every key of the General MIDI percussion map', async () => {
+    const { context } = fakeContext(48000);
+    const samples = await decodeKit('GM', context);
+    const keys = Array.from(
+      { length: GM_PERCUSSION_LAST - GM_PERCUSSION_FIRST + 1 },
+      (_, index) => GM_PERCUSSION_FIRST + index,
+    );
+    expect([GM_PERCUSSION_FIRST, GM_PERCUSSION_LAST]).toEqual([35, 81]);
+    expect([...samples.keys()].sort((a, b) => a - b)).toEqual(keys);
+    for (const key of keys) {
+      expect(drumRows('GM', []).has(drumSound(key)), `key ${key}`).toBe(true);
+      expect(samples.get(key)!.buffer.length).toBeGreaterThan(0);
+    }
+    // No other kit has all of them.
+    for (const kit of KITS.filter((other) => other !== 'GM')) {
+      expect(kitVoices(kit).flatMap(({ pitches }) => pitches).length).toBeLessThan(keys.length);
+    }
+    // The drum set comes first, and the rows carry the names of General MIDI where they differ.
+    const rows = [...drumRows('GM', [])];
+    expect(rows).toHaveLength(38);
+    expect(rows.slice(0, 12)).toEqual([
+      [36, 'Kick'],
+      [38, 'Snare'],
+      [39, 'Clap'],
+      [42, 'Closed hi-hat'],
+      [46, 'Open hi-hat'],
+      [37, 'Rim'],
+      [41, 'Low tom'],
+      [45, 'Mid tom'],
+      [48, 'High tom'],
+      [49, 'Crash'],
+      [51, 'Ride'],
+      [56, 'Cowbell'],
     ]);
+    const names = new Map(rows);
+    expect(names.get(62)).toBe('Mute high conga');
+    expect(names.get(63)).toBe('Open high conga');
+    expect(names.get(73)).toBe('Short güiro');
+    expect(names.get(74)).toBe('Long güiro');
+    expect(names.get(80)).toBe('Mute triangle');
+    expect(names.get(81)).toBe('Open triangle');
+    // The other kits keep their names for the same keys.
+    expect(new Map(drumRows('TR-808', [])).get(63)).toBe('Mid conga');
+    expect(new Map(drumRows('CR-78', [])).get(81)).toBe('Metallic beat');
+    // Sounds that the kit borrows are the samples of the machine they come from.
+    expect(renderDrum('GM', 'BD', 48000)).toEqual(renderDrum('Hex', 'BD', 48000));
+    expect(renderDrum('GM', 'CH', 48000)).toEqual(renderDrum('TR-606', 'CH', 48000));
+    expect(renderDrum('GM', 'LC', 48000)).toEqual(renderDrum('CR-78', 'LC', 48000));
+    expect(renderDrum('GM', 'MB', 48000)).not.toEqual(renderDrum('CR-78', 'MB', 48000));
   });
 
   it('names the rows of the CR-78', () => {

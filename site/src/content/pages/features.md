@@ -52,9 +52,10 @@ The **chord editor** writes whole chords to a clip. Undo and redo cover your cha
 
 ## Sounds
 
-- **Drums:** seven drum machines, one on each drum track, with a volume knob for every drum that you use: TR-808, TR-909, CR-78, TR-606, Chip, SID and Hex.
+- **Drums:** eight drum machines, one on each drum track, with a volume knob for every drum that you use: TR-808, TR-909, CR-78, TR-606, Chip, SID, Hex and a General MIDI kit.
 - **Bass:** a modelled TB-303 with tuning, cutoff, resonance, envelope, decay and accent, and Ukko, a wavetable synth with sub basses, wobble basses and build-up effects.
-- **Harmony and melody:** Otava, a seven-saw polysynth with pads, leads and an arpeggiator that follows the tempo, and Glass pluck.
+- **Harmony and melody:** Otava, a seven-saw polysynth with pads, leads and an arpeggiator that follows the tempo, Kullervo, an analog-style polysynth for massive pads and brass, and Glass pluck.
+- **General MIDI:** the 128 standard programs as simple synthesised sounds. MIDI export names the program, so another player picks the same instrument.
 
 ![TB-303 waveform menu and knobs for tuning, cutoff, resonance, envelope modulation, decay and accent](../../assets/studio/tb303.webp)
 

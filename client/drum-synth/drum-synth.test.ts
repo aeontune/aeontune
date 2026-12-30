@@ -11,8 +11,8 @@ const sounds = Object.entries(SYNTH_KITS).flatMap(([kit, kitSounds]) =>
 );
 
 describe('synthesised drum machines', () => {
-  it('offers the five kits with the sounds that the step editor starts with', () => {
-    expect(Object.keys(SYNTH_KITS)).toEqual(['CR-78', 'TR-606', 'Chip', 'SID', 'Hex']);
+  it('offers the six kits with the sounds that the step editor starts with', () => {
+    expect(Object.keys(SYNTH_KITS)).toEqual(['CR-78', 'TR-606', 'Chip', 'SID', 'Hex', 'GM']);
     for (const kit of Object.values(SYNTH_KITS))
       expect(Object.keys(kit)).toEqual(expect.arrayContaining(['BD', 'SD', 'CH', 'OH']));
     expect(Object.keys(SYNTH_KITS['CR-78']).sort()).toEqual(
@@ -113,6 +113,19 @@ describe('synthesised drum machines', () => {
     ['Hex', 'LT', 80, 152],
     ['Hex', 'MT', 115, 216],
     ['Hex', 'HT', 160, 300],
+    ['GM', 'BD', 48, 75],
+    ['GM', 'LC', 192, 208],
+    ['GM', 'MC', 290, 310],
+    ['GM', 'HC', 305, 335],
+    ['GM', 'TL', 340, 360],
+    ['GM', 'TH', 505, 535],
+    ['GM', 'AL', 775, 805],
+    ['GM', 'AH', 1160, 1200],
+    ['GM', 'WO', 740, 780],
+    ['GM', 'WH', 1070, 1130],
+    ['GM', 'WS', 2250, 2450],
+    ['GM', 'MB', 4400, 4560],
+    ['GM', 'TM', 4400, 4560],
   ] as const)('tunes %s %s between %i and %i Hz', (kit, id, low, high) => {
     const frequency = dominant(renderDrum(kit, id, RATE), RATE);
     expect(frequency).toBeGreaterThanOrEqual(low);
@@ -128,6 +141,10 @@ describe('synthesised drum machines', () => {
       tuned('Chip', 'BD', 'LT', 'MT', 'HT'),
       tuned('SID', 'BD', 'LT', 'MT', 'HT'),
       tuned('Hex', 'BD', 'LT', 'MT', 'HT'),
+      tuned('GM', 'BD', 'LT', 'MT', 'HT'),
+      tuned('GM', 'LC', 'MC', 'HC', 'LB', 'HB'),
+      tuned('GM', 'TL', 'TH', 'AL', 'AH'),
+      tuned('GM', 'WO', 'WH'),
     ])
       expect(frequencies).toEqual([...frequencies].sort((a, b) => a - b));
   });
@@ -146,6 +163,30 @@ describe('synthesised drum machines', () => {
     expect(soundingTime(renderDrum(kit, 'CY', RATE), RATE)).toBeGreaterThan(
       2 * soundingTime(open, RATE),
     );
+  });
+
+  it('gives the GM kit the long and the short form of its paired sounds', () => {
+    const time = (id: string) => soundingTime(renderDrum('GM', id, RATE), RATE);
+    // Long and short whistle, long and short güiro, open and mute triangle and conga
+    expect(time('WL')).toBeGreaterThan(3 * time('WS'));
+    expect(time('GL')).toBeGreaterThan(1.5 * time('GU'));
+    expect(time('MB')).toBeGreaterThan(5 * time('TM'));
+    expect(time('MC')).toBeGreaterThan(2 * time('HC'));
+    expect(time('QO')).toBeGreaterThan(2 * time('QM'));
+    // The cuíca slides up in pitch, and further when it is open.
+    const open = renderDrum('GM', 'QO', RATE);
+    expect(pitch(open, RATE, 0.15, 0.25)).toBeGreaterThan(1.2 * pitch(open, RATE, 0, 0.03));
+    // Cymbals are bright and long, the splash is the shortest and the Chinese one the darkest.
+    const bright = (id: string) => centroid(renderDrum('GM', id, RATE), RATE);
+    for (const id of ['CY', 'RD', 'SC', 'CC']) expect(bright(id)).toBeGreaterThan(3000);
+    expect(bright('CC')).toBeLessThan(bright('SC'));
+    expect(bright('CC')).toBeLessThan(bright('RD'));
+    expect(time('SC')).toBeLessThan(time('CY'));
+    expect(time('RD')).toBeGreaterThan(time('SC'));
+    // A shaker and a rattle have no pitch but a place in the spectrum.
+    expect(bright('CA')).toBeGreaterThan(6000);
+    expect(bright('VS')).toBeGreaterThan(2000);
+    expect(bright('VS')).toBeLessThan(5000);
   });
 
   it('keeps the square oscillators and the downsampling free of strong aliases', () => {
