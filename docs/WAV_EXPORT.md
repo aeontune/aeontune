@@ -39,7 +39,7 @@ A clip or a slice sampler whose recording is not in this browser is silent in th
 - A render starts 50 ms before the first tick, as playback does, so that the mixer has settled. The file leaves those 50 ms out.
 - The render goes on for 12 seconds behind the end of the song for echoes and releases. The file ends 0.1 seconds behind the last sample above -80 dBFS and never before the end of the song. A sound that still rings after the 12 seconds fades out over 50 ms.
 - Each track of a multitrack save is rendered alone, with only its own instrument in the context. The hi-hats of the other drum machines play along muted where the track has hi-hats, because a hat cuts the hat before it across tracks.
-- The floats of all tracks are in memory until the archive is made, so a multitrack save is refused above 1.5 GB of them: about 70 minutes of audio over all tracks, with their tails. The archive stores the files without compression, with a ZIP writer of the project in `client/zip.ts`.
+- The floats of all tracks are in memory until the archive is made, so a multitrack save is refused above 1.5 GB of them: about 70 minutes of audio over all tracks, with their tails. The archive stores the files without compression, with a ZIP writer of the project in `shared/zip.ts`.
 - Nothing is uploaded. The files are made in the browser and handed to it as a download.
 
 A synth engine that cannot load stops the save. Playback falls back to a plain sound there, and a file must not.

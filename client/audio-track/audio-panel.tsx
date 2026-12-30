@@ -101,8 +101,8 @@ export function AudioPanel({ track, audio }: { track: ProjectTrack; audio: Audio
                 : 'Record a take, import a file here, or drop one on the track.')}
         </p>
         <p>
-          Recordings stay in this browser and are not uploaded. A project file has their names and
-          places without their sound. Up to {MAX_AUDIO_SECONDS / 60} minutes and 64 MB each.
+          Recordings stay in this browser and are not uploaded. An .aeon file that you export
+          contains them. Up to {MAX_AUDIO_SECONDS / 60} minutes and 64 MB for each import.
         </p>
       </div>
     </div>

@@ -24,6 +24,7 @@ const FRAMES = 88_200;
 const asset = {
   id: 'audio-1',
   name: 'Loop',
+  file: { sha256: 'a'.repeat(64), bytes: 1000, format: 'wav' as const },
   frames: FRAMES,
   sampleRate: RATE,
   channels: 1,

@@ -28,7 +28,7 @@ The repository is public. Stems, lyrics, transcriptions, analyses and the finish
 - Never commit them, and never copy them into `examples/`, `test/` or `docs/`. Tests use signals and songs that are made for the test.
 - Leave song names, lyrics and results of a song out of commits, issues, pull requests and this skill. Write down the general lesson.
 - Do not send the material to an outside service. A transcription or separation model has to run on this computer, and a new dependency or model needs a licence check first ([licensing](../../../docs/LICENSING.md)).
-- `work/` exists only in the main checkout. From a worktree, use its absolute path.
+- `work/` exists only in the main checkout, so convert songs there. Change tools and this skill in a worktree of their own, and give the tools the absolute path of a song.
 - Do not change the stems, and leave `work/originals/` alone.
 
 ```text
@@ -129,7 +129,7 @@ AeonTune shows words only on notes. An audio track cannot carry lyrics yet, so t
 
 Write the song as `song.ts` with `tools/example-song-kit.ts`, as the songs in `tools/example-song-*.ts` do, so that a correction is a change of the source and not of the file. Validate with `validateProject`. Give every version a new number and never write over one that the owner has edited in the studio: import that one and continue from it.
 
-An `.aeon` file is a ZIP archive with `project.json` and the recordings in `audio/` ([#133](https://github.com/aeontune/aeontune/issues/133)).
+An `.aeon` file is a ZIP archive with `project.json` and the recordings in `audio/` ([ADR 0014](../../../docs/adr/0014-aeon-file-as-zip-archive.md)). Write it with `packProject` of `shared/project-file.ts`, as `tools/write-example-songs.ts` does, and hand it the bytes of each recording. A recording names its file by SHA-256, size and format. The song kit has no audio tracks yet: add the track, the recordings (`audio`) and the clips (`audioClips`) to the project before validation. Check that `packProject` reports no `missing` recordings.
 
 ## 9. Compare and listen
 

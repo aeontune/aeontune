@@ -1,5 +1,5 @@
 import type { ChannelEffect } from '../shared/channel-effects.js';
-import { validateProject } from '../shared/project.js';
+import { PROJECT_SCHEMA_VERSION, validateProject } from '../shared/project.js';
 import type {
   AutomationParameter,
   Clip,
@@ -302,7 +302,7 @@ export class Song {
     const { id, title, bpm, key, bars, masterGain } = this.options;
     const { root, quality } = chord(key);
     return validateProject({
-      schemaVersion: 1,
+      schemaVersion: PROJECT_SCHEMA_VERSION,
       projectId: id,
       title,
       revisionId: 0,

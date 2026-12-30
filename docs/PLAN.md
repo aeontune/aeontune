@@ -38,6 +38,8 @@ The C-64 spike adds an instrument that models the SID sound chip of the Commodor
 
 The vocoder speech spike ([#124](https://github.com/aeontune/aeontune/issues/124)) adds Vipunen, an engine that speaks and sings the words of its notes through a channel vocoder, in English and Finnish, without samples or a service. Words are a field of a note ([ADR 0013](adr/0013-words-on-notes.md)), and the piano roll takes them as a line for a pattern. Its sound is measured and not yet heard: the owner listens before it is merged.
 
+An `.aeon` file is a ZIP archive that carries the sounds of the song: imported files, takes and loops ([#133](https://github.com/aeontune/aeontune/issues/133), [ADR 0014](adr/0014-aeon-file-as-zip-archive.md)). Files and saved projects from before that change do not open.
+
 Song conversion ([#137](https://github.com/aeontune/aeontune/issues/137)) tests the studio with finished songs: a [skill](../.agents/skills/aeontune-song-conversion/SKILL.md) describes how stems become notes, instruments and recordings, and `npm run analyze:stems` reads the structure of a song. The songs themselves stay out of the repository. What the conversion shows to be missing becomes issues.
 
 ## Visual identity

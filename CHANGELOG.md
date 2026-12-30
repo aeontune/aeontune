@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.84 – 2026-12-30
+
+### Added
+
+- `npm run analyze:stems` reads the structure of a song from a folder of multitrack stems: tempo and drift, bar lines, an estimate of the key, and which stem plays in which bar. It needs `ffmpeg` and runs on the computer only.
+- A skill for coding agents that describes how a finished song becomes an AeonTune project, with the steps that still need tools and what the studio cannot do yet.
+
+## 0.1.83 – 2026-12-30
+
+### Changed
+
+- **An .aeon file carries the sounds of the song.** It is a ZIP archive with the project and the files of its audio clips and sampler loops, so a song opens on another computer with everything it plays. Sounds that are missing are named on export and import, and the rest of the song still opens.
+- Imported files are kept as they are, also REX files, which were turned into WAV files before. The browser keeps each file once, also when several projects use it.
+- A take at a high sample rate ends earlier than 10 minutes, at about 7 minutes and 45 seconds at 96 kHz, so that its file stays below 256 MB.
+- The privacy page says that an exported .aeon file contains your recordings and imported files.
+
+### Removed
+
+- **Breaking:** .aeon and .json files and projects saved in the browser before this version no longer open, and there is no migration. The project schema version is 2. The example songs are written again.
+
 ## 0.1.82 – 2026-12-30
 
 ### Added

@@ -1,8 +1,9 @@
-import { parseProjectJson, serializeProject } from '../shared/project.js';
-import type { Project } from '../shared/project.js';
+import { parseProjectJson } from '../shared/project.js';
+import type { AudioAsset, Project } from '../shared/project.js';
+import { ProjectFileError, projectJson, soundFiles } from '../shared/project-file.js';
+import type { OpenedProjectFile } from '../shared/project-file.js';
+import type { AudioStore } from './audio-track/store.js';
 
-export const PROJECT_FILE_EXTENSION = '.aeon';
-export const MAX_PROJECT_FILE_BYTES = 64 * 1024 * 1024;
 const databaseName = 'aeontune-projects';
 const storeName = 'projects';
 
@@ -25,17 +26,35 @@ export class ProjectConflict extends Error {
   }
 }
 
-export function projectFileJson(project: Project): string {
-  const json = serializeProject(project);
-  if (new Blob([json]).size > MAX_PROJECT_FILE_BYTES) {
-    throw new Error('Project exceeds the 64 MB file limit.');
+/**
+ * Keep the sounds of an imported project in this browser, and return the recordings whose sound is
+ * neither in the file nor here. Where it fails or is aborted, the sounds that it added go again.
+ */
+export async function keepSounds(
+  { project, sounds }: OpenedProjectFile,
+  store: AudioStore,
+  signal?: AbortSignal,
+): Promise<AudioAsset[]> {
+  const wanted = new Set<string>();
+  const added: string[] = [];
+  try {
+    for (const { sha256 } of soundFiles(project))
+      if (!(await store.has(sha256))) wanted.add(sha256);
+    for await (const sound of sounds(new Set(wanted))) {
+      signal?.throwIfAborted();
+      await store.put(sound);
+      added.push(sound.sha256);
+      wanted.delete(sound.sha256);
+    }
+    signal?.throwIfAborted();
+  } catch (error) {
+    await Promise.allSettled(added.map((sha256) => store.remove(sha256)));
+    if (error instanceof ProjectFileError || signal?.aborted) throw error;
+    throw new ProjectFileError(
+      'This browser could not store the sounds of the project. Its storage may be full.',
+    );
   }
-  return json;
-}
-
-export async function readProjectFile(file: File): Promise<Project> {
-  if (file.size > MAX_PROJECT_FILE_BYTES) throw new Error('Project exceeds the 64 MB file limit.');
-  return parseProjectJson(await file.text());
+  return (project.audio ?? []).filter(({ file }) => wanted.has(file.sha256));
 }
 
 function result<T>(request: IDBRequest<T>): Promise<T> {
@@ -96,7 +115,7 @@ export function createProjectLibrary(scope: ProjectScope, factory = globalThis.i
       });
     },
     async save(project: Project, expected: string | null): Promise<string> {
-      const json = projectFileJson(project);
+      const json = projectJson(project);
       return withStore(
         'readwrite',
         (store) =>

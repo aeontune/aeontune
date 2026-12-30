@@ -159,7 +159,7 @@ export function SamplerPanel({
                 : state === 'missing'
                   ? 'The sound is not in this browser. Import the file again.'
                   : loop
-                    ? `${loop.slices.length} ${loop.slices.length === 1 ? 'slice' : 'slices'} from ${pitchName(slicePitch(0))} up${tempo}. The sound stays in this browser.`
+                    ? `${loop.slices.length} ${loop.slices.length === 1 ? 'slice' : 'slices'} from ${pitchName(slicePitch(0))} up${tempo}. The sound stays in this browser and in the .aeon files you export.`
                     : 'REX (.rx2, .rex, .rcy), WAV or MP3, up to 2 minutes. It is not uploaded.')}
           </p>
         </div>

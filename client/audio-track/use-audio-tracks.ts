@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { wholeAudioClip } from '../../shared/audio-clips.js';
+import { MAX_SOUND_BYTES } from '../../shared/project.js';
 import type { AudioAsset, Project, ProjectTrack } from '../../shared/project.js';
 import { editorId } from '../editor-controls.js';
 import type { EditProject } from '../editor-controls.js';
@@ -8,9 +9,11 @@ import {
   audioFileProblem,
   bufferChannels,
   decodeAudio,
+  decodeSound,
   DEFAULT_DECODE_RATE,
   MAX_AUDIO_SECONDS,
   recordingName,
+  soundFile,
 } from './import.js';
 import { emptyTrack } from '../../shared/project-edits.js';
 import { loopPattern } from '../../shared/sampler.js';
@@ -24,7 +27,7 @@ import {
   startCapture,
 } from './recorder.js';
 import type { Capture, InputDevice } from './recorder.js';
-import { createAudioStore } from './store.js';
+import { browserSounds } from './store.js';
 import type { AudioStore } from './store.js';
 import { encodeWav } from './wav.js';
 
@@ -81,14 +84,21 @@ export interface AudioTracks {
   transportStopped: () => void;
 }
 
-// Decoded recordings outlive the studio page, so going to the project list and back keeps them.
+// Decoded sounds by the hash of their file. They outlive the studio page, so going to the project
+// list and back keeps them, and an imported project never gets the sound of another one.
 const decoded = new Map<string, AudioBuffer>();
 const outlines = new Map<string, Float32Array>();
 let chosenDevice = '';
 
-function remember(id: string, buffer: AudioBuffer) {
-  decoded.set(id, buffer);
-  outlines.set(id, blockPeaks(bufferChannels(buffer)));
+function remember(sha256: string, buffer: AudioBuffer) {
+  decoded.set(sha256, buffer);
+  outlines.set(sha256, blockPeaks(bufferChannels(buffer)));
+}
+
+/** How long a take can be, so that its WAV file stays within the size of a sound */
+export function takeSeconds(sampleRate: number) {
+  const bytesPerSecond = sampleRate * 2 * 3;
+  return Math.min(MAX_AUDIO_SECONDS, Math.floor(MAX_SOUND_BYTES.wav / bytesPerSecond) - 1);
 }
 
 /** Forget what is decoded. For tests. */
@@ -101,11 +111,12 @@ export function useAudioTracks(
   project: Project,
   edit: EditProject,
   controls: AudioTrackControls,
-  store: AudioStore = defaultStore(),
+  store: AudioStore = browserSounds(),
 ): AudioTracks {
   const current = useRef({ project, edit, controls });
   current.current = { project, edit, controls };
-  const [buffers, setBuffers] = useState<ReadonlyMap<string, AudioBuffer>>(new Map());
+  // The decoded and the missing sounds of the project, by hash
+  const [ready, setReady] = useState<ReadonlyMap<string, AudioBuffer>>(new Map());
   const [missing, setMissing] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState<string>();
   const [problems, setProblems] = useState<ReadonlyMap<string, string>>(new Map());
@@ -127,7 +138,30 @@ export function useAudioTracks(
     setProblems((previous) => new Map(previous).set(trackId, message));
   }, []);
 
-  const ids = (project.audio ?? []).map(({ id }) => id).join(' ');
+  /** A sound was decoded, for every recording that plays its file. */
+  const found = useCallback((key: string) => {
+    setMissing((previous) => {
+      if (!previous.has(key)) return previous;
+      const next = new Set(previous);
+      next.delete(key);
+      return next;
+    });
+    setReady((previous) => new Map(previous).set(key, decoded.get(key)!));
+  }, []);
+
+  // Every edit makes a new list of recordings. Playback should notice only when it differs.
+  const recordings = (project.audio ?? []).map(({ id, file }) => `${id}:${file.sha256}`).join(' ');
+  const hashes = useMemo(
+    () =>
+      new Map(
+        recordings
+          .split(' ')
+          .filter(Boolean)
+          .map((item) => item.split(':') as [string, string]),
+      ),
+    [recordings],
+  );
+  const wantedSounds = [...new Set(hashes.values())].join(' ');
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -136,44 +170,45 @@ export function useAudioTracks(
     };
   }, []);
   useEffect(() => {
-    const wanted = ids ? ids.split(' ') : [];
-    setBuffers((previous) => {
+    const wanted = new Map(
+      (current.current.project.audio ?? []).map(({ file }) => [file.sha256, file]),
+    );
+    setReady((previous) => {
       const next = new Map(
-        wanted.flatMap((id) => (decoded.has(id) ? [[id, decoded.get(id)!]] : [])),
+        [...wanted.keys()].flatMap((key) => (decoded.has(key) ? [[key, decoded.get(key)!]] : [])),
       );
-      return next.size === previous.size && [...next].every(([id, b]) => previous.get(id) === b)
+      return next.size === previous.size && [...next].every(([key, b]) => previous.get(key) === b)
         ? previous
         : next;
     });
-    for (const id of wanted) {
-      if (decoded.has(id) || loading.current.has(id)) continue;
-      loading.current.add(id);
+    for (const [key, { format }] of wanted) {
+      if (decoded.has(key) || loading.current.has(key)) continue;
+      loading.current.add(key);
       void (async () => {
         try {
-          const stored = await store.get(id);
+          const stored = await store.get(key);
           if (!stored) throw new Error('missing');
           // Opening a project makes no clock: that waits for the first press of Play. Playback
           // resamples a recording that was decoded at another rate.
           const rate = current.current.controls.rate() ?? DEFAULT_DECODE_RATE;
-          remember(id, await decodeAudio(stored.bytes, rate));
+          remember(key, await decodeSound(stored.bytes, format, rate));
           // The list of recordings may have changed while this one loaded.
-          if (!mounted.current || !current.current.project.audio?.some((item) => item.id === id))
+          if (
+            !mounted.current ||
+            !current.current.project.audio?.some(({ file }) => file.sha256 === key)
+          )
             return;
-          setMissing((previous) => {
-            if (!previous.has(id)) return previous;
-            const next = new Set(previous);
-            next.delete(id);
-            return next;
-          });
-          setBuffers((previous) => new Map(previous).set(id, decoded.get(id)!));
+          found(key);
         } catch {
-          if (mounted.current) setMissing((previous) => new Set(previous).add(id));
+          // An import of the same file may have brought the sound in the meantime.
+          if (mounted.current && !decoded.has(key))
+            setMissing((previous) => new Set(previous).add(key));
         } finally {
-          loading.current.delete(id);
+          loading.current.delete(key);
         }
       })();
     }
-  }, [ids, store]);
+  }, [wantedSounds, store, found]);
 
   const refreshDevices = useCallback(() => {
     void inputDevices()
@@ -189,16 +224,16 @@ export function useAudioTracks(
 
   /** Keep the sound of a recording in this browser. */
   const keep = useCallback(
-    async (asset: AudioAsset, buffer: AudioBuffer, file: { bytes: ArrayBuffer; type: string }) => {
+    async ({ file: { sha256 } }: AudioAsset, buffer: AudioBuffer, bytes: ArrayBuffer) => {
       try {
-        await store.put({ id: asset.id, name: asset.name, ...file });
+        await store.put({ sha256, bytes });
       } catch {
         throw new Error('This browser could not store the recording. Its storage may be full.');
       }
-      remember(asset.id, buffer);
-      setBuffers((previous) => new Map(previous).set(asset.id, buffer));
+      remember(sha256, buffer);
+      found(sha256);
     },
-    [store],
+    [store, found],
   );
 
   /** Keep a recording in this browser and put it on a track as one clip. */
@@ -207,7 +242,7 @@ export function useAudioTracks(
       trackId: string,
       asset: AudioAsset,
       buffer: AudioBuffer,
-      file: { bytes: ArrayBuffer; type: string },
+      bytes: ArrayBuffer,
       startTick: number,
       offsetFrames = 0,
     ) => {
@@ -219,7 +254,7 @@ export function useAudioTracks(
         { id: editorId('audio-clip'), trackId, startTick },
         offsetFrames,
       );
-      await keep(asset, buffer, file);
+      await keep(asset, buffer, bytes);
       if (!edit({ type: 'add-audio-clip', clip, audio: asset }))
         throw new Error('The clip could not be added to this track.');
     },
@@ -255,18 +290,13 @@ export function useAudioTracks(
         const asset = audioAsset(
           editorId('audio'),
           recordingName(file.name),
+          await soundFile(bytes),
           buffer,
           bufferChannels(buffer),
         );
         const place = startTick ?? current.current.controls.place();
         const { durationTicks } = current.current.project;
-        await add(
-          track.id,
-          asset,
-          buffer,
-          { bytes, type: file.type },
-          place >= 0 && place < durationTicks ? place : 0,
-        );
+        await add(track.id, asset, buffer, bytes, place >= 0 && place < durationTicks ? place : 0);
       } catch (error) {
         fail(track.id, error instanceof Error ? error.message : 'The file could not be imported.');
       } finally {
@@ -292,11 +322,11 @@ export function useAudioTracks(
         } catch {
           // Decoded at the default rate.
         }
-        const { asset, buffer, loop, notice, ...sound } = await readLoop(file, editorId('audio'), {
+        const { asset, buffer, loop, notice, bytes } = await readLoop(file, editorId('audio'), {
           rate,
           bpm: project.tempoMap[0].bpm,
         });
-        await keep(asset, buffer, sound.file);
+        await keep(asset, buffer, bytes);
         // The project may have changed while the file was read.
         const { project: now, edit, controls: at } = current.current;
         const bar = now.ppq * 4;
@@ -344,15 +374,15 @@ export function useAudioTracks(
         while (taken.has(`Recording ${number}`)) number++;
         const buffer = controls.clock().createBuffer(channels.length, frames, sampleRate);
         channels.forEach((channel, index) => buffer.copyToChannel(channel, index));
-        const asset = audioAsset(editorId('audio'), `Recording ${number}`, buffer, channels);
-        await add(
-          active.trackId,
-          asset,
+        const bytes = encodeWav(channels, sampleRate);
+        const asset = audioAsset(
+          editorId('audio'),
+          `Recording ${number}`,
+          await soundFile(bytes, 'wav'),
           buffer,
-          { bytes: encodeWav(channels, sampleRate), type: 'audio/wav' },
-          active.startTick,
-          offset,
+          channels,
         );
+        await add(active.trackId, asset, buffer, bytes, active.startTick, offset);
       } catch (error) {
         fail(
           active.trackId,
@@ -386,7 +416,7 @@ export function useAudioTracks(
           capture,
           startTick: undefined as number | undefined,
           latency: roundTripLatency(clock, input?.getSettings?.() ?? {}),
-          limit: window.setTimeout(() => finish(), MAX_AUDIO_SECONDS * 1000),
+          limit: window.setTimeout(() => finish(), takeSeconds(clock.sampleRate) * 1000),
         };
         session.current = active;
         setRecording(track.id);
@@ -417,13 +447,28 @@ export function useAudioTracks(
     [],
   );
 
+  const buffers = useMemo(
+    () =>
+      new Map(
+        [...hashes].flatMap(([id, key]): [string, AudioBuffer][] => {
+          const buffer = ready.get(key);
+          return buffer ? [[id, buffer]] : [];
+        }),
+      ),
+    [hashes, ready],
+  );
+  const missingIds = useMemo(
+    () => new Set([...hashes].flatMap(([id, key]) => (missing.has(key) ? [id] : []))),
+    [hashes, missing],
+  );
+
   return useMemo<AudioTracks>(
     () => ({
       buffers,
       state: (audioId) =>
-        buffers.has(audioId) ? 'ready' : missing.has(audioId) ? 'missing' : 'loading',
+        buffers.has(audioId) ? 'ready' : missingIds.has(audioId) ? 'missing' : 'loading',
       outline(asset, fromFrame, toFrame, columns) {
-        const fine = outlines.get(asset.id);
+        const fine = outlines.get(asset.file.sha256);
         if (fine) {
           // The decoded recording may have another rate than the one that the project names.
           const scale = fine.length / asset.frames;
@@ -453,7 +498,7 @@ export function useAudioTracks(
     }),
     [
       buffers,
-      missing,
+      missingIds,
       importFile,
       importLoop,
       busy,
@@ -466,10 +511,4 @@ export function useAudioTracks(
       finish,
     ],
   );
-}
-
-let shared: AudioStore | undefined;
-function defaultStore() {
-  shared ??= createAudioStore();
-  return shared;
 }
