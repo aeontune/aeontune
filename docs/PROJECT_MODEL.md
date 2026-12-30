@@ -5,7 +5,7 @@ Schema version 2 stores the realized arrangement in a portable JSON document. It
 - Tracks store a MIDI channel (zero-based), instrument role, preset reference, mixer settings and a lock. The `kind` of a track is `midi` for a track of notes or `audio` for a track of [recordings](#audio-tracks).
 - Patterns contain notes with pattern-relative timing, MIDI pitch and velocity, user or generator provenance, and a lock.
 - Clips place patterns on tracks with an absolute start, duration, optional repetition and semitone transposition. A repeating clip starts a new instance at each pattern boundary. The compiler omits notes that start beyond the clip and trims notes that cross its end.
-- Sections carry timing, an arrangement role, an energy target and references to chord events. Harmony stores chord roots, qualities, extensions and inversions. Chromatic notes are valid.
+- Sections carry timing, an arrangement role, an energy target and references to chord events. The role is `intro`, `verse`, `pre-chorus`, `chorus`, `bridge`, `a`, `b`, `c`, `breakdown`, `build`, `drop` or `outro`. `SECTION_ROLES` in `shared/project.ts` lists them, and `shared/section-roles.ts` has their names and guesses a role from the name of a section. Harmony stores chord roots, qualities, extensions and inversions. Chromatic notes are valid.
 
 Patterns can specify a drum, mono or piano editor. Typed drum patterns belong on drum tracks and typed melodic patterns belong on melodic tracks. Legacy projects can omit the type. Mono patterns compile to one active note per placement, with the highest simultaneous pitch taking priority. Source notes are preserved. Tracks can also store optional automation lanes with up to 4,096 sorted points per parameter: `cutoff`, `resonance` and `velocity`, and `envMod`, `decay` and `accent`, which only a TB-303 track plays. Points use integer project ticks and normalized values. Existing files without these fields retain their original behavior. MIDI export excludes instrument settings and browser automation, apart from the program of a General MIDI track.
 
@@ -24,6 +24,16 @@ The order of `tracks` is the order of the timeline, the mixer, the instrument ra
 The optional `color` of a track is a number from 0 to 11 that refers to a color of the studio. A track without it gets a color from its place in the project.
 
 The optional `workflow` of a track selects how the studio arranges it: `pattern` or `timeline`. An omitted value means `timeline`. Both workflows edit the same patterns and clips, so switching does not change the music. A pattern can name a `trackId`, the track whose pattern bank keeps it while no clip uses it. A pattern can keep a `number` for the studio. Others get the lowest free number in bank order, and deleting a pattern stores the numbers of the rest of its bank.
+
+## Lyrics
+
+The optional `lyrics` of a project are the words of the song as timed lines ([ADR 0015](adr/0015-song-lyrics.md)). They are for people to read, belong to no track, and are separate from the words that an instrument says on its notes.
+
+- A line has an `id`, a `text` of 1 to 200 printable characters on one row, a `startTick` and a `durationTicks` of at least one tick. It starts and ends inside the project. A project has at most 1,000 lines.
+- Lines do not overlap, and gaps between them are allowed. Validation puts them in the order of their start and refuses lines that overlap.
+- `edit-lyrics` is the one edit. Its `change` has the type `add`, `update`, `shift` (a line, or that line and all after it), `split`, `delete` or `replace`. A line that is moved or made longer ends at the latest where the next one starts, and the line before it is made shorter. The edit can carry `sections`, which adds the sections that a text names in the same step. A section that already starts on that bar gets the name and the role.
+
+`shared/song-lyrics.ts` validates and changes the lines, reads rows of plain text and finds the line at a tick. `shared/srt.ts` reads and writes SRT files. The field is optional, so the schema version stays 2. An app from before the field drops it when it opens a project. AI edit requests and MIDI export leave the lyrics out.
 
 ## Audio tracks
 

@@ -9,6 +9,8 @@
 - **Reverb** as a channel effect, with decay, damping, pre-delay and wet mix.
 - **Compressor** as a channel effect, with threshold, ratio, attack, release and make-up. It can listen to another track as its sidechain, so a pad ducks under the kick, also while the kick is muted.
 - A WAV save of single tracks keeps the ducking of the mix.
+- **Lyrics** of a song as timed lines, with a lane on the timeline and a Lyrics panel that follows playback. Time a pasted text by tapping along while the song plays, and import and export SRT files with an offset for the recording.
+- The section roles verse, pre-chorus, chorus and bridge, and a **Role** menu for sections.
 
 ### Changed
 

@@ -22,6 +22,8 @@ import {
   SLICE_SOURCES,
 } from './sampler.js';
 import type { SamplerLoop, SamplerSlice } from './sampler.js';
+import { validateLyrics } from './song-lyrics.js';
+import type { LyricLine } from './song-lyrics.js';
 
 export const PROJECT_SCHEMA_VERSION = 2;
 const MAX_TICK = 0x0fffffff;
@@ -222,7 +224,21 @@ export interface ProjectTrack {
   readonly locked: boolean;
 }
 
-const SECTION_ROLES = ['intro', 'a', 'b', 'c', 'breakdown', 'build', 'drop', 'outro'] as const;
+/** What a section is in the song: a part of a song with words, or a part of a dance track */
+export const SECTION_ROLES = [
+  'intro',
+  'verse',
+  'pre-chorus',
+  'chorus',
+  'bridge',
+  'a',
+  'b',
+  'c',
+  'breakdown',
+  'build',
+  'drop',
+  'outro',
+] as const;
 
 export interface ProjectSection {
   readonly id: string;
@@ -266,6 +282,8 @@ export interface Project {
   /** The recordings that the audio clips and the samplers play. Projects without leave it out. */
   readonly audio?: readonly AudioAsset[];
   readonly audioClips?: readonly AudioClip[];
+  /** The lyrics of the song in the order they are sung. Projects without leave them out. */
+  readonly lyrics?: readonly LyricLine[];
 }
 
 /** A clip of an audio track as playback gets it */
@@ -768,6 +786,8 @@ export function validateProject(value: unknown): Project {
       chordIds,
     };
   });
+  const lyrics =
+    input.lyrics === undefined ? [] : validateLyrics(input.lyrics, durationTicks, entityId);
   return {
     schemaVersion: PROJECT_SCHEMA_VERSION,
     projectId,
@@ -794,6 +814,7 @@ export function validateProject(value: unknown): Project {
     harmony,
     ...(audio.length ? { audio } : {}),
     ...(audioClips.length ? { audioClips } : {}),
+    ...(lyrics.length ? { lyrics } : {}),
   };
 }
 

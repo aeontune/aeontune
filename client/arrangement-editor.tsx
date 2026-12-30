@@ -31,6 +31,11 @@ import type { TimelineAudio } from './playback.js';
 import { Dropdown } from './dropdown.js';
 import { markerTick, PlayMarker } from './play-marker.js';
 import { AudioLane } from './audio-track/audio-lane.js';
+import { LyricsLane } from './song-lyrics/lyrics-lane.js';
+import type { SongLyrics } from './song-lyrics/use-song-lyrics.js';
+import { SECTION_ROLES } from '../shared/project.js';
+import { roleOfName, SECTION_ROLE_NAMES } from '../shared/section-roles.js';
+import type { SectionRole } from '../shared/section-roles.js';
 
 /** Width in pixels that is drawn outside each side of the view */
 const OVERSCAN = 256;
@@ -122,9 +127,11 @@ interface LoopControls {
   loopBars: { start: number; end: number };
   setLoopBars: (range: { start: number; end: number }) => void;
   playhead: number;
+  lyrics: SongLyrics;
 }
 function Timeline({
   audio,
+  lyrics,
   loopBars,
   setLoopBars,
   playhead,
@@ -154,8 +161,12 @@ function Timeline({
     id: string;
     label: string;
     tick: number;
+    /** Chosen by the user, or the role that an existing section has */
+    role?: SectionRole;
     existing: boolean;
   }>();
+  // The name of a new section tells its role until the user chooses one.
+  const markerRole = marker && (marker.role ?? roleOfName(marker.label) ?? 'a');
   const [lengthPreview, setLengthPreview] = useState<{ id: string; length: number }>();
   const [endPreview, setEndPreview] = useState<number>();
   const [expanded, setExpanded] = useState(new Set<string>());
@@ -168,7 +179,7 @@ function Timeline({
   const panning = useDragScroll(
     (target) =>
       !target.closest(
-        '.lane-label, .timeline-marker, .play-marker-grip, .section-marker, .section-resize, .clip-resize, .clip-touch-move, .clip-fade, .curve-point',
+        '.lane-label, .timeline-marker, .play-marker-grip, .section-marker, .section-resize, .clip-resize, .clip-touch-move, .clip-fade, .curve-point, .lyric-block',
       ),
     'x',
   );
@@ -441,6 +452,7 @@ function Timeline({
                 id: marker.id,
                 label: marker.label,
                 tick: marker.tick,
+                role: markerRole,
               })
             )
               setMarker(undefined);
@@ -467,6 +479,17 @@ function Timeline({
                 onChange={(event) =>
                   setMarker({ ...marker, tick: (Number(event.target.value) - 1) * bar })
                 }
+              />
+            </label>
+            <label>
+              Role
+              <Dropdown
+                value={markerRole}
+                options={SECTION_ROLES.map((role) => ({
+                  value: role,
+                  label: SECTION_ROLE_NAMES[role],
+                }))}
+                onChange={(role) => setMarker({ ...marker, role })}
               />
             </label>
           </div>
@@ -675,6 +698,7 @@ function Timeline({
                           id: item.id,
                           label: item.label,
                           tick: item.startTick,
+                          role: item.role,
                           existing: true,
                         });
                       }}
@@ -713,6 +737,13 @@ function Timeline({
               {boundary('song', endPreview ?? songEnd, 'End')}
             </div>
           </div>
+          <LyricsLane
+            project={project}
+            lyrics={lyrics}
+            columns={columns}
+            barWidth={barWidth}
+            view={{ start: viewport.start * bar, end: viewport.end * bar }}
+          />
           {tracks.map((track) => {
             const clips = lanes.get(track.id) ?? [];
             const visible = clips.filter(inView);
@@ -1242,6 +1273,7 @@ function Timeline({
 
 export function ArrangementEditor({
   audio,
+  lyrics,
   loopBars,
   setLoopBars,
   playhead,
@@ -1265,6 +1297,7 @@ export function ArrangementEditor({
     <section className="arrangement-panel" aria-label="Arrangement">
       <Timeline
         audio={audio}
+        lyrics={lyrics}
         loopBars={loopBars}
         setLoopBars={setLoopBars}
         playhead={playhead}

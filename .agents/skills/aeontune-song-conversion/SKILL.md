@@ -56,7 +56,7 @@ It needs `ffmpeg`. The tempo comes from `(120BPM)` in the folder name or from `-
 4. **Key.** An estimate. Major and minor on the same root are often close, so confirm it from the bass and the chords.
 5. **Sections.** Changes of several stems on the same bar are section borders, most often 4, 8 or 16 bars apart. Vocals start up to a bar before their section. Compare with the tags in the lyrics, such as `[Chorus]`.
 
-`SECTION_ROLES` has no verse or chorus. Put the real name in `label` and the closest role in `role`: verse `a`, chorus `b`, third part `c`, bridge `breakdown`, pre-chorus `build`.
+Put the real name in `label`, such as `Verse 2`, and its kind in `role`. `SECTION_ROLES` in `shared/project.ts` lists the roles, with `verse`, `pre-chorus`, `chorus` and `bridge` for songs with words. `roleOfName` in `shared/section-roles.ts` guesses the role from the name.
 
 ## 2. Plan for each stem
 
@@ -123,7 +123,9 @@ For a song with plain text only, go section by section:
 3. Mark what is uncertain and give the owner the times to listen to. What is sung can differ from the text, and lines can be sung in one breath.
 4. Move the borders by ear, and only then go to words or syllables where Vipunen needs them.
 
-AeonTune shows words only on notes. An audio track cannot carry lyrics yet, so the file in the workspace keeps them.
+Put the lines in the `lyrics` of the project ([project model](../../../docs/PROJECT_MODEL.md#lyrics)), so that the studio shows them while the song plays. `srtLyrics` in `shared/srt.ts` turns the cues of an SRT file into lines. Its offset is the time of bar 1 in the recording, the same as for the clips. Treat every problem that it reports as an error of the source. By hand, the **Lyrics** panel of the studio imports the same file, and **Tap timing** times a plain text while the song plays.
+
+Lines do not overlap. Where two singers sing at once, write both on one line or leave the second out. These lines are for reading, and the words that Vipunen sings go on its notes.
 
 ## 8. Build
 
@@ -148,5 +150,5 @@ Work around these, and tell the owner when a song needs one:
 - **No automation of volume, pan or effects.** Only the filter and the velocity of notes move, and the panel of the TB-303.
 - **Channel effects are Delay, Overdrive, Reverb and Compressor**, and the compressor can listen to another track as its sidechain. There is no equalizer on a channel.
 - **No pitch bend**, only a slide between connected mono notes.
-- **No lyrics on audio tracks** and no view of the words while the song plays.
+- **Lyrics are timed by the line**, not by the word, and two lines cannot be sung at once.
 - **A project holds 1 GB of sound files** and an import stops at 3 GB decoded: 12 stereo stems of five minutes with 24 bits at 48 kHz.

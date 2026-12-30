@@ -16,6 +16,8 @@ import type { Tb303Settings } from './tb303-settings.js';
 import type { InstrumentPatch } from './instrument-patch.js';
 import { loopPattern, playsLoop } from './sampler.js';
 import type { SamplerLoop } from './sampler.js';
+import { changeLyrics } from './song-lyrics.js';
+import type { LyricsChange, NamedSection } from './song-lyrics.js';
 import type {
   TrackAutomation,
   Workflow,
@@ -85,7 +87,13 @@ export type ProjectChange =
   | { type: 'rename-track'; trackId: string; name: string }
   | { type: 'set-track-editor'; trackId: string; editor: TrackEditor }
   | { type: 'set-song-end'; tick: number }
-  | { type: 'set-section-marker'; id: string; label: string; tick: number }
+  | {
+      type: 'set-section-marker';
+      id: string;
+      label: string;
+      tick: number;
+      role?: ProjectSection['role'];
+    }
   | { type: 'remove-section-marker'; id: string }
   | { type: 'resize-section'; id: string; durationTicks: number }
   | { type: 'resize-clip'; clipId: string; durationTicks: number }
@@ -104,6 +112,8 @@ export type ProjectChange =
   | { type: 'set-audio-clip-level'; clipId: string; level: AudioClipLevel }
   /** Put recordings on audio tracks of their own, as one step */
   | { type: 'import-audio-tracks'; imports: readonly AudioTrackImport[] }
+  /** Change the lyrics of the song, and add the sections that a text names in the same step */
+  | { type: 'edit-lyrics'; change: LyricsChange; sections?: readonly NamedSection[] }
   | {
       type: 'set-track-automation';
       trackId: string;
@@ -185,6 +195,7 @@ function collectIds(project: Project): Set<string> {
     ...project.clips.map(({ id }) => id),
     ...(project.audio ?? []).map(({ id }) => id),
     ...(project.audioClips ?? []).map(({ id }) => id),
+    ...(project.lyrics ?? []).map(({ id }) => id),
     ...project.sections.map(({ id }) => id),
     ...project.harmony.map(({ id }) => id),
     ...project.patterns.flatMap((pattern) => [pattern.id, ...pattern.notes.map(({ id }) => id)]),
@@ -526,6 +537,18 @@ function markerSections(project: Project, markers: readonly ProjectSection[], en
   });
 }
 
+/** The sections with those that a text names. A section that starts at the same bar is renamed. */
+function nameSections(project: Project, named: readonly NamedSection[]) {
+  const markers = new Map(project.sections.map((section) => [section.startTick, section]));
+  for (const { id, label, role, startTick } of named)
+    markers.set(startTick, {
+      ...(markers.get(startTick) ?? { id, energy: 0.5, startTick, durationTicks: 1, chordIds: [] }),
+      label,
+      role,
+    });
+  return markerSections(project, [...markers.values()], project.durationTicks);
+}
+
 /** Patterns that stay in the bank of the track after their last placement is gone */
 function bankedPatterns(project: Project, trackId: string): Pattern[] {
   const bank = new Set(patternBank(project, trackId).map(({ id }) => id));
@@ -675,6 +698,7 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
         ...current,
         id: edit.id,
         label: edit.label,
+        ...(edit.role && { role: edit.role }),
         startTick: edit.tick,
         durationTicks: current?.durationTicks ?? 1,
         chordIds: [],
@@ -925,6 +949,12 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
       return validateProject({ ...revised, ...editAudioClips(source, edit) });
     case 'import-audio-tracks':
       return validateProject({ ...revised, ...addAudioTracks(source, edit.imports) });
+    case 'edit-lyrics':
+      return validateProject({
+        ...revised,
+        lyrics: changeLyrics(source, edit.change),
+        ...(edit.sections?.length && { sections: nameSections(source, edit.sections) }),
+      });
     case 'add-chord':
     case 'update-chord':
     case 'delete-chord':
