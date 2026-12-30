@@ -62,12 +62,7 @@ const parts = wanted
   .filter((part) => part.to >= part.from);
 if (!parts.length) fail('No part is inside the bars that both sounds have.');
 
-const result = compareSounds(
-  { ...render, bar1: renderBar1 },
-  { ...reference, bar1 },
-  bpm,
-  parts,
-);
+const result = compareSounds({ ...render, bar1: renderBar1 }, { ...reference, bar1 }, bpm, parts);
 console.log(comparisonTable(result, numeric(options, '--top') ?? 20));
 const json = options.get('--json');
 if (json) writeFileSync(json, JSON.stringify(result, null, 1) + '\n');

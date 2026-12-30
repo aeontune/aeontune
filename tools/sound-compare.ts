@@ -208,11 +208,9 @@ export function compareSounds(
   const b = measure(reference, bpm, bars);
   const powerOf = (sound: Measured, from: number, to: number) =>
     sum(mean(sound.mid, from, to)) + sum(mean(sound.side, from, to));
-  const gain =
-    powerDb(powerOf(a, first - 1, bars)) - powerDb(powerOf(b, first - 1, bars));
-  const floors = [a, b].map((sound) =>
-    sound.onsets.map((band) => ONSET_FLOOR * percentile(band.filter(Boolean), 0.9)),
-  );
+  const gain = powerDb(powerOf(a, first - 1, bars)) - powerDb(powerOf(b, first - 1, bars));
+  const strong = (band: Float64Array) => ONSET_FLOOR * percentile(band.filter(Boolean), 0.9);
+  const wholeFloors = [a, b].map((sound) => sound.onsets.map(strong));
   const barFrames = 240 / bpm / FINE_SECONDS;
 
   const compare = (part: Part): PartComparison => {
@@ -227,6 +225,12 @@ export function compareSounds(
     const loudest = Math.max(...bandB.map(level), ...[...bandA].map((v) => level(v) - gain));
     const width = (m: Float64Array, s: Float64Array) =>
       powerDb((sum(s.subarray(2)) + 1e-12) / (sum(m.subarray(2)) + 1e-12));
+    // Quiet parts have attacks too, but not the noise of a part without any.
+    const floors = [a, b].map((sound, i) =>
+      sound.onsets.map((band, j) =>
+        Math.max(0.25 * wholeFloors[i][j], strong(band.subarray(from * 16, to * 16))),
+      ),
+    );
     const onsets = Object.fromEntries(
       ONSET_BANDS.map((name, band) => {
         const match: OnsetMatch = { both: 0, missing: 0, extra: 0 };
@@ -291,8 +295,7 @@ function rank(parts: readonly PartComparison[]): Difference[] {
         // The level of the whole part has a line of its own.
         add(Math.abs(value - part.total / 2) * share, `${hz} ${signed(value)} dB`);
       });
-      const width =
-        Math.max(-30, part.width.render) - Math.max(-30, part.width.reference);
+      const width = Math.max(-30, part.width.render) - Math.max(-30, part.width.reference);
       add(
         Math.abs(width) * 0.6,
         `width ${part.width.render.toFixed(0)} dB, reference ${part.width.reference.toFixed(0)} dB (side against middle)`,
@@ -330,7 +333,10 @@ export function comparisonTable(result: Comparison, count = 20) {
         part.bands
           .map((value, band) => rightwards(part.weight[band] < -40 ? '.' : signed(value), 6))
           .join(''),
-      '|' + rightwards(part.width.render.toFixed(0), 4) + '/' + part.width.reference.toFixed(0).padEnd(4),
+      '|' +
+        rightwards(part.width.render.toFixed(0), 4) +
+        '/' +
+        part.width.reference.toFixed(0).padEnd(4),
       '|' + ONSET_BANDS.map((name) => score(part.onsets[name])).join(''),
       '|' + rightwards(part.chroma?.toFixed(2) ?? '-', 5),
       '|' + rightwards(part.lag?.toFixed(0) ?? '-', 4),

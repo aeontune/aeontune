@@ -220,6 +220,8 @@ export interface PlayOptions {
   transpose?: number;
   /** A factor for the velocity */
   loudness?: number;
+  /** Before the names of the patterns, where a track plays more than one transcription */
+  prefix?: string;
 }
 
 const QUALITIES: Readonly<Record<string, string>> = {
@@ -342,6 +344,8 @@ export class Song {
   /** Play a part of a recording on an audio track. `readRecording` makes the recording. */
   clip(trackId: string, recording: AudioAsset, options: ClipOptions) {
     if (this.find(trackId).kind !== 'audio') throw new Error(`${trackId} is no audio track`);
+    if (this.tracks.some(({ id }) => id === recording.id))
+      throw new Error(`Give the recording another ID than the track ${recording.id}`);
     this.keep(recording);
     const { bar, offset = 0, seconds, gainDb, fadeIn = 0, fadeOut = 0 } = options;
     const timed = { tempoMap: [{ startTick: 0, bpm: this.options.bpm }], ppq: PPQ } as const;
@@ -447,7 +451,15 @@ export class Song {
 
   /** Add the patterns of a transcription to a track and play them where they were heard. */
   play(trackId: string, { patterns, order }: Transcription, options: PlayOptions = {}) {
-    const { drums, from = 1, to = Infinity, shift = 0, transpose = 0, loudness = 1 } = options;
+    const {
+      drums,
+      from = 1,
+      to = Infinity,
+      shift = 0,
+      transpose = 0,
+      loudness = 1,
+      prefix = '',
+    } = options;
     const added = new Map<string, string | undefined>();
     const add = (name: string) => {
       const source = patterns.find((pattern) => pattern.name === name);
@@ -468,7 +480,7 @@ export class Song {
           },
         ];
       });
-      return notes.length ? this.pattern(trackId, name, source.bars, notes) : undefined;
+      return notes.length ? this.pattern(trackId, prefix + name, source.bars, notes) : undefined;
     };
     let last: { id: string; bar: number; bars: number } | undefined;
     const flush = () => last && this.place(last.id, last.bar, last.bars);

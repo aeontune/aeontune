@@ -175,7 +175,10 @@ const browser = spawn(
   { stdio: ['ignore', 'ignore', 'pipe'] },
 );
 let complaints = '';
-browser.stderr.on('data', (data: Buffer) => (complaints = (complaints + String(data)).slice(-2000)));
+browser.stderr.on(
+  'data',
+  (data: Buffer) => (complaints = (complaints + String(data)).slice(-2000)),
+);
 browser.on('error', (error) => settle(`The browser did not start: ${error.message}`));
 browser.on('exit', () => settle(`The browser ended before the render. ${complaints}`));
 const watch = setInterval(() => {

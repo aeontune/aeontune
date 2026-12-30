@@ -67,7 +67,8 @@ export function decodeWav(bytes: Uint8Array): Sound {
   const channels = Array.from({ length: count }, () => new Float32Array(frames));
   for (let channel = 0; channel < count; channel++) {
     const to = channels[channel];
-    for (let i = 0, at = from + (channel * bits) / 8; i < frames; i++, at += frame) to[i] = read(at);
+    for (let i = 0, at = from + (channel * bits) / 8; i < frames; i++, at += frame)
+      to[i] = read(at);
   }
   return { rate, channels };
 }

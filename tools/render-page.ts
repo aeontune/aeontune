@@ -64,7 +64,9 @@ async function run() {
   const song = compileProject({ ...project, songEndTick: cut });
 
   // Only what sounds before the end is decoded, because a decoded stem takes a lot of memory.
-  const needed = new Set(song.tracks.flatMap(({ audio }) => audio?.map((clip) => clip.audioId) ?? []));
+  const needed = new Set(
+    song.tracks.flatMap(({ audio }) => audio?.map((clip) => clip.audioId) ?? []),
+  );
   for (const { sampler } of project.tracks) if (sampler) needed.add(sampler.audioId);
   const only = chosen(project, job.only, 'play alone');
   const mute = chosen(project, job.mute, 'mute');

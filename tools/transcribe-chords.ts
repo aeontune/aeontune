@@ -20,15 +20,90 @@ interface Shape {
 }
 
 const SHAPES: readonly Shape[] = [
-  { suffix: '', notes: [[0, 1], [4, 0.9], [7, 0.85]], cost: 0 },
-  { suffix: 'm', notes: [[0, 1], [3, 0.9], [7, 0.85]], cost: 0 },
-  { suffix: '7', notes: [[0, 1], [4, 0.9], [7, 0.8], [10, 0.7]], cost: 0.035 },
-  { suffix: 'm7', notes: [[0, 1], [3, 0.9], [7, 0.8], [10, 0.7]], cost: 0.03 },
-  { suffix: 'maj7', notes: [[0, 1], [4, 0.9], [7, 0.8], [11, 0.7]], cost: 0.035 },
-  { suffix: 'sus2', notes: [[0, 1], [2, 0.9], [7, 0.9]], cost: 0.05 },
-  { suffix: 'sus4', notes: [[0, 1], [5, 0.9], [7, 0.9]], cost: 0.05 },
-  { suffix: 'dim', notes: [[0, 1], [3, 0.9], [6, 0.9]], cost: 0.06 },
-  { suffix: 'aug', notes: [[0, 1], [4, 0.9], [8, 0.9]], cost: 0.08 },
+  {
+    suffix: '',
+    notes: [
+      [0, 1],
+      [4, 0.9],
+      [7, 0.85],
+    ],
+    cost: 0,
+  },
+  {
+    suffix: 'm',
+    notes: [
+      [0, 1],
+      [3, 0.9],
+      [7, 0.85],
+    ],
+    cost: 0,
+  },
+  {
+    suffix: '7',
+    notes: [
+      [0, 1],
+      [4, 0.9],
+      [7, 0.8],
+      [10, 0.7],
+    ],
+    cost: 0.035,
+  },
+  {
+    suffix: 'm7',
+    notes: [
+      [0, 1],
+      [3, 0.9],
+      [7, 0.8],
+      [10, 0.7],
+    ],
+    cost: 0.03,
+  },
+  {
+    suffix: 'maj7',
+    notes: [
+      [0, 1],
+      [4, 0.9],
+      [7, 0.8],
+      [11, 0.7],
+    ],
+    cost: 0.035,
+  },
+  {
+    suffix: 'sus2',
+    notes: [
+      [0, 1],
+      [2, 0.9],
+      [7, 0.9],
+    ],
+    cost: 0.05,
+  },
+  {
+    suffix: 'sus4',
+    notes: [
+      [0, 1],
+      [5, 0.9],
+      [7, 0.9],
+    ],
+    cost: 0.05,
+  },
+  {
+    suffix: 'dim',
+    notes: [
+      [0, 1],
+      [3, 0.9],
+      [6, 0.9],
+    ],
+    cost: 0.06,
+  },
+  {
+    suffix: 'aug',
+    notes: [
+      [0, 1],
+      [4, 0.9],
+      [8, 0.9],
+    ],
+    cost: 0.08,
+  },
 ];
 
 const ROOTS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -80,7 +155,13 @@ function notesOf(samples: Float32Array): Float64Array[] {
     }
     // From low to high, each note takes away what its overtones may add above it.
     for (let i = 0; i < row.length; i++)
-      for (const [up, share] of [[12, 0.45], [19, 0.35], [24, 0.25], [28, 0.2], [31, 0.15]])
+      for (const [up, share] of [
+        [12, 0.45],
+        [19, 0.35],
+        [24, 0.25],
+        [28, 0.2],
+        [31, 0.15],
+      ])
         if (i + up < row.length) row[i + up] = Math.max(0, row[i + up] - share * row[i]);
     rows.push(row);
   });
@@ -97,7 +178,10 @@ export function transcribeChords(
   const units = Array.from({ length: grid.bars * perBar }, (_, unit) => {
     const from = grid.bar1 + unit * length;
     // The window reaches into the chord before, so its first part counts less.
-    const start = Math.max(0, Math.round(((from + Math.min(0.12, length * 0.2)) * CHORD_RATE) / HOP));
+    const start = Math.max(
+      0,
+      Math.round(((from + Math.min(0.12, length * 0.2)) * CHORD_RATE) / HOP),
+    );
     const end = Math.max(start + 1, Math.round(((from + length - 0.06) * CHORD_RATE) / HOP));
     const part = rows.slice(start, end);
     return Float64Array.from({ length: HIGH - LOW + 1 }, (_, i) =>
@@ -124,7 +208,9 @@ export function transcribeChords(
         norm += weight * weight;
       }
       return (
-        sum / (size * Math.sqrt(norm)) - shape.cost + (bass !== undefined && bass % 12 === root ? 0.07 : 0)
+        sum / (size * Math.sqrt(norm)) -
+        shape.cost +
+        (bass !== undefined && bass % 12 === root ? 0.07 : 0)
       );
     });
     return { fits, bass, unit, peak };

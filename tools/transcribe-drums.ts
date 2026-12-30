@@ -94,7 +94,13 @@ function bandLevels(samples: Float32Array, rate: number): Bands {
   });
   // Every band counts by its own loudness, or the kick would drown the hats.
   const loud = Array.from({ length: BANDS }, (_, band) =>
-    Math.max(1e-5, percentile(levels.map((row) => row[band]), 0.98)),
+    Math.max(
+      1e-5,
+      percentile(
+        levels.map((row) => row[band]),
+        0.98,
+      ),
+    ),
   );
   const rise = new Float32Array(levels.length);
   for (let t = 3; t < levels.length; t++)
@@ -184,7 +190,11 @@ const without = (value: number, ...leaks: number[]) =>
   Math.sqrt(Math.max(0, value ** 2 - leaks.reduce((sum, item) => sum + (1.2 * item) ** 2, 0)));
 
 /** How much of each drum is in each attack */
-function explain(slots: readonly Slot[], centers: readonly number[], steps: number): Record<Part, Float64Array> {
+function explain(
+  slots: readonly Slot[],
+  centers: readonly number[],
+  steps: number,
+): Record<Part, Float64Array> {
   const [low, body, middle, noise, high] = Object.values(RANGES).map(([from, to]) =>
     Float64Array.from(slots, ({ attack }) =>
       Math.sqrt(
@@ -195,11 +205,7 @@ function explain(slots: readonly Slot[], centers: readonly number[], steps: numb
       ),
     ),
   );
-  const [hatBody, hatMiddle, hatNoise] = [
-    leak(body, high),
-    leak(middle, high),
-    leak(noise, high),
-  ];
+  const [hatBody, hatMiddle, hatNoise] = [leak(body, high), leak(middle, high), leak(noise, high)];
   // A kick often plays with a hat, whose sound is not a leak of the kick.
   const hatless = (range: Float64Array, share: number) =>
     range.map((value, i) => without(value, share * high[i]));
@@ -318,10 +324,17 @@ export function transcribeDrums(
     for (let band = high; band < BANDS; band++) sum += (bands.levels[frame]?.[band] ?? 0) ** 2;
     return Math.sqrt(sum);
   };
-  const quiet = percentile(bands.levels.map((_, frame) => highLevel(frame)), 0.05);
+  const quiet = percentile(
+    bands.levels.map((_, frame) => highLevel(frame)),
+    0.05,
+  );
   const has = (part: Part, slot: number) => {
     const index = parts.indexOf(part);
-    return index >= 0 && reference[index] >= loudest * (part === 'tom' ? 0.08 : 0.012) && tests[index](slot);
+    return (
+      index >= 0 &&
+      reference[index] >= loudest * (part === 'tom' ? 0.08 : 0.012) &&
+      tests[index](slot)
+    );
   };
   const tone = slots.map(({ frame }, slot) =>
     has('kick', slot) || has('tom', slot) ? pitchOf(samples, rate, frame * bands.hop) : 0,
@@ -335,7 +348,7 @@ export function transcribeDrums(
     const left = highLevel(frame + Math.round(wait / bands.hop)) - quiet;
     return (-20 * Math.log10(Math.max(left / peak, 0.01)) * 0.1) / wait;
   };
-  const falls = slots.map(({ frame }, slot) => 
+  const falls = slots.map(({ frame }, slot) =>
     // Under a snare or a clap the fall is theirs.
     has('hat', slot) && !has('snare', slot) && !has('clap', slot) ? fall(frame) : NaN,
   );
@@ -355,7 +368,12 @@ export function transcribeDrums(
   slots.forEach(({ frame }, slot) => {
     parts.forEach((part, index) => {
       if (part === 'clap' && clicks && has('kick', slot)) return;
-      if (!has(part, slot) || (part === 'tom' && !tomAlone(slot)) || (part === 'kick' && has('tom', slot) && tomAlone(slot))) return;
+      if (
+        !has(part, slot) ||
+        (part === 'tom' && !tomAlone(slot)) ||
+        (part === 'kick' && has('tom', slot) && tomAlone(slot))
+      )
+        return;
       const amount = explained[part][slot];
       let drum: Drum = part === 'hat' ? 'closed' : part === 'tom' ? 'perc' : part;
       if (part === 'hat') {
@@ -381,7 +399,11 @@ export function transcribeDrums(
       hits.push({ slot, drum, amount, part: index });
     });
   });
-  const units: Unit[] = Array.from({ length: grid.bars }, (_, bar) => ({ bar: bar + 1, bars: 1, notes: [] }));
+  const units: Unit[] = Array.from({ length: grid.bars }, (_, bar) => ({
+    bar: bar + 1,
+    bars: 1,
+    notes: [],
+  }));
   const drums: DrumTranscription['drums'] = {};
   for (const { slot, drum, amount, part } of hits) {
     const place = slot % grid.steps;
@@ -423,8 +445,12 @@ export function drumRow(notes: readonly HeardNote[], drum: string, steps = 16) {
   const row = new Array<string>(steps).fill('.');
   for (const note of notes)
     if (note.drum === drum)
-      row[Math.min(steps - 1, Math.floor((note.tick + 0.35 * (TICKS_PER_BAR / steps)) / (TICKS_PER_BAR / steps)))] =
-        MARKS.find(([velocity]) => note.velocity >= velocity)![1];
+      row[
+        Math.min(
+          steps - 1,
+          Math.floor((note.tick + 0.35 * (TICKS_PER_BAR / steps)) / (TICKS_PER_BAR / steps)),
+        )
+      ] = MARKS.find(([velocity]) => note.velocity >= velocity)![1];
   return row.join('').replace(/(.{4})(?=.)/g, '$1 ');
 }
 

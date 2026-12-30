@@ -9,8 +9,12 @@ export class Fft {
   constructor(readonly size: number) {
     const bits = Math.log2(size);
     if (!Number.isInteger(bits)) throw new Error('The size of an FFT is a power of two');
-    this.cos = Float64Array.from({ length: size / 2 }, (_, i) => Math.cos((2 * Math.PI * i) / size));
-    this.sin = Float64Array.from({ length: size / 2 }, (_, i) => Math.sin((2 * Math.PI * i) / size));
+    this.cos = Float64Array.from({ length: size / 2 }, (_, i) =>
+      Math.cos((2 * Math.PI * i) / size),
+    );
+    this.sin = Float64Array.from({ length: size / 2 }, (_, i) =>
+      Math.sin((2 * Math.PI * i) / size),
+    );
     this.order = new Uint32Array(size);
     for (let i = 0; i < size; i++)
       this.order[i] = (this.order[i >> 1] >> 1) | (i & 1 ? size >> 1 : 0);

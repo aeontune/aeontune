@@ -27,12 +27,16 @@ export interface Unit {
 
 /** Letters as a spreadsheet counts its columns: A to Z, then AA */
 export function letters(index: number): string {
-  return (index >= 26 ? letters(Math.floor(index / 26) - 1) : '') + String.fromCharCode(65 + (index % 26));
+  return (
+    (index >= 26 ? letters(Math.floor(index / 26) - 1) : '') +
+    String.fromCharCode(65 + (index % 26))
+  );
 }
 
 /** An open and a closed hat are one place in a pattern, which sounds one of the two. */
 const isHat = (drum: string | undefined) => drum === 'closed' || drum === 'open';
-const keyOf = ({ tick, pitch, drum }: HeardNote) => `${tick}/${isHat(drum) ? 'hat' : (drum ?? pitch)}`;
+const keyOf = ({ tick, pitch, drum }: HeardNote) =>
+  `${tick}/${isHat(drum) ? 'hat' : (drum ?? pitch)}`;
 const weigh = ({ velocity }: HeardNote) => 0.3 + 0.7 * Math.min(1, velocity / 100);
 /** What another kind of hat counts against a hit that is missing */
 const OTHER_HAT = 0.35;
@@ -75,7 +79,9 @@ function agreed(units: readonly Unit[]): HeardNote[] {
       const kinds = same.map(({ drum }) => drum);
       const often = (drum: string | undefined) => kinds.filter((kind) => kind === drum).length;
       const kind = same.find(({ drum }) => kinds.every((other) => often(other) <= often(drum)))!;
-      const { slide: _slide, accent: _accent, ...note } = kind;
+      const note = { ...kind };
+      delete note.slide;
+      delete note.accent;
       return {
         ...note,
         ticks: middle(same.map(({ ticks }) => ticks)),
@@ -95,7 +101,10 @@ export function findPatterns(units: readonly Unit[], merge = 0.2): Transcription
   const played = units.filter(({ notes }) => notes.length);
   const same = new Map<string, Unit[]>();
   for (const unit of played) {
-    const key = `${unit.bars}:${unit.notes.map((note) => `${keyOf(note)}${note.drum}`).sort().join(' ')}`;
+    const key = `${unit.bars}:${unit.notes
+      .map((note) => `${keyOf(note)}${note.drum}`)
+      .sort()
+      .join(' ')}`;
     same.set(key, [...(same.get(key) ?? []), unit]);
   }
   // Join the two groups that are closest until all of them are further apart than `merge`.

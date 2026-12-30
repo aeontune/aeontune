@@ -43,8 +43,7 @@ const folder = join(dirname(fileURLToPath(import.meta.url)), '../client/engines'
 
 const listNamed = <T>(module: Module, end: RegExp) =>
   Object.entries(module).find(([name, value]) => end.test(name) && Array.isArray(value))?.[1] as
-    | readonly T[]
-    | undefined;
+    readonly T[] | undefined;
 
 export async function engineCatalog(): Promise<CatalogEngine[]> {
   const found: CatalogEngine[] = [];
@@ -56,7 +55,8 @@ export async function engineCatalog(): Promise<CatalogEngine[]> {
     const programs = listNamed<EngineProgram>(await load('programs'), /_PROGRAMS$/);
     if (!params || !programs) continue;
     // A slice sampler renders its recording and not a program alone.
-    const offline = id === 'sampo' ? undefined : existsSync(path('offline')) ? 'offline' : undefined;
+    const offline =
+      id === 'sampo' ? undefined : existsSync(path('offline')) ? 'offline' : undefined;
     const helper = !offline && existsSync(path('test-helpers')) ? 'test-helpers' : undefined;
     const module = offline || helper ? await load((offline ?? helper)!) : {};
     const render = (module.renderOffline ?? module.render) as Render | undefined;
