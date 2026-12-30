@@ -136,6 +136,7 @@ describe('Kullervo programs', () => {
     expect(count('Brass')).toBeGreaterThanOrEqual(6);
     expect(count('Strings')).toBeGreaterThanOrEqual(15);
     expect(count('Sweep')).toBeGreaterThanOrEqual(8);
+    expect(count('Arp')).toBeGreaterThanOrEqual(20);
     for (const category of CATEGORIES) expect(count(category), category).toBeGreaterThanOrEqual(5);
     // A new track plays the signature pad.
     expect(programs[0]).toMatchObject({ id: 'kullervo-dawn', category: 'Pad' });
@@ -172,8 +173,43 @@ describe('Kullervo programs', () => {
     expect(new Set(settings.map(({ direction }) => direction))).toEqual(
       new Set(['up', 'down', 'up-down', 'random']),
     );
-    expect(new Set(settings.map(({ division }) => division)).size).toBeGreaterThanOrEqual(2);
-    expect(new Set(settings.map(({ octaves }) => octaves)).size).toBeGreaterThanOrEqual(2);
+    // Every rate from quarter notes to thirty-seconds and every range of octaves is in use.
+    expect(new Set(settings.map(({ division }) => division))).toEqual(
+      new Set([4, 8, 12, 16, 24, 32]),
+    );
+    expect(new Set(settings.map(({ octaves }) => octaves))).toEqual(new Set([1, 2, 3, 4]));
+    expect(new Set(settings.map(({ gate }) => gate)).size).toBeGreaterThanOrEqual(6);
+  });
+
+  it.each(
+    kullervo.programs
+      .filter(({ category }) => category === 'Arp')
+      .map((program) => [program.name, program] as const),
+  )('plays the line of %s with its echoes under -6 dBFS', (_, program) => {
+    const settings = values(program.id);
+    // Two bars of A minor at 110 BPM, as the transport would send them
+    const ppq = 480;
+    const seconds = 60 / 110 / ppq;
+    const held = [57, 60, 64].map((pitch) => ({
+      pitch,
+      tick: 0,
+      duration: 8 * ppq,
+      velocity: 110,
+    }));
+    const range = { start: 0, end: 8 * ppq };
+    const notes = [...arpeggiate(held, ppq, range, kullervoArpeggio(settings)!)].map(
+      ({ tick, duration, pitch, velocity }) => ({
+        start: 0.1 + tick * seconds,
+        end: 0.1 + (tick + duration) * seconds,
+        pitch,
+        velocity: velocity / 127,
+      }),
+    );
+    const { left, right } = renderOffline(settings, notes, 8 * ppq * seconds, { bpm: 110 });
+    expect(left.every(Number.isFinite) && right.every(Number.isFinite)).toBe(true);
+    const line = decibels(peak(left, right));
+    expect(line).toBeLessThan(-6);
+    expect(line).toBeGreaterThan(-16);
   });
 
   it('plays basses and leads one note at a time and the rest in chords', () => {

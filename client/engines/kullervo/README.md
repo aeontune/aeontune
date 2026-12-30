@@ -15,7 +15,7 @@ it is a sample or an impulse response: every sound, the reverb included, is comp
 | ----------------- | ---------------------------------------------------------------------------------- |
 | `engine.ts`       | The `InstrumentEngine`: identity, controls, programs, arpeggio and mono mapping    |
 | `params.ts`       | The controls, their groups and the curves from a knob position to a physical value |
-| `programs.ts`     | 68 programs, written in seconds, hertz and switch names                            |
+| `programs.ts`     | 84 programs, written in seconds, hertz and switch names                            |
 | `dsp.ts`          | The signal model: plain arithmetic that runs in the worklet and in Node            |
 | `worklet.ts`      | The audio worklet processor around the model                                       |
 | `node.ts`         | Loads the worklet and wraps the node as an `EngineVoice`                           |
@@ -125,7 +125,7 @@ for a 2 ms dip of the voices, and the kind of chorus fades over 10 ms, so they d
 
 ## Programs
 
-68 programs. The first, Kullervo Dawn, is the sound of a new track: two layers of detuned saws
+84 programs. The first, Kullervo Dawn, is the sound of a new track: two layers of detuned saws
 that open slowly, a vibrato that arrives after a second and a half, the string ensemble and a
 plate of five seconds.
 
@@ -146,8 +146,17 @@ plate of five seconds.
   The filter envelope sweeps most of them, over four to eight seconds. A free LFO moves Resonant
   Tide with a cycle of eleven seconds, and a ramp that follows the tempo starts Bar Sweep again
   in every bar. Polar Wind is noise through a resonant filter.
-- **Arp** (6), each with its arpeggiator set: Hollow Pulse, Signal Fire, Dusk Runner, Glass
-  Stairs, Clockwork Ember, Cold Circuit
+- **Arp** (22), each with its arpeggiator set: Hollow Pulse, Signal Fire, Dusk Runner, Glass
+  Stairs, Clockwork Ember, Cold Circuit, Night Highway, Slow Tide Run, Acid Ladder, Ramp Runner,
+  Wide Pluck, Marimba Run, Quarter Bells, Velvet Steps, Brass Sentry, Static Rain, Octave Engine,
+  Fifth Cascade, Data Stream, Chapel Steps, Hummingbird, Harp Run. They use every rate from
+  quarter notes (Quarter Bells) to thirty-seconds (Clockwork Ember, Hummingbird), one to four
+  octaves, all four directions and gates from 30% to 100%. The sounds are basses (Night Highway,
+  Dusk Runner, Octave Engine), plucks, a resonant squelch (Acid Ladder), bells, wood, a harp, an
+  organ, brass stabs, ticks of noise (Static Rain) and notes of a pad that overlap (Velvet
+  Steps). A free LFO moves the filter under the line of Slow Tide Run, Ramp Runner and Data
+  Stream. It is free because a tempo-synced LFO restarts at every step of an arpeggio whose gate
+  is under 100%.
 - **Bass** (6), Mono or Legato: Ladder Bass, Pulse Engine, Night Drive, Rubber Growl, Low
   Thunder, Octave Stalker
 - **Lead** (5), Mono or Legato: Solar Glide, Unison Blade, Whistling Wire, Herdsman Call, Stacked
@@ -156,14 +165,17 @@ plate of five seconds.
 
 Each program has a Level trim, measured by rendering at 120 BPM with notes of four seconds, so
 that the slowest swells have risen: one note at full velocity peaks near −12 dBFS (−12.5 to
-−11.8 for 52 of the programs) and a four-note chord stays at or below −3.3 dBFS. A program whose
+−11.8 for 55 of the programs) and a four-note chord stays at or below −3.3 dBFS. A program whose
 chord would go higher is trimmed down further, which puts eight single notes between −15.0 and
 −13.0: Tine Dream, Tuonela River, Glass Stairs, Poly Pluck, Hollow Pulse, Pizzicato, Winter
 Cathedral and War Horn. Three sweeps are in that range too, because they grow louder after the
 four seconds: Falling Sweep, Polar Wind and Wide Sweep. The peak of a resonant sweep depends on
 the note, since the resonance passes over its overtones: held for 16 seconds, the single notes
-C3, C4 and C5 of the sweeps peak between −15.6 and −8.9 dBFS. The tails of all programs end in
-exact silence, the longest (Iron Vault) 13 seconds after a short note.
+C3, C4 and C5 of the sweeps peak between −15.6 and −8.9 dBFS. The sixteen newer Arp programs are
+trimmed by the line that they play: four held notes at full velocity, arpeggiated for four bars
+at 110 and at 140 BPM, peak between −10.6 and −8.0 dBFS with their echoes. That puts ten of
+their single notes between −15.2 and −13.0. The tails of all programs end in exact silence, the
+longest (Iron Vault) 13 seconds after a short note.
 
 ## Quality
 
