@@ -1,5 +1,3 @@
-import { defaultArpeggio } from '../../shared/articulation.js';
-import type { Arpeggio } from '../../shared/articulation.js';
 import type { ProjectTrack } from '../../shared/project.js';
 import { DEFAULT_TB303, TB303_WAVES } from '../../shared/tb303-settings.js';
 import type { Tb303Settings } from '../../shared/tb303-settings.js';
@@ -78,67 +76,6 @@ export function Tb303Panel({
           {hasFilterLanes(track, lanes)
             ? TAKE_OVER_HINT
             : 'Use Accent and Slide on notes. Consecutive accents open the filter further.'}
-        </p>
-      </div>
-    </div>
-  );
-}
-
-const DIRECTIONS = ['up', 'down', 'up-down', 'random'] as const;
-const DIVISIONS = [4, 8, 12, 16, 24, 32] as const;
-
-/** The arpeggiator of Bright arp. Its settings last for the listening session. */
-export function ArpeggioPanel({
-  arp = defaultArpeggio,
-  locked,
-  change,
-}: {
-  arp: Arpeggio | undefined;
-  locked: boolean;
-  change: (arp: Arpeggio) => void;
-}) {
-  return (
-    <div className="rack-panel">
-      <RackGroup label="Arpeggiator" columns={4}>
-        <RackOption
-          label="Direction"
-          options={['Up', 'Down', 'Up / down', 'Random']}
-          value={DIRECTIONS.indexOf(arp.direction)}
-          disabled={locked}
-          change={(direction) => change({ ...arp, direction: DIRECTIONS[direction] })}
-        />
-        <RackOption
-          label="Rate"
-          options={['1/4', '1/8', '1/8 T', '1/16', '1/16 T', '1/32']}
-          value={DIVISIONS.indexOf(arp.division)}
-          disabled={locked}
-          change={(division) => change({ ...arp, division: DIVISIONS[division] })}
-        />
-        <Knob
-          label="Gate"
-          min={0.1}
-          step={0.05}
-          value={arp.gate / 100}
-          format={(value) => percent(value) + '%'}
-          brief
-          initial={defaultArpeggio.gate / 100}
-          disabled={locked}
-          change={(gate) => change({ ...arp, gate: Math.round(gate * 100) })}
-        />
-      </RackGroup>
-      <RackGroup label="Range" columns={2}>
-        <RackOption
-          label="Octaves"
-          options={['1', '2', '3']}
-          value={arp.octaves - 1}
-          disabled={locked}
-          change={(octaves) => change({ ...arp, octaves: octaves + 1 })}
-        />
-      </RackGroup>
-      <div className="rack-notes">
-        <p>
-          Hold notes or chords to arpeggiate them. These settings last for this session, and MIDI
-          exports the original notes.
         </p>
       </div>
     </div>

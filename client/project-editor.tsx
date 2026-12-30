@@ -10,6 +10,8 @@ import { StudioWorkspace } from './studio-workspace.js';
 import type { TimelineAudio } from './playback.js';
 import { patternCells } from '../shared/pattern-workflow.js';
 import { AcidEditor } from './acid-editor.js';
+import { Icon } from './icons.js';
+import { barsLabel, randomNotesEdit, wholeBars } from './random-notes.js';
 import type { AiEditing } from './ai-panel.js';
 import { AssistantSidebar } from './assistant/assistant-sidebar.js';
 import type { AssistantState } from './assistant/assistant-sidebar.js';
@@ -147,6 +149,36 @@ export function ProjectEditor({
   // Chord events have a place on the timeline, so patterns use the piano roll instead.
   const trackType = track && trackEditor(track);
   const editor = patterns && trackType === 'chords' ? 'piano' : trackType;
+  // Random notes go to the selected clip, or to the loop where the track has no clip selected.
+  // A bar of the pattern workflow and the step editors have dice of their own.
+  const barTicks = project.ppq * 4;
+  const randomBars =
+    track && !patterns && (editor === 'piano' || editor === 'chords')
+      ? wholeBars(
+          project,
+          clip ?? {
+            startTick: (loopBars.start - 1) * barTicks,
+            durationTicks: (loopBars.end - loopBars.start + 1) * barTicks,
+          },
+        )
+      : undefined;
+  const randomLabel =
+    randomBars &&
+    `Random notes for ${clip ? 'this clip' : 'the loop'}, ${barsLabel(project, randomBars)}`;
+
+  /** Replace the generated notes of the bars. Notes that the user wrote or locked stay. */
+  function writeRandom() {
+    if (!track || !randomBars) return;
+    const next = edit(randomNotesEdit(project, track, randomBars));
+    if (!next) return;
+    const written = next.clips.find(
+      (item) => item.trackId === track.id && item.startTick === randomBars.startTick,
+    );
+    setTrackId(track.id);
+    setClipId(written?.id);
+    if (audio.previewing)
+      audio.preview(written && { trackId: track.id, patternId: written.patternId });
+  }
   const Editor = editor === 'drums' ? DrumGrid : editor === 'mono' ? MonoSequencer : PianoRoll;
   const editorKey = clip?.id ?? `${track?.id}-${column}`;
   const noteProps = (pattern: Pattern) => ({
@@ -225,6 +257,18 @@ export function ProjectEditor({
                       />
                     ) : (
                       pattern && <PreviewButton on={audio.previewing} preview={hear} />
+                    )}
+                    {randomLabel && (
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label={randomLabel}
+                        title={randomLabel}
+                        disabled={track.locked}
+                        onClick={writeRandom}
+                      >
+                        <Icon name="random" />
+                      </button>
                     )}
                     <h3 ref={heading} tabIndex={-1} className="editor-heading">
                       {editor === 'drums'

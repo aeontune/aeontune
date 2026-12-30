@@ -76,7 +76,8 @@ function newProject(brief: Brief | SongPlan) {
   return {
     ...project,
     tracks: [
-      { ...drums, name: 'Drum machine', editor: 'drums' as const, presetId: 'tr-808' },
+      // The drum tracks of a generated song share one drum machine.
+      { ...drums, name: 'Drum machine', editor: 'drums' as const },
       ...instruments,
     ],
     clips: [...merged.values()]
@@ -296,7 +297,8 @@ export function Studio({
       const next = newProject(
         blank
           ? { ...DEFAULT_BRIEF, title: blankTitle.trim() || 'Untitled project', bpm: blankBpm }
-          : brief,
+          : // A seed of its own gives each song its own instruments and dynamics.
+            { ...brief, seed: randomSeed() },
       );
       if (!confirmDiscard()) return;
       showProject(

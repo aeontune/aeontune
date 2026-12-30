@@ -1,6 +1,7 @@
 import { monophonic } from './articulation.js';
 import { EFFECT_SETTINGS, EFFECT_TYPES, MAX_CHANNEL_EFFECTS } from './channel-effects.js';
 import type { ChannelEffect } from './channel-effects.js';
+import { replacedSound } from './replaced-sounds.js';
 import { TB303_WAVES } from './tb303-settings.js';
 import type { Tb303Settings } from './tb303-settings.js';
 import { MAX_PATCH_VALUES } from './instrument-patch.js';
@@ -338,6 +339,10 @@ export function validateProject(value: unknown): Project {
   const key = record(input.key, 'key');
   const tracks = list(input.tracks, 'tracks', 65_534).map((value): ProjectTrack => {
     const track = record(value, 'track');
+    const presetId = track.presetId === null ? null : id(track.presetId);
+    // A melodic track with a sound of the first sound set opens with the program that took
+    // its place.
+    const replaced = track.channel === 9 ? undefined : replacedSound(presetId, track.role);
     const automation: TrackAutomation = {};
     const filter = track.filter === undefined ? undefined : record(track.filter, 'channel filter');
     const effects = track.effects === undefined ? [] : validateEffects(track.effects, entityId);
@@ -368,7 +373,7 @@ export function validateProject(value: unknown): Project {
       ...(track.color === undefined
         ? {}
         : { color: int(track.color, 0, TRACK_COLOR_COUNT - 1, 'track color') }),
-      presetId: track.presetId === null ? null : id(track.presetId),
+      presetId: replaced ? replaced.presetId : presetId,
       channel: int(track.channel, 0, 15, 'MIDI channel'),
       muted: boolean(track.muted, 'track mute'),
       solo: boolean(track.solo, 'track solo'),
@@ -378,7 +383,9 @@ export function validateProject(value: unknown): Project {
       ...(Object.keys(automation).length ? { automation } : {}),
       ...(effects.length ? { effects } : {}),
       ...(track.tb303 === undefined ? {} : { tb303: validateTb303(track.tb303) }),
-      ...(track.patch === undefined ? {} : { patch: validatePatch(track.patch) }),
+      ...(track.patch !== undefined
+        ? { patch: validatePatch(track.patch) }
+        : replaced && { patch: replaced.patch }),
       ...(track.drumLevels === undefined
         ? {}
         : { drumLevels: validateDrumLevels(track.drumLevels) }),

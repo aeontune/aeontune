@@ -18,7 +18,7 @@ import { setWorkspaceSizes, useWorkspaceSize } from '../workspace-sizes.js';
 import { InstrumentBadge } from './badge.js';
 import { EnginePanel, ProgramBar, ProgramList } from './engine-panel.js';
 import { dropPlace } from './reorder.js';
-import { ArpeggioPanel, Tb303Panel } from './sound-panels.js';
+import { Tb303Panel } from './sound-panels.js';
 
 /** What the rack needs from playback to preview a control and to save it as one edit */
 export interface RackSounds {
@@ -33,7 +33,7 @@ export interface RackSounds {
 export function moduleKind(track: ProjectTrack, channel: Channel) {
   if (track.channel === 9) return 'drums';
   if (channel.engine) return 'engine';
-  return channel.preset === 'acid' ? 'tb303' : channel.preset === 'arp' ? 'arp' : 'preset';
+  return channel.preset === 'acid' ? 'tb303' : 'preset';
 }
 
 /** A track sounds unless it is muted or another track plays solo. */
@@ -363,19 +363,13 @@ function RackModule({
                     }
                     commit={(patch) => sounds.commitPatch(track, patch)}
                   />
-                ) : kind === 'tb303' ? (
+                ) : (
                   <Tb303Panel
                     track={track}
                     lanes={lanes}
                     settings={channel.acid ?? DEFAULT_TB303}
                     change={(acid) => sounds.preview(track, { acid })}
                     commit={(acid) => sounds.commitTb303(track, acid)}
-                  />
-                ) : (
-                  <ArpeggioPanel
-                    arp={channel.arp}
-                    locked={track.locked}
-                    change={(arp) => sounds.preview(track, { arp })}
                   />
                 )}
               </div>

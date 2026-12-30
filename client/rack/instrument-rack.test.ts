@@ -10,18 +10,21 @@ const channel = (preset: string, engine?: { id: string; label: string }) =>
 
 describe('model of a rack module', () => {
   it('names a drum module after its drum machine', () => {
-    expect(moduleModel(track(9, 'cr-78'), channel('pad'))).toEqual({ id: 'cr-78', name: 'CR-78' });
-    expect(moduleModel(track(9, null), channel('pad'))).toEqual({ id: 'tr-808', name: 'TR-808' });
+    expect(moduleModel(track(9, 'cr-78'), channel('pluck'))).toEqual({
+      id: 'cr-78',
+      name: 'CR-78',
+    });
+    expect(moduleModel(track(9, null), channel('pluck'))).toEqual({ id: 'tr-808', name: 'TR-808' });
   });
 
   it('names an engine module after its engine and others after their sound', () => {
-    const ukko = moduleModel(track(1, 'ukko'), channel('pad', { id: 'ukko', label: 'Ukko' }));
+    const ukko = moduleModel(track(1, 'ukko'), channel('pluck', { id: 'ukko', label: 'Ukko' }));
     expect(ukko).toEqual({ id: 'ukko', name: 'Ukko' });
     expect(badgeOf(ukko.id)).toBe('bolt');
     expect(moduleModel(track(1, 'acid'), channel('acid'))).toEqual({ id: 'acid', name: 'TB-303' });
-    const pad = moduleModel(track(2, 'pad'), channel('pad'));
-    expect(pad.name).toBe('Warm pad');
-    expect(badgeOf(pad.id)).toBe('bars');
+    const pluck = moduleModel(track(2, 'pluck'), channel('pluck'));
+    expect(pluck.name).toBe('Glass pluck');
+    expect(badgeOf(pluck.id)).toBe('bars');
   });
 });
 

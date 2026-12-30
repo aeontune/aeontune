@@ -26,7 +26,7 @@ function projectFixture(): Project {
     name: id,
     kind: 'midi',
     role: 'bass',
-    presetId: null,
+    presetId: 'pluck',
     muted: false,
     solo: false,
     gain: 1,
@@ -152,7 +152,7 @@ describe('instrument patches', () => {
       type: 'set-track-sound',
       expectedRevision: saved.revisionId,
       trackId,
-      presetId: 'pad',
+      presetId: 'pluck',
     });
     expect(other.tracks[1].patch).toBeUndefined();
     for (const bad of [
@@ -372,6 +372,35 @@ describe('project transactions', () => {
     expect(() => applyProjectEdit(locked, { ...change, expectedRevision: 1 })).toThrow(
       /locked track/,
     );
+  });
+
+  it('opens the sounds of the first sound set with the programs that took their place', () => {
+    const project = projectFixture();
+    const [first, second] = project.tracks;
+    const opened = (track: Partial<ProjectTrack>) =>
+      validateProject({ ...project, tracks: [{ ...first, ...track }, second] }).tracks[0];
+    expect(opened({ presetId: 'sub' })).toMatchObject({
+      presetId: 'ukko',
+      patch: { program: 'sub-bass', values: {} },
+    });
+    expect(opened({ presetId: 'deep' }).patch?.program).toBe('sub-sine');
+    expect(opened({ presetId: 'arp' })).toMatchObject({
+      presetId: 'otava',
+      patch: { program: 'bright-arp' },
+    });
+    expect(opened({ presetId: 'pad' }).patch?.program).toBe('warm-pad');
+    // A track without a sound played one by its role.
+    expect(opened({ presetId: null, role: 'bass' })).toMatchObject({
+      presetId: 'ukko',
+      patch: { program: 'sub-bass' },
+    });
+    expect(opened({ presetId: null, role: 'chords' }).presetId).toBe('otava');
+    expect(opened({ presetId: null, role: 'lead' }).presetId).toBeNull();
+    // Drum tracks and other sounds stay as they are, and opening twice changes nothing more.
+    expect(opened({ presetId: null, role: 'bass', channel: 9 }).presetId).toBeNull();
+    expect(opened({ presetId: 'acid' }).patch).toBeUndefined();
+    const once = opened({ presetId: 'sub' });
+    expect(opened(once)).toEqual(once);
   });
 
   it('saves a lane for every knob of the TB-303 and plays them only on a TB-303 track', () => {

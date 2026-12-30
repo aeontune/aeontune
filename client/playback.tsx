@@ -41,7 +41,7 @@ export interface PlaybackControls {
 }
 
 function initialChannel(track: ProjectTrack): Channel {
-  const { muted, solo, gain, pan, role, presetId } = track;
+  const { muted, solo, gain, pan, presetId } = track;
   const engine = track.channel === 9 ? undefined : engineOf(presetId);
   return {
     ...(engine && { engine: { engine, values: engineValues(engine, track.patch) } }),
@@ -49,7 +49,7 @@ function initialChannel(track: ProjectTrack): Channel {
     solo,
     gain,
     pan,
-    preset: defaultPreset(role, presetId),
+    preset: defaultPreset(presetId),
     kit: track.channel === 9 ? trackKit(track) : undefined,
     automation: track.automation,
     filter: track.filter,
@@ -631,10 +631,7 @@ export function Playback({
   }
 
   function change(index: number, patch: Partial<Channel>) {
-    if (
-      tracks[index].locked &&
-      (patch.preset || patch.acid || patch.arp || patch.filter || patch.engine)
-    )
+    if (tracks[index].locked && (patch.preset || patch.acid || patch.filter || patch.engine))
       return;
     const channel = { ...overrides.get(tracks[index].id), ...patch };
     setOverrides(new Map(overrides).set(tracks[index].id, channel));

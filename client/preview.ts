@@ -1,7 +1,7 @@
 import { automationValue, nextAutomationPoint } from '../shared/automation.js';
 import type { AutomationPoint, ControlParameter } from '../shared/project.js';
 import type { Kit } from './drum-kit.js';
-import { arpeggiate, defaultArpeggio, monophonic } from '../shared/articulation.js';
+import { arpeggiate, monophonic } from '../shared/articulation.js';
 import type { PlayedNote } from '../shared/articulation.js';
 import type { CompiledArrangement, ProjectTrack } from '../shared/project.js';
 import { drumSound, isHat } from './drum-kit.js';
@@ -53,6 +53,12 @@ type ChannelBus = {
   meter?: AnalyserNode;
 };
 
+/** Whether the engine of a track plays its chords as an arpeggio */
+function arpeggiated(channel: Channel | undefined) {
+  const { engine, values } = channel?.engine ?? {};
+  return !!engine?.arpeggio?.(values!);
+}
+
 /** What turns the notes of an engine track into the notes that sound */
 function articulation(channel: Channel | undefined) {
   const { engine, values } = channel?.engine ?? {};
@@ -65,11 +71,7 @@ export function playbackEvents(song: CompiledArrangement, range: Range, channels
   song.tracks.forEach(({ notes, channel }, track) => {
     const sound = channel === 9 ? undefined : channels?.[track];
     const { engine, values } = sound?.engine ?? {};
-    const arpeggio = engine
-      ? engine.arpeggio?.(values!)
-      : sound?.preset === 'arp'
-        ? (sound.arp ?? defaultArpeggio)
-        : undefined;
+    const arpeggio = engine?.arpeggio?.(values!);
     const played = arpeggio
       ? arpeggiate(notes, song.ppq, range, arpeggio)
       : (engine ? engine.monophonic?.(values!) : sound?.preset === 'acid')
@@ -153,7 +155,6 @@ export class Transport {
         const old = previous[index];
         return (
           ch.preset !== old?.preset ||
-          ch.arp !== old.arp ||
           ch.engine?.engine !== old.engine?.engine ||
           articulation(ch) !== articulation(old) ||
           ch.kit !== old.kit ||
@@ -394,7 +395,7 @@ export class Transport {
         if (event.tick > tick) break;
         if (
           switched[event.track] &&
-          this.mix.channels[event.track].preset !== 'arp' &&
+          !arpeggiated(this.mix.channels[event.track]) &&
           event.note.tick + event.note.duration > tick &&
           this.sources.size < 256
         ) {
@@ -463,7 +464,7 @@ export class Transport {
     const attack = Math.min(duration / 4, drum ? 0.001 : presets[preset].attack);
     envelope.gain.setValueAtTime(sampled ? peak : 0, when);
     envelope.gain.linearRampToValueAtTime(peak, when + attack);
-    if (sampled || (!drum && preset !== 'pluck' && preset !== 'arp')) {
+    if (sampled || (!drum && preset !== 'pluck')) {
       envelope.gain.setValueAtTime(peak, when + duration - Math.min(duration / 3, 0.025));
     }
     envelope.gain.exponentialRampToValueAtTime(0.0001, when + duration);

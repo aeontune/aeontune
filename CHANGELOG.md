@@ -4,11 +4,13 @@
 
 ### Added
 
+- New songs use the new instruments. The drums of the local generator and of a described song play one of five drum machines, and the bass, chords and lead each get an Otava or Ukko program that suits the part. Every generated song draws a seed of its own. Random Acid picks TR-909, TR-808 or TR-606 from its seed, and the same seed still gives the same song.
+- A dice button in the note editor writes random notes for a piano-roll or chord track: a bass line, chords or a melody on the key and the chords of the selected clip, or of the loop. In the pattern workflow the dice of a bar does the same. Notes that you wrote or locked stay, and one Undo takes it back.
 - **Instruments** is a new panel with a module for each track: its instrument, its programs and its own controls. Fold a module, drag it by its grip to change the order of the tracks, and resize or collapse the whole rack.
 - **Otava**, a seven-saw polysynth with a filter, chorus, echo and arpeggiator, and 36 programs, 17 of them arpeggio sounds.
 - **Ukko**, a wavetable synth for wobble basses and build-up effects, with tempo-synced LFOs, a Ramp for risers and 47 programs.
 - Five synthesised drum machines without samples: **CR-78**, **TR-606**, **Chip**, **SID** and **Hex**.
-- Bright arp can play in random order and at 1/4, 1/32 and triplet rates.
+- Arpeggios can play in random order and at 1/4, 1/32 and triplet rates.
 - A sidebar for the assistant with the conversation, a prompt and earlier chats of the visit. It holds AI edit where that is available.
 - Projects save the program and controls of a synth engine in an optional `patch` of the track.
 - **Env mod**, **Decay** and **Accent** of the TB-303 have automation lanes beside Cutoff and Resonance. Their knobs in the instrument module follow, take over and record the lanes.
@@ -17,7 +19,8 @@
 ### Changed
 
 - Tracks keep the order that you give them on the timeline, in the mixer, in the rack and in exported MIDI. Drum tracks no longer move to the top.
-- The TB-303 panel, the Bright arp controls and Drum volumes moved from the mixer to the instrument rack.
+- The TB-303 panel and Drum volumes moved from the mixer to the instrument rack.
+- **Sub bass**, **Deep sub**, **Bright arp** and **Warm pad** are now programs of the synth engines: Sub Bass and Sub Sine of Ukko, and Bright Arp and Warm Pad of Otava. A project that used the old sounds opens with these programs, and so does a bass or chord track without a sound. The arpeggiator settings of Bright Arp are saved with the project.
 
 ### Fixed
 

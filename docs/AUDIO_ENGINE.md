@@ -12,7 +12,7 @@ The owner-approved [compact kits](../client/samples/README.md) contain 16 TR-808
 
 The [TB-303 sound](#tb-303) gives the highest simultaneous pitch priority. A new onset ends the previous note, and overlapping notes slide.
 
-Bright arp plays held notes on the project eighth- or sixteenth-note grid. Up / down avoids repeating the endpoints. Octave expansion deduplicates pitches and stays within MIDI bounds. A new phrase resets the pattern. Seeking into a held chord retains the original phase. Gate length never extends beyond the source note or loop boundary. The playback queue is limited to 200,000 events after expansion.
+The arpeggiator of a synth engine, such as Bright Arp of Otava, plays held notes on the note grid of the project, from quarter notes to thirty-second notes. Up / down avoids repeating the endpoints. Octave expansion deduplicates pitches and stays within MIDI bounds. A new phrase resets the pattern. Seeking into a held chord retains the original phase. Gate length never extends beyond the source note or loop boundary. The playback queue is limited to 200,000 events after expansion.
 
 Track gain, pan, mute, solo and master gain are saved with the project. The drum machine is a sound of its track. Drum tracks saved without one use the TR-808. MIDI export uses the original notes.
 

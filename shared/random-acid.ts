@@ -2,6 +2,9 @@ import { DEFAULT_TB303, tb303CutoffPosition } from './tb303-settings.js';
 import type { Tb303Settings } from './tb303-settings.js';
 import { PROJECT_SCHEMA_VERSION, validateProject } from './project.js';
 import type { AutomationPoint, Clip, Pattern, Project, ProjectNote } from './project.js';
+import { acidKit } from './generated-sounds.js';
+import { seededRandom } from './seeded-random.js';
+import type { Random } from './seeded-random.js';
 
 // Ported from the Random Acid Song generator of the Monolith Player.
 // The order of the random draws is part of the format: changing it changes every seed.
@@ -17,7 +20,6 @@ const GATE = Math.round(STEP * 0.55);
 /** A bar without a pattern in the order of a song */
 const REST = -1;
 
-type Random = () => number;
 interface Line {
   /** MIDI pitch of each step, or 0 for a rest */
   pitches: number[];
@@ -36,16 +38,6 @@ const SCALES = [
   { degrees: [0, 1, 3, 5, 7, 8, 10], mode: 'minor' },
   { degrees: [0, 1, 4, 5, 7, 8, 10], mode: 'major' },
 ] as const;
-
-function seeded(seed: number): Random {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let mixed = Math.imul(state ^ (state >>> 15), state | 1);
-    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
-    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 function generator(random: Random) {
   const chance = (odds: number) => random() < odds;
@@ -186,7 +178,7 @@ type Part = {
 /** The arrangement as pattern numbers per bar, before it becomes a project */
 export function writeAcid(seed: number) {
   const { chance, between, pick, line, varied, thinned, run, beat, fill, roll } = generator(
-    seeded(seed),
+    seededRandom(seed),
   );
   const { degrees: scale, mode } = pick(SCALES);
   const low = between(26, 31);
@@ -400,7 +392,7 @@ export function randomAcidNotes(
   key: Project['key'],
   ppq: Project['ppq'],
 ): Omit<ProjectNote, 'id'>[] {
-  const { between, pick, line, beat } = generator(seeded(seed));
+  const { between, pick, line, beat } = generator(seededRandom(seed));
   let notes;
   if (part === 'drums') notes = drumNotes(beat(between(15, 70) / 100));
   else {
@@ -528,7 +520,7 @@ export function composeRandomAcid(
         name: 'Drum machine',
         role: 'drums',
         editor: 'drums',
-        presetId: 'tr-909',
+        presetId: acidKit(seed),
         channel: 9,
         gain: 0.9,
         pan: 0,

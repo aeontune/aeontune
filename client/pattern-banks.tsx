@@ -13,16 +13,15 @@ import { Icon } from './icons.js';
 import { patternColor, trackEditor } from './track-controls.js';
 import { editorId } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
+import { randomNotesEdit, wholeBars } from './random-notes.js';
 
 function acidPart(track: ProjectTrack) {
   if (track.channel === 9) return 'drums';
-  const low =
-    track.role === 'bass' ||
-    (track.role !== 'lead' && ['acid', 'sub', 'deep'].includes(track.presetId ?? ''));
+  const low = track.role === 'bass' || (track.role !== 'lead' && track.presetId === 'acid');
   return low ? 'bass' : 'lead';
 }
 
-/** New notes for one bar of a track, in the key of the project */
+/** New notes for one bar of drums or of a mono line, in the key of the project */
 export function randomBar(project: Project, track: ProjectTrack) {
   const seed = crypto.getRandomValues(new Uint32Array(1))[0];
   return randomAcidNotes(acidPart(track), seed, project.key, project.ppq);
@@ -227,6 +226,16 @@ export function PatternBar({
           disabled={track.locked}
           onClick={() => {
             const lengthTicks = pattern?.lengthTicks ?? project.ppq * 4;
+            if (track.channel !== 9 && trackEditor(track) !== 'mono') {
+              // A piano roll gets notes on the chords of its bars. Notes that the user wrote or
+              // locked stay in the new pattern, and the old one stays in the bank.
+              const bars = wholeBars(project, {
+                startTick: start * project.ppq * 4,
+                durationTicks: lengthTicks,
+              });
+              if (bars) edit(randomNotesEdit(project, track, bars));
+              return;
+            }
             placeNew(
               randomBar(project, track)
                 .filter(({ startTick }) => startTick < lengthTicks)

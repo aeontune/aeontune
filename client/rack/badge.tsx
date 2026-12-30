@@ -116,7 +116,6 @@ const BADGES: Readonly<Record<string, GlyphName>> = {
   otava: 'plough',
   ukko: 'bolt',
   acid: 'squiggle',
-  arp: 'steps',
   'tr-808': 'drum',
   'tr-909': 'drum',
   'tr-606': 'drum',

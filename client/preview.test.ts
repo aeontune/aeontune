@@ -3,6 +3,7 @@ import { DEFAULT_TB303 } from '../shared/tb303-settings.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { composeProject, DEFAULT_BRIEF, GENRES } from '../shared/music.js';
+import { defaultArpeggio } from '../shared/articulation.js';
 import { compileProject } from '../shared/project.js';
 import type { ChannelEffect } from '../shared/channel-effects.js';
 import { defaultPreset } from './instruments.js';
@@ -62,7 +63,7 @@ const channel = {
   pan: 0,
   solo: false,
   muted: false,
-  preset: 'sub' as const,
+  preset: 'pluck' as const,
 };
 
 describe('Web Audio playback', () => {
@@ -75,9 +76,9 @@ describe('Web Audio playback', () => {
     expect(channelLevel(channel, true)).toBe(0);
     expect(channelLevel({ ...channel, solo: true }, true)).toBe(0.6);
     expect(channelLevel({ ...channel, solo: true, muted: true }, true)).toBe(0);
-    expect(defaultPreset('bass', null)).toBe('sub');
-    expect(defaultPreset('chords', 'unknown')).toBe('pad');
-    expect(defaultPreset('bass', 'pluck')).toBe('pluck');
+    expect(defaultPreset(null)).toBe('pluck');
+    expect(defaultPreset('otava')).toBe('pluck');
+    expect(defaultPreset('acid')).toBe('acid');
   });
 
   it.each(GENRES)('schedules the four-bar %s fixture chronologically', (genre) => {
@@ -605,7 +606,12 @@ describe('Web Audio playback', () => {
     player.update({ ...mix, channels: [{ ...channel, preset: 'acid' }] });
     expect(starts.at(-1)).toBeCloseTo(3.1);
     expect(stops.at(-2)?.at(-1)).toBeCloseTo(3.11);
-    player.update({ ...mix, channels: [{ ...channel, preset: 'arp' }] });
+    // An engine that cannot load its voice still arpeggiates, on the sound of an oscillator.
+    const arp = {
+      create: () => undefined,
+      arpeggio: () => defaultArpeggio,
+    } as unknown as InstrumentEngine;
+    player.update({ ...mix, channels: [{ ...channel, engine: { engine: arp, values: {} } }] });
     expect(starts.at(-1)).toBeCloseTo(3.175);
     expect(stops.at(-2)?.at(-1)).toBeCloseTo(3.11);
     expect(stops.at(-1)?.[0]).toBeCloseTo(3.175 + 0.125 * 0.65);

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { arpeggiate, defaultArpeggio, monophonic } from '../shared/articulation.js';
 import { composeProject, DEFAULT_BRIEF } from '../shared/music.js';
 import { compileProject } from '../shared/project.js';
+import type { InstrumentEngine } from './engines/engine.js';
 import { playbackEvents } from './preview.js';
 
 const note = (pitch: number, tick = 0, duration = 960) => ({
@@ -96,12 +97,14 @@ describe('tempo-synced arpeggio', () => {
       { id: 'pad', name: 'Pad', channel: 1, notes: chord },
       { id: 'kick', name: 'Kick', channel: 9, notes: [note(36)] },
     ];
-    const channel = { preset: 'arp' as const, gain: 1, pan: 0, solo: false, muted: false };
+    const plain = { preset: 'pluck' as const, gain: 1, pan: 0, solo: false, muted: false };
+    const engine = { arpeggio: () => defaultArpeggio } as unknown as InstrumentEngine;
+    const channel = { ...plain, engine: { engine, values: {} } };
     const original = structuredClone(song);
     const events = playbackEvents(song, range, [channel, channel]);
     expect(events.filter((e) => e.track === 0)).toHaveLength(8);
     expect(events.filter((e) => e.track === 1)).toHaveLength(1);
-    expect(playbackEvents(song, range, [{ ...channel, preset: 'deep' }, channel])).toHaveLength(4);
+    expect(playbackEvents(song, range, [plain, channel])).toHaveLength(4);
     expect(song).toEqual(original);
   });
 });

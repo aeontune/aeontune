@@ -136,7 +136,7 @@ export function TrackSound({
       value={
         track.channel === 9
           ? kitId(trackKit(track))
-          : (engineOf(track.presetId)?.id ?? defaultPreset(track.role, track.presetId))
+          : (engineOf(track.presetId)?.id ?? defaultPreset(track.presetId))
       }
       onChange={(event) =>
         edit({
