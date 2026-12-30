@@ -1,5 +1,5 @@
-/** Offline rendering and measurements for the tests of the machine guitar */
-import type { GuitarNote, GuitarValues } from './dsp.js';
+/** Offline rendering and measurements for the tests of Ilmarinen */
+import type { IlmarinenNote, IlmarinenValues } from './dsp.js';
 import { renderOffline } from './offline.js';
 import type { OfflineOptions } from './offline.js';
 
@@ -11,7 +11,7 @@ export const note = (
   pitch = 50,
   velocity = 0.75,
   slideFrom?: number,
-): GuitarNote => ({
+): IlmarinenNote => ({
   start,
   end,
   pitch,
@@ -21,8 +21,8 @@ export const note = (
 export const hz = (pitch: number) => 440 * 2 ** ((pitch - 69) / 12);
 
 export const render = (
-  values: GuitarValues,
-  notes: readonly GuitarNote[],
+  values: IlmarinenValues,
+  notes: readonly IlmarinenNote[],
   seconds: number,
   options?: OfflineOptions,
 ) => renderOffline(values, notes, seconds, options);

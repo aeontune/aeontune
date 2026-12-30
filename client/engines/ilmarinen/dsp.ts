@@ -1,5 +1,5 @@
 /**
- * Signal model of a machine guitar: a hard, tight, distorted guitar that is played from notes.
+ * Signal model of Ilmarinen: a hard, tight, distorted guitar that is played from notes.
  *
  * Plain TypeScript without Web Audio or DOM types, so the same class runs in an AudioWorklet and
  * in Node for tests and measurements. Nothing is sampled: a string is a delay line with a loop
@@ -18,7 +18,7 @@ import {
   DETUNE_CENTS,
   FLANGER_BASE_SECONDS,
   FLANGER_SWEEP_SECONDS,
-  GUITAR_PARAMS,
+  ILMARINEN_PARAMS,
   HIGHEST_PITCH,
   LOOSE_SECONDS,
   LOWEST_PITCH,
@@ -43,7 +43,7 @@ import {
   wahRateHz,
 } from './params.js';
 
-export interface GuitarNote {
+export interface IlmarinenNote {
   /** Seconds on the clock that `render` is called with */
   readonly start: number;
   readonly end: number;
@@ -54,9 +54,9 @@ export interface GuitarNote {
   readonly slideFrom?: number;
 }
 
-export type GuitarValues = Readonly<Record<string, number>>;
+export type IlmarinenValues = Readonly<Record<string, number>>;
 
-const P = Object.fromEntries(GUITAR_PARAMS.map(({ id }, index) => [id, index])) as Record<
+const P = Object.fromEntries(ILMARINEN_PARAMS.map(({ id }, index) => [id, index])) as Record<
   string,
   number
 >;
@@ -95,6 +95,11 @@ const STIFFNESS = 0.02;
 const PICKUP = [0.11, 0.137];
 const PICKUP_HZ = [4400, 4000];
 const TAIL_SECONDS = 0.06;
+/**
+ * Seconds after its end that a note can still be slid from. The end of a note and the start of
+ * the next are the same moment, and rounding may put either one a sample before the other.
+ */
+const SLIDE_GRACE_SECONDS = 0.002;
 
 const TAU = 2 * Math.PI;
 const gain = (decibels: number) => 10 ** (decibels / 20);
@@ -1058,17 +1063,21 @@ interface Sounding {
   /** Seconds at which the note ends, and whether it is still held until then */
   end: number;
   held: boolean;
+  /** The sample at which the note was let go */
+  ended: number;
   pitch: number;
   /** Frequency of the note */
   root: number;
   scrape: boolean;
+  /** Played with the hand on the strings */
+  muted: boolean;
 }
 
-/** The machine guitar of one track, played by one or two takes */
-export class MachineGuitar {
-  private readonly target = Float64Array.from(GUITAR_PARAMS, ({ initial }) => initial);
-  private readonly smooth = Float64Array.from(GUITAR_PARAMS, ({ initial }) => initial);
-  private queue: GuitarNote[] = [];
+/** Ilmarinen for one track, played by one or two takes */
+export class Ilmarinen {
+  private readonly target = Float64Array.from(ILMARINEN_PARAMS, ({ initial }) => initial);
+  private readonly smooth = Float64Array.from(ILMARINEN_PARAMS, ({ initial }) => initial);
+  private queue: IlmarinenNote[] = [];
   private readonly takes: readonly [Take, Take];
   /** The second take is late by a line of this many samples. */
   private readonly late: Float64Array;
@@ -1097,7 +1106,7 @@ export class MachineGuitar {
     wahQ: 4,
   };
   /** The positions that the filters and the pick noise were last worked out for */
-  private readonly seen = new Float64Array(GUITAR_PARAMS.length).fill(Number.NaN);
+  private readonly seen = new Float64Array(ILMARINEN_PARAMS.length).fill(Number.NaN);
   private pickSeen = Number.NaN;
   /** Samples rendered. Blocks end on a grid of it, whatever sizes the caller asks for. */
   private clock = 0;
@@ -1115,7 +1124,7 @@ export class MachineGuitar {
   constructor(
     private readonly rate: number,
     bpm = 120,
-    values: GuitarValues = {},
+    values: IlmarinenValues = {},
   ) {
     this.bpm = bpm > 0 && Number.isFinite(bpm) ? bpm : 120;
     this.takes = [new Take(rate, 0), new Take(rate, 1)];
@@ -1127,14 +1136,14 @@ export class MachineGuitar {
   }
 
   /** Turn the controls. Knobs move smoothly, and the switches count from the next note. */
-  set(values: GuitarValues) {
+  set(values: IlmarinenValues) {
     for (const [id, value] of Object.entries(values)) {
       if (Object.hasOwn(P, id) && Number.isFinite(value)) this.target[P[id]] = value;
     }
   }
 
   /** Add notes. Notes that start together are picked from the lowest up, as a strum. */
-  add(notes: readonly GuitarNote[]) {
+  add(notes: readonly IlmarinenNote[]) {
     for (const note of notes) {
       if (![note.start, note.end, note.pitch, note.velocity].every(Number.isFinite)) continue;
       if (this.queue.length >= MAX_QUEUE) continue;
@@ -1180,7 +1189,7 @@ export class MachineGuitar {
     return (Math.max(0, over) + 10) / seconds;
   }
 
-  private strike(note: GuitarNote) {
+  private strike(note: IlmarinenNote) {
     const { target, rate, takes } = this;
     const mono = Math.round(target[P.voices]) === 0;
     const wide = target[P.width] > 0;
@@ -1212,9 +1221,11 @@ export class MachineGuitar {
         tag,
         end: note.end,
         held: true,
+        ended: 0,
         pitch: note.pitch,
         root: 0,
         scrape: true,
+        muted: false,
       });
       return;
     }
@@ -1222,14 +1233,23 @@ export class MachineGuitar {
     const pitch = clamp(note.pitch, LOWEST_PITCH, HIGHEST_PITCH);
     const root = 440 * 2 ** ((pitch - 69) / 12);
     const last = this.sounding.at(-1);
-    if (mono && note.slideFrom !== undefined && last?.held && !last.scrape) {
+    const open =
+      last &&
+      !last.scrape &&
+      !last.muted &&
+      (last.held || this.clock - last.ended <= SLIDE_GRACE_SECONDS * rate);
+    if (mono && note.slideFrom !== undefined && last && open) {
       // A slide or a bend: the strings that sound move to the new pitch, and no pick strikes.
       const ratio = 2 ** ((pitch - last.pitch) / 12);
       const slew = 1 - Math.exp(-3 / (glideSeconds(target[P.glide]) * rate));
-      for (const take of takes) take.glide(last.tag, ratio, slew);
+      for (const take of takes) {
+        take.glide(last.tag, ratio, slew);
+        if (!last.held) take.decay(last.tag, sustainDecibels(target[P.sustain]));
+      }
       last.pitch = pitch;
       last.root = root;
       last.end = note.end;
+      last.held = true;
       return;
     }
 
@@ -1292,11 +1312,21 @@ export class MachineGuitar {
       // The pick is heard once for a strum.
       if (wait === 0) takes[t].pick(click, level);
     }
-    this.sounding.push({ tag, end: note.end, held: !muted, pitch, root, scrape: false });
+    this.sounding.push({
+      tag,
+      end: note.end,
+      held: !muted,
+      ended: 0,
+      pitch,
+      root,
+      scrape: false,
+      muted,
+    });
   }
 
   private release(sounding: Sounding) {
     sounding.held = false;
+    sounding.ended = this.clock;
     if (sounding.scrape) {
       for (const take of this.takes) take.endScrape();
       return;
@@ -1381,7 +1411,7 @@ export class MachineGuitar {
     settings.wahSweep = smooth[P.wahSweep];
     settings.wahQ = 1.5 + 8 * smooth[P.wahPeak];
     const width = clamp(smooth[P.width], 0, 1);
-    const volume = 0.2 * smooth[P.volume] ** 2;
+    const volume = 0.1 * smooth[P.volume] ** 2;
     if (takes[0].resting) a.fill(0, 0, length);
     else takes[0].run(a, length, settings);
     if (takes[1].resting) b.fill(0, 0, length);

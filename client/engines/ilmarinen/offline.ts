@@ -1,5 +1,5 @@
-import { MachineGuitar } from './dsp.js';
-import type { GuitarNote, GuitarValues } from './dsp.js';
+import { Ilmarinen } from './dsp.js';
+import type { IlmarinenNote, IlmarinenValues } from './dsp.js';
 
 export interface OfflineOptions {
   rate?: number;
@@ -7,17 +7,17 @@ export interface OfflineOptions {
   /** Frames in a render call, as the audio thread would ask for them */
   block?: number;
   /** Called before the block that starts at the given second, to turn controls or cut notes */
-  before?: (synth: MachineGuitar, seconds: number) => void;
+  before?: (synth: Ilmarinen, seconds: number) => void;
 }
 
-/** Render the machine guitar without an audio context, for tests and measurements. */
+/** Render Ilmarinen without an audio context, for tests and measurements. */
 export function renderOffline(
-  values: GuitarValues,
-  notes: readonly GuitarNote[],
+  values: IlmarinenValues,
+  notes: readonly IlmarinenNote[],
   seconds: number,
   { rate = 48_000, bpm = 120, block = 128, before }: OfflineOptions = {},
 ) {
-  const synth = new MachineGuitar(rate, bpm, values);
+  const synth = new Ilmarinen(rate, bpm, values);
   synth.add(notes);
   const frames = Math.round(seconds * rate);
   const left = new Float32Array(frames);

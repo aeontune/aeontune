@@ -26,7 +26,7 @@ const riff = (length = 32) =>
   );
 const BPM = { bpm: 140 };
 
-describe('machine guitar prototype', () => {
+describe('Ilmarinen signal model', () => {
   it('plays in tune from D#2 to A5', () => {
     for (const pitch of [39, 45, 50, 57, 64, 69, 76, 81]) {
       // Without drive, which adds difference tones of the stretched partials beside the note
@@ -167,6 +167,22 @@ describe('machine guitar prototype', () => {
         return probe(left, hz(57), 0.5, 0.1) - probe(left, hz(59), 0.5, 0.1);
       };
       expect(late(1)).toBeGreaterThan(late(0) + 10);
+    });
+
+    it('slides from a note that ended a sample before, as rounding may have it', () => {
+      // At 48 kHz the first note ends one sample before the second one starts.
+      const early = [note(0.05, 0.5 - 1 / RATE, 57), note(0.5, 2, 59, 0.75, 57)];
+      const picked = [note(0.05, 0.5, 57), note(0.5, 2, 59)];
+      const burst = (notes: typeof early) =>
+        octave(render({ drive: 0 }, notes, 2, BPM).left, 4000, 0.45, 0.65);
+      expect(burst(early)).toBeLessThan(burst(picked) - 15);
+      expect(
+        Math.abs(offset(render({ drive: 0 }, early, 2, BPM).left, hz(59), 0.9, 1)),
+      ).toBeLessThan(2);
+      // A muted note is not slid from: the next note is picked.
+      const muted = [note(0.05, 0.08, 57), note(0.08, 2, 59, 0.75, 57)];
+      const struck = [note(0.05, 0.08, 57), note(0.08, 2, 59)];
+      expect(render({}, muted, 1, BPM).left).toEqual(render({}, struck, 1, BPM).left);
     });
 
     it('picks a note that slides from nothing', () => {
