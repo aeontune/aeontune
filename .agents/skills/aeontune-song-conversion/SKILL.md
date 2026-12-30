@@ -99,6 +99,7 @@ Write the plan in `notes.md` and let the owner confirm it before transcription. 
 | Sub, growling and wobbling bass, risers | `ukko` |
 | Arpeggios, supersaw leads, stabs | `otava` |
 | Pads, strings, brass, sweeps, warm keys | `kullervo` |
+| Distorted guitar: riffs with mutes, power chords, leads, chord walls | `ilmarinen` |
 | Piano, guitar, woodwinds, solo strings, brass | `general-midi`, which only approximates them |
 | Game and chip sounds | `c64` |
 | Loops | `sampo` |

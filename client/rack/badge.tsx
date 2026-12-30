@@ -41,6 +41,17 @@ export const GLYPHS = {
     '.#.#....',
     '#...#...',
   ],
+  /** The hammer of the smith Ilmarinen */
+  hammer: [
+    '..#####.',
+    '.######.',
+    '..#####.',
+    '...##...',
+    '...##...',
+    '...##...',
+    '...##...',
+    '...##...',
+  ],
   /** A chip with its pins, for the C-64 */
   chip: [
     '..#..#..',
@@ -182,6 +193,7 @@ const BADGES: Readonly<Record<string, GlyphName>> = {
   otava: 'plough',
   ukko: 'bolt',
   kullervo: 'sword',
+  ilmarinen: 'hammer',
   c64: 'chip',
   sampo: 'mill',
   vipunen: 'bubble',

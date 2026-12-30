@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.89 – 2026-12-30
+
+### Added
+
+- **Ilmarinen**, a machine guitar: a hard, distorted guitar that is played from notes, computed without recordings of a guitar. It has 35 controls and 23 programs, from Tight riff and Machine chug to Singing lead, Open chords and Flanger wall.
+- Notes shorter than a sixteenth are played **muted** and longer ones ring. The Mute switch of the instrument moves the limit or turns it off.
+- **Bends and slides:** a note that starts before the one before it ends moves the string to its pitch without a new pick.
+- **Scrapes of the pick** on the keys below E1: even keys rise and odd keys fall.
+- **Power chords** from single notes, and **chords of up to six strings** through one amplifier.
+- A **flanger** and a **wah** in the instrument, each before or after its drive. The wah can follow how hard you play.
+
 ## 0.1.88 – 2026-12-30
 
 ### Fixed
