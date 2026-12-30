@@ -19,7 +19,7 @@ Status: not accepted. Live AI is off everywhere. The owner fills in the acceptan
 | The runtime role cannot change limits or usage | `test-auth-database` tests and the check in each production deployment | – |
 | Production and test are separate | `test-auth-settings` tests, fixed service and database names | A7 |
 | Logs hold no prompts, music or secrets | `ai-routes` tests for AI errors | A8 |
-| Frontend review: XSS, CSRF, CORS, redirects, session storage, CSP, dependencies | Partly, in the tests above | Open. There is no CSP yet. |
+| Frontend review: XSS, CSRF, CORS, redirects, session storage, CSP, dependencies | `content-security-policy`, `frame-guard` and `server` tests, and the [review of 2026-12-30](SECURITY.md#frontend-review-2026-12-30) | A9 |
 | Limits of the live provider, with its own key and budget for test | None. No live provider exists. | Open |
 
 ## Hosted checks with the mock
@@ -34,6 +34,7 @@ Deploy the reviewed commit to the test service. Turn the switch on with `prepare
 - **A6.** Choose **Stop AI** in **Administration**. The next proposal is refused, also in a studio that was already open. No button turns AI on again.
 - **A7.** The test session does not sign in to `aeontune.com`, and AI requests to `api.aeontune.com` answer 503.
 - **A8.** The Render logs of the test hold no prompts, notes, emails, cookies or keys.
+- **A9.** With the browser console open, sign in, import a project, play it, record or import audio, export MIDI and ask for a proposal. The console shows no Content Security Policy message. Repeat in Safari and Firefox.
 
 ## Acceptance record
 

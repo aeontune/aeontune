@@ -4,6 +4,7 @@ import { startSessionCheck } from './session-check.js';
 import type { SessionCheck } from './session-check.js';
 import { rememberSession } from './session-memory.js';
 import { AppPage } from './app-page.js';
+import { framed } from './frame-guard.js';
 import { siteBase } from './site-base.js';
 import { Workspace } from './workspace.js';
 import './style.css';
@@ -130,5 +131,20 @@ function SignIn({
   );
 }
 
+/** Shown in place of the app inside a frame, where another page could steer clicks. */
+function Framed() {
+  return (
+    <main className="sign-in">
+      <section aria-labelledby="framed-heading">
+        <h1 id="framed-heading">Open AeonTune in its own tab</h1>
+        <p>AeonTune does not run inside another page.</p>
+        <a href={window.location.href} target="_top">
+          Open AeonTune
+        </a>
+      </section>
+    </main>
+  );
+}
+
 const root = createRoot(document.getElementById('root')!);
-root.render(import.meta.env.DEV ? <Workspace /> : <SessionGate />);
+root.render(import.meta.env.DEV ? <Workspace /> : framed() ? <Framed /> : <SessionGate />);

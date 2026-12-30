@@ -22,7 +22,7 @@ React + TypeScript + Vite builds a static frontend; Astro builds the public page
 
 ## Site and app
 
-`npm run build:frontend` builds the content site into `dist/` and then the app into `dist/app/`. Both use `BASE_HREF` as the root of the site, `/` in production and `/pr-N/` in previews. The app links to the site with relative paths, and `dist/app/` can be built and served without the site. They share the theme, fonts, logo, session check and the header and footer in `client/`, and the analytics and version helpers in `shared/`. See [ADR 0003](adr/0003-astro-content-site.md).
+`npm run build:frontend` builds the content site into `dist/` and then the app into `dist/app/`. Both use `BASE_HREF` as the root of the site, `/` in production and `/pr-N/` in previews. The app links to the site with relative paths, and `dist/app/` can be built and served without the site. They share the theme, fonts, logo, session check and the header and footer in `client/`, and the version helper and the content security policy in `shared/`. Only the content site loads analytics. See [ADR 0003](adr/0003-astro-content-site.md).
 
 To add a page, create `site/src/content/pages/<name>.md` with `title` and `description`. It is published at `/<name>/`. Add it to the navigation or footer in `client/site-chrome.tsx`. Astro renders those components to static HTML. Put pictures in `site/src/assets/` and link them with a relative path. Astro checks and copies them. The front page text is in `site/src/content/home.md`.
 

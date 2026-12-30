@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.76 – 2026-12-30
+
+### Security
+
+- The app and the content pages carry a content security policy. Scripts, style sheets, images and fonts come from the site only, with the analytics script as the one exception on the public content pages. Inline scripts, `eval` and style attributes in markup are refused, and pages connect to the site and the API only, and content pages to the analytics collector.
+- The app no longer loads the Umami analytics script, so no script of another party runs where people are signed in. Content pages still count page views, and the privacy page says so.
+- The app does not start inside a frame of another page.
+- Every answer of the API forbids framing, type sniffing and embedding by other sites, and tells browsers to keep to HTTPS.
+- A frontend security review in `docs/SECURITY.md`, with what is fixed and what the owner still decides.
+
+### Changed
+
+- On content pages the analytics script loads at the end of the page in place of the head, after the policy.
+- Updated `minimatch`, which the linter uses, for a moderate security advisory.
+
 ## 0.1.75 – 2026-12-30
 
 ### Added

@@ -10,7 +10,7 @@ Jussi Kinnula, Helsinki, Finland, runs AeonTune and is the controller of this da
 
 ## When you read the site
 
-[Umami](https://umami.is/privacy) counts page views on aeontune.com. It receives the page address without its query string, the page title, the page you came from, your browser language and your screen size. As with any web request, it also receives your IP address and browser details. It sets no cookies. The purpose is to see which pages are used, based on our legitimate interest in improving the site.
+[Umami](https://umami.is/privacy) counts page views on the content pages of aeontune.com. It does not run in the app, where you sign in and make music. It receives the page address without its query string, the page title, the page you came from, your browser language and your screen size. As with any web request, it also receives your IP address and browser details. It sets no cookies. The purpose is to see which pages are used, based on our legitimate interest in improving the site.
 
 GitHub Pages hosts the site and processes IP addresses in its server logs. See the [GitHub privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 
