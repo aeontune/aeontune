@@ -1,4 +1,4 @@
-# ADR 0010: The slice sampler keeps its slices in the project and reads REX files
+# ADR 0011: The slice sampler keeps its slices in the project and reads REX files
 
 Status: accepted for the slice sampler spike, 2026-12-30 ([#125](https://github.com/aeontune/aeontune/issues/125)). The owner has not yet listened to it, and the questions under Open have to be settled before a release.
 

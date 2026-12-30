@@ -8,7 +8,7 @@ be transposed without a change of its timing.
 
 A track whose sound is `sampo` keeps its loop in the `sampler` of the track. The loop, its slices
 and the settings of each slice belong to the project, the sound stays in the browser, and a program
-of Sampo is only a way to play whatever loop is there. [ADR 0010](../../../docs/adr/0010-slice-sampler.md)
+of Sampo is only a way to play whatever loop is there. [ADR 0011](../../../docs/adr/0011-slice-sampler.md)
 has the reasons.
 
 ## Files

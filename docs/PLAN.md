@@ -14,7 +14,9 @@ An AI-assisted composition workstation for electronic music, not a finished-audi
 - 808/909 kits provided by the owner; curated electronic bass, lead, pad, pluck, chord and arpeggio presets.
 - Type 1 MIDI and separate track MIDI files, section/pattern exports and a project bundle. DAW acceptance: Reason, REAPER, GarageBand and Renoise.
 - Local project persistence, import/export of native project format, no MIDI file import.
+- WAV export of the stereo mix, of each track and of a pattern ([#126](https://github.com/aeontune/aeontune/issues/126), [WAV export](WAV_EXPORT.md)), built and checked in Chromium only.
 - Live MIDI input and output through Web MIDI as an instrument of a track ([ADR 0006](adr/0006-web-midi-instrument.md)), built in the instrument rack spike and not yet tested with hardware.
+- MIDI sync: the studio follows the clock of a MIDI input or is the master, and sends its clock to chosen outputs ([ADR 0010](adr/0010-midi-sync.md), [issue 122](https://github.com/aeontune/aeontune/issues/122)). Built in the MIDI sync spike and not yet tested with hardware.
 
 ## Mandatory security milestone
 
@@ -30,7 +32,7 @@ Google sign-in is required for the hosted workspace. Non-AI features are availab
 
 The instrument spike adds a rack where each track has its instrument with its own controls ([ADR 0008](adr/0008-instrument-engines.md)), the Otava, Ukko and Kullervo synth engines, a General MIDI instrument and kit as a compatibility layer whose program goes into exported MIDI, five synthesised drum machines, audio tracks whose sound stays in the browser ([ADR 0009](adr/0009-audio-tracks-in-browser-storage.md)), a play marker that can be dragged, empty tracks that then get their instrument, a free order of tracks and a sidebar for the assistant. The owner reviews it by ear and by hand before any of it is merged.
 
-The slice sampler spike ([#125](https://github.com/aeontune/aeontune/issues/125)) adds Sampo, a sampler whose slices are played by notes, with import of REX, WAV and MP3 loops ([ADR 0010](adr/0010-slice-sampler.md)). Before a release the owner listens to it, clears the legal side of reading REX files and decides on the use of the name.
+The slice sampler spike ([#125](https://github.com/aeontune/aeontune/issues/125)) adds Sampo, a sampler whose slices are played by notes, with import of REX, WAV and MP3 loops ([ADR 0011](adr/0011-slice-sampler.md)). Before a release the owner listens to it, clears the legal side of reading REX files and decides on the use of the name.
 
 ## Visual identity
 

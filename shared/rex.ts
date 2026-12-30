@@ -5,7 +5,7 @@ import type { SamplerSlice } from './sampler.js';
  * Reads the sliced loops of ReCycle: REX2 files (.rx2), whose sound is compressed, and the older
  * .rex and .rcy files, which are AIFF files with an extra chunk. It is written from the public
  * descriptions of the format in VelociLoops (Unlicense) and schwung-rex (MIT) and contains no
- * code of the maker. See docs/adr/0010-slice-sampler.md.
+ * code of the maker. See docs/adr/0011-slice-sampler.md.
  */
 export interface RexLoop {
   readonly channels: Float32Array[];

@@ -1,0 +1,352 @@
+import { describe, expect, it, vi } from 'vitest';
+import { MIDI_INSTRUMENT_ID } from '../shared/midi-instrument.js';
+import type { CompiledArrangement } from '../shared/project.js';
+import { encodeWav } from './audio-track/wav.js';
+import type { InstrumentEngine } from './engines/engine.js';
+import type { Channel } from './preview.js';
+import {
+  cutSound,
+  endFrame,
+  fileName,
+  heardTracks,
+  missingRecordings,
+  mixPlan,
+  patternPlan,
+  renderInSteps,
+  renderWav,
+  soundingFrames,
+  stemPlans,
+  WavExportError,
+} from './wav-export.js';
+
+const note = (pitch: number, tick = 0) => ({ pitch, tick, duration: 120, velocity: 100 });
+const channel: Channel = { preset: 'pluck', gain: 0.6, pan: 0.25, muted: false, solo: false };
+const drums: Channel = { ...channel, kit: 'TR-808' };
+const delay = { id: 'echo', type: 'delay', timeMs: 200, mix: 50, feedback: 40, bypass: false };
+const worn: Channel = {
+  ...channel,
+  filter: { mode: 'lowpass', enabled: true, cutoff: 0.5, resonance: 0.2 },
+  effects: [delay as NonNullable<Channel['effects']>[number]],
+  automation: { cutoff: [{ tick: 0, value: 0.3 }], velocity: [{ tick: 0, value: 0.8 }] },
+};
+const external = { engine: { id: MIDI_INSTRUMENT_ID } as InstrumentEngine, values: {} };
+
+function song(tracks: CompiledArrangement['tracks']): CompiledArrangement {
+  return { title: 'Song', bpm: 120, ppq: 480, duration: 1920, sections: [], tracks };
+}
+const track = (id: string, notes = [note(60)], drum = false) => ({
+  id,
+  name: id,
+  channel: drum ? 9 : 0,
+  notes,
+});
+
+describe('WAV export plans', () => {
+  it('hears the tracks that sound in the mix', () => {
+    const tracks = ['a', 'b', 'c', 'd', 'e'].map((id) => track(id));
+    tracks[3].notes = [];
+    const mixed = [
+      channel,
+      { ...channel, muted: true },
+      { ...channel, engine: external },
+      channel,
+      { ...channel, gain: 0 },
+    ];
+    expect(heardTracks(song(tracks), mixed)).toEqual([true, false, false, false, false]);
+    const solo = [channel, { ...channel, solo: true }, { ...channel, solo: true, muted: true }];
+    expect(heardTracks(song(tracks.slice(0, 3)), solo)).toEqual([false, true, false]);
+    // An audio track has clips in place of notes.
+    const clip = { id: 'c', audioId: 'take', tick: 0, duration: 480, offset: 0 };
+    const audio = { ...track('audio', []), audio: [clip] };
+    expect(heardTracks(song([audio]), [channel])).toEqual([true]);
+  });
+
+  it('leaves silent tracks out of the mix and never plays external gear', () => {
+    const tracks = [track('lead'), track('muted'), track('gear'), track('bass')];
+    const channels = [
+      { ...channel, solo: true },
+      { ...channel, muted: true },
+      { ...channel, engine: external },
+      { ...worn, solo: true },
+    ];
+    const plan = mixPlan(song(tracks), channels);
+    expect(plan.tap).toBe('master');
+    expect(plan.song.tracks.map(({ id }) => id)).toEqual(['lead', 'bass']);
+    // The heard tracks keep their mixer settings, and the solo is spent.
+    expect(plan.channels).toEqual([channel, { ...worn }]);
+    expect(plan.channels.some(({ engine }) => engine)).toBe(false);
+  });
+
+  it('renders each heard track alone in one of three ways', () => {
+    const tracks = [track('lead'), track('muted'), track('bass')];
+    const channels = [worn, { ...channel, muted: true }, channel];
+    const mixed = stemPlans(song(tracks), channels, 'mixed');
+    expect(mixed.map(({ name }) => name)).toEqual(['lead', 'bass']);
+    expect(mixed.map(({ song }) => song.tracks.map(({ id }) => id))).toEqual([['lead'], ['bass']]);
+    expect(mixed[0].tap).toEqual({ track: 0, raw: false });
+    expect(mixed[0].channels).toEqual([worn]);
+
+    const [dry] = stemPlans(song(tracks), channels, 'dry');
+    expect(dry.channels).toEqual([{ ...worn, effects: [] }]);
+    expect(dry.tap).toEqual({ track: 0, raw: false });
+
+    const [raw] = stemPlans(song(tracks), channels, 'raw');
+    expect(raw.tap).toEqual({ track: 0, raw: true });
+    expect(raw.channels).toEqual([
+      { ...worn, gain: 1, pan: 0, filter: undefined, effects: [], automation: {} },
+    ]);
+  });
+
+  it('keeps the hi-hats of the other drum machines, which cut the hats of the heard one', () => {
+    const tracks = [
+      track('bass'),
+      track('kit', [note(36), note(46, 240)], true),
+      track('hats', [note(42, 480), note(38, 480)], true),
+      track('toms', [note(45)], true),
+    ];
+    const channels = [channel, drums, { ...drums, muted: true, effects: [] }, drums];
+    const plans = stemPlans(song(tracks), channels, 'mixed');
+    expect(plans.map(({ name }) => name)).toEqual(['bass', 'kit', 'toms']);
+    const [bass, kit, toms] = plans;
+    expect(bass.song.tracks.map(({ id }) => id)).toEqual(['bass']);
+    // Only the hats of the other machine are there, and they are muted.
+    expect(kit.song.tracks.map(({ id }) => id)).toEqual(['kit', 'hats']);
+    expect(kit.song.tracks[1].notes).toEqual([note(42, 480)]);
+    expect(kit.channels[1]).toMatchObject({ muted: true, kit: 'TR-808' });
+    expect(kit.tap).toEqual({ track: 0, raw: false });
+    // A track without hats has no hat to be cut.
+    expect(toms.song.tracks.map(({ id }) => id)).toEqual(['toms']);
+
+    const mix = mixPlan(song(tracks), channels);
+    expect(mix.song.tracks.map(({ id }) => id)).toEqual(['bass', 'kit', 'hats', 'toms']);
+    expect(mix.channels[2].muted).toBe(true);
+  });
+
+  it('saves a pattern raw, also from a muted track', () => {
+    const tracks = [track('other', []), track('lead')];
+    const channels = [channel, { ...worn, muted: true }];
+    const plan = patternPlan(song(tracks), channels, 1, 'lead pattern 2');
+    expect(plan.name).toBe('lead pattern 2');
+    expect(plan.song.tracks.map(({ id }) => id)).toEqual(['lead']);
+    expect(plan.tap).toEqual({ track: 0, raw: true });
+    expect(plan.channels[0]).toMatchObject({
+      muted: false,
+      gain: 1,
+      pan: 0,
+      effects: [],
+      automation: {},
+    });
+    expect(plan.channels[0].filter).toBeUndefined();
+    const gear = [channel, { ...channel, engine: external }];
+    expect(() => patternPlan(song(tracks), gear, 1, 'x')).toThrow(WavExportError);
+    expect(() => patternPlan(song(tracks), channels, 0, 'x')).toThrow('no notes');
+    expect(() => patternPlan(song(tracks), channels, 5, 'x')).toThrow(WavExportError);
+  });
+
+  it('counts the recordings that are not at hand', () => {
+    const clip = (audioId: string) => ({ id: audioId, audioId, tick: 0, duration: 480, offset: 0 });
+    const tracks = [
+      { ...track('a', []), audio: [clip('one'), clip('two'), clip('two')] },
+      { ...track('b', []), audio: [clip('three')] },
+    ];
+    const source = { title: 'Song', song: song(tracks), master: 0.7 };
+    const channels = [channel, { ...channel, muted: true }];
+    expect(missingRecordings({ ...source, channels })).toBe(2);
+    const audio = new Map([['one', {} as AudioBuffer]]);
+    expect(missingRecordings({ ...source, channels, audio })).toBe(1);
+  });
+
+  it('counts the missing loops of slice samplers that are heard', () => {
+    const source = {
+      title: 'Song',
+      master: 1,
+      song: song([track('a'), track('b'), track('c')]),
+      channels: [channel, channel, { ...channel, muted: true }],
+      loops: ['one', undefined, 'two'],
+    };
+    expect(missingRecordings(source)).toBe(1);
+    const audio = new Map([['one', {} as AudioBuffer]]);
+    expect(missingRecordings({ ...source, audio })).toBe(0);
+  });
+
+  it('keeps the sound of a slice sampler in every kind of render', () => {
+    const sample = { buffer: {} as AudioBuffer, sampleRate: 44_100, slices: [] };
+    const channels = [{ ...channel, sample }];
+    const one = song([track('a')]);
+    const plans = [
+      mixPlan(one, channels),
+      ...(['mixed', 'dry', 'raw'] as const).flatMap((mode) => stemPlans(one, channels, mode)),
+      patternPlan(one, channels, 0, 'Pattern'),
+    ];
+    for (const plan of plans) expect(plan.channels[0].sample).toBe(sample);
+  });
+
+  it('refuses a song that makes no sound before it renders', async () => {
+    const source = { title: 'Song', master: 0.7, channels: [{ ...channel, muted: true }] };
+    await expect(
+      renderWav({ kind: 'mix' }, { ...source, song: song([track('a')]) }),
+    ).rejects.toThrow('no track of the song makes a sound');
+    await expect(
+      renderWav({ kind: 'stems', mode: 'raw' }, { ...source, song: song([track('a')]) }),
+    ).rejects.toThrow(WavExportError);
+    await expect(
+      renderWav({ kind: 'mix' }, { ...source, song: { ...song([track('a')]), duration: 0 } }),
+    ).rejects.toThrow('empty');
+  });
+});
+
+describe('offline render in steps', () => {
+  /** An offline context that stops where it was asked to and goes on when it is resumed */
+  function context(seconds: number) {
+    const stops = new Map<number, () => void>();
+    let finish: (buffer: AudioBuffer) => void = () => {};
+    let time = 0;
+    const buffer = {} as AudioBuffer;
+    const run = () => {
+      const next = [...stops.keys()].filter((stop) => stop > time).sort((a, b) => a - b)[0];
+      if (next === undefined) return finish(buffer);
+      time = next;
+      stops.get(next)!();
+    };
+    return {
+      buffer,
+      now: () => time,
+      clock: {
+        length: seconds * 48_000,
+        sampleRate: 48_000,
+        suspend: (at: number) => new Promise<void>((resolve) => stops.set(at, resolve)),
+        resume: () => Promise.resolve().then(run),
+        startRendering: () =>
+          new Promise<AudioBuffer>((resolve) => {
+            finish = resolve;
+            run();
+          }),
+      },
+    };
+  }
+
+  it('queues two seconds ahead at every second of the context', async () => {
+    const { clock, buffer, now } = context(4.5);
+    const queued: [number, number][] = [];
+    const progress = vi.fn();
+    const result = await renderInSteps(clock, (horizon) => queued.push([now(), horizon]), {
+      progress,
+    });
+    expect(result).toBe(buffer);
+    expect(queued).toEqual([
+      [0, 2],
+      [1, 3],
+      [2, 4],
+      [3, 5],
+      [4, 6],
+    ]);
+    expect(progress.mock.calls.map(([done]) => done)).toEqual([1, 2, 3, 4].map((s) => s / 4.5));
+  });
+
+  it('queues everything at once where a context cannot stop', async () => {
+    const { clock, buffer } = context(4);
+    const queue = vi.fn();
+    const result = await renderInSteps({ ...clock, suspend: undefined }, queue);
+    expect(result).toBe(buffer);
+    expect(queue.mock.calls).toEqual([[Infinity]]);
+  });
+
+  it('silences a cancelled render, lets it end and reports the cancel', async () => {
+    const { clock, now } = context(6);
+    const controller = new AbortController();
+    const cancel = vi.fn();
+    const queued: number[] = [];
+    const render = renderInSteps(
+      clock,
+      (horizon) => {
+        queued.push(horizon);
+        if (now() === 2) controller.abort();
+      },
+      { signal: controller.signal },
+      cancel,
+    );
+    await expect(render).rejects.toMatchObject({ name: 'AbortError' });
+    expect(queued).toEqual([2, 3, 4]);
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(now()).toBe(5);
+  });
+
+  it('ends the render and passes on a failure of the queue', async () => {
+    const { clock, now } = context(6);
+    const failure = new WavExportError('Too many notes');
+    const render = renderInSteps(clock, () => {
+      if (now() === 1) throw failure;
+    });
+    await expect(render).rejects.toBe(failure);
+    expect(now()).toBe(5);
+  });
+});
+
+describe('WAV export files', () => {
+  it('ends a sound behind its last frame that is louder than silence', () => {
+    const left = new Float32Array(1000);
+    const right = new Float32Array(1000);
+    expect(soundingFrames([left, right])).toBe(0);
+    left[99] = 0.5;
+    right[399] = -0.001;
+    right[700] = 0.00005;
+    left[800] = Number.NaN;
+    expect(soundingFrames([left, right])).toBe(400);
+    expect(soundingFrames([right, left])).toBe(400);
+    // A tenth of a second stays behind the sound, and the song is never cut.
+    expect(endFrame(400, 300, 1000, 1000)).toBe(500);
+    expect(endFrame(400, 800, 1000, 1000)).toBe(800);
+    expect(endFrame(950, 300, 1000, 1000)).toBe(1000);
+    expect(endFrame(0, 300, 1000, 1000)).toBe(300);
+  });
+
+  it('fades a sound that is cut before it has ended, and leaves others as they are', () => {
+    const ended = Float32Array.from({ length: 200 }, (_, index) => (index < 100 ? 1 : 0));
+    expect([...cutSound([ended], 150, 1000)[0]]).toEqual([...ended.subarray(0, 150)]);
+    const ringing = new Float32Array(200).fill(1);
+    const [cut] = cutSound([ringing], 150, 1000);
+    expect(cut).toHaveLength(150);
+    // The last 50 ms fall to silence.
+    expect(cut[99]).toBe(1);
+    expect(cut[100]).toBeCloseTo(49 / 50);
+    expect(cut[149]).toBe(0);
+    expect(cut.every((sample, index) => index === 0 || sample <= cut[index - 1])).toBe(true);
+  });
+
+  it('names the file of a track so that every system takes it', () => {
+    expect(fileName('Bass / lead: "A"', 'Track')).toBe('Bass - lead- -A');
+    expect(fileName('  ..hidden.  ', 'Track')).toBe('hidden');
+    expect(fileName('Sähkö ♫', 'Track')).toBe('Sähkö ♫');
+    expect(fileName('???', 'Track')).toBe('Track');
+  });
+
+  it('writes float samples that keep what is louder than full scale', () => {
+    const left = Float32Array.from([0, 0.5, -1.5]);
+    const right = Float32Array.from([1, Number.NaN, 2]);
+    const view = new DataView(encodeWav([left, right], 48_000, 'float32'));
+    const text = (offset: number) =>
+      String.fromCharCode(...[0, 1, 2, 3].map((index) => view.getUint8(offset + index)));
+    expect([text(0), text(8), text(12), text(38), text(50)]).toEqual([
+      'RIFF',
+      'WAVE',
+      'fmt ',
+      'fact',
+      'data',
+    ]);
+    expect(view.byteLength).toBe(58 + 3 * 2 * 4);
+    expect(view.getUint32(4, true)).toBe(view.byteLength - 8);
+    // IEEE float, with the longer format chunk and the frame count that such a file has.
+    expect(view.getUint32(16, true)).toBe(18);
+    expect(view.getUint16(20, true)).toBe(3);
+    expect(view.getUint16(22, true)).toBe(2);
+    expect(view.getUint32(24, true)).toBe(48_000);
+    expect(view.getUint32(28, true)).toBe(48_000 * 8);
+    expect(view.getUint16(32, true)).toBe(8);
+    expect(view.getUint16(34, true)).toBe(32);
+    expect(view.getUint16(36, true)).toBe(0);
+    expect(view.getUint32(46, true)).toBe(3);
+    expect(view.getUint32(54, true)).toBe(24);
+    const samples = Array.from({ length: 6 }, (_, index) => view.getFloat32(58 + index * 4, true));
+    expect(samples).toEqual([0, 1, 0.5, 0, -1.5, 2]);
+  });
+});

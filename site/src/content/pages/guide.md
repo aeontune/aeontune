@@ -69,10 +69,11 @@ To add your own sound, press **+** next to **Track** and choose **Audio** from t
 - The **disk** button keeps the project in this browser. Clearing the browser data deletes it.
 - **.aeon** downloads the whole project. Keep it as a backup and open it with **Import project**. The sound of audio clips stays in this browser and is not in the file, so keep those files as well.
 - **MIDI** downloads the notes for your DAW.
+- **WAV** saves the sound: one stereo file of the song, or a ZIP archive with a file for each track.
 
 ## 8. Continue in your DAW
 
-Import the MIDI file into your DAW and choose an instrument for each track. MIDI carries notes and not sounds. The drums are on MIDI channel 10 and use General MIDI notes, so a General MIDI drum kit plays them without remapping.
+Import the MIDI file into your DAW and choose an instrument for each track. MIDI carries notes and not sounds. To keep the sounds of AeonTune, save a multitrack **WAV** and drag its files to audio tracks of your DAW. They all start at the first bar. The drums are on MIDI channel 10 and use General MIDI notes, so a General MIDI drum kit plays them without remapping.
 
 ## Try next
 
