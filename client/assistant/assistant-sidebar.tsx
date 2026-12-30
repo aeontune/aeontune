@@ -8,6 +8,7 @@ import type { AiEditing } from '../ai-panel.js';
 import { askVersions, FIRST_VERSIONS } from '../ai-versions.js';
 import type { Proposal, Question } from '../ai-versions.js';
 import { Icon } from '../icons.js';
+import type { TimelineAudio } from '../playback.js';
 import { ResizeEdge } from '../resize-edge.js';
 import {
   activeChat,
@@ -39,6 +40,7 @@ export interface AssistantState {
 export function AssistantSidebar({
   assistant: { open, close, history, setHistory },
   ai,
+  audio,
   projectTitle,
   track,
   loopBars,
@@ -47,6 +49,7 @@ export function AssistantSidebar({
   assistant: AssistantState;
   /** Missing where the server offers no AI edits */
   ai?: AiEditing;
+  audio: Pick<TimelineAudio, 'looping' | 'playLoop' | 'stop'>;
   projectTitle: string;
   /** The track of the note editor, which a prompt changes unless others are picked */
   track?: ProjectTrack;
@@ -359,6 +362,9 @@ export function AssistantSidebar({
                       ) : turn.outcome === 'proposed' && ai?.chosen ? (
                         <ProposalVersions
                           ai={ai}
+                          audio={audio}
+                          loopBars={loopBars}
+                          setLoopBars={setLoopBars}
                           chosen={ai.chosen}
                           asking={asking}
                           status={status}

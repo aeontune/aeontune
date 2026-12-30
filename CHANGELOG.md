@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.73 – 2026-12-29
+## 0.1.74 – 2026-12-30
 
 ### Added
 
@@ -16,6 +16,12 @@
 
 - Tracks keep the order that you give them on the timeline, in the mixer, in the rack and in exported MIDI. Drum tracks no longer move to the top.
 - The TB-303 panel, the Bright arp controls and Drum volumes moved from the mixer to the instrument rack.
+
+## 0.1.73 – 2026-12-29
+
+### Added
+
+- Each version in **AI edit** has a play button that loops its bars with the other tracks. A button beside **Current** plays the bars as they are now. Switching while the loop plays keeps the place.
 
 ## 0.1.72 – 2026-12-29
 

@@ -278,6 +278,7 @@ export function ProjectEditor({
       <AssistantSidebar
         assistant={assistant}
         ai={ai}
+        audio={audio}
         projectTitle={project.title}
         track={track}
         loopBars={loopBars}

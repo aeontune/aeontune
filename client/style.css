@@ -1068,6 +1068,14 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
 .ai-versions > [data-chosen] {
   border-color: var(--focus);
 }
+.ai-version-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ai-panel .preview-button {
+  margin: 0;
+}
 .ai-changes {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
