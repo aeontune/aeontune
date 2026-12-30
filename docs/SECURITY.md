@@ -59,7 +59,53 @@ Refusals carry a `reason`, and 429 answers have `Retry-After`. The highest cost 
 
 Review XSS, dependency integrity, unsafe HTML, CSP and security headers for static hosting (document GitHub Pages header constraints and mitigation; change hosting if necessary). Restrict third-party scripts and connections. Namespace local projects by authenticated subject and prevent accidental display after switching accounts; browser storage is not protected from local device access. Explain data sent to AI providers, retention and deletion. Keep sensitive data out of analytics, errors and logs. Use HTTPS and explicit CORS origin allowlists. Publish PR code only on `https://previews.aeontune.com`. The test API allows credentialed requests only from that origin. Any script served there shares the test origin, so preview publication remains restricted to eligible same-repository PRs and invited testers. Verify the removal of preview scripts from the production origin before issuing production sessions. Live AI remains hard-disabled. Preview manifests and successful CI are not proof of safe browser code; only trusted same-repository contributors may publish.
 
-The production site loads one third-party script, Umami page view analytics from `https://cloud.umami.is`, which reports to `https://gateway.umami.is`. The content site and the app both load it. The build adds it only with `PUBLIC_LANDING=true` and a `UMAMI_WEBSITE_ID`, and it runs only on `aeontune.com`. It receives the page address without its query string, title, referrer, language and screen size. Do not send account details or project content as events. The script runs with the page's privileges and is updated by Umami, so a pinned integrity hash is not used. Include it in the frontend review below and in any future CSP. The public [privacy page](../site/src/content/pages/privacy.md) describes the analytics, account data and cookies to visitors. Update it with any change to what is collected, stored or shared.
+The production site loads one third-party script, Umami page view analytics from `https://cloud.umami.is`, which reports to `https://gateway.umami.is`. Only the content site loads it. The app loads no script of another party, because such a script would run with the privileges of a signed-in visitor, an administrator included. The build adds it only with `PUBLIC_LANDING=true` and a `UMAMI_WEBSITE_ID`, and it runs only on `aeontune.com`. It receives the page address without its query string, title, referrer, language and screen size. Do not send account details or project content as events. The script runs with the page's privileges and is updated by Umami, so a pinned integrity hash is not used. The content security policy below allows its two hosts on content pages only. The public [privacy page](../site/src/content/pages/privacy.md) describes the analytics, account data and cookies to visitors. Update it with any change to what is collected, stored or shared.
+
+### Content security policy
+
+GitHub Pages sends no response headers of ours. So each built page carries its policy in a `<meta http-equiv="Content-Security-Policy">` element before its first script and style sheet. `shared/content-security-policy.ts` defines the policy for the app and the content site, and its tests refuse `unsafe-inline`, `unsafe-eval`, wildcards and plain HTTP sources. Astro adds the hash of the one inline script of the content pages. The dev servers have no policy, because they need inline scripts and a socket.
+
+| Directive | Allows |
+| --- | --- |
+| `default-src` | Nothing. Frames, objects, media elements, workers and manifests are refused. |
+| `script-src` | Files of the site and, on content pages with analytics, `https://cloud.umami.is`. No inline script and no `eval`. The audio worklets are files of the site. |
+| `style-src` | Style sheets of the site. Style attributes in markup are refused. React sets styles through the style object of an element, which the policy leaves alone. |
+| `connect-src` | The site, the API of the build, `data:` and, on content pages with analytics, `https://gateway.umami.is`. The bundle holds the drum samples as data URLs, and the studio reads them with `fetch`. |
+| `img-src`, `font-src` | Files of the site |
+| `base-uri`, `form-action` | Nothing |
+
+A new source of scripts, styles, images, fonts or connections needs a change of the policy in the same PR. Open a build, not the dev server, and look for Content Security Policy messages in the browser console.
+
+A browser ignores `frame-ancestors`, `report-uri` and `sandbox` in a meta element. Two things follow:
+
+- Nobody is told of a violation. It shows only in the console of the visitor.
+- No header forbids framing. The app therefore refuses to start inside a frame (`client/frame-guard.ts`). A browser does not send the `SameSite=Lax` session cookie from a frame on another site in any case. A page on another `aeontune.com` host, such as a preview, counts as the same site, and the check in the app is what stops it. Content pages can still be framed. Their only action is **Sign out**.
+
+`aeontune.com` also sends no `Strict-Transport-Security` header. Hosting that sends our headers would close these gaps.
+
+### API response headers
+
+Every answer of the API has `X-Content-Type-Options: nosniff`, `Strict-Transport-Security: max-age=31536000`, `Cross-Origin-Resource-Policy: same-site` and `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`. Only the local server that also serves the frontend leaves the policy to the pages.
+
+### Frontend review, 2026-12-30
+
+A review of the code of version 0.1.76 for the release gate below. "Open" needs later work.
+
+| Area | Finding | State |
+| --- | --- | --- |
+| XSS and unsafe HTML | The app has no `dangerouslySetInnerHTML`, `innerHTML`, `eval` or script made from text. The content layout uses `set:html` only for the header and footer, which the build renders from fixed values. Names in projects and imported files are shown as text. Download names keep letters, digits, `-` and `_` only. | Passed |
+| CSRF | Sign-out and the administrator and AI routes need the exact frontend Origin, and a request without one is refused. Hosts below `aeontune.com` are one site, so `SameSite=Lax` alone does not stop a preview page. The Origin check does. | Passed |
+| CORS | Origins come from a fixed list. Only the frontend origin gets credentials. Answers vary by Origin. | Passed |
+| Redirects | Sign-in goes to `accounts.google.com` only and returns to the fixed frontend origin and the reviewed path only. No address from a request is followed. | Passed |
+| Session and browser storage | The session is an opaque `__Host-` cookie that scripts cannot read. `localStorage` holds a sign-in marker, the layout of the workspace and the names of MIDI ports. Projects are stored by account. The sound of audio tracks is not, as [Foundation](FOUNDATION.md) says, and it stays on the device after sign-out. | Passed, with the known limit |
+| Secrets | The built files hold the address of the API and, on content pages, the Umami website ID, which are public. A search found no credentials. | Passed |
+| Dependencies | All packages in the lockfile come from the npm registry with an integrity hash, and CI installs with `npm ci`. `npm audit` reported one moderate issue in `minimatch`, which only the linter uses. It is updated, and the audit is clean. | Passed |
+| Build pipeline | The workflows use GitHub's own actions only, by version tag and not by commit hash. | Open, low |
+| Policy and headers | The pages had no content security policy, and the API sent no security headers. Both are added, as above. | Fixed |
+| Framing | No header can forbid it on GitHub Pages. The app checks it itself. | Fixed for the app |
+| Analytics script | The Umami script also ran in the app, for a signed-in administrator too, with the privileges of the page and without an integrity hash. A changed script from its host could have called the API as the visitor. The owner decided on 2026-12-30 to leave it out of the app. Content pages keep it. Their only request with the session is the session check and **Sign out**. | Fixed for the app |
+
+Checked in a Chromium browser with a build: the content pages and, in the studio, import of an example song, playback with samples and audio worklets, the assistant with the test generator and the track settings gave no violation, while an inline script, a style attribute and a connection to another host were refused. Not checked: Safari and Firefox, recording and import of audio, file downloads, and the hosted preview with sign-in (check A9 in the acceptance record).
 
 ## Mandatory pre-AI release gate
 

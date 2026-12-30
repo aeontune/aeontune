@@ -30,6 +30,20 @@ async function start(configured: boolean) {
 }
 
 describe('API security gate', () => {
+  it('forbids framing, sniffing and embedding of every answer', async () => {
+    const url = await start(false);
+    for (const path of ['/health', '/api/v1/session', '/api/v1/capabilities', '/missing']) {
+      const { headers, status } = await fetch(url + path);
+      // Express answers an unknown path with a policy of its own that loads nothing either.
+      expect(headers.get('content-security-policy')).toBe(
+        status === 404 ? "default-src 'none'" : "default-src 'none'; frame-ancestors 'none'",
+      );
+      expect(headers.get('x-content-type-options')).toBe('nosniff');
+      expect(headers.get('strict-transport-security')).toBe('max-age=31536000');
+      expect(headers.get('cross-origin-resource-policy')).toBe('same-site');
+    }
+  });
+
   it('reports health and refuses unconfigured AI', async () => {
     const url = await start(false);
     expect(await (await fetch(url + '/health')).json()).toEqual({ status: 'ok' });

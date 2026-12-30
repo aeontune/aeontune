@@ -1,10 +1,25 @@
 # Changelog
 
-## 0.1.76 – 2026-12-30
+## 0.1.77 – 2026-12-30
 
 ### Added
 
 - **Sync** in the transport bar, for MIDI sync with hardware. **Clock source** is AeonTune, which then is the master at the tempo of the project, or a MIDI input whose clock the studio follows: Start, Continue and Stop of the device start and stop the song, its song position sets the place, and the tempo in the display is the tempo of the device. **Send clock to** has a box for every MIDI output, and each chosen one gets clock, start, stop and the place of the song, also while the studio follows a device. The choice stays in this browser under `aeontune.midi-sync.v1` and is not part of a project. Audio clips and tempo-synced sounds keep the tempo of the project. It needs a browser with Web MIDI and has not yet been tested with hardware.
+
+## 0.1.76 – 2026-12-30
+
+### Security
+
+- The app and the content pages carry a content security policy. Scripts, style sheets, images and fonts come from the site only, with the analytics script as the one exception on the public content pages. Inline scripts, `eval` and style attributes in markup are refused, and pages connect to the site and the API only, and content pages to the analytics collector.
+- The app no longer loads the Umami analytics script, so no script of another party runs where people are signed in. Content pages still count page views, and the privacy page says so.
+- The app does not start inside a frame of another page.
+- Every answer of the API forbids framing, type sniffing and embedding by other sites, and tells browsers to keep to HTTPS.
+- A frontend security review in `docs/SECURITY.md`, with what is fixed and what the owner still decides.
+
+### Changed
+
+- On content pages the analytics script loads at the end of the page in place of the head, after the policy.
+- Updated `minimatch`, which the linter uses, for a moderate security advisory.
 
 ## 0.1.75 – 2026-12-30
 
