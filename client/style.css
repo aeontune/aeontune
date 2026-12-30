@@ -3635,7 +3635,11 @@ a {
   box-shadow: none;
 }
 
-/* Boxes: a hard shadow below and to the right, and stepped pixel corners */
+/*
+ * Boxes: a hard shadow below and to the right, and corners cut by one pixel step. The page shows
+ * through the cut, one pixel of the edge joins the two sides, and the shadow follows the shape.
+ * A pixel here is 2px, the width of the edge.
+ */
 .transport,
 .workspace-timeline > section,
 .workspace-panel,
@@ -3648,24 +3652,47 @@ a {
 @media (min-width: 701px) {
   :is(.transport, .workspace-timeline > section, .workspace-panel, .assistant)::before,
   :is(.transport, .workspace-timeline > section, .workspace-panel, .assistant)::after {
+    --cut: linear-gradient(var(--page), var(--page));
+    --shade: linear-gradient(rgb(20 20 20 / 0.16), rgb(20 20 20 / 0.16));
     content: '';
     position: absolute;
-    inset: 0 0 auto;
+    /* From the outside of the edge to the outside of the shadow */
+    inset: -2px -4px auto -2px;
     z-index: 8;
     height: 6px;
     background:
-      var(--pixel) left top / 6px 2px,
-      var(--pixel) left 0 top 2px / 4px 2px,
-      var(--pixel) left 0 top 4px / 2px 2px,
-      var(--pixel) right top / 6px 2px,
-      var(--pixel) right 0 top 2px / 4px 2px,
-      var(--pixel) right 0 top 4px / 2px 2px;
+      var(--pixel) left 2px top 2px / 2px 2px,
+      var(--cut) left top / 4px 2px,
+      var(--cut) left top 2px / 2px 2px,
+      var(--pixel) right 4px top 2px / 2px 2px,
+      var(--cut) right 2px top / 4px 2px,
+      var(--cut) right 2px top 2px / 2px 2px,
+      var(--cut) right top 2px / 2px 4px;
     background-repeat: no-repeat;
     pointer-events: none;
   }
   :is(.transport, .workspace-timeline > section, .workspace-panel, .assistant)::after {
-    inset: auto 0 0;
-    transform: scaleY(-1);
+    inset: auto -4px -4px -2px;
+    background:
+      var(--pixel) left 2px bottom 4px / 2px 2px,
+      var(--cut) left bottom 2px / 4px 2px,
+      var(--cut) left bottom 4px / 2px 2px,
+      var(--cut) left 2px bottom / 4px 2px,
+      var(--pixel) right 4px bottom 4px / 2px 2px,
+      var(--shade) right 2px bottom 2px / 4px 2px,
+      var(--shade) right 2px bottom 4px / 2px 2px,
+      var(--cut) right 2px bottom 2px / 4px 2px,
+      var(--cut) right 2px bottom 4px / 2px 2px,
+      var(--cut) right bottom / 4px 2px,
+      var(--cut) right bottom 2px / 2px 2px;
+    background-repeat: no-repeat;
+  }
+}
+/* The drawer lies over the studio, where the page does not show through a cut. */
+@media (max-width: 900px) {
+  .assistant::before,
+  .assistant::after {
+    content: none;
   }
 }
 
