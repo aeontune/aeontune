@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.74 – 2026-12-30
+## 0.1.75 – 2026-12-30
 
 ### Added
 
@@ -15,6 +15,7 @@
 - Projects save the program and controls of a synth engine in an optional `patch` of the track.
 - **Env mod**, **Decay** and **Accent** of the TB-303 have automation lanes beside Cutoff and Resonance. Their knobs in the instrument module follow, take over and record the lanes.
 - The curve button of a track is filled and coloured when the track has automation, and its tooltip counts the lanes.
+- A proposal in **Describe a song** plays with the synth engines and the drum machine that the song gets in the studio.
 
 ### Changed
 
@@ -25,6 +26,12 @@
 ### Fixed
 
 - An automated knob shows its own value before the first point of its lane, as playback uses it, and no longer zero.
+
+## 0.1.74 – 2026-12-30
+
+### Added
+
+- A proposal in **Describe a song** can be heard before it becomes a project. The play button plays the song from the start, and each section plays it from there.
 
 ## 0.1.73 – 2026-12-29
 

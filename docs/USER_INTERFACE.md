@@ -22,7 +22,7 @@ The lane shows the automation as a curve. Tap an empty place to add a point, dra
 
 ## Describe a song
 
-Shown among the starting points of a new project only in local development. Describe the song and choose **Propose**. The proposal shows the title, tempo, key, length, first chords and sections. **Create project** opens it in the studio, and **Another version** asks again. Changing the description hides the proposal, because it no longer matches.
+Shown among the starting points of a new project only in local development and to beta testers on the test service. Describe the song and choose **Propose**. The proposal shows the title, tempo, key, length, first chords and sections. The play button beside the title plays the song from the start, and a section plays it from there. It plays with the synth engines and the drum machine of the song. The section that sounds is green. This is the same song that **Create project** opens in the studio. **Another version** asks again and stops the sound when the new proposal arrives. Changing the description hides the proposal, because it no longer matches.
 
 ## Assistant
 

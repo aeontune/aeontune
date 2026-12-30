@@ -131,6 +131,8 @@ export function Studio({
   // A proposal belongs to its prompt.
   const songProposal =
     songAnswer?.request.prompt === songPrompt.trim() ? songAnswer.proposal : undefined;
+  // The song that plays in the proposal is the one that opens in the studio.
+  const proposedSong = useMemo(() => songProposal && newProject(songProposal.plan), [songProposal]);
   const [latestProposals, setProposals] = useState<readonly Proposal[]>([]);
   const [chosenVariation, setChosenVariation] = useState(0);
   const [showProposal, setShowProposal] = useState(false);
@@ -363,9 +365,9 @@ export function Studio({
     setStatus('');
   }
 
-  function createSong(proposal: SongProposal) {
+  function createSong(next: Project) {
     if (!confirmDiscard()) return;
-    showProject(newProject(proposal.plan), null);
+    showProject(next, null);
     setFileStatus('');
     setSongAnswer(undefined);
   }
@@ -590,7 +592,7 @@ export function Studio({
                   onSubmit={(event) => {
                     event.preventDefault();
                     if (creation === 'describe') {
-                      if (songProposal) createSong(songProposal);
+                      if (proposedSong) createSong(proposedSong);
                       else void askSong(0);
                     } else if (creation === 'acid') generateAcid();
                     else generate(creation === 'blank');
@@ -669,7 +671,9 @@ export function Studio({
                         Test generator. It understands genres, keys, tempo and words such as short,
                         long and calm, and is not AI.
                       </p>
-                      {songProposal && <SongOutline proposal={songProposal} />}
+                      {songProposal && proposedSong && (
+                        <SongOutline project={proposedSong} summary={songProposal.summary} />
+                      )}
                     </>
                   ) : creation === 'blank' ? (
                     <div className="fields blank-project-fields">
