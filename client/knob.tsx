@@ -22,6 +22,27 @@ export function turnKnob(
 /** How automation relates to a knob */
 export type KnobAutomation = 'automated' | 'bypassed' | 'armed';
 
+/** The value of the lane that a control follows. It is read on every frame while it moves. */
+export function useFollowed(follow: (() => number | undefined) | undefined, moving?: boolean) {
+  const [live, setLive] = useState<number>();
+  const latest = useRef(follow);
+  useEffect(() => {
+    latest.current = follow;
+  });
+  useEffect(() => {
+    if (!moving) return;
+    let frame = 0;
+    const read = () => {
+      const next = latest.current?.();
+      setLive(next === undefined ? undefined : Math.round(next * 100) / 100);
+      frame = requestAnimationFrame(read);
+    };
+    read();
+    return () => cancelAnimationFrame(frame);
+  }, [moving]);
+  return (moving ? live : undefined) ?? follow?.();
+}
+
 /**
  * A rotary control. Drag up or right to turn it, or use the keyboard on the slider inside it.
  * A double tap restores the initial value. It previews while it turns and commits once.
@@ -66,10 +87,9 @@ export function Knob({
   const [turned, setTurned] = useState<number>();
   const [recent, setRecent] = useState(false);
   const hide = useRef<number>(undefined);
-  const [live, setLive] = useState<number>();
-  const latest = useRef({ follow, commit });
+  const latest = useRef(commit);
   useEffect(() => {
-    latest.current = { follow, commit };
+    latest.current = commit;
   });
   useEffect(
     () => () => {
@@ -78,18 +98,8 @@ export function Knob({
     },
     [],
   );
-  useEffect(() => {
-    if (!moving) return;
-    let frame = 0;
-    const read = () => {
-      const next = latest.current.follow?.();
-      setLive(next === undefined ? undefined : Math.round(next * 100) / 100);
-      frame = requestAnimationFrame(read);
-    };
-    read();
-    return () => cancelAnimationFrame(frame);
-  }, [moving]);
-  const shown = turned ?? (moving ? live : undefined) ?? follow?.() ?? value;
+  const followed = useFollowed(follow, moving);
+  const shown = turned ?? followed ?? value;
 
   function showBriefly() {
     if (!brief) return;
@@ -105,7 +115,7 @@ export function Knob({
   function finish(next: number) {
     showBriefly();
     setTurned(undefined);
-    latest.current.commit?.(next);
+    latest.current?.(next);
   }
   function finishKeys() {
     if (!keys.current) return;

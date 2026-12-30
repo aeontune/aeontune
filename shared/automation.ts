@@ -1,5 +1,10 @@
 import type { AutomationPoint } from './project.js';
 
+/** A pan lane goes from 0 to 1 with the center at 0.5. The pan of a track goes from -1 to 1. */
+export const laneOfPan = (pan: number) => (pan + 1) / 2;
+/** Rounded, so that a pan that went through a lane comes back as it was */
+export const panOfLane = (value: number) => Math.round((value * 2 - 1) * 1e6) / 1e6;
+
 /** Index of the first point after a position. Points are sorted by tick. */
 export function nextAutomationPoint(points: readonly AutomationPoint[], tick: number) {
   let first = 0;

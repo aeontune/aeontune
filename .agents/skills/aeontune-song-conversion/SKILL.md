@@ -146,8 +146,8 @@ Work around these, and tell the owner when a song needs one:
 
 - **One tempo and 4/4.** No tempo changes and no other meters.
 - **No stretching.** A recording does not follow a change of tempo.
-- **Clips of recordings have one gain and straight fades**: `gainDb`, `fadeInTicks` and `fadeOutTicks`. A level that moves inside a clip needs several clips.
-- **No automation of volume, pan or effects.** Only the filter and the velocity of notes move, and the panel of the TB-303.
+- **Clips of recordings have one gain and straight fades**: `gainDb`, `fadeInTicks` and `fadeOutTicks`. A level that moves inside a clip needs the `volume` lane of the track.
+- **No automation of channel effects.** The `volume` and `pan` lanes of a track move, and so do the filter, the velocity of notes and the panel of the TB-303. A volume or pan lane replaces the fader or the pan from its first point on, in straight lines of gain from 0 to 1 and of pan from 0 (left) to 1 (right), so set the level of the whole track in the points.
 - **Channel effects are Delay, Overdrive, Reverb and Compressor**, and the compressor can listen to another track as its sidechain. There is no equalizer on a channel.
 - **No pitch bend**, only a slide between connected mono notes.
 - **Lyrics are timed by the line**, not by the word, and two lines cannot be sung at once.

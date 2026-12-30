@@ -150,6 +150,30 @@ describe('WAV export plans', () => {
     ]);
   });
 
+  it('saves a track whose fader is down and whose volume lane opens it, with its lanes', () => {
+    const automation = {
+      volume: [
+        { tick: 0, value: 0 },
+        { tick: 960, value: 1 },
+      ],
+      pan: [{ tick: 0, value: 0.1 }],
+    };
+    const opened = { ...worn, gain: 0, automation };
+    const closed = { ...channel, automation: { volume: [{ tick: 0, value: 0 }] } };
+    const tracks = [track('opened'), track('closed')];
+    const channels = [opened, closed];
+    expect(mixPlan(song(tracks), channels).channels).toEqual([opened]);
+    for (const mode of ['mixed', 'dry'] as const) {
+      const [stem, ...others] = stemPlans(song(tracks), channels, mode);
+      expect(others).toEqual([]);
+      expect(stem.channels[0].automation).toEqual(automation);
+    }
+    expect(stemPlans(song(tracks), channels, 'raw')[0].channels[0]).toMatchObject({
+      gain: 1,
+      automation: {},
+    });
+  });
+
   it('keeps the hi-hats of the other drum machines, which cut the hats of the heard one', () => {
     const tracks = [
       track('bass'),

@@ -14,7 +14,7 @@ The stereo mix is the song as it plays, behind the master fader and the limiter 
 
 A multitrack save has a stereo file for each track that sounds in the mix, named with its place and the name of the track, such as `03 TB-303.wav`. All files have the same length and start at the first tick of the song, so they line up in a DAW. The master fader and the limiter are not in them. Each track is saved in one of three ways:
 
-- **As in the mix**: behind the channel filter, the insert effects, the fader and the pan.
+- **As in the mix**: behind the channel filter, the insert effects, the fader and the pan, with their automation.
 - **Without effects**: without the insert effects. The filter, the automation, the fader and the pan stay.
 - **Raw**: the instrument alone. No automation lane plays, and the track has no filter, no effects, no fader and no pan. Effects that are part of an instrument, such as the echo of Otava, stay.
 
@@ -24,7 +24,7 @@ Files with floats keep samples that are louder than full scale, which a track ca
 
 ## Which tracks
 
-A track is saved when it sounds in the mix: it is not muted, it is in the solo if any track is soloed, its fader is above zero and it has notes or audio clips. The dialog counts these tracks. Tracks that play external gear through the MIDI instrument make no sound in the browser and are always left out, and an offline render sends them no notes.
+A track is saved when it sounds in the mix: it is not muted, it is in the solo if any track is soloed, its fader or its volume lane is above zero somewhere and it has notes or audio clips. The dialog counts these tracks. Tracks that play external gear through the MIDI instrument make no sound in the browser and are always left out, and an offline render sends them no notes.
 
 The save uses the project as it is, without what a held knob or a bypassed lane changes for the session.
 

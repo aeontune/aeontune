@@ -236,6 +236,14 @@ export class ChannelEffects {
     this.head = head;
   }
 
+  /**
+   * What follows the pan of the channel where its reverb makes a mono sound stereo. A pan lane
+   * moves it together with the panner. Another list of inserts can have another one.
+   */
+  get panTrim(): AudioParam | undefined {
+    return this.trim?.amount.gain;
+  }
+
   /** The inserts follow the pan of the channel, which comes after them. */
   pan(value: number) {
     if (value === this.panned) return;

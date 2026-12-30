@@ -59,14 +59,26 @@ export const AUTOMATION_PARAMETERS = [
   'envMod',
   'decay',
   'accent',
+  'volume',
+  'pan',
 ] as const;
 export type AutomationParameter = (typeof AUTOMATION_PARAMETERS)[number];
+/** Lanes that move the fader and the pan of a channel */
+export type MixParameter = 'volume' | 'pan';
 /** Lanes that move a control of the sound. The velocity lane scales the notes instead. */
-export type ControlParameter = Exclude<AutomationParameter, 'velocity'>;
-/** Lanes of every track: the filter and the velocity of the notes */
-const TRACK_PARAMETERS: readonly AutomationParameter[] = ['cutoff', 'resonance', 'velocity'];
+export type ControlParameter = Exclude<AutomationParameter, 'velocity' | MixParameter>;
+/** Lanes of every track: the fader, the pan, the filter and the velocity of the notes */
+const TRACK_PARAMETERS: readonly AutomationParameter[] = [
+  'volume',
+  'pan',
+  'cutoff',
+  'resonance',
+  'velocity',
+];
 /** Lanes of the TB-303, which also has Env mod, Decay and Accent knobs */
 const TB303_PARAMETERS: readonly AutomationParameter[] = [
+  'volume',
+  'pan',
   'cutoff',
   'resonance',
   'envMod',
@@ -81,6 +93,7 @@ export function automationParameters(track: { presetId: string | null }) {
 }
 export interface AutomationPoint {
   readonly tick: number;
+  /** From 0 to 1. A volume is the gain of the fader, and a pan goes from left at 0 to right at 1. */
   readonly value: number;
 }
 export type TrackAutomation = Partial<Record<AutomationParameter, readonly AutomationPoint[]>>;
