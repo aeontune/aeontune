@@ -6,7 +6,7 @@ This is a prototype, not the finished workstation. The current generator compile
 
 Open **Projects** to create a blank project, generate an arrangement locally or import an AeonTune file. **Studio** edits the open project and **Save project** keeps a snapshot in this browser. **Home** shows recently saved projects. Browser storage is scoped to the signed-in account and website origin. Local development uses a separate offline library. Clearing browser data removes saved projects. Export .aeon for backup or transfer and MIDI for a DAW. The sound of [audio tracks](PROJECT_MODEL.md#audio-tracks) is kept apart in the browser database `aeontune-audio` under random IDs, is not scoped to an account, and is in neither the saved project nor the .aeon file.
 
-The .aeon extension uses the versioned AeonTune JSON document. Existing .json files still import. Import preserves project IDs, revisions and locks, leaves the current project intact on failure and opens a draft for review. The file limit is 64 MB. A conflicting saved snapshot can be replaced after confirmation.
+The .aeon extension uses the versioned AeonTune JSON document. Existing .json files still import. Import preserves project IDs, revisions and locks, leaves the current project intact on failure and opens a draft for review. The file limit is 64 MB. A conflicting saved snapshot can be replaced after confirmation. The repository has three [example songs](../examples/songs/README.md) as .aeon files that use the synth engines, the drum machines and the TB-303. They are built from sources in `tools/` with `npm run examples:songs`.
 
 ## Run locally
 
