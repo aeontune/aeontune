@@ -3,6 +3,7 @@
 import { chipKit } from './chip.js';
 import { cr78 } from './cr78.js';
 import type { Render } from './dsp.js';
+import { gm } from './gm.js';
 import { hex } from './hex.js';
 import { sidKit } from './sid.js';
 import { tr606 } from './tr606.js';
@@ -14,6 +15,7 @@ export const SYNTH_KITS: Readonly<Record<string, Readonly<Record<string, Render>
   Chip: chipKit,
   SID: sidKit,
   Hex: hex,
+  GM: gm,
 };
 
 export const isSynthKit = (kit: string) => Object.hasOwn(SYNTH_KITS, kit);
