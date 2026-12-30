@@ -1,10 +1,17 @@
 # Changelog
 
-## 0.1.84 – 2026-12-30
+## 0.1.85 – 2026-12-30
 
 ### Added
 
 - **Remove unused sounds** in Projects frees the browser storage of recordings and imported sounds that no saved project uses, in any account of the browser, and that the open project and its Undo do not need. It shows how many sounds go and their size, and asks first. While AeonTune is open in another tab it removes nothing. Recordings from before version 0.1.83, which no project can open any more, go with it.
+
+## 0.1.84 – 2026-12-30
+
+### Added
+
+- `npm run analyze:stems` reads the structure of a song from a folder of multitrack stems: tempo and drift, bar lines, an estimate of the key, and which stem plays in which bar. It needs `ffmpeg` and runs on the computer only.
+- A skill for coding agents that describes how a finished song becomes an AeonTune project, with the steps that still need tools and what the studio cannot do yet.
 
 ## 0.1.83 – 2026-12-30
 
