@@ -118,7 +118,8 @@ describe('Ukko programs', () => {
       expect(peak(left, hold + 13), id).toBe(0);
       expect(values.spaceSize ?? 0.4, id).toBeLessThanOrEqual(0.8);
     }
-  });
+    // Every program renders its whole tail, which takes a slow runner longer than the default.
+  }, 30_000);
 
   it('makes the first program a quarter-note wobble bass at -12 dBFS', () => {
     const [first] = UKKO_PROGRAMS;
