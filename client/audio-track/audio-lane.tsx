@@ -4,8 +4,10 @@ import { audioFrames, movedAudioClip, trimAudioClip } from '../../shared/audio-c
 import type { AudioClipPlacement } from '../../shared/project-edits.js';
 import type { AudioAsset, AudioClip, Project, ProjectTrack } from '../../shared/project.js';
 import { barPosition, editorId } from '../editor-controls.js';
+import { dbToGain, withFittingFades } from '../../shared/clip-level.js';
 import { trackColor } from '../track-controls.js';
 import type { EditProject } from '../editor-controls.js';
+import { ClipFades } from './clip-fades.js';
 import { AUDIO_FILE_ACCEPT } from './import.js';
 import type { AudioTracks } from './use-audio-tracks.js';
 
@@ -34,6 +36,7 @@ export function Waveform({
   fromFrame,
   toFrame,
   width,
+  gain = 1,
 }: {
   audio: AudioTracks;
   asset: AudioAsset;
@@ -41,6 +44,8 @@ export function Waveform({
   toFrame: number;
   /** The width of the clip on the page in pixels */
   width: number;
+  /** The gain of the clip, which the drawing shows */
+  gain?: number;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const state = audio.state(asset.id);
@@ -58,11 +63,11 @@ export function Waveform({
     const middle = height / 2;
     peaks.forEach((peak, column) => {
       // A silent stretch still shows a line, so that the clip does not look empty.
-      const reach = Math.max(0.5, Math.min(1, peak) * middle);
+      const reach = Math.max(0.5, Math.min(1, peak * gain) * middle);
       context.fillRect(column, middle - reach, 1, reach * 2);
     });
     // The state is here because the fine outline arrives with the decoded recording.
-  }, [audio, asset, fromFrame, toFrame, columns, state]);
+  }, [audio, asset, fromFrame, toFrame, columns, gain, state]);
   return <canvas ref={canvas} className="audio-wave" aria-hidden="true" />;
 }
 
@@ -82,7 +87,8 @@ export function clipSeconds(project: Project, asset: AudioAsset, clip: AudioClip
  * The lane of an audio track on the timeline: its clips with their waveforms. An empty bar
  * imports a file there, a file dropped on the lane lands on the bar under it, and a clip moves by
  * its grip, also to another audio track, and is cut at either end by its edges. Clips snap to
- * beats.
+ * beats. The handles at the upper corners of a clip set its fades. Several files at once get an
+ * audio track each.
  */
 export function AudioLane({
   project,
@@ -203,23 +209,24 @@ export function AudioLane({
       onDragLeave={() => setDropping(false)}
       onDrop={(event) => {
         setDropping(false);
-        const [file] = event.dataTransfer.files;
-        if (track.locked || !file) return;
+        const files = [...event.dataTransfer.files];
+        if (track.locked || !files.length) return;
         event.preventDefault();
         const tick = Math.max(0, tickAt(event.currentTarget, event.clientX, bar));
         open();
-        void audio.importFile(track, file, Math.floor(tick / bar) * bar);
+        void audio.importFiles(track, files, Math.floor(tick / bar) * bar);
       }}
     >
       <input
         ref={picker}
         type="file"
         hidden
+        multiple
         accept={AUDIO_FILE_ACCEPT}
         onChange={(event) => {
-          const [file] = event.currentTarget.files ?? [];
+          const files = [...(event.currentTarget.files ?? [])];
           event.currentTarget.value = '';
-          if (file) void audio.importFile(track, file, pickTick.current);
+          void audio.importFiles(track, files, pickTick.current);
         }}
       />
       <div className="timeline-slots">
@@ -234,7 +241,7 @@ export function AudioLane({
               key={tick}
               style={{ left: column * barWidth }}
               aria-label={`Import audio on ${track.name} at bar ${column + 1}`}
-              title="Import an MP3 or a WAV file here"
+              title="Import MP3 or WAV files here. Several files get an audio track each."
               onClick={() => {
                 pickTick.current = tick;
                 open();
@@ -303,6 +310,7 @@ export function AudioLane({
                     fromFrame={shown.offsetFrames}
                     toFrame={shown.offsetFrames + audioFrames(project, asset, shown.durationTicks)}
                     width={width}
+                    gain={dbToGain(clip.gainDb ?? 0)}
                   />
                   <small>
                     {asset.name}
@@ -364,6 +372,14 @@ export function AudioLane({
                 >
                   ⠿
                 </button>
+                <ClipFades
+                  project={project}
+                  clip={withFittingFades(shown)}
+                  asset={asset}
+                  width={width}
+                  locked={track.locked}
+                  commit={(level) => edit({ type: 'set-audio-clip-level', clipId: clip.id, level })}
+                />
                 {trimHandle(clip, asset, 'start')}
                 {trimHandle(clip, asset, 'end')}
               </div>
@@ -381,11 +397,11 @@ export function duplicateAudioClip(project: Project, clip: AudioClip) {
   if (startTick >= project.durationTicks) return undefined;
   return {
     type: 'add-audio-clip' as const,
-    clip: {
+    clip: withFittingFades({
       ...clip,
       id: editorId('audio-clip'),
       startTick,
       durationTicks: Math.min(clip.durationTicks, project.durationTicks - startTick),
-    },
+    }),
   };
 }

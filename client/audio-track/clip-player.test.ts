@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { CompiledArrangement } from '../../shared/project.js';
-import { AudioClipPlayer, clipSignature, clipStarts, playedClips } from './clip-player.js';
+import {
+  AudioClipPlayer,
+  clipLevels,
+  clipSignature,
+  clipStarts,
+  levelBetween,
+  playedClips,
+} from './clip-player.js';
 import type { ClipTiming, PlayedClip } from './clip-player.js';
 
 /** 120 BPM at 480 PPQ: 960 ticks a second */
@@ -94,6 +101,180 @@ describe('when the clips of an audio track start', () => {
     const [start] = clipStarts([clip()], range, now, now + 0.12);
     // The clip started at bar 2 with half a second left out: bar 3.5 is 3 seconds into it.
     expect(near(start)).toEqual({ when: 50, offset: 3.5, duration: 1 });
+  });
+});
+
+describe('the level of a clip that plays', () => {
+  const faded = clip({ gain: 0.5, fadeIn: BAR / 2, fadeOut: BAR, fadeEnd: 2 * BAR });
+  const levels = (start: ReturnType<typeof clipStarts>[number]) =>
+    clipLevels(start, start.duration, secondsPerTick);
+  /** What the clip should have at a time of the song, by its own fades alone */
+  const ideal = (seconds: number) =>
+    0.5 * Math.max(0, Math.min(1, (seconds - 2) / 1, (6 - seconds) / 2));
+
+  it('is the short fade at both ends for a clip without gain and fades, as before', () => {
+    const [start] = clipStarts([clip()], song(0, 8 * BAR, false), 11.95, 12.07);
+    expect(levels(start)).toEqual([
+      { time: 0, level: 0 },
+      { time: 0.004, level: 1 },
+      { time: 4 - 0.004, level: 1 },
+      { time: 4, level: 0 },
+    ]);
+  });
+
+  it('follows the fades to their corners', () => {
+    const [start] = clipStarts([faded], song(0, 8 * BAR, false), 11.95, 12.07);
+    const points = levels(start);
+    expect(points.map(({ time }) => Number(time.toFixed(6)))).toEqual([0, 0.004, 1, 2, 3.996, 4]);
+    for (const time of [0.1, 0.5, 1, 1.5, 2, 3, 3.9])
+      expect(levelBetween(points, time)).toBeCloseTo(ideal(2 + time), 9);
+  });
+
+  it('has the same level at a place of the song after a seek and in every pass of a loop', () => {
+    const from = (seconds: number) => song(0, 8 * BAR, false, 10 - seconds);
+    for (const seconds of [2.3, 3.5, 5.2]) {
+      const [start] = clipStarts([faded], from(seconds), 10, 10.12);
+      const points = levels(start);
+      // It starts from silence and is in place after four milliseconds.
+      expect(points[0].level).toBe(0);
+      for (let at = seconds + 0.004; at < 5.99; at += 0.0371)
+        expect(levelBetween(points, at - seconds)).toBeCloseTo(ideal(at), 6);
+    }
+    // The loop begins inside the fade-in and ends inside the fade-out.
+    const loop = song(1.25 * BAR, 2.75 * BAR, true);
+    const passes = [
+      clipStarts([faded], loop, 9.95, 10.07)[0],
+      clipStarts([faded], loop, 12.95, 13.07).at(-1)!,
+    ];
+    expect(passes.map(({ cycle }) => cycle)).toEqual([0, 1]);
+    for (const pass of passes) {
+      const points = levels(pass);
+      for (const time of [0.004, 0.3, 0.5, 1, 1.5, 2, 2.9])
+        expect(levelBetween(points, time)).toBeCloseTo(ideal(2.5 + time), 6);
+      expect(points.at(-1)).toEqual({ time: pass.duration, level: 0 });
+    }
+  });
+
+  /** An AudioParam that knows its value, as the Web Audio specification computes it */
+  class Param {
+    /** What it is before its first event */
+    value = 1;
+    events: { type: 'set' | 'ramp' | 'target'; value: number; time: number }[] = [];
+    setValueAtTime(value: number, time: number) {
+      this.events.push({ type: 'set', value, time });
+    }
+    linearRampToValueAtTime(value: number, time: number) {
+      this.events.push({ type: 'ramp', value, time });
+    }
+    setTargetAtTime(value: number, time: number) {
+      this.events.push({ type: 'target', value, time });
+    }
+    cancelScheduledValues(from: number) {
+      this.events = this.events.filter(({ time }) => time < from);
+    }
+    at(time: number) {
+      let { value } = this;
+      let since = 0;
+      for (const [index, event] of this.events.entries()) {
+        if (event.time > time) {
+          if (event.type === 'ramp')
+            value += ((event.value - value) * (time - since)) / (event.time - since);
+          break;
+        }
+        if (event.type === 'target') {
+          const until = Math.min(time, this.events[index + 1]?.time ?? time);
+          value = event.value + (value - event.value) * Math.exp((event.time - until) / 0.003);
+        } else value = event.value;
+        since = event.time;
+      }
+      return value;
+    }
+    /** The largest change within a tenth of a millisecond. What was before is already played. */
+    jump(from: number, to: number) {
+      let largest = 0;
+      for (let time = from; time < to; time += 0.0001)
+        largest = Math.max(largest, Math.abs(this.at(time + 0.0001) - this.at(time)));
+      return largest;
+    }
+  }
+  const arrangement = (patch: Partial<PlayedClip> = {}) => {
+    const { id, audioId, tick, duration, offset, gain, fadeIn, fadeOut, fadeEnd } = {
+      ...faded,
+      ...patch,
+    };
+    const audio = { id, audioId, tick, duration, offset, gain, fadeIn, fadeOut, fadeEnd };
+    return {
+      title: 'Song',
+      bpm: 120,
+      ppq: 480,
+      duration: 8 * BAR,
+      sections: [],
+      tracks: [{ id: 'voice', name: 'Voice', channel: 3, notes: [], audio: [audio] }],
+    } as CompiledArrangement;
+  };
+  function playing(at: number) {
+    const params: Param[] = [];
+    const stops: number[] = [];
+    const context = {
+      currentTime: at,
+      createGain: () => {
+        const gain = new Param();
+        params.push(gain);
+        return { gain, connect: () => undefined, disconnect: () => undefined };
+      },
+      createBufferSource: () => ({
+        connect: <T>(node: T) => node,
+        start: () => undefined,
+        stop: (when = 0) => stops.push(when),
+      }),
+    };
+    const player = new AudioClipPlayer(
+      context as unknown as BaseAudioContext,
+      () => ({}) as AudioNode,
+    );
+    const buffers = new Map([['take', { duration: 60 } as AudioBuffer]]);
+    player.update(arrangement(), buffers);
+    player.pump(song(0, 8 * BAR, false), at, at + 0.12);
+    return { params, stops, context, player, buffers };
+  }
+
+  it('does not jump when a clip is stopped in the middle of a fade', () => {
+    for (const at of [12.5, 15.2]) {
+      const { params, player, context } = playing(11.95);
+      expect(params[0].at(at)).toBeCloseTo(ideal(at - 10), 6);
+      context.currentTime = at;
+      player.reset(at);
+      expect(params[0].at(at)).toBeCloseTo(ideal(at - 10), 6);
+      expect(params[0].jump(at, at + 0.02)).toBeLessThan(0.02);
+      expect(params[0].at(at + 0.02)).toBeLessThan(0.001);
+    }
+  });
+
+  it('takes a new gain and new fades while it plays, without starting again', () => {
+    const { params, stops, context, player, buffers } = playing(11.95);
+    // Silent before the start, so that no sample slips through at full level.
+    expect(params[0].at(11.99)).toBe(0);
+    context.currentTime = 12.5;
+    const next = { gain: 1, fadeIn: BAR, fadeOut: undefined, fadeEnd: undefined };
+    player.update(arrangement(next), buffers);
+    player.pump(song(0, 8 * BAR, false), 12.5, 12.62);
+    expect(params).toHaveLength(1);
+    expect(stops).toEqual([]);
+    expect(params[0].jump(12.5, 12.7)).toBeLessThan(0.01);
+    expect(params[0].at(13)).toBeCloseTo(0.5, 6);
+    expect(params[0].at(15)).toBe(1);
+    // A second change right after the first goes on from the level that sounds.
+    context.currentTime = 12.505;
+    player.update(arrangement({ gain: 2 }), buffers);
+    expect(params[0].jump(12.505, 12.7)).toBeLessThan(0.02);
+    expect(params[0].at(13.5)).toBeCloseTo(2, 6);
+
+    // A clip that has not begun takes them from its start.
+    const waiting = playing(11.95);
+    waiting.player.update(arrangement(next), waiting.buffers);
+    expect(waiting.params[0].at(12)).toBe(0);
+    expect(waiting.params[0].at(13)).toBeCloseTo(0.5, 6);
+    expect(waiting.params[0].at(15)).toBe(1);
   });
 });
 

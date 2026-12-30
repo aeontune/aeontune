@@ -114,6 +114,22 @@ describe('WAV export plans', () => {
     expect(cut[1].song.tracks[1].notes).toEqual([note(42)]);
   });
 
+  it('keeps the gain and fades of audio clips, also of a clip that only a sidechain hears', () => {
+    const level = { gain: 0.5, fadeIn: 120, fadeOut: 240, fadeEnd: 960 };
+    const clip = { id: 'c', audioId: 'take', tick: 0, duration: 480, offset: 0, ...level };
+    const stem = (id: string) => ({ ...track(id, []), audio: [{ ...clip, id: `${id}-clip` }] });
+    const tracks = [stem('kick'), stem('pad')];
+    const duck = { ...newEffect('compressor', 'duck'), sidechainTrackId: 'kick' } as ChannelEffect;
+    const pad = { ...channel, effects: [newEffect('reverb', 'hall'), duck] };
+    const channels = [{ ...channel, muted: true }, pad];
+    const [saved] = stemPlans(song(tracks), channels, 'mixed');
+    for (const plan of [mixPlan(song(tracks), channels), saved]) {
+      expect(plan.song.tracks).toEqual(tracks);
+      expect(plan.channels.map(({ muted }) => muted)).toEqual([true, false]);
+      expect(plan.channels[1].effects).toEqual(pad.effects);
+    }
+  });
+
   it('renders each heard track alone in one of three ways', () => {
     const tracks = [track('lead'), track('muted'), track('bass')];
     const channels = [worn, { ...channel, muted: true }, channel];

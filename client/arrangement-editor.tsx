@@ -179,7 +179,7 @@ function Timeline({
   const panning = useDragScroll(
     (target) =>
       !target.closest(
-        '.lane-label, .timeline-marker, .play-marker-grip, .section-marker, .section-resize, .clip-resize, .clip-touch-move, .curve-point, .lyric-block',
+        '.lane-label, .timeline-marker, .play-marker-grip, .section-marker, .section-resize, .clip-resize, .clip-touch-move, .clip-fade, .curve-point, .lyric-block',
       ),
     'x',
   );

@@ -2,14 +2,19 @@ import { createHash } from 'node:crypto';
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
 import { clipLines } from './audio-lane.js';
+import { fadeAfterKey } from './clip-fades.js';
+import { gainRead, gainText, gainTurn } from './clip-level-controls.js';
 import { MAX_SOUND_BYTES } from '../../shared/project.js';
 import {
   audioAsset,
   audioFileProblem,
-  MAX_AUDIO_FILE_BYTES,
+  MAX_DECODED_BYTES,
   recordingName,
+  roomProblem,
   soundFile,
+  wavSeconds,
 } from './import.js';
+import { importReport, inNameOrder, keepStored, readFiles } from './import-files.js';
 import { blockPeaks, peakColumns } from './peaks.js';
 import { inputConstraints, inputDevices, inputProblem, roundTripLatency } from './recorder.js';
 import { createAudioStore } from './store.js';
@@ -25,7 +30,7 @@ function sine(frames: number, level = 0.5, cycle = 48) {
 }
 
 describe('files of audio tracks', () => {
-  it('takes MP3 and WAV files up to the size limit', () => {
+  it('takes MP3 and WAV files up to the size of a sound', () => {
     const file = (name: string, type: string, size = 1000) => ({ name, type, size });
     expect(audioFileProblem(file('take.wav', 'audio/wav'))).toBeUndefined();
     expect(audioFileProblem(file('take.mp3', 'audio/mpeg'))).toBeUndefined();
@@ -35,9 +40,39 @@ describe('files of audio tracks', () => {
     expect(audioFileProblem(file('song.mid', 'audio/midi'))).toBe('Choose an MP3 or a WAV file.');
     expect(audioFileProblem(file('notes.txt', 'text/plain'))).toBe('Choose an MP3 or a WAV file.');
     expect(audioFileProblem(file('take.wav', 'audio/wav', 0))).toBe('This file is empty.');
-    expect(audioFileProblem(file('take.wav', 'audio/wav', MAX_AUDIO_FILE_BYTES + 1))).toContain(
-      '64 MB',
+    // Five minutes of a stereo stem at 48 kHz and 24 bits are 86 MB.
+    expect(audioFileProblem(file('stem.wav', 'audio/wav', 300 * 48_000 * 6))).toBeUndefined();
+    expect(audioFileProblem(file('take.wav', 'audio/wav', MAX_SOUND_BYTES.wav + 1))).toBe(
+      'WAV files can be up to 256 MB.',
     );
+    expect(audioFileProblem(file('take.mp3', '', MAX_SOUND_BYTES.mp3 + 1))).toBe(
+      'MP3 files can be up to 64 MB.',
+    );
+  });
+
+  it('knows the length of a WAV file before it is decoded', () => {
+    const bytes = encodeWav([sine(24_000), sine(24_000)], 48_000);
+    expect(wavSeconds(bytes)).toBeCloseTo(0.5);
+    expect(wavSeconds(encodeWav([sine(4800)], 48_000, 'float32'))).toBeCloseTo(0.1);
+    // A header that promises more than the file has, as a stream writes it
+    new DataView(bytes).setUint32(40, 0xffffffff, true);
+    expect(wavSeconds(bytes)).toBeCloseTo(0.5);
+    expect(wavSeconds(bytes.slice(0, 20))).toBeUndefined();
+    expect(wavSeconds(new ArrayBuffer(0))).toBeUndefined();
+    expect(wavSeconds(new Uint8Array(100).buffer)).toBeUndefined();
+  });
+
+  it('stops before the sounds of a project fill the memory or an .aeon file', () => {
+    /** A stereo stem of five minutes at 48 kHz and 24 bits */
+    const stem = { file: { bytes: 300 * 48_000 * 6 }, decoded: 300 * 48_000 * 8 };
+    const stems = (count: number, change = {}) =>
+      new Array(count).fill({ ...stem, ...change }) as (typeof stem)[];
+    expect(roomProblem(stems(12))).toBeUndefined();
+    expect(roomProblem(stems(13))).toContain('1 GB');
+    const small = { file: { bytes: 7_000_000 } };
+    expect(roomProblem(stems(27, small))).toBeUndefined();
+    expect(roomProblem(stems(28, small))).toContain('3 GB of memory');
+    expect(28 * stem.decoded).toBeGreaterThan(MAX_DECODED_BYTES);
   });
 
   it('names a recording after its file', () => {
@@ -122,6 +157,109 @@ describe('files of audio tracks', () => {
       expect(takeSeconds(rate)).toBeLessThan(600);
       expect(takeSeconds(rate) * rate * 6 + 44).toBeLessThan(MAX_SOUND_BYTES.wav);
     }
+  });
+});
+
+describe('an import of several files', () => {
+  const named = (...names: string[]) => names.map((name) => ({ name }));
+
+  it('reads one file at a time and goes on after one that fails', async () => {
+    let open = 0;
+    const steps: string[] = [];
+    const result = await readFiles(
+      named('a.wav', 'b.txt', 'c.wav'),
+      async ({ name }) => {
+        expect(++open).toBe(1);
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        open--;
+        if (name === 'b.txt') throw new Error('Choose an MP3 or a WAV file.');
+        return name;
+      },
+      (file, name) => steps.push(`${file} ${name}`),
+    );
+    expect(result).toEqual({
+      recordings: ['a.wav', 'c.wav'],
+      failed: [{ name: 'b.txt', reason: 'Choose an MP3 or a WAV file.' }],
+    });
+    expect(steps).toEqual(['1 a.wav', '2 b.txt', '3 c.wav']);
+  });
+
+  it('leaves the rest when the project is closed', async () => {
+    let left = 1;
+    const read: string[] = [];
+    await readFiles(
+      named('a', 'b', 'c'),
+      async ({ name }) => read.push(name),
+      undefined,
+      () => left-- > 0,
+    );
+    expect(read).toEqual(['a']);
+  });
+
+  it('stores a sound again that was removed as unused while the import ran', async () => {
+    const store = createAudioStore(new IDBFactory());
+    const files = [sine(100), sine(200)].map((samples) => new Blob([encodeWav([samples], 48_000)]));
+    const sounds = new Map<string, Blob>();
+    for (const file of files) {
+      const bytes = await file.arrayBuffer();
+      const { sha256 } = await soundFile(bytes);
+      await store.put({ sha256, bytes });
+      sounds.set(sha256, file);
+    }
+    const [removed, left] = [...sounds.keys()];
+    const { savedAt } = (await store.get(left))!;
+    await store.remove(removed);
+    await keepStored(store, sounds);
+    expect((await store.get(removed))!.bytes.byteLength).toBe(files[0].size);
+    expect((await store.get(left))!.savedAt).toBe(savedAt);
+  });
+
+  it('takes the files in the order of their names', () => {
+    const files = named('10 Pad.wav', '2 bass.wav', '1 Drums.wav', '2 Acid.wav');
+    expect(inNameOrder(files).map(({ name }) => name)).toEqual([
+      '1 Drums.wav',
+      '2 Acid.wav',
+      '2 bass.wav',
+      '10 Pad.wav',
+    ]);
+    expect(files[0].name).toBe('10 Pad.wav');
+  });
+
+  it('names what was left out and what was cut, and says nothing when all is well', () => {
+    expect(importReport(3, [], 0)).toBe('');
+    const failed = [
+      { name: 'b.txt', reason: 'Choose an MP3 or a WAV file.' },
+      { name: 'c.wav', reason: 'This file is empty.' },
+    ];
+    expect(importReport(5, failed, 0)).toBe(
+      '3 of 5 files came in. Left out: b.txt (Choose an MP3 or a WAV file), c.wav (This file is empty).',
+    );
+    expect(importReport(2, failed, 0)).toMatch(/^None of the files came in\. Left out: b\.txt/);
+    expect(importReport(4, [], 4)).toMatch(/^4 clips are cut at the end/);
+    expect(importReport(4, [], 1)).toMatch(/^One clip is cut at the end/);
+  });
+});
+
+describe('the controls of a clip', () => {
+  it('sets the gain in steps of half a decibel, with 0 dB on a step', () => {
+    for (const db of [-48, -3.5, 0, 0.5, 12]) expect(gainRead(gainTurn(db))).toBe(db);
+    expect([gainText(0), gainText(-3.5), gainText(6)]).toEqual(['0 dB', '−3.5 dB', '+6 dB']);
+  });
+
+  it('moves the handle of a fade with the arrow keys, inside the clip', () => {
+    const key = (name: string, edge: 'in' | 'out', ticks = 240, shiftKey = false) =>
+      fadeAfterKey({ key: name, shiftKey }, edge, ticks, 1000, 480);
+    expect(key('ArrowRight', 'in')).toBe(360);
+    expect(key('ArrowLeft', 'in')).toBe(120);
+    // The handle of a fade-out goes left to make it longer.
+    expect(key('ArrowRight', 'out')).toBe(120);
+    expect(key('ArrowLeft', 'out')).toBe(360);
+    expect([key('ArrowUp', 'in'), key('ArrowUp', 'out')]).toEqual([360, 360]);
+    expect(key('ArrowDown', 'out', 60)).toBe(0);
+    expect(key('ArrowUp', 'in', 960)).toBe(1000);
+    expect(key('ArrowUp', 'in', 240, true)).toBe(250);
+    expect([key('Home', 'in'), key('End', 'in')]).toEqual([0, 1000]);
+    expect(key('Tab', 'in')).toBeUndefined();
   });
 });
 

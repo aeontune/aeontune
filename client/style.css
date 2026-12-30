@@ -4505,18 +4505,19 @@ a {
 .audio-clip .lane-clip {
   color: #000;
 }
+/* The outline has the width of the clip, so that a fade stands on the sound that it changes. */
 .audio-wave {
   position: absolute;
-  inset: 2px 17px 2px 28px;
-  width: calc(100% - 45px);
+  inset: 2px 0;
+  width: 100%;
   height: calc(100% - 4px);
   image-rendering: pixelated;
 }
 .audio-clip small {
   position: absolute;
   top: 0;
-  left: 28px;
-  max-width: calc(100% - 47px);
+  left: 43px;
+  max-width: calc(100% - 76px);
   overflow: hidden;
   padding-inline: 3px;
   background: var(--pattern-color);
@@ -4543,6 +4544,64 @@ a {
 .audio-clip .clip-touch-move {
   display: block;
   left: 10px;
+}
+.clip-fades {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.clip-fades path {
+  fill: rgb(20 20 20 / 0.42);
+}
+.clip-fades line {
+  stroke: #000;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+/* A handle is small on the clip and larger under the pointer. */
+.clip-fade {
+  position: absolute;
+  top: 1px;
+  z-index: 1;
+  width: 14px;
+  min-width: 0;
+  height: 14px;
+  min-height: 0;
+  padding: 0;
+  border: 2px solid #000;
+  border-radius: 50%;
+  background: #fff;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.clip-fade::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+.clip-fade:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.clip-level {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+.clip-level label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+}
+.clip-level input[type='text'] {
+  width: 5rem;
+}
+.audio-import-status[data-problem] {
+  font-weight: 600;
 }
 .audio-input {
   grid-column: span 2;

@@ -1,19 +1,10 @@
-import { MAX_AUDIO_PEAKS } from './project.js';
+import { AUDIO_PRESET_ID, MAX_AUDIO_PEAKS } from './project.js';
 import type { AudioAsset, AudioClip, Project } from './project.js';
-import type { AudioClipPlacement } from './project-edits.js';
+import { emptyTrack, freeChannel } from './project-edits.js';
+import type { AudioClipPlacement, AudioTrackImport } from './project-edits.js';
+import { audioTicks, secondsPerTick } from './clip-level.js';
 
-/** A recording plays at its own speed, so its length in ticks follows the tempo of the project. */
-export const secondsPerTick = (project: Pick<Project, 'tempoMap' | 'ppq'>) =>
-  60 / project.tempoMap[0].bpm / project.ppq;
-
-/** The ticks that a number of frames of a recording takes, rounded up to a whole tick */
-export function audioTicks(
-  project: Pick<Project, 'tempoMap' | 'ppq'>,
-  asset: Pick<AudioAsset, 'sampleRate'>,
-  frames: number,
-) {
-  return Math.max(1, Math.ceil(frames / asset.sampleRate / secondsPerTick(project) - 1e-9));
-}
+export { audioTicks, secondsPerTick };
 
 /** The frames of a recording that a number of ticks takes */
 export function audioFrames(
@@ -71,6 +62,46 @@ export function wholeAudioClip(
     ),
     offsetFrames: offset,
   };
+}
+
+/** Recordings of one song, such as its stems: a track for each with its name, all from one tick */
+export function audioTrackImports(
+  project: Project,
+  trackId: string,
+  assets: readonly AudioAsset[],
+  startTick: number,
+  newId: (prefix: string) => string,
+): AudioTrackImport[] {
+  // The track that the files were chosen for takes the first one while it has nothing to play.
+  const chosen = project.tracks.find(({ id }) => id === trackId);
+  const empty =
+    chosen?.kind === 'audio' && !chosen.locked && emptyTrack(project, chosen) ? chosen : undefined;
+  const tracks = [...project.tracks];
+  return assets.map((audio, index) => {
+    let track = index === 0 && empty;
+    if (!track) {
+      track = {
+        id: newId('track'),
+        name: audio.name,
+        kind: 'audio',
+        channel: freeChannel({ tracks }),
+        role: 'audio',
+        presetId: AUDIO_PRESET_ID,
+        muted: false,
+        solo: false,
+        gain: 1,
+        pan: 0,
+        locked: false,
+      };
+      tracks.push(track);
+    }
+    const place = { id: newId('audio-clip'), trackId: track.id, startTick };
+    return {
+      audio,
+      track: { ...track, name: audio.name },
+      clip: wholeAudioClip(project, audio, place),
+    };
+  });
 }
 
 /**

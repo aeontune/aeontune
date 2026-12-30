@@ -6,6 +6,8 @@ import {
   resizePattern,
 } from './pattern-workflow.js';
 import { TRACK_COLOR_COUNT, validateProject } from './project.js';
+import { withFittingFades } from './clip-level.js';
+import type { AudioClipLevel } from './clip-level.js';
 import { replaceChords, replaceRange } from './range-edits.js';
 import type { BarRange, ChordFields, RangeNoteFields } from './range-edits.js';
 import { sidechainSources, withoutSidechain } from './channel-effects.js';
@@ -56,6 +58,14 @@ export type AudioClipPlacement = Pick<
   'trackId' | 'startTick' | 'durationTicks' | 'offsetFrames'
 >;
 
+/** A recording that gets an audio track of its own, with the clip that plays it there */
+export interface AudioTrackImport {
+  readonly audio: AudioAsset;
+  readonly clip: AudioClip;
+  /** A new track, or an empty audio track of the project, which takes the name */
+  readonly track: ProjectTrack;
+}
+
 /** What a track plays: a drum machine, an instrument with notes, or recordings */
 export type TrackKind = 'drums' | 'notes' | 'audio';
 export const trackKindOf = (track: Pick<ProjectTrack, 'kind' | 'channel'>): TrackKind =>
@@ -98,6 +108,10 @@ export type ProjectChange =
   | { type: 'add-audio-clip'; clip: AudioClip; audio?: AudioAsset }
   | { type: 'update-audio-clip'; clipId: string; placement: AudioClipPlacement }
   | { type: 'delete-audio-clip'; clipId: string }
+  /** Change the gain or the fades of a clip. What is not named stays. */
+  | { type: 'set-audio-clip-level'; clipId: string; level: AudioClipLevel }
+  /** Put recordings on audio tracks of their own, as one step */
+  | { type: 'import-audio-tracks'; imports: readonly AudioTrackImport[] }
   /** Change the lyrics of the song, and add the sections that a text names in the same step */
   | { type: 'edit-lyrics'; change: LyricsChange; sections?: readonly NamedSection[] }
   | {
@@ -316,11 +330,42 @@ function trackKind(
       };
 }
 
+/** Add recordings, each with its clip, to new audio tracks or to an empty one that takes a name */
+function addAudioTracks(
+  project: Project,
+  imports: readonly AudioTrackImport[],
+): Pick<Project, 'tracks' | 'audio' | 'audioClips'> {
+  if (!imports.length) throw new Error('No recordings to import');
+  if (new Set(imports.map(({ track }) => track.id)).size !== imports.length)
+    throw new Error('Every recording needs a track of its own');
+  let { tracks } = project;
+  for (const { track, audio, clip } of imports) {
+    if (clip.trackId !== track.id || clip.audioId !== audio.id)
+      throw new Error('The new clip must play the new recording on its track');
+    const taken = project.tracks.find(({ id }) => id === track.id);
+    if (!taken) {
+      tracks = [...tracks, track];
+      continue;
+    }
+    requireEditableTrack(project, taken.id);
+    if (taken.kind !== 'audio' || !emptyTrack(project, taken))
+      throw new Error('Recordings can only be imported to an empty audio track');
+    tracks = tracks.map((item) => (item.id === taken.id ? { ...taken, name: track.name } : item));
+  }
+  return {
+    tracks,
+    audio: [...(project.audio ?? []), ...imports.map(({ audio }) => audio)],
+    audioClips: [...(project.audioClips ?? []), ...imports.map(({ clip }) => clip)],
+  };
+}
+
 function editAudioClips(
   project: Project,
   edit: Extract<
     ProjectChange,
-    { type: 'add-audio-clip' | 'update-audio-clip' | 'delete-audio-clip' }
+    {
+      type: 'add-audio-clip' | 'update-audio-clip' | 'delete-audio-clip' | 'set-audio-clip-level';
+    }
   >,
 ): Pick<Project, 'audio' | 'audioClips'> {
   const audio = project.audio ?? [];
@@ -343,12 +388,20 @@ function editAudioClips(
     // A recording that nothing plays leaves the project. The browser keeps its sound for undo.
     return { audio: playedAudio({ audio, audioClips, tracks: project.tracks }), audioClips };
   }
+  if (edit.type === 'set-audio-clip-level') {
+    const { gainDb, fadeInTicks, fadeOutTicks } = { ...clip, ...edit.level };
+    const changed = { ...clip, gainDb, fadeInTicks, fadeOutTicks };
+    return { audio, audioClips: clips.map((item) => (item.id === clip.id ? changed : item)) };
+  }
   const { trackId, startTick, durationTicks, offsetFrames } = edit.placement;
   requireEditableTrack(project, trackId);
   return {
     audio,
     audioClips: clips.map((item) =>
-      item.id === clip.id ? { ...clip, trackId, startTick, durationTicks, offsetFrames } : item,
+      item.id === clip.id
+        ? // The fades belong to the edges and go with them. A shorter clip may need shorter ones.
+          withFittingFades({ ...clip, trackId, startTick, durationTicks, offsetFrames })
+        : item,
     ),
   };
 }
@@ -892,7 +945,10 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
     case 'add-audio-clip':
     case 'update-audio-clip':
     case 'delete-audio-clip':
+    case 'set-audio-clip-level':
       return validateProject({ ...revised, ...editAudioClips(source, edit) });
+    case 'import-audio-tracks':
+      return validateProject({ ...revised, ...addAudioTracks(source, edit.imports) });
     case 'edit-lyrics':
       return validateProject({
         ...revised,
