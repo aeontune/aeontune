@@ -66,20 +66,18 @@ export interface ChordOptions {
 /** How strong each note from LOW to HIGH is in each frame, without the overtones of lower notes */
 function notesOf(samples: Float32Array): Float64Array[] {
   const rows: Float64Array[] = [];
-  const bins = Array.from({ length: HIGH - LOW + 1 }, (_, i) => {
-    const hz = (pitch: number) => 440 * 2 ** ((pitch - 69) / 12);
-    return [
-      Math.floor((hz(LOW + i - 0.45) * SIZE) / CHORD_RATE),
-      Math.ceil((hz(LOW + i + 0.45) * SIZE) / CHORD_RATE),
-    ];
-  });
   eachSpectrum(samples, samples, SIZE, HOP, (_, power) => {
-    const row = Float64Array.from(bins, ([from, to]) => {
-      let best = 0;
-      for (let k = Math.max(1, from); k <= to; k++)
-        if (power[k] > best && power[k] >= power[k - 1] && power[k] >= power[k + 1]) best = power[k];
-      return Math.sqrt(best);
-    });
+    const row = new Float64Array(HIGH - LOW + 1);
+    for (let k = 2; k < power.length - 1; k++) {
+      if (power[k] < power[k - 1] || power[k] <= power[k + 1] || power[k] < 1e-14) continue;
+      // Low notes are closer to each other than the bins, so the peak is found between them.
+      const [left, top, right] = [power[k - 1], power[k], power[k + 1]].map((value) =>
+        Math.log(value + 1e-20),
+      );
+      const exact = k + (0.5 * (left - right)) / (left - 2 * top + right);
+      const note = Math.round(69 + 12 * Math.log2((exact * CHORD_RATE) / SIZE / 440)) - LOW;
+      if (note >= 0 && note < row.length) row[note] = Math.max(row[note], Math.sqrt(power[k]));
+    }
     // From low to high, each note takes away what its overtones may add above it.
     for (let i = 0; i < row.length; i++)
       for (const [up, share] of [[12, 0.45], [19, 0.35], [24, 0.25], [28, 0.2], [31, 0.15]])

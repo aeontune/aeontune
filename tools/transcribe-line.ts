@@ -240,8 +240,13 @@ export function transcribeLine(
     grid.bar1 + (slot + late + (slot % 2 ? swingTicks / stepTicks : 0)) * step;
 
   const voiced: number[] = [];
+  let sung = 0;
   for (let t = 0; t < pitch.length; t++)
-    if (pitch[t] && level[t] > floor) voiced.push(pitch[t] - Math.round(pitch[t]));
+    if (pitch[t] && level[t] > floor) {
+      sung++;
+      // A glide is between the notes, and only steady pitches tell the tuning.
+      if (Math.abs(pitch[t] - (pitch[t - 4] ?? 0)) < 0.06) voiced.push(pitch[t] - Math.round(pitch[t]));
+    }
   // The middle of the angles, because 0.49 and -0.49 are the same tuning.
   const tuning =
     Math.atan2(
@@ -296,7 +301,10 @@ export function transcribeLine(
       close(slot, t * HOP_SECONDS);
       continue;
     }
-    const value = Math.round(median(heard));
+    // A glide that takes most of the step has its note at the end.
+    const settled = heard.slice(-Math.ceil(heard.length / 3));
+    const glides = Math.abs(median(settled) - median(heard)) > 0.25;
+    const value = Math.round(glides ? median(settled) : median(heard));
     let strength = 0;
     for (let t = frame(-0.18); t <= frame(0.3); t++) strength = Math.max(strength, attack[t] ?? 0);
     // How far the level falls before the step and rises behind it
@@ -373,9 +381,10 @@ export function transcribeLine(
   return {
     kind: 'line',
     bpm: grid.bpm,
-    offsetMs: Number((late * step * 1000).toFixed(1)),
+    // An attack is seen about 8 ms after its note starts.
+    offsetMs: even.count ? Number((late * step * 1000 - 8).toFixed(1)) : 0,
     swingTicks,
-    clear: Number((voiced.length / Math.max(1, sounding)).toFixed(2)),
+    clear: Number((sung / Math.max(1, sounding)).toFixed(2)),
     tuning: Math.round(tuning * 100),
     heard: heard.map(({ slot: _slot, ...note }) => note),
     ...findPatterns(units, merge),

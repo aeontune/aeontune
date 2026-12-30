@@ -5,7 +5,7 @@ import { arguments_, bars, fail, numeric } from './cli.js';
 import { pitch } from './example-song-kit.js';
 import { fullGrid, GRID_OPTIONS } from './song-grid.js';
 import { CHORD_RATE, chordTable, transcribeChords } from './transcribe-chords.js';
-import { drumTable, transcribeDrums } from './transcribe-drums.js';
+import { drumTable, PARTS, transcribeDrums } from './transcribe-drums.js';
 import type { DrumOptions } from './transcribe-drums.js';
 import { LINE_RATE, lineTable, transcribeLine } from './transcribe-line.js';
 import type { Grid } from './transcription.js';
@@ -14,7 +14,7 @@ import type { Grid } from './transcription.js';
  * Write down what a stem plays, for `play` and `chords` of the song kit:
  *
  *   npm run transcribe -- drums <stem.wav> --structure <structure.json> --out <drums.json>
- *     [--only kick,snare,hat,tom] [--threshold 0.22] [--merge 0.12] [--steps 16]
+ *     [--only kick,snare,clap,hat,tom] [--threshold 0.22] [--merge 0.2] [--steps 16]
  *   npm run transcribe -- line <stem.wav> --structure ... [--low E1] [--high C4] [--floor 26]
  *   npm run transcribe -- chords <stem.wav> [<stem.wav> ...] --structure ... [--unit half]
  *
@@ -64,8 +64,8 @@ function transcribed(): { result: object; table: string } {
   const merge = numeric(options, '--merge');
   if (kind === 'drums') {
     const only = options.get('--only')?.split(',') as DrumOptions['only'];
-    if (only?.some((part) => !['kick', 'snare', 'hat', 'tom'].includes(part)))
-      fail('--only takes kick, snare, hat and tom.');
+    if (only?.some((part) => !PARTS.includes(part)))
+      fail('--only takes kick, snare, clap, hat and tom.');
     const threshold = numeric(options, '--threshold');
     const heard = transcribeDrums(samples, rate, grid, {
       ...(only && { only }),

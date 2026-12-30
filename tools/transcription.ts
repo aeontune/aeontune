@@ -30,25 +30,30 @@ export function letters(index: number): string {
   return (index >= 26 ? letters(Math.floor(index / 26) - 1) : '') + String.fromCharCode(65 + (index % 26));
 }
 
-const keyOf = ({ tick, pitch, drum }: HeardNote) => `${tick}/${drum ?? pitch}`;
+/** An open and a closed hat are one place in a pattern, which sounds one of the two. */
+const isHat = (drum: string | undefined) => drum === 'closed' || drum === 'open';
+const keyOf = ({ tick, pitch, drum }: HeardNote) => `${tick}/${isHat(drum) ? 'hat' : (drum ?? pitch)}`;
 const weigh = ({ velocity }: HeardNote) => 0.3 + 0.7 * Math.min(1, velocity / 100);
+/** What another kind of hat counts against a hit that is missing */
+const OTHER_HAT = 0.35;
 
 /** The share of two units that differs: 0 for the same notes, 1 for none in common */
-export function distance(a: Unit, b: Unit): number {
+export function distance(a: Pick<Unit, 'bars' | 'notes'>, b: Pick<Unit, 'bars' | 'notes'>): number {
   if (a.bars !== b.bars) return 1;
-  const other = new Map(b.notes.map((note) => [keyOf(note), weigh(note)]));
+  const other = new Map(b.notes.map((note) => [keyOf(note), note]));
   let all = 0;
   let apart = 0;
   for (const note of a.notes) {
     const weight = weigh(note);
     const match = other.get(keyOf(note));
     other.delete(keyOf(note));
-    all += Math.max(weight, match ?? 0);
-    if (match === undefined) apart += weight;
+    all += Math.max(weight, match ? weigh(match) : 0);
+    if (!match) apart += weight;
+    else if (match.drum !== note.drum) apart += OTHER_HAT * weight;
   }
-  for (const weight of other.values()) {
-    all += weight;
-    apart += weight;
+  for (const note of other.values()) {
+    all += weigh(note);
+    apart += weigh(note);
   }
   return all ? apart / all : 0;
 }
@@ -66,7 +71,11 @@ function agreed(units: readonly Unit[]): HeardNote[] {
     .map((same) => {
       const half = (test: (note: HeardNote) => boolean | undefined) =>
         same.filter(test).length * 2 > same.length;
-      const { slide: _slide, accent: _accent, ...note } = same[0];
+      // The kind of hat that most of them have
+      const kinds = same.map(({ drum }) => drum);
+      const often = (drum: string | undefined) => kinds.filter((kind) => kind === drum).length;
+      const kind = same.find(({ drum }) => kinds.every((other) => often(other) <= often(drum)))!;
+      const { slide: _slide, accent: _accent, ...note } = kind;
       return {
         ...note,
         ticks: middle(same.map(({ ticks }) => ticks)),
@@ -82,33 +91,47 @@ function agreed(units: readonly Unit[]): HeardNote[] {
  * Name the units that repeat. Units that differ by at most `merge` are one pattern, with the
  * notes that most of them have, so that a single wrong hit makes no pattern of its own.
  */
-export function findPatterns(units: readonly Unit[], merge = 0.12): Transcription {
+export function findPatterns(units: readonly Unit[], merge = 0.2): Transcription {
   const played = units.filter(({ notes }) => notes.length);
   const same = new Map<string, Unit[]>();
   for (const unit of played) {
-    const key = `${unit.bars}:${unit.notes.map(keyOf).sort().join(' ')}`;
+    const key = `${unit.bars}:${unit.notes.map((note) => `${keyOf(note)}${note.drum}`).sort().join(' ')}`;
     same.set(key, [...(same.get(key) ?? []), unit]);
   }
-  // The most common ones first, so that the rare ones join them and not the other way round.
-  const groups: Unit[][] = [];
-  for (const group of [...same.values()].sort((a, b) => b.length - a.length)) {
-    const near = groups
-      .map((other) => ({ other, away: distance(other[0], group[0]) }))
-      .sort((a, b) => a.away - b.away)[0];
-    if (near && near.away <= merge) near.other.push(...group);
-    else groups.push([...group]);
+  // Join the two groups that are closest until all of them are further apart than `merge`.
+  const groups = [...same.values()].map((all) => ({ all, bars: all[0].bars, notes: agreed(all) }));
+  const away = groups.map((a) => groups.map((b) => (a === b ? Infinity : distance(a, b))));
+  for (;;) {
+    let best = { at: Infinity, a: 0, b: 0 };
+    away.forEach((row, a) =>
+      row.forEach((value, b) => {
+        // Where two pairs are as close, the more common patterns join first.
+        const at = value - 1e-6 * (groups[a].all.length + groups[b].all.length);
+        if (a < b && at < best.at) best = { at, a, b };
+      }),
+    );
+    const { a, b } = best;
+    if (!(best.at <= merge)) break;
+    const all = [...groups[a].all, ...groups[b].all];
+    groups[a] = { all, bars: groups[a].bars, notes: agreed(all) };
+    groups.splice(b, 1);
+    away.splice(b, 1);
+    away.forEach((row) => row.splice(b, 1));
+    groups.forEach((other, i) => {
+      away[a][i] = away[i][a] = i === a ? Infinity : distance(groups[a], other);
+    });
   }
   const first = (group: readonly Unit[]) => Math.min(...group.map(({ bar }) => bar));
-  groups.sort((a, b) => first(a) - first(b));
+  groups.sort((a, b) => first(a.all) - first(b.all));
   return {
     patterns: groups.map((group, index) => ({
       name: letters(index),
-      bars: group[0].bars,
-      notes: agreed(group),
+      bars: group.bars,
+      notes: group.notes,
     })),
     order: groups
-      .flatMap((group, index) =>
-        group.map(({ bar, bars }) => ({ bar, bars, pattern: letters(index) })),
+      .flatMap(({ all }, index) =>
+        all.map(({ bar, bars }) => ({ bar, bars, pattern: letters(index) })),
       )
       .sort((a, b) => a.bar - b.bar),
   };

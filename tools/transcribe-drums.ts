@@ -4,10 +4,10 @@ import { findPatterns, orderText, TICKS_PER_BAR } from './transcription.js';
 import type { Grid, HeardNote, Unit } from './transcription.js';
 
 /*
- * Drums to notes. The attack on every sixteenth is a spectrum: what gets louder there in 40 bands.
- * A few drums explain all of these spectra together, so hits that sound at the same time come
- * apart. The drums start from a rough idea of a kick, a snare, a hat and a tom and learn how they
- * sound in this recording. It is a non-negative matrix factorization with templates.
+ * Drums to notes. For every sixteenth, the attack is what gets louder there in 40 bands. Drums
+ * have their place in the spectrum: a kick below 110 Hz, the body of a snare around 250 Hz, a clap
+ * around 1 kHz and hats above 6.5 kHz. What one drum leaks into the place of another is learned
+ * from the hits where it is alone, and taken away.
  */
 
 export const DRUM_PITCHES = {
@@ -30,7 +30,7 @@ export interface DrumOptions {
   /** How much two bars may differ and still be one pattern */
   merge?: number;
   /** Drums to look for. All of them without it. */
-  only?: readonly ('kick' | 'snare' | 'hat' | 'tom')[];
+  only?: readonly Part[];
 }
 
 export interface DrumTranscription extends Transcription {
@@ -42,33 +42,38 @@ export interface DrumTranscription extends Transcription {
   swingTicks: number;
   /** For each drum: its hits, and its typical level against the loudest drum in dB */
   drums: Partial<Record<Drum, { pitch: number; hits: number; levelDb: number }>>;
-  /** Body of the snare against its noise in dB. A clap has little body. */
-  bodyDb?: number;
 }
 
 const SIZE = 1024;
 const HOP_SECONDS = 0.005;
 const BANDS = 40;
 const EDGES = logEdges(30, 16_000, BANDS);
-const CENTERS = Array.from({ length: BANDS }, (_, i) => Math.sqrt(EDGES[i] * EDGES[i + 1]));
 
-const PARTS = ['kick', 'snare', 'hat', 'tom'] as const;
-type Part = (typeof PARTS)[number];
+export const PARTS = ['kick', 'snare', 'clap', 'hat', 'tom'] as const;
+export type Part = (typeof PARTS)[number];
 
-/** Rough spectra by frequency, as amplitudes */
-const ROUGH: Record<Part, (hz: number) => number> = {
-  kick: (hz) => (hz < 130 ? 1 : hz < 260 ? 0.25 : hz < 6000 ? 0.05 : 0.01),
-  snare: (hz) => (hz < 130 ? 0.02 : hz < 400 ? 0.7 : hz < 1000 ? 0.45 : hz < 9000 ? 0.7 : 0.35),
-  hat: (hz) => (hz < 1500 ? 0.005 : hz < 5000 ? 0.12 : 1),
-  tom: (hz) => (hz < 80 ? 0.1 : hz < 700 ? 1 : hz < 1500 ? 0.15 : 0.02),
-};
-/** How much of its rough spectrum a drum keeps when it has learned */
-const KEEP = 0.25;
-const ROUNDS = 150;
+/** The widest gap between small and large values, as the place to tell two kinds apart */
+function split(values: readonly number[], low: number, high: number): number | undefined {
+  const sorted = [low, ...values.filter((value) => value > low && value < high), high].sort(
+    (a, b) => a - b,
+  );
+  let best = 0;
+  let place: number | undefined;
+  for (let i = 1; i < sorted.length; i++) {
+    const gap = Math.log(sorted[i] / sorted[i - 1]);
+    if (gap > best) {
+      best = gap;
+      place = Math.sqrt(sorted[i] * sorted[i - 1]);
+    }
+  }
+  return best > Math.log(1.25) ? place : undefined;
+}
 
 interface Bands {
   /** Amplitude of each band, frame by frame */
   levels: Float32Array[];
+  /** The middle of each band in Hz. Low bands are single bins, wider than the edges say. */
+  centers: number[];
   /** How fast the bands get louder, all together */
   rise: Float32Array;
   hop: number;
@@ -95,7 +100,11 @@ function bandLevels(samples: Float32Array, rate: number): Bands {
   for (let t = 3; t < levels.length; t++)
     for (let band = 0; band < BANDS; band++)
       rise[t] += Math.max(0, levels[t][band] - levels[t - 3][band]) / loud[band] / BANDS;
-  return { levels, rise, hop: hop / rate };
+  const centers = Array.from(
+    { length: BANDS },
+    (_, band) => (((bins[band] + bins[band + 1] - 1) / 2) * rate) / SIZE,
+  );
+  return { levels, centers, rise, hop: hop / rate };
 }
 
 /** Where the attacks near every even and every odd step are, in steps from the grid */
@@ -143,7 +152,9 @@ function attacks(bands: Bands, grid: Grid, late: readonly number[]): Slot[] {
     const attack = new Float64Array(BANDS);
     for (let band = 0; band < BANDS; band++) {
       let after = 0;
-      for (let t = frame - 1; t <= frame + 3; t++) after = Math.max(after, levels[t]?.[band] ?? 0);
+      // A kick can start high and reach its low tone 40 ms later.
+      const last = frame + (bands.centers[band] < 200 ? 8 : 3);
+      for (let t = frame - 1; t <= last; t++) after = Math.max(after, levels[t]?.[band] ?? 0);
       let before = 0;
       for (let t = frame - 7; t < frame - 4; t++) before += (levels[t]?.[band] ?? 0) / 3;
       attack[band] = Math.max(0, after - before);
@@ -152,71 +163,111 @@ function attacks(bands: Bands, grid: Grid, late: readonly number[]): Slot[] {
   });
 }
 
-/** How much of each drum is in each attack, with spectra that adapt to the recording */
-function explain(slots: readonly Slot[], parts: readonly Part[]) {
-  const loud = Array.from({ length: BANDS }, (_, band) =>
-    percentile(slots.map(({ attack }) => attack[band]), 0.97),
-  );
-  const top = Math.max(...loud, 1e-9);
-  // Weak bands are raised by half of what they lack, so that hats count beside kicks.
-  const weight = loud.map((value) => 1 / Math.sqrt(Math.max(value, top * 1e-3) * top));
-  const data = slots.map(({ attack }) => attack.map((value, band) => value * weight[band]));
-  const unit = (values: Float64Array) => {
-    const size = Math.sqrt(values.reduce((sum, value) => sum + value * value, 0)) || 1;
-    return values.map((value) => value / size);
-  };
-  const rough = parts.map((part) =>
-    unit(
-      Float64Array.from(CENTERS, (hz, band) => ROUGH[part](hz) * Math.max(loud[band], top * 1e-3) * weight[band]),
+/** The places of the drums in the spectrum, in Hz */
+const RANGES = {
+  low: [30, 110],
+  body: [150, 380],
+  middle: [600, 1700],
+  noise: [2400, 6000],
+  high: [6500, 16_000],
+} as const;
+
+/** The share of `other` that a drum brings with it, by the hits where it brings the least */
+function leak(other: Float64Array, own: Float64Array) {
+  const loud = percentile(own.filter(Boolean), 0.9);
+  const shares = Array.from(own, (value, i) => (value > 0.4 * loud ? other[i] / value : NaN));
+  return percentile(shares.filter(Number.isFinite), 0.2);
+}
+
+/** What is left of an attack without the leaks of other drums. Sounds add up as powers. */
+const without = (value: number, ...leaks: number[]) =>
+  Math.sqrt(Math.max(0, value ** 2 - leaks.reduce((sum, item) => sum + (1.2 * item) ** 2, 0)));
+
+/** How much of each drum is in each attack */
+function explain(slots: readonly Slot[], centers: readonly number[], steps: number): Record<Part, Float64Array> {
+  const [low, body, middle, noise, high] = Object.values(RANGES).map(([from, to]) =>
+    Float64Array.from(slots, ({ attack }) =>
+      Math.sqrt(
+        attack.reduce(
+          (sum, value, i) => sum + (centers[i] >= from && centers[i] < to ? value ** 2 : 0),
+          0,
+        ),
+      ),
     ),
   );
-  let spectra = rough.map((values) => values.slice());
-  const amounts = slots.map(() => new Float64Array(parts.length).fill(1));
-  const solve = (rounds: number) => {
-    const inner = spectra.map((a) => spectra.map((b) => a.reduce((sum, value, i) => sum + value * b[i], 0)));
-    data.forEach((row, slot) => {
-      const amount = amounts[slot];
-      const wanted = spectra.map((values) => values.reduce((sum, value, i) => sum + value * row[i], 0));
-      for (let round = 0; round < rounds; round++)
-        for (let part = 0; part < parts.length; part++) {
-          // Coordinate descent, which ends at exact zeros
-          let rest = wanted[part];
-          for (let other = 0; other < parts.length; other++)
-            if (other !== part) rest -= inner[part][other] * amount[other];
-          amount[part] = Math.max(0, rest);
-        }
-    });
-  };
-  solve(20);
-  for (let round = 0; round < ROUNDS; round++) {
-    const top_ = parts.map(() => new Float64Array(BANDS));
-    const bottom = parts.map(() => new Float64Array(BANDS));
-    data.forEach((row, slot) => {
-      const amount = amounts[slot];
-      for (let band = 0; band < BANDS; band++) {
-        let model = 1e-9;
-        for (let part = 0; part < parts.length; part++) model += amount[part] * spectra[part][band];
-        for (let part = 0; part < parts.length; part++) {
-          top_[part][band] += amount[part] * row[band];
-          bottom[part][band] += amount[part] * model;
-        }
+  const [hatBody, hatMiddle, hatNoise] = [
+    leak(body, high),
+    leak(middle, high),
+    leak(noise, high),
+  ];
+  // A kick often plays with a hat, whose sound is not a leak of the kick.
+  const hatless = (range: Float64Array, share: number) =>
+    range.map((value, i) => without(value, share * high[i]));
+  const [kickBody, kickMiddle, kickNoise] = [
+    leak(hatless(body, hatBody), low),
+    leak(hatless(middle, hatMiddle), low),
+    leak(hatless(noise, hatNoise), low),
+  ];
+  // A snare and a clap both have more noise than the hats and the kick bring.
+  const backbeat = noise.map((value, i) => {
+    const rest = without(value, hatNoise * high[i], kickNoise * low[i]);
+    const lower = without(middle[i], hatMiddle * high[i], kickMiddle * low[i]);
+    const deep = without(body[i], hatBody * high[i], kickBody * low[i]);
+    // The body helps where the noise is hard to tell from a hat. Without any noise it is a tom.
+    return Math.hypot(rest, lower, rest > 0.12 * deep ? 0.5 * deep : 0);
+  });
+  const isBack = hit(backbeat);
+  const out = Object.fromEntries(
+    PARTS.map((part) => [part, new Float64Array(slots.length)]),
+  ) as Record<Part, Float64Array>;
+  // A snare reaches below 110 Hz too, but it is louder above.
+  low.forEach((value, i) => (out.kick[i] = value > 0.47 * body[i] ? value : 0));
+  backbeat.forEach((value, i) => {
+    const deep = without(body[i], hatBody * high[i], kickBody * low[i]);
+    if (!isBack(i)) {
+      out.tom[i] = deep;
+      return;
+    }
+    // The middle against the noise is about 3 dB in a clap and -6 dB or less in a snare. Without
+    // any noise it is a drum that rings, such as a conga.
+    if (noise[i] < 0.25 * middle[i]) out.tom[i] = Math.hypot(deep, middle[i]);
+    else if (middle[i] > 0.8 * noise[i] && deep < 1.5 * middle[i]) out.clap[i] = value;
+    else out.snare[i] = value;
+  });
+  // The hats of the steps where no snare or clap has noise of its own
+  const alone = high.filter((_, i) => !isBack(i));
+  const typical = hit(alone, 0.18);
+  const plays = high.map((_, i) => Number(!isBack(i) && typical.of(high[i])));
+  const own = leak(high, backbeat);
+  high.forEach((value, i) => {
+    if (!isBack(i)) {
+      out.hat[i] = value;
+      return;
+    }
+    // Under a snare a hat is hard to hear. It is there where the same beat has one elsewhere.
+    let same = 0;
+    let all = 0;
+    for (let other = i % 4; other < high.length; other += 4)
+      if (Math.abs(other - i) <= 2 * steps && !isBack(other)) {
+        all++;
+        same += plays[other];
       }
-    });
-    const keep = Math.max(KEEP, 1 - (2 * round) / ROUNDS);
-    spectra = spectra.map((values, part) => {
-      const learned = unit(
-        values.map((value, band) => (value * top_[part][band]) / (bottom[part][band] + 1e-12)),
-      );
-      return unit(learned.map((value, band) => keep * rough[part][band] + (1 - keep) * value));
-    });
-    solve(4);
-  }
-  solve(30);
-  /** Amplitude of a drum in an attack without the weights */
-  const strength = spectra.map((values) =>
-    Math.sqrt(values.reduce((sum, value, band) => sum + (value / weight[band]) ** 2, 0)),
-  );
-  return amounts.map((amount) => amount.map((value, part) => value * strength[part]));
+    const rest = without(value, own * backbeat[i]);
+    if (rest > 0.5 * typical.middle || (all && same * 2 > all && value > 0.5 * typical.middle))
+      out.hat[i] = Math.min(value, typical.middle);
+  });
+  return out;
+}
+
+/** Tells the hits of a drum from what is left of others, by a gap between the two if there is one */
+function hit(values: Float64Array, threshold = 0.22) {
+  const some = values.filter((value) => value > 0);
+  const loud = percentile(some, 0.97);
+  const middle = median(some.filter((value) => value > 0.4 * loud));
+  const lowest = threshold * middle;
+  const limit = split(Array.from(some), lowest, 0.45 * middle) ?? lowest;
+  const of = (value: number) => value >= limit && value > 1e-5;
+  return Object.assign((i: number) => of(values[i]), { of, middle, limit });
 }
 
 /** The strongest frequency of an attack between 70 and 1500 Hz */
@@ -241,7 +292,7 @@ export function transcribeDrums(
   samples: Float32Array,
   rate: number,
   grid: Grid,
-  { threshold = 0.22, merge = 0.12, only }: DrumOptions = {},
+  { threshold = 0.22, merge = 0.2, only }: DrumOptions = {},
 ): DrumTranscription {
   const bands = bandLevels(samples, rate);
   const [even, odd] = timing(bands, grid);
@@ -250,64 +301,89 @@ export function transcribeDrums(
   const late = [even?.at ?? 0, swings ? odd.at : (even?.at ?? 0)];
   const slots = attacks(bands, grid, late);
   const parts = PARTS.filter((part) => !only || only.includes(part));
-  const amounts = explain(slots, parts);
+  const explained = explain(slots, bands.centers, grid.steps);
   const step = 240 / grid.bpm / grid.steps;
   const stepTicks = TICKS_PER_BAR / grid.steps;
   const swing = swings ? Math.round((odd.at - even.at) * stepTicks) : 0;
   // Less than 8 ms is the inaccuracy of the measurement.
   const swingTicks = Math.abs((swing / stepTicks) * step) < 0.008 ? 0 : swing;
 
-  const reference = parts.map((_, part) => {
-    const values = amounts.map((amount) => amount[part]).filter((value) => value > 0);
-    const loud = percentile(values, 0.97);
-    // The typical hit: the middle of those that are not far below the loud ones.
-    return median(values.filter((value) => value > 0.4 * loud));
-  });
+  const tests = parts.map((part) => hit(explained[part], threshold));
+  const reference = tests.map(({ middle }) => middle);
   const loudest = Math.max(...reference, 1e-9);
   const hits: { slot: number; drum: Drum; amount: number; part: number }[] = [];
-  const high = CENTERS.findIndex((hz) => hz > 6500);
+  const high = bands.centers.findIndex((hz) => hz > 6500);
   const highLevel = (frame: number) => {
     let sum = 0;
     for (let band = high; band < BANDS; band++) sum += (bands.levels[frame]?.[band] ?? 0) ** 2;
     return Math.sqrt(sum);
   };
-  const body: number[] = [];
-  slots.forEach(({ attack, frame }, slot) => {
+  const quiet = percentile(bands.levels.map((_, frame) => highLevel(frame)), 0.05);
+  const has = (part: Part, slot: number) => {
+    const index = parts.indexOf(part);
+    return index >= 0 && reference[index] >= loudest * (part === 'tom' ? 0.08 : 0.012) && tests[index](slot);
+  };
+  const tone = slots.map(({ frame }, slot) =>
+    has('kick', slot) || has('tom', slot) ? pitchOf(samples, rate, frame * bands.hop) : 0,
+  );
+  /** Where kicks have their tone */
+  const thump = median(tone.filter((_, slot) => has('kick', slot) && !has('tom', slot)));
+  // The fall of the hats just before the earliest next hit, in dB for 100 ms
+  const wait = Math.min(0.07, (step - Math.abs(swingTicks / stepTicks) * step) * 0.6);
+  const fall = (frame: number) => {
+    const peak = Math.max(...[0, 1, 2].map((t) => highLevel(frame + t))) - quiet;
+    const left = highLevel(frame + Math.round(wait / bands.hop)) - quiet;
+    return (-20 * Math.log10(Math.max(left / peak, 0.01)) * 0.1) / wait;
+  };
+  const falls = slots.map(({ frame }, slot) => 
+    // Under a snare or a clap the fall is theirs.
+    has('hat', slot) && !has('snare', slot) && !has('clap', slot) ? fall(frame) : NaN,
+  );
+  const known = falls.filter((value) => value > 0);
+  const openBelow = split(known, 11, 28) ?? 18;
+  // The click of a kick can look like a clap. Claps that nearly always come with a kick, beside a
+  // snare that is louder, are that click.
+  const claps = slots.flatMap((_, slot) => (has('clap', slot) ? [slot] : []));
+  const clicks =
+    claps.filter((slot) => has('kick', slot)).length > 0.7 * claps.length &&
+    reference[parts.indexOf('clap')] < reference[parts.indexOf('snare')];
+  /** The body of a kick or a snare looks like a tom, so a tom has to be on its own. */
+  const tomAlone = (slot: number) =>
+    !has('snare', slot) &&
+    !has('clap', slot) &&
+    (!has('kick', slot) || (thump > 0 && tone[slot] > 1.6 * thump));
+  slots.forEach(({ frame }, slot) => {
     parts.forEach((part, index) => {
-      const amount = amounts[slot][index];
-      if (reference[index] < loudest * 0.012 || amount < threshold * reference[index]) return;
-      let drum: Drum = part === 'kick' ? 'kick' : 'snare';
-      if (part === 'snare') {
-        const range = (from: number, to: number) =>
-          attack.reduce((sum, value, i) => sum + (CENTERS[i] > from && CENTERS[i] < to ? value ** 2 : 0), 0);
-        if (amount > 0.5 * reference[index])
-          body.push(10 * Math.log10((range(140, 420) + 1e-12) / (range(900, 7000) + 1e-12)));
-      }
+      if (part === 'clap' && clicks && has('kick', slot)) return;
+      if (!has(part, slot) || (part === 'tom' && !tomAlone(slot)) || (part === 'kick' && has('tom', slot) && tomAlone(slot))) return;
+      const amount = explained[part][slot];
+      let drum: Drum = part === 'hat' ? 'closed' : part === 'tom' ? 'perc' : part;
       if (part === 'hat') {
-        const peak = Math.max(...[0, 1, 2, 3].map((t) => highLevel(frame + t)));
-        const before = highLevel(frame - 5);
-        const left = (seconds: number) =>
-          Math.max(0, highLevel(frame + Math.round(seconds / bands.hop)) - before * 0.5) / peak;
-        const long = [0.25, 0.3, 0.35].map(left);
-        drum = Math.min(...long) > 0.3 && amount > reference[index]
-          ? 'crash'
-          : (left(0.07) + left(0.085)) / 2 > 0.36
-            ? 'open'
-            : 'closed';
+        const peak = highLevel(frame + 1) - quiet;
+        const long = [0.25, 0.3, 0.35].map(
+          (seconds) => (highLevel(frame + Math.round(seconds / bands.hop)) - quiet) / peak,
+        );
+        drum =
+          Math.min(...long) > 0.3 &&
+          amount > 1.3 * reference[index] &&
+          // Hats that follow keep the level up too.
+          !has('hat', Math.min(slots.length - 1, slot + 1)) &&
+          !has('hat', Math.min(slots.length - 1, slot + 2))
+            ? 'crash'
+            : falls[slot] < openBelow
+              ? 'open'
+              : 'closed';
       }
       if (part === 'tom') {
-        const hz = pitchOf(samples, rate, frame * bands.hop);
+        const hz = tone[slot];
         drum = hz < 115 ? 'tomLow' : hz < 180 ? 'tomMid' : hz < 330 ? 'tomHigh' : 'perc';
       }
       hits.push({ slot, drum, amount, part: index });
     });
   });
-  const bodyDb = body.length ? median(body) : undefined;
-  const clap = bodyDb !== undefined && bodyDb < -9;
   const units: Unit[] = Array.from({ length: grid.bars }, (_, bar) => ({ bar: bar + 1, bars: 1, notes: [] }));
   const drums: DrumTranscription['drums'] = {};
-  for (const { slot, drum: heard, amount, part } of hits) {
-    const drum = heard === 'snare' && clap ? 'clap' : heard;
+  for (const { slot, drum, amount, part } of hits) {
     const place = slot % grid.steps;
     const note: HeardNote = {
       tick: Math.round(place * stepTicks) + (place % 2 ? swingTicks : 0),
@@ -317,12 +393,12 @@ export function transcribeDrums(
       drum,
     };
     units[Math.floor(slot / grid.steps)].notes.push(note);
-    const known = (drums[drum] ??= {
+    const count = (drums[drum] ??= {
       pitch: DRUM_PITCHES[drum],
       hits: 0,
       levelDb: Number((20 * Math.log10(reference[part] / loudest)).toFixed(1)),
     });
-    known.hits++;
+    count.hits++;
   }
   return {
     kind: 'drums',
@@ -331,7 +407,6 @@ export function transcribeDrums(
     offsetMs: Number((late[0] * step * 1000).toFixed(1)),
     swingTicks,
     drums,
-    ...(bodyDb !== undefined && { bodyDb: Number(bodyDb.toFixed(1)) }),
     ...findPatterns(units, merge),
   };
 }
@@ -354,7 +429,7 @@ export function drumRow(notes: readonly HeardNote[], drum: string, steps = 16) {
 }
 
 export function drumTable(result: DrumTranscription, steps = 16) {
-  const { drums, patterns, order, swingTicks, offsetMs, bodyDb } = result;
+  const { drums, patterns, order, swingTicks, offsetMs } = result;
   const percent = 50 + (50 * swingTicks) / (TICKS_PER_BAR / 8);
   return [
     `Hits on the beat are ${offsetMs.toFixed(0)} ms behind the grid. Swing ${swingTicks} ticks (${percent.toFixed(0)} %).`,
@@ -362,9 +437,6 @@ export function drumTable(result: DrumTranscription, steps = 16) {
       ([drum, { pitch, hits, levelDb }]) =>
         `${drum.padEnd(8)} pitch ${pitch}  ${String(hits).padStart(5)} hits  ${levelDb.toFixed(0).padStart(4)} dB`,
     ),
-    ...(bodyDb === undefined
-      ? []
-      : [`Snare or clap: body ${bodyDb.toFixed(0)} dB against noise, below -9 dB is taken as a clap`]),
     '',
     `${patterns.length} patterns in ${order.length} bars that play (X accent, x hit, o soft, g ghost)`,
     ...patterns.flatMap(({ name, notes }) => {
