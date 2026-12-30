@@ -1,10 +1,19 @@
+import { createHash } from 'node:crypto';
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
 import { clipLines } from './audio-lane.js';
-import { audioAsset, audioFileProblem, MAX_AUDIO_FILE_BYTES, recordingName } from './import.js';
+import { MAX_SOUND_BYTES } from '../../shared/project.js';
+import {
+  audioAsset,
+  audioFileProblem,
+  MAX_AUDIO_FILE_BYTES,
+  recordingName,
+  soundFile,
+} from './import.js';
 import { blockPeaks, peakColumns } from './peaks.js';
 import { inputConstraints, inputDevices, inputProblem, roundTripLatency } from './recorder.js';
 import { createAudioStore } from './store.js';
+import { takeSeconds } from './use-audio-tracks.js';
 import { encodeWav } from './wav.js';
 
 /** A sine of a number of frames, made here so that the repository holds no sound */
@@ -37,9 +46,13 @@ describe('files of audio tracks', () => {
     expect(recordingName('a'.repeat(150) + '.mp3')).toHaveLength(100);
   });
 
-  it('describes a recording for the project without its sound', () => {
+  it('describes a recording for the project without its sound', async () => {
     const left = sine(4800);
-    const asset = audioAsset('take', 'Take', { length: 4800, sampleRate: 48_000 }, [left, left]);
+    const file = await soundFile(encodeWav([left], 48_000));
+    const asset = audioAsset('take', 'Take', file, { length: 4800, sampleRate: 48_000 }, [
+      left,
+      left,
+    ]);
     expect(asset).toMatchObject({ id: 'take', name: 'Take', frames: 4800, sampleRate: 48_000 });
     expect(asset.channels).toBe(2);
     expect(asset.peaks.length).toBeLessThanOrEqual(256);
@@ -75,20 +88,40 @@ describe('files of audio tracks', () => {
     ]);
   });
 
-  it('keeps recordings in the browser by their ID', async () => {
+  it('keeps sounds in the browser by their hash', async () => {
     const factory = new IDBFactory();
     const store = createAudioStore(factory);
     const bytes = encodeWav([sine(100)], 48_000);
-    await store.put({ id: 'take', name: 'Take', type: 'audio/wav', bytes });
-    const kept = await createAudioStore(factory).get('take');
-    expect(kept).toMatchObject({ id: 'take', name: 'Take', type: 'audio/wav' });
+    const { sha256 } = await soundFile(bytes);
+    await store.put({ sha256, bytes });
+    const kept = await createAudioStore(factory).get(sha256);
     expect(new Uint8Array(kept!.bytes)).toEqual(new Uint8Array(bytes));
     expect(kept!.savedAt).toBeGreaterThan(0);
-    // A recording that this browser never had, or no longer has, is simply not there.
+    expect(await store.has(sha256)).toBe(true);
+    // A sound that this browser never had, or no longer has, is simply not there.
     expect(await store.get('other')).toBeUndefined();
-    await store.remove('take');
-    expect(await store.get('take')).toBeUndefined();
-    await expect(createAudioStore(undefined).get('take')).rejects.toThrow('no storage');
+    expect(await store.has('other')).toBe(false);
+    await store.remove(sha256);
+    expect(await store.get(sha256)).toBeUndefined();
+    await expect(createAudioStore(undefined).get(sha256)).rejects.toThrow('no storage');
+  });
+
+  it('describes a file by its hash, size and first bytes', async () => {
+    const bytes = encodeWav([sine(100)], 48_000);
+    expect(await soundFile(bytes)).toEqual({
+      sha256: createHash('sha256').update(new Uint8Array(bytes)).digest('hex'),
+      bytes: bytes.byteLength,
+      format: 'wav',
+    });
+    expect((await soundFile(new Uint8Array([0xff, 0xfb, 0x90, 0]).buffer)).format).toBe('mp3');
+  });
+
+  it('ends a take before its file is larger than a sound can be', () => {
+    expect(takeSeconds(48_000)).toBe(600);
+    for (const rate of [96_000, 192_000]) {
+      expect(takeSeconds(rate)).toBeLessThan(600);
+      expect(takeSeconds(rate) * rate * 6 + 44).toBeLessThan(MAX_SOUND_BYTES.wav);
+    }
   });
 });
 

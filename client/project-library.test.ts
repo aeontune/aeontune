@@ -1,15 +1,12 @@
+import { createHash } from 'node:crypto';
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
 import { composeProject, DEFAULT_BRIEF } from '../shared/music.js';
 import { applyProjectEdit } from '../shared/project-edits.js';
-import {
-  createProjectLibrary,
-  MAX_PROJECT_FILE_BYTES,
-  ProjectConflict,
-  PROJECT_FILE_EXTENSION,
-  projectFileJson,
-  readProjectFile,
-} from './project-library.js';
+import type { AudioAsset } from '../shared/project.js';
+import { openProjectFile, packProject } from '../shared/project-file.js';
+import { createAudioStore } from './audio-track/store.js';
+import { createProjectLibrary, keepSounds, ProjectConflict } from './project-library.js';
 
 function lockedProject() {
   const project = composeProject(DEFAULT_BRIEF, 'project-fixture');
@@ -27,24 +24,73 @@ function lockedProject() {
   );
 }
 
-describe('native project files', () => {
-  it.each([PROJECT_FILE_EXTENSION, '.aeontune.json', '.json'])(
-    'round-trips the exact identity, revision and locks through %s',
-    async (extension) => {
-      const source = lockedProject();
-      const file = new File([projectFileJson(source)], 'afterglow' + extension);
-      await expect(readProjectFile(file)).resolves.toEqual(source);
-    },
-  );
-
-  it('rejects malformed, unsupported and oversized files', async () => {
-    await expect(readProjectFile(new File(['{'], 'malformed.json'))).rejects.toThrow(SyntaxError);
-    await expect(readProjectFile(new File(['{"schemaVersion":2}'], 'future.json'))).rejects.toThrow(
-      'Invalid project schema version',
+describe('the sounds of an imported project', () => {
+  const bytes = (text: string) => new TextEncoder().encode(text);
+  const hash = (data: Uint8Array) => createHash('sha256').update(data).digest('hex');
+  const recording = (id: string, data: Uint8Array): AudioAsset => ({
+    id,
+    name: id,
+    file: { sha256: hash(data), bytes: data.length, format: 'wav' },
+    frames: 100,
+    sampleRate: 48_000,
+    channels: 1,
+    peaks: [1],
+  });
+  const kick = bytes('the kick');
+  const snare = bytes('a snare drum');
+  const project = {
+    ...lockedProject(),
+    audio: [recording('Kick', kick), recording('Snare', snare)],
+  };
+  const packed = async (sounds: Uint8Array[]) => {
+    const { file } = await packProject(project, async ({ sha256 }) =>
+      sounds.find((data) => hash(data) === sha256),
     );
-    const oversized = new File([], 'oversized.json');
-    Object.defineProperty(oversized, 'size', { value: MAX_PROJECT_FILE_BYTES + 1 });
-    await expect(readProjectFile(oversized)).rejects.toThrow('64 MB');
+    return openProjectFile(file);
+  };
+
+  it('moves them into a browser that has none of them', async () => {
+    const store = createAudioStore(new IDBFactory());
+    const opened = await packed([kick, snare]);
+    expect(await keepSounds(opened, store)).toEqual([]);
+    expect(opened.project).toEqual(project);
+    expect(new Uint8Array((await store.get(hash(kick)))!.bytes)).toEqual(kick);
+    expect(new Uint8Array((await store.get(hash(snare)))!.bytes)).toEqual(snare);
+  });
+
+  it('names the sounds that are neither in the file nor in the browser', async () => {
+    const store = createAudioStore(new IDBFactory());
+    const missing = await keepSounds(await packed([kick]), store);
+    expect(missing.map(({ name }) => name)).toEqual(['Snare']);
+    await store.put({ sha256: hash(snare), bytes: snare.buffer });
+    expect(await keepSounds(await packed([]), store)).toEqual([]);
+  });
+
+  it('takes back what it stored when the storage fails or the import is aborted', async () => {
+    const store = createAudioStore(new IDBFactory());
+    await store.put({ sha256: hash(kick), bytes: kick.buffer });
+    const failing = {
+      ...store,
+      put: () => Promise.reject(new DOMException('full', 'QuotaExceededError')),
+    };
+    await expect(keepSounds(await packed([kick, snare]), failing)).rejects.toThrow(
+      'could not store',
+    );
+
+    const controller = new AbortController();
+    const aborting = {
+      ...store,
+      async put(sound: Parameters<typeof store.put>[0]) {
+        await store.put(sound);
+        controller.abort();
+      },
+    };
+    await expect(
+      keepSounds(await packed([kick, snare]), aborting, controller.signal),
+    ).rejects.toThrow();
+    expect(await store.has(hash(snare))).toBe(false);
+    // A sound that was here before the import stays.
+    expect(await store.has(hash(kick))).toBe(true);
   });
 });
 

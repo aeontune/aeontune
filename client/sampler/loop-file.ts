@@ -9,13 +9,14 @@ import {
 } from '../../shared/sampler.js';
 import type { SamplerLoop, SliceSource } from '../../shared/sampler.js';
 import { transients } from '../../shared/transients.js';
-import type { AudioAsset } from '../../shared/project.js';
+import type { AudioAsset, SoundFormat } from '../../shared/project.js';
 import {
   audioAsset,
   audioFileProblem,
   bufferChannels,
   decodeAudio,
   recordingName,
+  soundFile,
 } from '../audio-track/import.js';
 import { encodeWav } from '../audio-track/wav.js';
 
@@ -25,8 +26,8 @@ export const MAX_REX_FILE_BYTES = 64 * 1024 * 1024;
 
 export interface ImportedLoop {
   asset: AudioAsset;
-  /** The sound as the browser keeps it. A REX file is kept as a WAV file. */
-  file: { bytes: ArrayBuffer; type: string };
+  /** The file as it was imported, which is what the browser keeps */
+  bytes: ArrayBuffer;
   buffer: AudioBuffer;
   loop: SamplerLoop;
   /** What the user should know about a loop that was imported */
@@ -43,6 +44,12 @@ export function loopFileProblem(file: { name: string; type: string; size: number
   return problem?.startsWith('Choose') ? 'Choose a REX, WAV or MP3 file.' : problem;
 }
 
+/** REX2 files start as a container of their own. Of the older ones only the name tells the kind. */
+function rexFormat(name: string, bytes: ArrayBuffer): SoundFormat {
+  if (new TextDecoder('latin1').decode(bytes.slice(0, 4)) === 'CAT ') return 'rx2';
+  return /\.rcy$/i.test(name) ? 'rcy' : 'rex';
+}
+
 /** Read a file into a loop: a REX file with its own slices, or a sound that is cut at its hits. */
 export async function importLoop(
   file: File,
@@ -55,11 +62,16 @@ export async function importLoop(
   const name = recordingName(file.name);
   if (REX_NAME.test(file.name) || isRex(new Uint8Array(bytes))) {
     const { channels, sampleRate, dropped, ...rex } = parseRex(new Uint8Array(bytes));
-    const wav = encodeWav(channels, sampleRate);
     return {
-      asset: audioAsset(id, name, { length: channels[0].length, sampleRate }, channels),
-      file: { bytes: wav, type: 'audio/wav' },
-      buffer: await decodeAudio(wav, rate),
+      asset: audioAsset(
+        id,
+        name,
+        await soundFile(bytes, rexFormat(file.name, bytes)),
+        { length: channels[0].length, sampleRate },
+        channels,
+      ),
+      bytes,
+      buffer: await decodeAudio(encodeWav(channels, sampleRate), rate),
       loop: { audioId: id, ...rex, source: 'file', sensitivity: DEFAULT_SENSITIVITY },
       ...(dropped && {
         notice: `The file has ${MAX_SLICES + dropped} slices. The first ${MAX_SLICES} have keys.`,
@@ -75,7 +87,7 @@ export async function importLoop(
   if (!buffer.length) throw new Error('This file has no sound.');
   if (buffer.duration > MAX_LOOP_SECONDS)
     throw new Error(`Loops can be up to ${MAX_LOOP_SECONDS} seconds long.`);
-  const asset = audioAsset(id, name, buffer, bufferChannels(buffer));
+  const asset = audioAsset(id, name, await soundFile(bytes), buffer, bufferChannels(buffer));
   const whole: SamplerLoop = {
     audioId: id,
     start: 0,
@@ -87,7 +99,7 @@ export async function importLoop(
   };
   return {
     asset,
-    file: { bytes, type: file.type },
+    bytes,
     buffer,
     loop: cutLoop(whole, asset.sampleRate, buffer, 'transients', DEFAULT_SENSITIVITY),
   };

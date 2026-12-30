@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { compileProject, serializeProject } from '../shared/project.js';
+import { compileProject } from '../shared/project.js';
+import { packProject } from '../shared/project-file.js';
 import { EXAMPLE_SONGS } from './example-songs.js';
 
 /*
@@ -20,14 +21,15 @@ const directory = resolve(
 mkdirSync(directory, { recursive: true });
 for (const { file, build } of EXAMPLE_SONGS) {
   const project = build();
-  const json = serializeProject(project);
-  writeFileSync(join(directory, file), json);
+  // The same date every time, so that a file changes only with its song.
+  const packed = await packProject(project, async () => undefined, new Date(2026, 0, 1));
+  writeFileSync(join(directory, file), new Uint8Array(await packed.file.arrayBuffer()));
   const song = compileProject(project);
   const bar = song.ppq * 4;
   const seconds = (song.duration / song.ppq) * (60 / song.bpm);
   console.log(
     `${join(directory, file)}: ${song.duration / bar} bars at ${song.bpm} BPM, ` +
-      `${Math.round(seconds)} s, ${project.tracks.length} tracks, ${json.length} bytes`,
+      `${Math.round(seconds)} s, ${project.tracks.length} tracks, ${packed.file.size} bytes`,
   );
   if (!table) continue;
   for (const track of song.tracks) {

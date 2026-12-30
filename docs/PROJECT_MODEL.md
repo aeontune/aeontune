@@ -1,6 +1,6 @@
 # Project data model
 
-Schema version 1 stores the realized arrangement in a portable JSON document. The project includes a stable ID, title, revision, duration, key, and tempo and meter maps. Musical time uses integer ticks at 480 or 960 pulses per quarter note (PPQ). Version 1 accepts a constant tempo and 4/4 meter.
+Schema version 2 stores the realized arrangement in a portable JSON document. It differs from version 1 in the file of each [recording](#audio-tracks), and projects of version 1 do not open ([ADR 0014](adr/0014-aeon-file-as-zip-archive.md)). The project includes a stable ID, title, revision, duration, key, and tempo and meter maps. Musical time uses integer ticks at 480 or 960 pulses per quarter note (PPQ). It accepts a constant tempo and 4/4 meter.
 
 - Tracks store a MIDI channel (zero-based), instrument role, preset reference, mixer settings and a lock. The `kind` of a track is `midi` for a track of notes or `audio` for a track of [recordings](#audio-tracks).
 - Patterns contain notes with pattern-relative timing, MIDI pitch and velocity, user or generator provenance, and a lock.
@@ -29,12 +29,13 @@ The optional `workflow` of a track selects how the studio arranges it: `pattern`
 
 A track of `kind: 'audio'` plays recordings in place of notes. Its `presetId` is `audio` and its `role` is `audio`. It keeps a channel that is not the drum channel, and it has no `editor`, no `workflow`, no patterns and no clips of patterns. Validation rejects every other combination, and `set-track-sound` with `kind: 'audio'` turns an empty track into one. A track that has patterns or recordings keeps its kind.
 
-Two optional lists of the project describe the recordings. Projects without them open as before, so the schema version stays 1.
+Two optional lists of the project describe the recordings.
 
-- `audio` has up to 256 recordings: an `id`, a `name`, the length in `frames` at its `sampleRate`, the number of `channels` and `peaks`, an outline of at most 512 numbers from 0 to 255. The outline draws the clip when its sound is not at hand.
+- `audio` has up to 256 recordings: an `id`, a `name`, its `file`, the length in `frames` at its `sampleRate`, the number of `channels` and `peaks`, an outline of at most 512 numbers from 0 to 255. The outline draws the clip when its sound is not at hand.
+- The `file` of a recording has the `sha256` of its bytes in hexadecimal, its size in `bytes` and its `format`: `wav` up to 256 MB, or `mp3`, `rx2`, `rex` or `rcy` up to 64 MB. Recordings can share a file.
 - `audioClips` has up to 4,096 clips: an `id`, the `trackId` of an audio track, the `audioId` of a recording, `startTick`, `durationTicks` and `offsetFrames`, the frame of the recording that plays at the start of the clip. Clips of one track may overlap, and then all of them play.
 
-**The project never holds the sound.** The bytes of a recording stay in the browser that imported or recorded it, in the IndexedDB database `aeontune-audio` under the `id` of the recording. They are not part of a saved project, of an .aeon file or of any request to the server. A project whose recordings are not in the browser opens and plays everything else, and shows those clips as missing. This is a limit of the .aeon file for now: it moves the names and places of the recordings to another browser, and not their sound.
+**The project JSON never holds the sound.** The bytes are the file as it was imported, or a take as WAV. They are beside the project: in the browser in the IndexedDB database `aeontune-audio`, under the SHA-256 of the file, and in an [.aeon file](#the-aeon-file). They are not part of any request to the server. A project whose sounds are not in the browser opens and plays everything else, and shows those clips as missing. Importing the same file again on any track brings its sound back for every recording that uses it.
 
 `add-audio-clip` adds a clip, with its recording when the project does not have it yet. `update-audio-clip` changes the track, start, length and offset of a clip, and `delete-audio-clip` removes it together with a recording that no other clip uses. All three refuse a locked track, on both sides of a move. The browser keeps the bytes of a removed recording, so Undo brings the clip back with its sound. Nothing removes them yet except clearing the browser data.
 
@@ -44,7 +45,7 @@ A clip keeps its length in ticks and its place in the recording in frames. The s
 
 ## Slice samplers
 
-The optional `sampler` of a track is the loop of the slice sampler, a track whose `presetId` is `sampo`. Validation rejects it on every other track. Without one the sampler is silent. Projects without the field open as before, so the schema version stays 1.
+The optional `sampler` of a track is the loop of the slice sampler, a track whose `presetId` is `sampo`. Validation rejects it on every other track. Without one the sampler is silent.
 
 - `audioId` names a recording in the `audio` of the project, with the same rules as for audio tracks: the project has its name and outline, and the browser has its sound.
 - `start` and `frames` are the part of the recording that the loop takes, and `lengthTicks` is its musical length at 15,360 ticks per quarter note, up to 64 beats. This resolution belongs to the loop and does not depend on the PPQ of the project.
@@ -55,6 +56,15 @@ The optional `sampler` of a track is the loop of the slice sampler, a track whos
 
 IDs are stable and unique across entities. The runtime validates schema version, IDs, references, timing, MIDI ranges and transposed pitches. Validation limits both stored and expanded note counts to 200,000. Use `parseProjectJson` to validate project JSON and `serializeProject` to write the current schema. Future schema versions will need explicit migrations.
 
+## The .aeon file
+
+An .aeon file is a ZIP archive with `project.json` at its root, which is the project as `serializeProject` writes it, and the files of its recordings in `audio/`. A recording finds its file by the SHA-256 of the bytes, and the names in `audio/` are for people only. `shared/project-file.ts` writes and opens the archive, `shared/zip.ts` is the ZIP code, and `keepSounds` in `client/project-library.ts` puts the sounds into the browser.
+
+- Export writes each file once and names the recordings whose sound is not in the browser. Import does the same for sounds that are neither in the file nor in the browser. A damaged sound counts as missing.
+- Limits: 64 MB for `project.json` and 1 GB for the song with its sounds. The reader checks the sizes while it unpacks and does not trust what the archive claims.
+- Other programs may pack the archive again, stored or deflated. Encrypted, split and 64-bit archives do not open.
+- An import that fails leaves the open project and the stored sounds as they were.
+
 ## Editing and compilation
 
 `applyProjectEdit` applies note, track, clip or harmony changes against an expected revision. Changes either produce a validated revision or leave the original project intact. `place-pattern` puts a pattern at a bar of a track or clears it, and joins neighbouring bars of the same pattern into one repeating clip. Note edits target either a clip or a pattern. A pattern edit applies everywhere the pattern plays. Clip-scoped note edits copy shared patterns by default. An explicit shared edit updates every clip that refers to the pattern and checks all affected track locks. Generator edits preserve user-authored and locked notes as well as locked tracks. `replace-range` replaces the generated notes of one or more tracks in the same whole bars, and the chords if it has any, as one edit. It keeps user-authored and locked notes in place, splits clips at the edges so that everything outside sounds the same, and refuses to cut a held note or chord. Undo and redo restore snapshots and advance the revision so stale commands are still rejected. `set-pattern-length` cuts or extends a pattern, and makes its clips repeat it where it is shorter than they are.
@@ -63,4 +73,4 @@ The offline composer creates patterns and clips directly from the realized arran
 
 A track can store an ordered `effects` list with up to six inserts. Every insert has an ID, a type, a bypass switch and a wet mix in percent. Delay stores its time in milliseconds and feedback in percent. Overdrive stores its drive in decibels. The list is optional in existing files. The browser playback graph uses these settings, and the MIDI exporter uses the original notes.
 
-AeonTune exports the versioned project JSON as .aeon. Previous .json exports still import using the same schema. See [Save and exchange projects](FOUNDATION.md#save-and-exchange-projects) for the browser library and file workflow. See [Manual editing](USER_INTERFACE.md#manual-editing) for the controls. Harmony metadata changes do not rewrite realized notes. The user can add chord tones to a chosen clip through a note transaction. Sample assets and vocal clips remain future schema work. [Audio tracks](#audio-tracks) hold recordings.
+See [Save and exchange projects](FOUNDATION.md#save-and-exchange-projects) for the browser library and file workflow. See [Manual editing](USER_INTERFACE.md#manual-editing) for the controls. Harmony metadata changes do not rewrite realized notes. The user can add chord tones to a chosen clip through a note transaction. Sample assets and vocal clips remain future schema work. [Audio tracks](#audio-tracks) hold recordings.

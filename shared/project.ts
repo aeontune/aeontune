@@ -17,7 +17,7 @@ import {
 } from './sampler.js';
 import type { SamplerLoop, SamplerSlice } from './sampler.js';
 
-export const PROJECT_SCHEMA_VERSION = 1;
+export const PROJECT_SCHEMA_VERSION = 2;
 const MAX_TICK = 0x0fffffff;
 const MAX_EVENTS = 200_000;
 /** Characters in the words of one note */
@@ -127,13 +127,34 @@ export const MAX_AUDIO_PEAKS = 512;
 /** Three hours at 192 kHz */
 const MAX_AUDIO_FRAMES = 3 * 60 * 60 * 192_000;
 
+const MEGABYTE = 1024 * 1024;
+/** The most bytes of a sound by its format. Takes are WAV files, and longer than imports. */
+export const MAX_SOUND_BYTES = {
+  wav: 256 * MEGABYTE,
+  mp3: 64 * MEGABYTE,
+  rx2: 64 * MEGABYTE,
+  rex: 64 * MEGABYTE,
+  rcy: 64 * MEGABYTE,
+} as const;
+export type SoundFormat = keyof typeof MAX_SOUND_BYTES;
+const SOUND_FORMATS = Object.keys(MAX_SOUND_BYTES) as SoundFormat[];
+
+/** The file of a recording, as it was imported or recorded */
+export interface SoundFile {
+  /** The SHA-256 of its bytes in hexadecimal, which is what it is found by */
+  readonly sha256: string;
+  readonly bytes: number;
+  readonly format: SoundFormat;
+}
+
 /**
- * A recording that the browser keeps. The project knows its name, its size and a coarse outline
- * of it, and never holds its sound.
+ * A recording. The project knows its name, its size, its file and a coarse outline of it. The
+ * bytes of the file are beside the project, in the browser and in an .aeon file.
  */
 export interface AudioAsset {
   readonly id: string;
   readonly name: string;
+  readonly file: SoundFile;
   /** Length in sample frames at `sampleRate` */
   readonly frames: number;
   readonly sampleRate: number;
@@ -426,6 +447,18 @@ function validateSampler(value: unknown): SamplerLoop {
   };
 }
 
+function validateSoundFile(value: unknown): SoundFile {
+  const file = record(value, 'recording file');
+  const format = option(file.format, SOUND_FORMATS, 'recording format');
+  if (typeof file.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(file.sha256))
+    invalid('recording hash');
+  return {
+    sha256: file.sha256,
+    bytes: int(file.bytes, 1, MAX_SOUND_BYTES[format], 'recording size'),
+    format,
+  };
+}
+
 /** Validate an untrusted snapshot and return only the fields supported by this schema. */
 export function validateProject(value: unknown): Project {
   const input = record(value, 'snapshot');
@@ -610,6 +643,7 @@ export function validateProject(value: unknown): Project {
           return {
             id: entityId(asset.id),
             name: text(asset.name, 'recording name'),
+            file: validateSoundFile(asset.file),
             frames: int(asset.frames, 1, MAX_AUDIO_FRAMES, 'recording length'),
             sampleRate: int(asset.sampleRate, 3000, 768_000, 'recording sample rate'),
             channels: int(asset.channels, 1, 32, 'recording channels'),

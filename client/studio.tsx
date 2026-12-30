@@ -9,7 +9,7 @@ import { MAX_PROMPT_LENGTH } from '../shared/ai-edit.js';
 import { composeRandomAcid, MAX_ACID_SEED } from '../shared/random-acid.js';
 import { exportMidi } from '../shared/midi.js';
 import { compileProject } from '../shared/project.js';
-import type { Project } from '../shared/project.js';
+import type { AudioAsset, Project } from '../shared/project.js';
 import {
   commitProjectEdit,
   createProjectHistory,
@@ -32,16 +32,24 @@ import { editorId } from './editor-controls.js';
 import { Playback } from './playback.js';
 import type { PlaybackControls } from './playback.js';
 import {
-  createProjectLibrary,
+  openProjectFile,
+  packProject,
   PROJECT_FILE_EXTENSION,
-  projectFileJson,
-  ProjectConflict,
-  readProjectFile,
-} from './project-library.js';
+  ProjectFileError,
+} from '../shared/project-file.js';
+import { browserSounds } from './audio-track/store.js';
+import { createProjectLibrary, keepSounds, ProjectConflict } from './project-library.js';
 import type { ProjectScope, SavedProject } from './project-library.js';
 import { Dropdown } from './dropdown.js';
 
 const KEYS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+/** The recordings of a list by name, for a message */
+function soundNames(recordings: readonly AudioAsset[]) {
+  const names = [...new Set(recordings.map(({ name }) => name))];
+  const more = names.length - 3;
+  return names.slice(0, 3).join(', ') + (more > 0 ? ` and ${more} more` : '');
+}
 
 const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 
@@ -386,9 +394,9 @@ export function Studio({
           error instanceof ProjectConflict
             ? 'The saved project changed in another tab. Try saving again.'
             : message === 'Invalid project schema version'
-              ? 'This project uses an unsupported schema version.'
-              : message === 'Project exceeds the 64 MB file limit.'
-                ? message
+              ? 'This project was made with an older version of AeonTune and can no longer be opened.'
+              : error instanceof ProjectFileError
+                ? error.message
                 : failure,
         );
       }
@@ -430,22 +438,28 @@ export function Studio({
   }
 
   async function importProject(signal: AbortSignal, file: File) {
-    const next = await readProjectFile(file);
+    const opened = await openProjectFile(file);
     if (signal.aborted || !confirmDiscard()) return;
-    showProject(next, null);
-    setFileStatus('Project imported. Save it to keep a copy in this browser.');
+    const missing = await keepSounds(opened, browserSounds(), signal);
+    showProject(opened.project, null);
+    setFileStatus(
+      'Project imported. Save it to keep a copy in this browser.' +
+        (missing.length ? ` The file has no sound for: ${soundNames(missing)}.` : ''),
+    );
   }
 
-  function exportProject(current: Project) {
-    try {
-      download(
-        current.title,
-        PROJECT_FILE_EXTENSION,
-        new Blob([projectFileJson(current)], { type: 'application/json' }),
-      );
-    } catch {
-      setFileStatus('Could not export this project as JSON.');
-    }
+  async function exportProject(signal: AbortSignal, current: Project) {
+    const { file, missing } = await packProject(current, async ({ sha256 }) => {
+      const sound = await browserSounds().get(sha256);
+      return sound && new Uint8Array(sound.bytes);
+    });
+    if (signal.aborted) return;
+    download(current.title, PROJECT_FILE_EXTENSION, file);
+    setFileStatus(
+      missing.length
+        ? `Exported without the sound of ${soundNames(missing)}, which is not in this browser.`
+        : 'Project exported.',
+    );
   }
 
   function openSaved(id: string) {
@@ -558,14 +572,14 @@ export function Studio({
                     ref={inputRef}
                     type="file"
                     hidden
-                    accept=".aeon,.json,application/json"
+                    accept=".aeon"
                     onChange={(event) => {
                       const file = event.currentTarget.files?.[0];
                       event.currentTarget.value = '';
                       if (file)
                         void fileAction(
                           (signal) => importProject(signal, file),
-                          'Could not import an AeonTune project. Choose an .aeon or JSON file.',
+                          'Could not import an AeonTune project. Choose an .aeon file.',
                         );
                     }}
                   />
@@ -891,7 +905,12 @@ export function Studio({
                       aria-label="Export .aeon"
                       title="Export .aeon"
                       disabled={busy}
-                      onClick={() => exportProject(project)}
+                      onClick={() =>
+                        void fileAction(
+                          (signal) => exportProject(signal, project),
+                          'Could not export this project.',
+                        )
+                      }
                     >
                       <Icon name="download" /> .aeon
                     </button>
