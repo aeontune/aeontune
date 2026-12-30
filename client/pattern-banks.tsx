@@ -14,6 +14,7 @@ import { patternColor, trackEditor } from './track-controls.js';
 import { editorId } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
 import { randomNotesEdit, wholeBars } from './random-notes.js';
+import { SAMPLER_ID } from '../shared/sampler.js';
 import { Dropdown } from './dropdown.js';
 
 function acidPart(track: ProjectTrack) {
@@ -237,7 +238,8 @@ export function PatternBar({
           className="icon-button"
           aria-label="Random pattern for this bar"
           title="Random pattern for this bar"
-          disabled={track.locked}
+          // The keys of a slice sampler are slices, so notes of the key of the song mean nothing.
+          disabled={track.locked || track.presetId === SAMPLER_ID}
           onClick={() => {
             const lengthTicks = pattern?.lengthTicks ?? project.ppq * 4;
             if (track.channel !== 9 && trackEditor(track) !== 'mono') {

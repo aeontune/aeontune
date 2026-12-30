@@ -40,6 +40,17 @@ Two optional lists of the project describe the recordings. Projects without them
 
 A clip keeps its length in ticks and its place in the recording in frames. The sound itself is not stretched, so a change of tempo changes how many bars a clip covers and not how it sounds.
 
+## Slice samplers
+
+The optional `sampler` of a track is the loop of the slice sampler, a track whose `presetId` is `sampo`. Validation rejects it on every other track. Without one the sampler is silent. Projects without the field open as before, so the schema version stays 1.
+
+- `audioId` names a recording in the `audio` of the project, with the same rules as for audio tracks: the project has its name and outline, and the browser has its sound.
+- `start` and `frames` are the part of the recording that the loop takes, and `lengthTicks` is its musical length at 15,360 ticks per quarter note, up to 64 beats. This resolution belongs to the loop and does not depend on the PPQ of the project.
+- `slices` has 1 to 92 slices. Each has its `start` and `frames` in the recording, its `tick` in the loop, and optionally `pitch` in semitones (±24), `level` (0 to 2) and `pan` (−1 to 1). Slice 1 is played by MIDI note 36, and each later one by the next semitone.
+- `source` and `sensitivity` tell how the slices were cut: `file`, `transients`, `1/4`, `1/8` or `1/16`.
+
+`set-track-sampler` sets the loop. In the same step it can add the recording and place a pattern that plays the loop. A pattern of the track that still plays the old loop exactly as it was written is written again for the new slices and length. A pattern that the user changed, or that has a locked note, stays. `set-track-sound` drops the loop when the instrument changes. A recording leaves the project when no clip and no sampler plays it, and its sound stays in the browser for Undo. AI edit and random notes refuse a sampler track, because its pitches are slices. MIDI export writes its notes.
+
 IDs are stable and unique across entities. The runtime validates schema version, IDs, references, timing, MIDI ranges and transposed pitches. Validation limits both stored and expanded note counts to 200,000. Use `parseProjectJson` to validate project JSON and `serializeProject` to write the current schema. Future schema versions will need explicit migrations.
 
 ## Editing and compilation

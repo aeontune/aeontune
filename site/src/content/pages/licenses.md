@@ -20,4 +20,4 @@ The drum recordings are not covered by the AGPL. See the [sample notice](https:/
 
 ## Trademarks
 
-TR-808, TR-909 and TB-303 are product names of Roland Corporation. AeonTune is not affiliated with or endorsed by Roland.
+TR-808, TR-909 and TB-303 are product names of Roland Corporation. AeonTune is not affiliated with or endorsed by Roland. REX and ReCycle are product names of Reason Studios, and AeonTune is not affiliated with or endorsed by Reason Studios.

@@ -4,6 +4,7 @@ import type { ProjectChange } from './project-edits.js';
 import type { Project } from './project.js';
 import { collides, isProtected, playsMono, rangeChords, rangeNotes } from './range-edits.js';
 import type { ChordFields, RangeNote, TrackRange } from './range-edits.js';
+import { SAMPLER_ID } from './sampler.js';
 import { seededRandom } from './seeded-random.js';
 
 /**
@@ -305,7 +306,8 @@ export function randomRangeEdit(
 ): Extract<ProjectChange, { type: 'replace-range' }> {
   const track = project.tracks.find(({ id }) => id === range.trackId);
   if (!track) throw new Error('Unknown track');
-  if (track.channel === 9 || track.kind === 'audio')
+  // The keys of a slice sampler are slices of its loop and not notes of a scale.
+  if (track.channel === 9 || track.kind === 'audio' || track.presetId === SAMPLER_ID)
     throw new Error('Random notes are for melodic tracks');
   // Reading the notes also checks that the range is whole bars of the song.
   const kept = rangeNotes(project, range).filter(isProtected);

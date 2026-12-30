@@ -75,6 +75,10 @@ The track saves a patch: the program and the controls that were turned away from
 
 [Kullervo](../client/engines/kullervo/README.md) is an analog-style polysynth for massive pads, brass swells and ladder basses. Each voice has two oscillators that stack in up to four detuned unison layers, a sub and noise, a high-pass and a 24 dB ladder low-pass with drive that whistles at the top of its resonance, and separate envelopes for the filter and the level with attacks of up to ten seconds. Every voice drifts in its own seeded way. An LFO with a fade-in gives the vibrato that arrives late, and a string ensemble, a tempo-synced echo and a plate reverb follow, all computed without samples. It has 50 controls and 84 programs, among them 13 pads, 7 brass swells, 17 string sounds from plain analog strings to a string machine, 9 filter sweeps and 22 arpeggio sounds. It plays eight voices, or one with legato glide.
 
+### Sampo
+
+[Sampo](../client/engines/sampo/README.md) is a sampler for sliced loops ([ADR 0010](adr/0010-slice-sampler.md)). Each slice has a key from note 36 upwards, and the notes of a pattern play them, so a loop follows the tempo and can be transposed without time-stretching. A tail made from the end of a slice fills the hole when its note is longer. It has a filter, two envelopes, reverse play, 16 controls and 13 programs, and every slice has its own pitch, level and pan. It plays up to 24 slices at once. The voice receives its sound through `sample` of the engine contract: the samples go to the audio thread once, and a change of the slices sends only the slices.
+
 No engine models a particular instrument. Their sound has been measured on offline renders for pitch, level, aliasing and timing, and the owner has not yet listened to the programs.
 
 ### General MIDI
