@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.80 – 2026-12-30
+
+### Added
+
+- **Sampo**, a sampler for sliced loops. Every slice of a loop has a key, and a pattern of notes plays them, so the loop follows the tempo of the song, can be transposed without a change of its timing and can have its slices in another order. It has a tail that fills the holes at slower tempos, a filter, envelopes, reverse play, 13 programs, and a pitch, level and pan for each slice.
+- Import of REX loops with their own slices: REX2 (.rx2) in mono and stereo with 16 or 24 bits, and the older .rex and .rcy files. WAV and MP3 loops are cut at their hits, or on every 1/4, 1/8 or 1/16.
+- The piano roll of a sampler track has a row for each slice.
+- Projects save the loop in an optional `sampler` of the track. The schema version stays 1, and the sound stays in the browser as for audio tracks.
+
 ## 0.1.79 – 2026-12-30
 
 ### Added

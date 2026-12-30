@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { InstrumentPatch } from '../../shared/instrument-patch.js';
 import type { ProjectTrack } from '../../shared/project.js';
 import { engineProgram, formatValue } from '../engines/engine.js';
@@ -28,6 +29,7 @@ export function EnginePanel({
   track,
   values,
   hidden,
+  lead,
   preview,
   commit,
 }: {
@@ -37,6 +39,8 @@ export function EnginePanel({
   values: EngineValues;
   /** Whether the list of programs covers the panel */
   hidden?: boolean;
+  /** Sections before the controls of the engine, such as the loop of a sampler */
+  lead?: ReactNode;
   preview: (values: EngineValues) => void;
   commit: (patch: InstrumentPatch) => void;
 }) {
@@ -56,6 +60,7 @@ export function EnginePanel({
       locked={track.locked}
       values={values}
       hidden={hidden}
+      lead={lead}
       preview={calls.preview}
       commit={calls.commit}
     />
@@ -68,6 +73,7 @@ interface EngineKnobsProps {
   locked: boolean;
   values: EngineValues;
   hidden?: boolean;
+  lead?: ReactNode;
   preview: (values: EngineValues) => void;
   commit: (patch: InstrumentPatch) => void;
 }
@@ -89,6 +95,7 @@ const EngineKnobs = memo(
     locked,
     values,
     hidden,
+    lead,
     preview,
     commit,
   }: EngineKnobsProps) {
@@ -96,6 +103,7 @@ const EngineKnobs = memo(
     const save = (id: string, value: number) => commit(turnedPatch(engine, patch, id, value));
     return (
       <div className="rack-panel engine-panel" inert={hidden}>
+        {lead}
         {panelGroups(engine.params).map(({ group, params }) => (
           <RackGroup key={group} label={group} columns={groupColumns(params)}>
             {params.map((param) =>
@@ -133,6 +141,7 @@ const EngineKnobs = memo(
     before.engine === after.engine &&
     before.locked === after.locked &&
     before.hidden === after.hidden &&
+    before.lead === after.lead &&
     before.preview === after.preview &&
     before.commit === after.commit &&
     before.patch?.program === after.patch?.program &&

@@ -48,7 +48,7 @@ The surface has a finish that makes the app read as one piece of gear, and it st
 - Depth is drawn with hard one-pixel edges and hard shadows in CSS: gradients, borders and `box-shadow` without blur. There are no filters and no images, and nothing moves, so nothing needs `prefers-reduced-motion`. The values are the `--raised`, `--pressed`, `--sunk`, `--cast` and `--engraved` variables at the start of the finish section of `client/style.css`.
 - A box casts a hard shadow and its corners are cut by one pixel step: the page shows through the cut and the shadow follows the shape. Its title strip has three engraved lines in its empty part, and the empty part of the mixer and the rack is perforated.
 - The display of the transport is a dark well with scan lines and a lamp that is green while the song plays. Mute and solo in the mixer have a lamp beside the letter. A knob has a knurled skirt, a cap that catches the light and a shadow on the plate.
-- Every instrument has a pixel badge of eight by eight pixels in the title strip of its module: the seven stars of the Plough for Otava, a lightning bolt for Ukko, a sword for Kullervo, an acid line for the TB-303, a drum for the TR machines, a metronome for the CR-78, a square wave for Chip and SID, a hexagon for Hex, a five-pin socket for MIDI and level bars for every other sound, among them General MIDI and the GM kit. `client/rack/badge.tsx` draws them as inline SVG with crisp edges and maps them by the ID of the engine, the drum machine or the sound.
+- Every instrument has a pixel badge of eight by eight pixels in the title strip of its module: the seven stars of the Plough for Otava, a lightning bolt for Ukko, a sword for Kullervo, a mill for Sampo, an acid line for the TB-303, a drum for the TR machines, a metronome for the CR-78, a square wave for Chip and SID, a hexagon for Hex, a five-pin socket for MIDI and level bars for every other sound, among them General MIDI and the GM kit. `client/rack/badge.tsx` draws them as inline SVG with crisp edges and maps them by the ID of the engine, the drum machine or the sound.
 - A menu is a button with its current choice and a small triangle, and its list opens over the page in the look of the studio in place of the menu of the system. The list is a group of radio buttons: the arrow keys move through it, typing goes to a choice by its name, Enter, Space or a click chooses, and Escape or a click elsewhere leaves the choice as it was. It opens below its button, or above it where there is more room, and closes when the page scrolls. `client/dropdown.tsx` is the one menu of the studio, and its classes start with `dropdown`.
 - A module ends in a model plate: a lamp that is lit while the track sounds, the badge, the name of the instrument, ventilation slots and a rivet at each end. Beside the timeline the plate lies along the bottom of the module.
 
@@ -133,6 +133,21 @@ Its module in **Instruments** has **Input**, **Record** and **Import**:
 A clip shows the name and the waveform of its recording in the color of the track. Drag it by its grip to move it, also to another audio track, and drag its edges to cut its start or its end. A cut hides a part of the recording and never moves the sound on the timeline. Clips snap to beats. With a clip focused, Alt and the Left or Right arrow move it by a beat, the arrows on a focused edge cut by a beat, and Delete removes it. Clips that overlap stand on lines below each other and all play. Selecting a clip shows the clips of the track in the Note editor panel, with their place and length and **Duplicate** and **Remove**. Every change is an Undo step, and a locked track keeps its clips.
 
 The sound of a recording stays in this browser. A clip whose sound is not here, for example after opening an .aeon file from another computer, is hatched and marked **Missing**, and the rest of the song plays. The AI assistant leaves audio tracks alone, and MIDI export leaves them out.
+
+## Slice sampler
+
+Choose **Sampo** in the instrument menu of a track for a sampler that plays the slices of a loop. **Import** in its module, or a file dropped on the waveform, loads a loop: a REX file (.rx2, .rex, .rcy) with the slices it carries, or a WAV or MP3 file of up to two minutes, which is cut at its hits. An empty track also gets a pattern that plays the loop, and the loop follows the tempo of the song.
+
+- **The waveform** shows the slices. Select one to hear it. The arrow keys, Home and End move between the slices.
+- **Cut** chooses where the slices start: as in the file, at the hits, or on every 1/4, 1/8 or 1/16. **Sensitivity** sets how weak a hit may be. A slice that starts at the same place keeps its settings. Once a loop of a REX file is cut anew, Undo or another import brings the slices of the file back.
+- **Length** is the number of beats that the loop lasts. A wrong guess for a WAV or MP3 file is corrected here, and the line below the waveform shows the tempo that follows from it.
+- **Pitch**, **Level** and **Pan** belong to the selected slice. **Transpose** and **Fine** in the section below move the whole loop, and its timing stays.
+- **Tail** fills the holes that open when the song is slower than the loop or the pitch is higher.
+- **To track** writes a pattern that plays the loop at the bar of the play marker, in place of what the bar has.
+
+The piano roll of the track has a row for each slice. Move, copy and remove the notes to change the beat. While a pattern plays the loop as it was written, it follows a new cut or length. Once you change a note it is yours and stays. The dice and AI edit leave the track alone.
+
+The sound stays in this browser, as for audio tracks. A loop whose sound is missing shows its outline and plays nothing until its file is imported again.
 
 ## Planned studio features
 

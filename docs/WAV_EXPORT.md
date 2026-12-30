@@ -28,7 +28,7 @@ A track is saved when it sounds in the mix: it is not muted, it is in the solo i
 
 The save uses the project as it is, without what a held knob or a bypassed lane changes for the session.
 
-A clip whose recording is not in this browser is silent in the file, as in playback. The dialog says how many recordings are missing.
+A clip or a slice sampler whose recording is not in this browser is silent in the file, as in playback. The dialog says how many recordings are missing.
 
 ## How it renders
 

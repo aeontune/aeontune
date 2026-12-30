@@ -1,5 +1,6 @@
 import type { Arpeggio } from '../../shared/articulation.js';
 import type { InstrumentPatch } from '../../shared/instrument-patch.js';
+import type { SamplerSlice } from '../../shared/sampler.js';
 
 /**
  * The contract between the studio and a synth engine. An engine lives in a folder of its own,
@@ -50,6 +51,14 @@ export interface EngineNote {
   readonly slideFrom?: number;
 }
 
+/** The recording that a sampler plays, with its slices in frames at the rate of the project */
+export interface EngineSample {
+  readonly buffer: AudioBuffer;
+  /** The rate that the slices are counted in, which the decoded recording may not have */
+  readonly sampleRate: number;
+  readonly slices: readonly SamplerSlice[];
+}
+
 /**
  * The sound of one track. It plays every note of the track, with as many voices as it needs,
  * and renders on the audio thread. Notes arrive up to 1.5 seconds before they start.
@@ -64,6 +73,8 @@ export interface EngineVoice {
    * for a voice whose sound does not pass through its node, such as one that plays external gear.
    */
   level?(gain: number): void;
+  /** Only for a sampler: what it plays, or nothing while the sound is not at hand */
+  sample?(sample: EngineSample | undefined): void;
   add(note: EngineNote): void;
   /** Forget the notes that have not started. Sounding notes run to their end. */
   clear(): void;

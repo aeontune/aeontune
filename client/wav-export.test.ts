@@ -156,6 +156,31 @@ describe('WAV export plans', () => {
     expect(missingRecordings({ ...source, channels, audio })).toBe(1);
   });
 
+  it('counts the missing loops of slice samplers that are heard', () => {
+    const source = {
+      title: 'Song',
+      master: 1,
+      song: song([track('a'), track('b'), track('c')]),
+      channels: [channel, channel, { ...channel, muted: true }],
+      loops: ['one', undefined, 'two'],
+    };
+    expect(missingRecordings(source)).toBe(1);
+    const audio = new Map([['one', {} as AudioBuffer]]);
+    expect(missingRecordings({ ...source, audio })).toBe(0);
+  });
+
+  it('keeps the sound of a slice sampler in every kind of render', () => {
+    const sample = { buffer: {} as AudioBuffer, sampleRate: 44_100, slices: [] };
+    const channels = [{ ...channel, sample }];
+    const one = song([track('a')]);
+    const plans = [
+      mixPlan(one, channels),
+      ...(['mixed', 'dry', 'raw'] as const).flatMap((mode) => stemPlans(one, channels, mode)),
+      patternPlan(one, channels, 0, 'Pattern'),
+    ];
+    for (const plan of plans) expect(plan.channels[0].sample).toBe(sample);
+  });
+
   it('refuses a song that makes no sound before it renders', async () => {
     const source = { title: 'Song', master: 0.7, channels: [{ ...channel, muted: true }] };
     await expect(

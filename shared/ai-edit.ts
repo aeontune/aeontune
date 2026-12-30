@@ -4,6 +4,7 @@ import type { ProjectChange } from './project-edits.js';
 import { collides, isProtected, playsMono, rangeChords, rangeNotes } from './range-edits.js';
 import type { BarRange, ChordFields, RangeNoteFields } from './range-edits.js';
 import type { Project } from './project.js';
+import { SAMPLER_ID } from './sampler.js';
 
 export const AI_EDIT_VERSION = 2;
 export const MAX_EDIT_BARS = 16;
@@ -141,8 +142,10 @@ export function createEditRequest(
     note.velocity,
   ];
   const tracks = scope.trackIds.map((trackId): EditTrack => {
-    if (project.tracks.find(({ id }) => id === trackId)?.locked)
-      throw new Error('The track is locked');
+    const source = project.tracks.find(({ id }) => id === trackId);
+    if (source?.locked) throw new Error('The track is locked');
+    if (source?.presetId === SAMPLER_ID)
+      throw new Error('The notes of a slice sampler are slices of its loop and not pitches');
     const notes = rangeNotes(project, { trackId, startTick, durationTicks });
     return {
       part: trackPart(project, trackId),

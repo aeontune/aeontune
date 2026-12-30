@@ -23,6 +23,7 @@ import { AssistantSidebar } from './assistant/assistant-sidebar.js';
 import type { AssistantState } from './assistant/assistant-sidebar.js';
 import { DrumEditor } from './drum-editor.js';
 import type { Pattern, Project, ProjectTrack } from '../shared/project.js';
+import { SAMPLER_ID } from '../shared/sampler.js';
 import { Dropdown } from './dropdown.js';
 import { AudioEditor } from './audio-track/audio-editor.js';
 
@@ -167,7 +168,11 @@ export function ProjectEditor({
   // A bar of the pattern workflow and the step editors have dice of their own.
   const barTicks = project.ppq * 4;
   const randomBars =
-    track && !patterns && !recordings && (editor === 'piano' || editor === 'chords')
+    track &&
+    !patterns &&
+    !recordings &&
+    track.presetId !== SAMPLER_ID &&
+    (editor === 'piano' || editor === 'chords')
       ? wholeBars(
           project,
           clip ?? {
@@ -301,7 +306,9 @@ export function ProjectEditor({
                               : 'Mono sequencer'
                             : editor === 'chords'
                               ? 'Chords'
-                              : 'Piano roll'}
+                              : track.presetId === SAMPLER_ID
+                                ? 'Slices'
+                                : 'Piano roll'}
                     </h3>
                     {!recordings && (editor === 'drums' || editor === 'mono') && pattern && (
                       <button

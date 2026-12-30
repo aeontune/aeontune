@@ -56,6 +56,7 @@ The **chord editor** writes whole chords to a clip. Undo and redo cover your cha
 - **Bass:** a modelled TB-303 with tuning, cutoff, resonance, envelope, decay and accent, and Ukko, a wavetable synth with sub basses, wobble basses and build-up effects.
 - **Harmony and melody:** Otava, a seven-saw polysynth with pads, leads and an arpeggiator that follows the tempo, Kullervo, an analog-style polysynth for massive pads and brass, and Glass pluck.
 - **General MIDI:** the 128 standard programs as simple synthesised sounds. MIDI export names the program, so another player picks the same instrument.
+- **Loops:** Sampo, a sampler that cuts a loop into slices and plays them with notes, so the loop follows your tempo and can be transposed. It opens REX files with their own slices, and WAV and MP3 files.
 - **Audio:** a track for your own recordings. Import MP3 and WAV files, or record a take from the input you choose while the song plays. Move and cut the clips by their waveforms on the timeline.
 
 ![TB-303 waveform menu and knobs for tuning, cutoff, resonance, envelope modulation, decay and accent](../../assets/studio/tb303.webp)
@@ -72,8 +73,8 @@ Arm a track and turn a knob while the song plays to record the movement. Turn cu
 
 - **MIDI** carries the notes, track names, tempo and section markers to your DAW. Sounds, effects and automation stay in AeonTune.
 - **WAV** carries the sound. Save the whole song as a stereo mix, or every track as its own file in a ZIP archive: as it sounds in the mix, without its effects, or raw. A single pattern can be saved raw from the note editor. The files are made in your browser and nothing is uploaded.
-- **.aeon** files hold the whole project except the sound of audio clips. Use them for backups or to move a project to another browser.
-- **Recordings** of audio tracks stay in the browser where you imported or recorded them. An .aeon file has their names and places, so keep the original files too.
+- **.aeon** files hold the whole project except the sound of audio clips and loops. Use them for backups or to move a project to another browser.
+- **Recordings** of audio tracks and the loops of Sampo stay in the browser where you imported or recorded them. An .aeon file has their names and places, so keep the original files too.
 - **Save project** keeps the project in this browser. Nothing is uploaded.
 
 ## Planned

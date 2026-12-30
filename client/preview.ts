@@ -11,7 +11,7 @@ import type { Instrument } from './instruments.js';
 import { filterFrequency, MAX_RESONANCE_DB } from './filter-values.js';
 import { ChannelEffects } from './channel-effects.js';
 import { Tb303Voice } from './tb303-node.js';
-import type { EngineVoice } from './engines/engine.js';
+import type { EngineSample, EngineVoice } from './engines/engine.js';
 import { DEFAULT_TB303, TB303_KNOBS } from '../shared/tb303-settings.js';
 import { AudioClipPlayer } from './audio-track/clip-player.js';
 
@@ -22,7 +22,11 @@ const NO_SAMPLES: Samples = new Map();
 
 export type Channel = Pick<ProjectTrack, 'muted' | 'solo' | 'gain' | 'pan'> &
   Instrument &
-  Pick<ProjectTrack, 'filter' | 'automation' | 'effects' | 'drumLevels'> & { kit?: Kit };
+  Pick<ProjectTrack, 'filter' | 'automation' | 'effects' | 'drumLevels'> & {
+    kit?: Kit;
+    /** What the sampler of the track plays */
+    sample?: EngineSample;
+  };
 export type Mix = {
   channels: Channel[];
   master: number;
@@ -360,9 +364,11 @@ export class Transport {
       if (voice) {
         voice.node.connect(bus.input);
         bus.engine = { id: sound.engine.id, voice };
+        voice.sample?.(channel.sample);
       }
-    } else if (sound && bus.engine && sound.values !== old?.engine?.values) {
-      bus.engine.voice.set(sound.values);
+    } else if (sound && bus.engine) {
+      if (sound.values !== old?.engine?.values) bus.engine.voice.set(sound.values);
+      if (channel.sample !== old?.sample) bus.engine.voice.sample?.(channel.sample);
     }
     if (sound || channel.preset !== 'acid' || drum) {
       bus.synth?.voice.stop();
