@@ -172,10 +172,110 @@ input:disabled {
   }
 }
 button[aria-pressed='true'],
-button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle) {
+button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle, .dropdown) {
   border-color: var(--ink);
   background: var(--ink);
   color: var(--surface);
+}
+/*
+ * Dropdown: a button with the current choice, and a list of radio buttons that opens over the
+ * page in place of the menu of the system. `client/dropdown.tsx` places the list.
+ */
+.dropdown {
+  justify-content: flex-start;
+  width: 100%;
+  min-width: 0;
+  padding-right: 8px;
+  background: var(--field);
+  text-align: left;
+}
+.dropdown > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The mark of a menu: a small triangle of pixels */
+.dropdown::after {
+  content: '';
+  flex: none;
+  width: 10px;
+  height: 5px;
+  background:
+    linear-gradient(45deg, transparent 50%, var(--quiet) 50%) 0 0 / 5px 5px no-repeat,
+    linear-gradient(-45deg, transparent 50%, var(--quiet) 50%) 5px 0 / 5px 5px no-repeat;
+}
+.dropdown:disabled {
+  color: var(--quiet);
+  background: var(--field);
+}
+.dropdown[aria-expanded='true'] {
+  border-color: var(--ink);
+}
+.dropdown-list {
+  position: fixed;
+  inset: auto;
+  max-width: min(360px, 100vw - 8px);
+  margin: 0;
+  padding: 2px;
+  border: 2px solid var(--edge);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  color: var(--ink);
+  background: var(--field);
+  box-shadow: 4px 4px 0 rgb(20 20 20 / 0.22);
+}
+.dropdown-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 3px 12px 3px 8px;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+/* The radio button is the choice for the keyboard and for a screen reader. The row shows it. */
+.dropdown-option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.dropdown-option::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+}
+.dropdown-option:has(input:checked) {
+  color: var(--surface);
+  background: var(--ink);
+}
+.dropdown-option:has(input:checked)::before {
+  background: currentColor;
+}
+.dropdown-option:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.dropdown-option[data-disabled] {
+  color: var(--quiet);
+  cursor: default;
+}
+@media (hover: hover) {
+  .dropdown-option:hover:not([data-disabled], :has(input:checked)) {
+    background: var(--ruler);
+  }
+}
+@media (pointer: coarse) {
+  .dropdown-option {
+    min-height: var(--size);
+    font-size: 16px;
+  }
 }
 .button-primary:not(:disabled) {
   border-color: var(--lavender);
@@ -562,7 +662,7 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   padding: 8px 10px;
   border-bottom: 1px solid var(--line);
 }
-.editor-bar > select {
+.editor-bar > .dropdown {
   flex: none;
   width: 190px;
   font-weight: 700;
@@ -580,7 +680,7 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   border-block: 1px solid var(--control);
   font-variant-numeric: tabular-nums;
 }
-.pattern-bar select {
+.pattern-bar .dropdown {
   width: auto;
 }
 .pattern-place,
@@ -634,7 +734,7 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   border-color: var(--ink);
 }
 @media (max-width: 700px) {
-  .editor-bar > select {
+  .editor-bar > .dropdown {
     width: auto;
     flex: 1;
   }
@@ -3060,11 +3160,11 @@ a {
 .rack-module[data-kind='preset'] .rack-module-sound {
   border-bottom: 0;
 }
-.rack-module-instrument > select {
+.rack-module-instrument > .dropdown {
   flex: 1 1 130px;
   max-width: 180px;
 }
-.rack-module[data-kind='preset'] .rack-module-instrument > select {
+.rack-module[data-kind='preset'] .rack-module-instrument > .dropdown {
   max-width: none;
 }
 .program-bar {
@@ -3217,7 +3317,7 @@ a {
 .rack-select {
   grid-column: span 2;
 }
-.rack-select select {
+.rack-select .dropdown {
   font-size: 13px;
 }
 .rack-switch button {
@@ -4046,7 +4146,7 @@ a {
   grid-column: 1 / -1;
   justify-items: stretch;
 }
-.midi-port select {
+.midi-port .dropdown {
   width: 100%;
   min-width: 0;
   font-size: 13px;

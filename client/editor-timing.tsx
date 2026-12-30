@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { barPosition } from './editor-controls.js';
+import { Dropdown } from './dropdown.js';
 
 export function ticksAtPosition(position: string, ppq: number): number {
   const match = /^(\d+)\.([1-4])(?:\+(\d+))?$/.exec(position.trim());
@@ -97,25 +98,20 @@ export function TimingFields({
         {note && !disabled && (
           <label>
             Note length preset
-            <select
-              value=""
-              onChange={(event) => timing.setDurationTicks(Number(event.target.value))}
-            >
-              <option value="" disabled>
-                Choose a note length
-              </option>
-              {[
-                ['Sixteenth', ppq / 4],
-                ['Eighth', ppq / 2],
-                ['Quarter', ppq],
-                ['Half', ppq * 2],
-                ['Whole', ppq * 4],
-              ].map(([label, ticks]) => (
-                <option key={label} value={ticks} disabled={Number(ticks) > limit}>
-                  {label}
-                </option>
-              ))}
-            </select>
+            <Dropdown
+              value={0}
+              placeholder="Choose a note length"
+              options={(
+                [
+                  ['Sixteenth', ppq / 4],
+                  ['Eighth', ppq / 2],
+                  ['Quarter', ppq],
+                  ['Half', ppq * 2],
+                  ['Whole', ppq * 4],
+                ] as const
+              ).map(([label, ticks]) => ({ value: ticks, label, disabled: ticks > limit }))}
+              onChange={timing.setDurationTicks}
+            />
           </label>
         )}
       </div>

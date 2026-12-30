@@ -7,6 +7,7 @@ import { editorId } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
 import { defaultPreset, presets } from './instruments.js';
 import { isMidiTrack, MIDI_INSTRUMENT_ID } from '../shared/midi-instrument.js';
+import { Dropdown } from './dropdown.js';
 
 /** Names and hues in the order of the color numbers that a project stores */
 const TRACK_COLORS = [
@@ -104,22 +105,15 @@ export function TrackName({ track, edit }: { track: ProjectTrack; edit: EditProj
 }
 
 /** The synth engines, then the simple sounds */
-function MelodicSounds() {
-  return (
-    <>
-      {engines.map(({ id, label }) => (
-        <option key={id} value={id}>
-          {label}
-        </option>
-      ))}
-      {Object.entries(presets).map(([id, sound]) => (
-        <option key={id} value={id}>
-          {sound.label}
-        </option>
-      ))}
-    </>
-  );
-}
+const melodicSounds = () => [
+  ...engines.map(({ id, label }) => ({ value: id, label })),
+  ...Object.entries(presets).map(([id, sound]) => ({ value: id, label: sound.label })),
+];
+
+const WORKFLOWS: readonly { value: Workflow; label: string }[] = [
+  { value: 'pattern', label: 'Patterns' },
+  { value: 'timeline', label: 'Timeline' },
+];
 
 export function TrackSound({
   track,
@@ -131,8 +125,8 @@ export function TrackSound({
   label?: string;
 }) {
   return (
-    <select
-      aria-label={label}
+    <Dropdown<string>
+      label={label ?? `${track.name} sound`}
       disabled={track.locked}
       value={
         isMidiTrack(track)
@@ -141,49 +135,30 @@ export function TrackSound({
             ? kitId(trackKit(track))
             : (engineOf(track.presetId)?.id ?? defaultPreset(track.presetId))
       }
-      onChange={(event) =>
-        edit({
-          type: 'set-track-sound',
-          trackId: track.id,
-          presetId: event.target.value,
-        })
+      options={
+        track.channel === 9
+          ? [
+              ...KITS.map((kit) => ({ value: kitId(kit) as string, label: kit as string })),
+              // External gear in place of a drum machine. Melodic tracks list it as an engine.
+              { value: MIDI_INSTRUMENT_ID, label: 'MIDI' },
+            ]
+          : melodicSounds()
       }
-    >
-      {track.channel === 9 ? (
-        <>
-          {KITS.map((kit) => (
-            <option key={kit} value={kitId(kit)}>
-              {kit}
-            </option>
-          ))}
-          {/* External gear in place of a drum machine. Melodic tracks list it as an engine. */}
-          <option value={MIDI_INSTRUMENT_ID}>MIDI</option>
-        </>
-      ) : (
-        <MelodicSounds />
-      )}
-    </select>
+      onChange={(presetId) => edit({ type: 'set-track-sound', trackId: track.id, presetId })}
+    />
   );
 }
 
 export function TrackWorkflow({ track, edit }: { track: ProjectTrack; edit: EditProject }) {
   return (
-    <select
+    <Dropdown
       className="track-editor-select"
-      aria-label={track.name + ' workflow'}
+      label={track.name + ' workflow'}
       disabled={track.locked}
       value={track.workflow ?? 'timeline'}
-      onChange={(event) =>
-        edit({
-          type: 'set-track-workflow',
-          trackId: track.id,
-          workflow: event.target.value as Workflow,
-        })
-      }
-    >
-      <option value="pattern">Patterns</option>
-      <option value="timeline">Timeline</option>
-    </select>
+      options={WORKFLOWS}
+      onChange={(workflow) => edit({ type: 'set-track-workflow', trackId: track.id, workflow })}
+    />
   );
 }
 
@@ -242,21 +217,17 @@ export function AddTrack({
           </label>
           <label>
             Instrument
-            <select name="sound">
-              {KITS.map((kit) => (
-                <option key={kit} value={kitId(kit)}>
-                  {kit} drums
-                </option>
-              ))}
-              <MelodicSounds />
-            </select>
+            <Dropdown<string>
+              name="sound"
+              options={[
+                ...KITS.map((kit) => ({ value: kitId(kit) as string, label: `${kit} drums` })),
+                ...melodicSounds(),
+              ]}
+            />
           </label>
           <label>
             Workflow
-            <select name="workflow">
-              <option value="pattern">Patterns</option>
-              <option value="timeline">Timeline</option>
-            </select>
+            <Dropdown name="workflow" options={WORKFLOWS} />
           </label>
         </div>
         <div className="editor-actions">

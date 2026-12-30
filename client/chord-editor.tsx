@@ -4,6 +4,7 @@ import { TRIADS } from '../shared/chords.js';
 import type { HarmonyEvent, Clip, Pattern, Project, ProjectTrack } from '../shared/project.js';
 import { barPosition, editorId, PITCH_NAMES, readNumber } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
+import { Dropdown } from './dropdown.js';
 
 function ChordForm({
   project,
@@ -53,35 +54,32 @@ function ChordForm({
         <div className="fields">
           <label>
             Chord root
-            <select name="root" defaultValue={chord?.root ?? project.key.root}>
-              {PITCH_NAMES.map((name, i) => (
-                <option value={i} key={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
+            <Dropdown
+              name="root"
+              defaultValue={chord?.root ?? project.key.root}
+              options={PITCH_NAMES.map((name, i) => ({ value: i, label: name }))}
+            />
           </label>
           <label>
             Chord quality
-            <select name="quality" defaultValue={chord?.quality ?? project.key.mode}>
-              {[...new Set([...TRIADS.keys(), ...(chord ? [chord.quality] : [])])].map(
-                (quality) => (
-                  <option value={quality} key={quality}>
-                    {quality}
-                  </option>
-                ),
+            <Dropdown<string>
+              name="quality"
+              defaultValue={chord?.quality ?? project.key.mode}
+              options={[...new Set([...TRIADS.keys(), ...(chord ? [chord.quality] : [])])].map(
+                (quality) => ({ value: quality, label: quality }),
               )}
-            </select>
+            />
           </label>
           <label>
             Inversion
-            <select name="inversion" defaultValue={chord?.inversion ?? 0}>
-              {[...new Set([0, 1, 2, chord?.inversion ?? 0])].map((value) => (
-                <option value={value} key={value}>
-                  {['Root position', 'First', 'Second'][value] ?? value}
-                </option>
-              ))}
-            </select>
+            <Dropdown
+              name="inversion"
+              defaultValue={chord?.inversion ?? 0}
+              options={[...new Set([0, 1, 2, chord?.inversion ?? 0])].map((value) => ({
+                value,
+                label: ['Root position', 'First', 'Second'][value] ?? String(value),
+              }))}
+            />
           </label>
           <label>
             Chord start tick
@@ -238,14 +236,14 @@ export function ChordEditor({
           <div className="editor-actions">
             <label>
               Chord progression
-              <select value={chord?.id ?? ''} onChange={(event) => selectChord(event.target.value)}>
-                <option value="">New chord</option>
-                {progression.map((event) => (
-                  <option key={event.id} value={event.id}>
-                    {chordLabel(event)}
-                  </option>
-                ))}
-              </select>
+              <Dropdown<string>
+                value={chord?.id ?? ''}
+                options={[
+                  { value: '', label: 'New chord' },
+                  ...progression.map((event) => ({ value: event.id, label: chordLabel(event) })),
+                ]}
+                onChange={selectChord}
+              />
             </label>
             <button type="button" onClick={() => selectChord('')}>
               New chord

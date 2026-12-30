@@ -7,6 +7,7 @@ import { findPort } from './ports.js';
 import type { PortInfo } from './ports.js';
 import { midiHub } from './studio.js';
 import { useMidi } from './track.js';
+import { Dropdown } from '../dropdown.js';
 
 const CHANNELS = Array.from({ length: 16 }, (_, index) => String(index + 1));
 /** The value of the menu entry for a remembered port that is not plugged in */
@@ -75,20 +76,19 @@ function PortSelect({
   const connected = findPort(ports, chosen);
   return (
     <label className="rack-option midi-port">
-      <select
-        aria-label={label}
+      <Dropdown
+        label={label}
         value={connected?.id ?? (chosen ? AWAY : '')}
         disabled={disabled}
-        onChange={(event) => choose(ports.find(({ id }) => id === event.target.value) ?? null)}
-      >
-        <option value="">None</option>
-        {chosen && !connected && <option value={AWAY}>{chosen.name} (not connected)</option>}
-        {ports.map(({ id, name }) => (
-          <option key={id} value={id}>
-            {name}
-          </option>
-        ))}
-      </select>
+        options={[
+          { value: '', label: 'None' },
+          ...(chosen && !connected
+            ? [{ value: AWAY, label: `${chosen.name} (not connected)` }]
+            : []),
+          ...ports.map(({ id, name }) => ({ value: id, label: name })),
+        ]}
+        onChange={(value) => choose(ports.find(({ id }) => id === value) ?? null)}
+      />
       <span aria-hidden="true">Port</span>
     </label>
   );

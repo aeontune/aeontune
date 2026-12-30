@@ -21,6 +21,7 @@ import {
   startChat,
 } from './chat-history.js';
 import type { Chat, ChatHistory, ChatTurn } from './chat-history.js';
+import { Dropdown } from '../dropdown.js';
 
 /** The sidebar becomes a drawer over the studio up to this width. */
 const DRAWER = '(max-width: 900px)';
@@ -437,24 +438,22 @@ export function AssistantSidebar({
                   )}
                   <label className="ai-bars">
                     Bars
-                    <select
+                    <Dropdown<string>
                       value={section?.id ?? ''}
-                      onChange={(event) => {
-                        const next = sections.find(({ id }) => id === event.target.value);
+                      options={[
+                        ...(section
+                          ? []
+                          : [{ value: '', label: `Loop, ${loopBars.start}–${loopBars.end}` }]),
+                        ...sections.map(({ id, label, start, end }) => ({
+                          value: id,
+                          label: `${label}, ${start}–${end}`,
+                        })),
+                      ]}
+                      onChange={(value) => {
+                        const next = sections.find(({ id }) => id === value);
                         if (next) setLoopBars({ start: next.start, end: next.end });
                       }}
-                    >
-                      {!section && (
-                        <option value="">
-                          Loop, {loopBars.start}–{loopBars.end}
-                        </option>
-                      )}
-                      {sections.map(({ id, label, start, end }) => (
-                        <option key={id} value={id}>
-                          {label}, {start}–{end}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </label>
                 </fieldset>
               )}

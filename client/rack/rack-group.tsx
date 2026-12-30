@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
+import { Dropdown } from '../dropdown.js';
 
 /** A labelled section of an instrument panel, with its controls in a grid of equal cells */
 export function RackGroup({
@@ -63,17 +64,12 @@ export function RackOption({
     );
   return (
     <label className="rack-option rack-select">
-      <select
+      <Dropdown
         value={value}
         disabled={disabled}
-        onChange={(event) => change(Number(event.target.value))}
-      >
-        {options.map((name, index) => (
-          <option key={index} value={index}>
-            {name}
-          </option>
-        ))}
-      </select>
+        options={options.map((name, index) => ({ value: index, label: name }))}
+        onChange={change}
+      />
       <span>{label}</span>
     </label>
   );

@@ -36,6 +36,7 @@ import { midiSound, useMidiTracks } from './midi-io/track.js';
 import { FilterControls } from './filter-controls.js';
 import { EffectControls } from './effect-controls.js';
 import { formatDecibels, LevelMeter } from './level-meter.js';
+import { Dropdown } from './dropdown.js';
 
 export interface PlaybackControls {
   stop: () => void;
@@ -804,20 +805,15 @@ export function Playback({
       <div className="track-automation" role="group" aria-label={track.name + ' automation'}>
         <label>
           Parameter
-          <select
+          <Dropdown
             disabled={track.locked || touched.size > 0}
             value={parameter}
-            onChange={(event) => {
-              const next = event.target.value as AutomationParameter;
-              setParameters((previous) => new Map(previous).set(track.id, next));
-            }}
-          >
-            {automationParameters(track).map((name) => (
-              <option key={name} value={name}>
-                {LANE_NAMES[name]}
-              </option>
-            ))}
-          </select>
+            options={automationParameters(track).map((name) => ({
+              value: name,
+              label: LANE_NAMES[name],
+            }))}
+            onChange={(next) => setParameters((previous) => new Map(previous).set(track.id, next))}
+          />
         </label>
         <Knob
           key={parameter}

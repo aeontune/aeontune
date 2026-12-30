@@ -25,6 +25,7 @@
 
 - Tracks keep the order that you give them on the timeline, in the mixer, in the rack and in exported MIDI. Drum tracks no longer move to the top.
 - Below the timeline the instrument modules wrap to rows, so the rack no longer scrolls sideways. A module that is wider than the rack takes a row of its own and wraps its sections.
+- Menus open as lists in the look of the studio in place of the menus of the system, with the arrow keys, typing, Enter and Escape as before.
 - The TB-303 panel and Drum volumes moved from the mixer to the instrument rack.
 - **Sub bass**, **Deep sub**, **Bright arp** and **Warm pad** are now programs of the synth engines: Sub Bass and Sub Sine of Ukko, and Bright Arp and Warm Pad of Otava. A project that used the old sounds opens with these programs, and so does a bass or chord track without a sound. The arpeggiator settings of Bright Arp are saved with the project.
 

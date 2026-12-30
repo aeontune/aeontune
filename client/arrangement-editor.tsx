@@ -27,6 +27,7 @@ import { useTimelineZoom } from './timeline-zoom.js';
 import { TimelineOverview } from './timeline-overview.js';
 import { AutomationCurve } from './automation-curve.js';
 import type { TimelineAudio } from './playback.js';
+import { Dropdown } from './dropdown.js';
 
 /** Width in pixels that is drawn outside each side of the view */
 const OVERSCAN = 256;
@@ -139,7 +140,7 @@ function Timeline({
   openNotes: (clipId: string | undefined, track: ProjectTrack) => void;
 } & LoopControls) {
   const [slot, setSlot] = useState<{ trackId: string; tick: number }>();
-  const patternSelect = useRef<HTMLSelectElement>(null);
+  const patternSelect = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (slot) patternSelect.current?.focus();
   }, [slot]);
@@ -773,28 +774,20 @@ function Timeline({
                     <div className="track-settings" id={`settings-${track.id}`}>
                       <TrackSound track={track} edit={edit} />
                       <TrackName key={track.name} track={track} edit={edit} />
-                      <select
+                      <Dropdown
                         className="track-editor-select"
-                        aria-label={track.name + ' editor'}
+                        label={track.name + ' editor'}
                         disabled={track.locked}
                         value={trackEditor(track)}
-                        onChange={(event) => {
-                          if (
-                            edit({
-                              type: 'set-track-editor',
-                              trackId: track.id,
-                              editor: event.target.value as TrackEditor,
-                            })
-                          )
+                        options={(Object.keys(EDITORS) as TrackEditor[]).map((id) => ({
+                          value: id,
+                          label: EDITORS[id],
+                        }))}
+                        onChange={(editor) => {
+                          if (edit({ type: 'set-track-editor', trackId: track.id, editor }))
                             select(undefined, track.id);
                         }}
-                      >
-                        {Object.entries(EDITORS).map(([id, label]) => (
-                          <option key={id} value={id}>
-                            {label}
-                          </option>
-                        ))}
-                      </select>
+                      />
                       <TrackWorkflow track={track} edit={edit} />
                       <TrackColor project={project} track={track} edit={edit} />
                     </div>
@@ -1157,17 +1150,23 @@ function Timeline({
             <div className="fields">
               <label>
                 Pattern
-                <select name="pattern" ref={patternSelect}>
-                  <option value="">New empty pattern</option>
-                  {project.patterns.map(
-                    (pattern, i) =>
-                      compatible(project, pattern, destination) && (
-                        <option value={pattern.id} key={pattern.id}>
-                          Pattern {i + 1} ({pattern.notes.length} notes)
-                        </option>
-                      ),
-                  )}
-                </select>
+                <Dropdown<string>
+                  name="pattern"
+                  ref={patternSelect}
+                  options={[
+                    { value: '', label: 'New empty pattern' },
+                    ...project.patterns.flatMap((pattern, i) =>
+                      compatible(project, pattern, destination)
+                        ? [
+                            {
+                              value: pattern.id,
+                              label: `Pattern ${i + 1} (${pattern.notes.length} notes)`,
+                            },
+                          ]
+                        : [],
+                    ),
+                  ]}
+                />
               </label>
             </div>
             <div className="editor-actions">

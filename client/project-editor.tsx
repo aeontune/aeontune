@@ -17,6 +17,7 @@ import { AssistantSidebar } from './assistant/assistant-sidebar.js';
 import type { AssistantState } from './assistant/assistant-sidebar.js';
 import { DrumEditor } from './drum-editor.js';
 import type { Pattern, Project, ProjectTrack } from '../shared/project.js';
+import { Dropdown } from './dropdown.js';
 
 export function ProjectEditor({
   audio,
@@ -234,17 +235,12 @@ export function ProjectEditor({
                   style={{ '--track-color': trackColor(project, track) } as CSSProperties}
                 >
                   <div className="editor-bar">
-                    <select
-                      aria-label="Track to edit"
+                    <Dropdown
+                      label="Track to edit"
                       value={track.id}
-                      onChange={(event) => choose(event.target.value)}
-                    >
-                      {project.tracks.map(({ id, name }) => (
-                        <option key={id} value={id}>
-                          {name}
-                        </option>
-                      ))}
-                    </select>
+                      options={project.tracks.map(({ id, name }) => ({ value: id, label: name }))}
+                      onChange={choose}
+                    />
                     {patterns ? (
                       <PatternBar
                         project={project}

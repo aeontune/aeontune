@@ -14,6 +14,7 @@ import { patternColor, trackEditor } from './track-controls.js';
 import { editorId } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
 import { randomNotesEdit, wholeBars } from './random-notes.js';
+import { Dropdown } from './dropdown.js';
 
 function acidPart(track: ProjectTrack) {
   if (track.channel === 9) return 'drums';
@@ -200,22 +201,17 @@ export function PatternBar({
         </div>
       )}
       {pattern && (
-        <select
-          aria-label="Length of the pattern"
+        <Dropdown
+          label="Length of the pattern"
           title="Length of the pattern. It starts again after its last step."
           value={steps}
           disabled={track.locked}
-          onChange={(event) => setLength(Number(event.target.value))}
-        >
-          {Array.from(
+          options={Array.from(
             { length: Math.max(1, Math.ceil(steps / STEPS_PER_BAR)) * STEPS_PER_BAR },
-            (_, index) => (
-              <option key={index} value={index + 1}>
-                {index + 1} {index ? 'steps' : 'step'}
-              </option>
-            ),
+            (_, index) => ({ value: index + 1, label: `${index + 1} ${index ? 'steps' : 'step'}` }),
           )}
-        </select>
+          onChange={setLength}
+        />
       )}
       <div className="button-group" role="group" aria-label="Pattern actions">
         <button
