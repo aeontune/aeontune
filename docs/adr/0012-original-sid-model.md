@@ -1,4 +1,4 @@
-# ADR 0010: The C-64 instrument models the SID chip with an implementation of its own
+# ADR 0012: The C-64 instrument models the SID chip with an implementation of its own
 
 Status: accepted for the C-64 instrument spike, 2026-12-30. Nobody has listened to the sounds yet.
 

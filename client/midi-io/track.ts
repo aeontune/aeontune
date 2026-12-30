@@ -4,7 +4,7 @@ import type { ProjectTrack } from '../../shared/project.js';
 import midi from '../engines/midi/engine.js';
 import type { EngineValues } from '../engines/engine.js';
 import type { Channel } from '../preview.js';
-import { midiHub } from './studio.js';
+import { midiClock, midiHub } from './studio.js';
 
 const values = new WeakMap<ProjectTrack, EngineValues>();
 
@@ -26,7 +26,8 @@ export function midiSound(track: ProjectTrack): Pick<Channel, 'engine' | 'kit'> 
 /**
  * Tell the MIDI hub which tracks of the open project are MIDI, so that their inputs play through
  * and their ports are found. A project with a MIDI track connects without a question where the
- * user has allowed MIDI for the site before. The browser asks only after a click in a module.
+ * user has allowed MIDI for the site before, and so does a studio that follows or sends a MIDI
+ * clock. The browser asks only after a click in a module or in the sync menu.
  */
 export function useMidiTracks(projectId: string, tracks: readonly ProjectTrack[]) {
   const hub = midiHub();
@@ -39,7 +40,7 @@ export function useMidiTracks(projectId: string, tracks: readonly ProjectTrack[]
   );
   useEffect(() => {
     hub.open(projectId, routes);
-    if (routes.length) void hub.resume();
+    if (routes.length || hub.synced) void hub.resume();
   }, [hub, projectId, routes]);
   useEffect(() => () => hub.close(), [hub]);
 }
@@ -48,4 +49,10 @@ export function useMidiTracks(projectId: string, tracks: readonly ProjectTrack[]
 export function useMidi() {
   const hub = midiHub();
   return useSyncExternalStore(hub.subscribe, hub.snapshot);
+}
+
+/** The tempo and the state of the device whose clock the studio follows */
+export function useMidiClock() {
+  const clock = midiClock();
+  return useSyncExternalStore(clock.subscribe, clock.snapshot);
 }

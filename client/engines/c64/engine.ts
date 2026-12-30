@@ -17,7 +17,7 @@ export const c64Monophonic = (values: EngineValues) => Math.round(values.mode) <
 const c64: InstrumentEngine = {
   id: 'c64',
   label: 'C-64',
-  order: 40,
+  order: 35,
   params: C64_PARAMS,
   programs: C64_PROGRAMS,
   load: loadC64,

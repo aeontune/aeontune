@@ -118,6 +118,17 @@ export const GLYPHS = {
     '..####..',
     '........',
   ],
+  /** A mill, for Sampo */
+  mill: [
+    '#..##...',
+    '.#.##..#',
+    '..#..##.',
+    '##.##...',
+    '...##.##',
+    '.##..#..',
+    '#..##.#.',
+    '...##..#',
+  ],
   /** The five pins of a MIDI socket */
   socket: [
     '..####..',
@@ -161,6 +172,7 @@ const BADGES: Readonly<Record<string, GlyphName>> = {
   ukko: 'bolt',
   kullervo: 'sword',
   c64: 'chip',
+  sampo: 'mill',
   acid: 'squiggle',
   'tr-808': 'drum',
   'tr-909': 'drum',

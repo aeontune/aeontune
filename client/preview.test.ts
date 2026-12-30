@@ -8,7 +8,8 @@ import { compileProject } from '../shared/project.js';
 import type { ChannelEffect } from '../shared/channel-effects.js';
 import { defaultPreset } from './instruments.js';
 import { drumRows, trackKit, voices } from './drum-kit.js';
-import { channelLevel, playbackEvents, Transport } from './preview.js';
+import { channelLevel, playbackEvents, Transport, TRANSPORT_LEAD } from './preview.js';
+import type { Tap } from './preview.js';
 import { engineValues, formatValue } from './engines/engine.js';
 import type { EngineNote, EngineVoice, InstrumentEngine } from './engines/engine.js';
 
@@ -222,6 +223,105 @@ describe('Web Audio playback', () => {
       shapers,
     };
   }
+
+  it('queues an offline render without a timer and starts nothing behind the end', () => {
+    const { clock, song, mix, starts } = fixture();
+    vi.clearAllTimers();
+    clock.currentTime = 0;
+    const finished = vi.fn();
+    const range = { start: 0, end: song.ppq, loop: false };
+    const player = new Transport(
+      clock as unknown as AudioContext,
+      song,
+      range,
+      mix,
+      vi.fn(),
+      finished,
+      0,
+      'master',
+    );
+    expect(starts).toEqual([]);
+    player.queue(0.2);
+    // The first tick plays after the lead, in which the mixer settles.
+    expect(starts).toEqual([TRANSPORT_LEAD]);
+    clock.currentTime = 0.25;
+    player.queue(10);
+    expect(starts).toEqual([TRANSPORT_LEAD, TRANSPORT_LEAD + 0.25]);
+    // The render goes on for the tails, and the song does not start again in them.
+    clock.currentTime = TRANSPORT_LEAD + 0.51;
+    player.queue(20);
+    clock.currentTime = 7;
+    player.queue(Infinity);
+    expect(starts).toHaveLength(2);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(finished).not.toHaveBeenCalled();
+    player.stop();
+  });
+
+  it('lets an offline render hear the master, one channel or one instrument', () => {
+    function heard(tap: Tap | undefined) {
+      const { clock, song, mix } = fixture();
+      const destination = {};
+      const made = { gain: [] as unknown[], pan: [] as unknown[], limiter: [] as unknown[] };
+      const tracked = <T>(create: () => T, list: unknown[]) => {
+        return () => {
+          const node = create();
+          list.push(node);
+          return node;
+        };
+      };
+      Object.assign(clock, {
+        destination,
+        createGain: tracked(clock.createGain, made.gain),
+        createStereoPanner: tracked(clock.createStereoPanner, made.pan),
+        createDynamicsCompressor: tracked(clock.createDynamicsCompressor, made.limiter),
+      });
+      type Node = { connect: ReturnType<typeof vi.fn>; gain: { value?: number } };
+      const range = { start: 0, end: song.ppq, loop: false };
+      const channels = [channel, { ...channel, gain: 0.25, pan: -0.5, muted: true }];
+      const player = new Transport(
+        clock as unknown as AudioContext,
+        song,
+        range,
+        { ...mix, master: 0.7, channels },
+        vi.fn(),
+        vi.fn(),
+        0,
+        tap,
+      );
+      const connected = (nodes: unknown[]) =>
+        (nodes as Node[]).map((node) => node.connect.mock.calls.some(([to]) => to === destination));
+      player.stop();
+      return {
+        gains: connected(made.gain),
+        pans: connected(made.pan),
+        limiter: connected(made.limiter),
+        made: made as unknown as { gain: Node[]; pan: { pan: { value?: number } }[] },
+      };
+    }
+    // The master and four gains of each of the two channels: input, dry, behind the filter, level.
+    const master = heard('master');
+    expect(master.limiter).toEqual([true]);
+    expect([...master.gains, ...master.pans]).not.toContain(true);
+    expect(heard(undefined).limiter).toEqual([true]);
+    // New channels start at their settings and do not fade to them from unity.
+    expect(master.made.gain[0].gain.value).toBe(0.7);
+    expect(master.made.gain[4].gain.value).toBe(0.6);
+    expect(master.made.gain[8].gain.value).toBe(0);
+    expect(master.made.pan[1].pan.value).toBe(-0.5);
+
+    const mixed = heard({ track: 1 });
+    expect(mixed.limiter).toEqual([false]);
+    expect(mixed.pans).toEqual([false, true]);
+    expect(mixed.gains).not.toContain(true);
+
+    const raw = heard({ track: 1, raw: true });
+    expect(raw.limiter).toEqual([false]);
+    expect(raw.pans).toEqual([false, false]);
+    // The input of the second channel
+    expect(raw.gains.indexOf(true)).toBe(5);
+    expect(raw.gains.filter(Boolean)).toHaveLength(1);
+  });
 
   it('routes ordered inserts after the filter and cleans up delay feedback when removed or seeking', () => {
     const { player, clock, mix, song, sourceNodes, filters, delays, shapers, starts } = fixture();

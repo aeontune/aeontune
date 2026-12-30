@@ -6,6 +6,16 @@ import { TB303_WAVES } from './tb303-settings.js';
 import type { Tb303Settings } from './tb303-settings.js';
 import { MAX_PATCH_VALUES } from './instrument-patch.js';
 import type { InstrumentPatch } from './instrument-patch.js';
+import {
+  LOOP_PPQ,
+  MAX_LOOP_BEATS,
+  MAX_SLICE_LEVEL,
+  MAX_SLICES,
+  SAMPLER_ID,
+  SLICE_PITCH_RANGE,
+  SLICE_SOURCES,
+} from './sampler.js';
+import type { SamplerLoop, SamplerSlice } from './sampler.js';
 
 export const PROJECT_SCHEMA_VERSION = 1;
 const MAX_TICK = 0x0fffffff;
@@ -160,6 +170,8 @@ export interface ProjectTrack {
   readonly tb303?: Tb303Settings;
   /** Program and controls of a synth engine, for tracks whose sound is one */
   readonly patch?: InstrumentPatch;
+  /** The sliced loop of a slice sampler, which plays a recording of the project */
+  readonly sampler?: SamplerLoop;
   /** Tracks without it get a color from their place in the project. */
   readonly color?: number;
   readonly presetId: string | null;
@@ -212,7 +224,7 @@ export interface Project {
   readonly patterns: readonly Pattern[];
   readonly clips: readonly Clip[];
   readonly harmony: readonly HarmonyEvent[];
-  /** The recordings that the audio clips play. Projects without audio leave both out. */
+  /** The recordings that the audio clips and the samplers play. Projects without leave it out. */
   readonly audio?: readonly AudioAsset[];
   readonly audioClips?: readonly AudioClip[];
 }
@@ -363,6 +375,36 @@ function validatePatch(value: unknown): InstrumentPatch {
   };
 }
 
+function validateSampler(value: unknown): SamplerLoop {
+  const loop = record(value, 'sampler loop');
+  const lengthTicks = int(loop.lengthTicks, 1, MAX_LOOP_BEATS * LOOP_PPQ, 'loop length');
+  const slices = list(loop.slices, 'slices', MAX_SLICES).map((value): SamplerSlice => {
+    const slice = record(value, 'slice');
+    return {
+      start: int(slice.start, 0, MAX_AUDIO_FRAMES, 'slice start'),
+      frames: int(slice.frames, 1, MAX_AUDIO_FRAMES, 'slice length'),
+      tick: int(slice.tick, 0, lengthTicks - 1, 'slice place'),
+      ...(slice.pitch === undefined
+        ? {}
+        : { pitch: int(slice.pitch, -SLICE_PITCH_RANGE, SLICE_PITCH_RANGE, 'slice pitch') }),
+      ...(slice.level === undefined
+        ? {}
+        : { level: number(slice.level, 0, MAX_SLICE_LEVEL, 'slice level') }),
+      ...(slice.pan === undefined ? {} : { pan: number(slice.pan, -1, 1, 'slice pan') }),
+    };
+  });
+  if (!slices.length) invalid('slices');
+  return {
+    audioId: id(loop.audioId),
+    start: int(loop.start, 0, MAX_AUDIO_FRAMES, 'loop start'),
+    frames: int(loop.frames, 1, MAX_AUDIO_FRAMES, 'loop frames'),
+    lengthTicks,
+    source: option(loop.source, SLICE_SOURCES, 'slice source'),
+    sensitivity: number(loop.sensitivity, 0, 1, 'slice sensitivity'),
+    slices,
+  };
+}
+
 /** Validate an untrusted snapshot and return only the fields supported by this schema. */
 export function validateProject(value: unknown): Project {
   const input = record(value, 'snapshot');
@@ -402,6 +444,9 @@ export function validateProject(value: unknown): Project {
       (track.channel === 9 || track.workflow === 'pattern' || track.editor !== undefined)
     )
       invalid('audio track');
+    // A loop belongs to the slice sampler. The sampler may still wait for its loop.
+    if (track.sampler !== undefined && (presetId !== SAMPLER_ID || track.channel === 9))
+      invalid('sampler track');
     const automation: TrackAutomation = {};
     const filter = track.filter === undefined ? undefined : record(track.filter, 'channel filter');
     const effects = track.effects === undefined ? [] : validateEffects(track.effects, entityId);
@@ -445,6 +490,7 @@ export function validateProject(value: unknown): Project {
       ...(track.patch !== undefined
         ? { patch: validatePatch(track.patch) }
         : replaced && { patch: replaced.patch }),
+      ...(track.sampler === undefined ? {} : { sampler: validateSampler(track.sampler) }),
       ...(track.drumLevels === undefined
         ? {}
         : { drumLevels: validateDrumLevels(track.drumLevels) }),
@@ -551,6 +597,13 @@ export function validateProject(value: unknown): Project {
           };
         });
   const audioIndex = new Map(audio.map((asset) => [asset.id, asset]));
+  for (const { sampler } of tracks) {
+    if (!sampler) continue;
+    const asset = audioIndex.get(sampler.audioId);
+    if (!asset) invalid('sampler recording');
+    if ([sampler, ...sampler.slices].some(({ start, frames }) => start + frames > asset.frames))
+      invalid('slice outside its recording');
+  }
   const audioClips =
     input.audioClips === undefined
       ? []

@@ -20,7 +20,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('C-64 panel', () => {
   it('is an instrument of its own, after the three synths', () => {
-    expect(c64).toMatchObject({ id: 'c64', label: 'C-64', order: 40 });
+    expect(c64).toMatchObject({ id: 'c64', label: 'C-64', order: 35 });
     expect(c64.arpeggio).toBeUndefined();
     expect(new Set(c64.params.map(({ id }) => id)).size).toBe(c64.params.length);
   });

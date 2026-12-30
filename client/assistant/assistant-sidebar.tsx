@@ -22,6 +22,7 @@ import {
 } from './chat-history.js';
 import type { Chat, ChatHistory, ChatTurn } from './chat-history.js';
 import { Dropdown } from '../dropdown.js';
+import { SAMPLER_ID } from '../../shared/sampler.js';
 
 /** The sidebar becomes a drawer over the studio up to this width. */
 const DRAWER = '(max-width: 900px)';
@@ -150,7 +151,10 @@ export function AssistantSidebar({
   );
   const range = { startTick: (loopBars.start - 1) * bar, durationTicks: bars * bar };
   // An audio track has no notes for an edit to change, and its recordings are never sent.
-  const noted = (current?.tracks ?? []).filter(({ kind }) => kind !== 'audio');
+  // The keys of a slice sampler are slices, which the assistant knows nothing about.
+  const noted = (current?.tracks ?? []).filter(
+    ({ kind, presetId }) => kind !== 'audio' && presetId !== SAMPLER_ID,
+  );
   const unlocked = noted.filter(({ locked }) => !locked).map(({ id }) => id);
   const trackIds = unlocked.filter((id) => (picked ?? (track ? [track.id] : [])).includes(id));
   const problem =

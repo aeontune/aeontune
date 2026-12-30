@@ -2,7 +2,13 @@ import { useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { ArrangementEditor } from './arrangement-editor.js';
 import { trackColor, trackEditor } from './track-controls.js';
-import { newPattern, PatternBar, PreviewButton, randomBar } from './pattern-banks.js';
+import {
+  newPattern,
+  PatternBar,
+  PreviewButton,
+  randomBar,
+  SaveWavButton,
+} from './pattern-banks.js';
 import { ChordEditor } from './chord-editor.js';
 import type { EditProject } from './editor-controls.js';
 import { DrumGrid, MonoSequencer, PianoRoll } from './note-editors.js';
@@ -17,6 +23,7 @@ import { AssistantSidebar } from './assistant/assistant-sidebar.js';
 import type { AssistantState } from './assistant/assistant-sidebar.js';
 import { DrumEditor } from './drum-editor.js';
 import type { Pattern, Project, ProjectTrack } from '../shared/project.js';
+import { SAMPLER_ID } from '../shared/sampler.js';
 import { Dropdown } from './dropdown.js';
 import { AudioEditor } from './audio-track/audio-editor.js';
 
@@ -139,6 +146,10 @@ export function ProjectEditor({
     );
   }
 
+  function saveWav() {
+    if (track && pattern) audio.saveWav({ trackId: track.id, patternId: pattern.id });
+  }
+
   function select(id?: string, destination?: string) {
     if (audio.previewing) audio.preview(undefined);
     setTrackId(destination ?? project.clips.find((item) => item.id === id)?.trackId ?? '');
@@ -157,7 +168,11 @@ export function ProjectEditor({
   // A bar of the pattern workflow and the step editors have dice of their own.
   const barTicks = project.ppq * 4;
   const randomBars =
-    track && !patterns && !recordings && (editor === 'piano' || editor === 'chords')
+    track &&
+    !patterns &&
+    !recordings &&
+    track.presetId !== SAMPLER_ID &&
+    (editor === 'piano' || editor === 'chords')
       ? wholeBars(
           project,
           clip ?? {
@@ -251,11 +266,22 @@ export function ProjectEditor({
                         column={column}
                         previewing={audio.previewing}
                         preview={hear}
+                        saving={audio.savingWav}
+                        save={saveWav}
                         select={choose}
                         edit={edit}
                       />
                     ) : (
-                      pattern && <PreviewButton on={audio.previewing} preview={hear} />
+                      pattern && (
+                        <>
+                          <PreviewButton on={audio.previewing} preview={hear} />
+                          <SaveWavButton
+                            track={track}
+                            disabled={!pattern.notes.length || audio.savingWav}
+                            save={saveWav}
+                          />
+                        </>
+                      )
                     )}
                     {randomLabel && (
                       <button
@@ -280,7 +306,9 @@ export function ProjectEditor({
                               : 'Mono sequencer'
                             : editor === 'chords'
                               ? 'Chords'
-                              : 'Piano roll'}
+                              : track.presetId === SAMPLER_ID
+                                ? 'Slices'
+                                : 'Piano roll'}
                     </h3>
                     {!recordings && (editor === 'drums' || editor === 'mono') && pattern && (
                       <button

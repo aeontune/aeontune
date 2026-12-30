@@ -4,7 +4,7 @@ C-64 is the SID, the sound chip of the Commodore 64, as an instrument of the rac
 two versions, the MOS 6581 and the 8580, and the tricks of the music routines that played it.
 Unlike the other engines it models a particular piece of hardware. The model is written for this
 project from published descriptions of the chip. It holds no code and no measured tables of
-another emulator, and it plays no samples (see [ADR 0010](../../../docs/adr/0010-original-sid-model.md)).
+another emulator, and it plays no samples (see [ADR 0012](../../../docs/adr/0012-original-sid-model.md)).
 
 The studio finds it through `client/engines/registry.ts`. A track whose sound is `c64` plays
 through one voice object, which renders every note of the track on the audio thread.
