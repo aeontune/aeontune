@@ -14,7 +14,8 @@ import { Icon } from './icons.js';
 import { PatternLane } from './pattern-banks.js';
 import {
   TrackWorkflow,
-  AddTrack,
+  emptyTrack,
+  newTrack,
   TrackName,
   TrackSound,
   TrackColor,
@@ -153,7 +154,6 @@ function Timeline({
   }>();
   const [lengthPreview, setLengthPreview] = useState<{ id: string; length: number }>();
   const [endPreview, setEndPreview] = useState<number>();
-  const [addingTrack, setAddingTrack] = useState(false);
   const [expanded, setExpanded] = useState(new Set<string>());
   // Narrow screens keep the track menus closed. Wide screens always show them.
   const [settingsOpen, setSettingsOpen] = useState<string>();
@@ -425,9 +425,6 @@ function Timeline({
       <header className="panel-bar">
         <h3>Arrangement</h3>
       </header>
-      {addingTrack && (
-        <AddTrack project={project} edit={edit} close={() => setAddingTrack(false)} />
-      )}
       {marker && (
         <form
           className="editor-form pattern-placement"
@@ -542,8 +539,11 @@ function Timeline({
                   className="icon-button add-track-button"
                   title="Add a track"
                   aria-label="Add a track"
-                  aria-expanded={addingTrack}
-                  onClick={() => setAddingTrack(!addingTrack)}
+                  onClick={() => {
+                    // The new track opens on its settings, where it gets its instrument.
+                    const track = newTrack(project);
+                    if (edit({ type: 'add-track', track })) setSettingsOpen(track.id);
+                  }}
                 >
                   <Icon name="plus" />
                 </button>
@@ -772,7 +772,7 @@ function Timeline({
                       </button>
                     </div>
                     <div className="track-settings" id={`settings-${track.id}`}>
-                      <TrackSound track={track} edit={edit} />
+                      <TrackSound track={track} edit={edit} empty={emptyTrack(project, track)} />
                       <TrackName key={track.name} track={track} edit={edit} />
                       <Dropdown
                         className="track-editor-select"

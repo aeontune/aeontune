@@ -11,7 +11,7 @@ This guide takes a generated arrangement, makes it yours and brings it to your D
 
 ![New project form with Local generator selected and fields for title, genre, tempo, key, mode and bars per section](../../assets/studio/new-project.webp)
 
-Choose **Blank project** instead to write everything yourself. Add tracks to it with **+** next to **Track**.
+Choose **Blank project** instead to write everything yourself. Add tracks to it with **+** next to **Track**. A new track is empty and opens on its settings, where you choose its instrument, name and workflow.
 
 ## 2. Find your way around
 

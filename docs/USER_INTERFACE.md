@@ -136,7 +136,9 @@ Use hash routing or a single workspace path compatible with static Pages. Avoid 
 
 ## Choose a workflow for each track
 
-Every track has a workflow. Choose it when adding the track, or change it at any time: the arrow on the track opens the editor and workflow menus. On a phone, it also opens the sound menu and the recording and automation buttons. One song can mix both. Switching keeps the music and is an Undo step.
+**+** next to **Track** adds an empty track and opens its settings: the instrument, the name, the editor, the workflow and the color. While a track has no patterns, its instrument menu lists the drum machines and the instruments alike, and the track becomes a drum track or a melodic track with the choice. A track with patterns keeps its kind.
+
+Every track has a workflow. Change it at any time: the arrow on the track opens the editor and workflow menus. On a phone, it also opens the sound menu and the recording and automation buttons. One song can mix both. Switching keeps the music and is an Undo step.
 
 - **Patterns** gives the track one cell for each bar on the arrangement, and numbers its patterns. Editing a pattern changes it everywhere it plays. Random Acid uses this workflow for its tracks.
 - **Timeline** arranges clips freely. Editing a clip leaves its copies unchanged.

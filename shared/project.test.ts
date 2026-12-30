@@ -139,6 +139,63 @@ describe('TB-303 settings', () => {
   });
 });
 
+describe('kind of an empty track', () => {
+  const empty: ProjectTrack = {
+    id: 'new',
+    name: 'Track 5',
+    kind: 'midi',
+    role: 'instrument',
+    editor: 'piano',
+    presetId: 'otava',
+    channel: 4,
+    muted: false,
+    solo: false,
+    gain: 1,
+    pan: 0,
+    locked: false,
+  };
+
+  it('changes between drums and notes with its sound while it has no patterns', () => {
+    const project = composeProject(DEFAULT_BRIEF, 'kind');
+    const added = applyProjectEdit(project, {
+      type: 'add-track',
+      expectedRevision: 0,
+      track: empty,
+    });
+    const sound = (source: Project, trackId: string, presetId: string, drums?: boolean) =>
+      applyProjectEdit(source, {
+        type: 'set-track-sound',
+        expectedRevision: source.revisionId,
+        trackId,
+        presetId,
+        ...(drums === undefined ? {} : { drums }),
+      });
+    const drums = sound(added, 'new', 'tr-909', true);
+    expect(drums.tracks.at(-1)).toMatchObject({
+      presetId: 'tr-909',
+      channel: 9,
+      role: 'drums',
+      editor: 'drums',
+    });
+    const back = sound(drums, 'new', 'ukko', false);
+    const { channel } = back.tracks.at(-1)!;
+    expect(back.tracks.at(-1)).toMatchObject({
+      presetId: 'ukko',
+      role: 'instrument',
+      editor: 'piano',
+    });
+    expect(channel).not.toBe(9);
+    expect(project.tracks.some((track) => track.channel === channel)).toBe(false);
+    // The same kind, and an edit that does not say the kind, leave the track as it was.
+    expect(sound(added, 'new', 'ukko', false).tracks.at(-1)).toMatchObject({ channel: 4 });
+    expect(sound(added, 'new', 'tr-909').tracks.at(-1)).toMatchObject({ channel: 4 });
+    // A track with patterns keeps its kind, and the other tracks stay as they were.
+    const melodic = project.tracks.find((track) => track.channel !== 9)!;
+    expect(() => sound(project, melodic.id, 'tr-909', true)).toThrow('keeps its kind');
+    expect(drums.tracks.slice(0, -1)).toEqual(project.tracks);
+  });
+});
+
 describe('instrument patches', () => {
   it('saves the program and controls of a track and drops them with its sound', () => {
     const project = composeProject(DEFAULT_BRIEF, 'patch');

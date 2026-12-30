@@ -60,7 +60,11 @@ export type ProjectChange =
   | { type: 'resize-section'; id: string; durationTicks: number }
   | { type: 'resize-clip'; clipId: string; durationTicks: number }
   | { type: 'duplicate-clip'; clipId: string; startTick: number }
-  | { type: 'set-track-sound'; trackId: string; presetId: string }
+  /**
+   * `drums` says whether the sound is a drum machine. A track changes between drums and notes
+   * only while it has no patterns, and it then takes the channel and the editor of its new kind.
+   */
+  | { type: 'set-track-sound'; trackId: string; presetId: string; drums?: boolean }
   | {
       type: 'set-track-automation';
       trackId: string;
@@ -150,6 +154,30 @@ function requireEditableTrack(project: Project, trackId: string) {
   const track = project.tracks.find(({ id }) => id === trackId);
   if (!track) throw new Error('Unknown track');
   if (track.locked) throw new Error('Edit would affect a locked track');
+}
+
+/** The first melodic channel that no track uses, or the first one when all are taken */
+export function freeChannel(project: Pick<Project, 'tracks'>) {
+  for (let channel = 0; channel < 16; channel++)
+    if (channel !== 9 && !project.tracks.some((track) => track.channel === channel)) return channel;
+  return 0;
+}
+
+/** What changes on a track whose new sound is of the other kind: drums, or notes */
+function trackKind(
+  project: Project,
+  edit: Extract<ProjectChange, { type: 'set-track-sound' }>,
+): Partial<ProjectTrack> {
+  const track = project.tracks.find(({ id }) => id === edit.trackId)!;
+  if (edit.drums === undefined || edit.drums === (track.channel === 9)) return {};
+  if (
+    project.clips.some(({ trackId }) => trackId === track.id) ||
+    project.patterns.some(({ trackId }) => trackId === track.id)
+  )
+    throw new Error('A track with patterns keeps its kind of instrument');
+  return edit.drums
+    ? { channel: 9, role: 'drums', editor: 'drums', tb303: undefined }
+    : { channel: freeChannel(project), role: 'instrument', editor: 'piano', drumLevels: undefined };
 }
 
 function patternTracks(project: Project, pattern: Pattern) {
@@ -458,7 +486,7 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
       const patch =
         edit.type === 'set-track-sound'
           ? // A patch belongs to the sound that it was made on.
-            { presetId: edit.presetId, patch: undefined }
+            { presetId: edit.presetId, patch: undefined, ...trackKind(source, edit) }
           : edit.type === 'set-track-automation'
             ? { automation: edit.automation, ...(edit.filter && { filter: edit.filter }) }
             : edit.type === 'set-track-filter'

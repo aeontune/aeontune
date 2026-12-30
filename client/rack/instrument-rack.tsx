@@ -12,7 +12,7 @@ import type { EditProject } from '../editor-controls.js';
 import { Icon } from '../icons.js';
 import { presets } from '../instruments.js';
 import type { Channel } from '../preview.js';
-import { trackColor, TrackSound } from '../track-controls.js';
+import { emptyTrack, trackColor, TrackSound } from '../track-controls.js';
 import { foldInstrument } from '../workspace-layout.js';
 import { setWorkspaceSizes, useWorkspaceSize } from '../workspace-sizes.js';
 import { InstrumentBadge } from './badge.js';
@@ -357,7 +357,12 @@ function RackModule({
         <div id={bodyId} className="rack-module-content">
           <div className="rack-module-sound">
             <div className="rack-module-instrument">
-              <TrackSound track={track} edit={edit} label={`Instrument of ${track.name}`} />
+              <TrackSound
+                track={track}
+                edit={edit}
+                label={`Instrument of ${track.name}`}
+                empty={emptyTrack(project, track)}
+              />
               {engine && (
                 <ProgramBar
                   engine={engine.engine}

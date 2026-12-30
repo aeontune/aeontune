@@ -23,6 +23,7 @@
 
 ### Changed
 
+- **+** next to **Track** adds an empty track at once and opens its settings, in place of a form. An empty track can become a drum track or a melodic track from its instrument menu.
 - Tracks keep the order that you give them on the timeline, in the mixer, in the rack and in exported MIDI. Drum tracks no longer move to the top.
 - Below the timeline the instrument modules wrap to rows, so the rack no longer scrolls sideways. A module that is wider than the rack takes a row of its own and wraps its sections.
 - Menus open as lists in the look of the studio in place of the menus of the system, with the arrow keys, typing, Enter and Escape as before.
