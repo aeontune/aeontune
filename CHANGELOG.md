@@ -28,6 +28,7 @@
 ### Changed
 
 - A pattern can be longer than its bars: the length menu of the pattern workflow goes on in whole bars up to 8, and a longer pattern takes the free bars after its placements.
+- **Delete track** in the settings of a track takes the track away with its clips and the patterns that no other track plays. Undo brings it back, and a locked track or a track with a locked note stays. Projects get the edit `delete-track`.
 - **+** next to **Track** adds an empty track at once and opens its settings, in place of a form. An empty track can become a drum track or a melodic track from its instrument menu.
 - Tracks keep the order that you give them on the timeline, in the mixer, in the rack and in exported MIDI. Drum tracks no longer move to the top.
 - Below the timeline the instrument modules wrap to rows, so the rack no longer scrolls sideways. A module that is wider than the rack takes a row of its own and wraps its sections.

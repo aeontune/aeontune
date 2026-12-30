@@ -1040,12 +1040,18 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   grid-area: 1 / 2;
   padding-left: 8px;
 }
-.track-heading:not([data-open]) :is(.track-editor-select, .track-rename, .track-colors) {
+.track-heading:not([data-open])
+  :is(.track-editor-select, .track-rename, .track-colors, .track-delete) {
   display: none;
 }
 .track-editor-select,
-.track-rename {
+.track-rename,
+.track-delete {
   grid-column: 1 / -1;
+}
+.track-delete {
+  justify-content: center;
+  gap: 6px;
 }
 .track-actions {
   display: flex;

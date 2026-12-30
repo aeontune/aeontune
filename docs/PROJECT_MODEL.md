@@ -17,7 +17,7 @@ The optional `patch` of a track belongs to a synth engine: the ID of a `program`
 
 A track whose `presetId` is `midi` plays external gear through Web MIDI, on a melodic or a drum track. Its patch has the program `external` and one control, `channel`, from 1 to 16. A track without it sends on its own channel plus one, which is 10 for a drum track, and a value outside the range is limited to it. `shared/midi-instrument.ts` reads and writes it. The MIDI ports of the track are devices of one computer: they are never part of the project and stay in the browser that uses them. The exported MIDI file keeps the `channel` of the track and ignores the patch, as for every engine.
 
-The order of `tracks` is the order of the timeline, the mixer, the instrument rack and the MIDI file. `move-track` moves a track to a new place. It first gives every track without a `color` the color of its old place, so that no track changes color.
+The order of `tracks` is the order of the timeline, the mixer, the instrument rack and the MIDI file. `move-track` moves a track to a new place. It first gives every track without a `color` the color of its old place, so that no track changes color. `delete-track` takes a track away with its clips, its audio clips and the patterns that nothing else plays, and the other tracks keep their colors in the same way. A pattern of its bank that another track plays stays, without an owner. A locked track and a track with a locked note are not deleted.
 
 The optional `color` of a track is a number from 0 to 11 that refers to a color of the studio. A track without it gets a color from its place in the project.
 

@@ -69,6 +69,16 @@ const withClip = (startTick = BAR) =>
   change(song(), { type: 'add-audio-clip', clip: clipAt(startTick), audio: take });
 
 describe('audio tracks in the project', () => {
+  it('deletes an audio track with its clips and the recordings that nothing else plays', () => {
+    const project = withClip();
+    const without = change(project, { type: 'delete-track', trackId: 'voice' });
+    expect(without.tracks.some(({ id }) => id === 'voice')).toBe(false);
+    expect(without.audio ?? []).toEqual([]);
+    expect(without.audioClips ?? []).toEqual([]);
+    expect(without.clips).toEqual(project.clips);
+    expect(without.patterns).toEqual(project.patterns);
+  });
+
   it('keeps recordings as references and opens projects without them as before', () => {
     const plain = composeProject(DEFAULT_BRIEF, 'plain');
     expect('audio' in plain || 'audioClips' in plain).toBe(false);

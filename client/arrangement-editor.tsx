@@ -818,6 +818,23 @@ function Timeline({
                         </>
                       )}
                       <TrackColor project={project} track={track} edit={edit} />
+                      <button
+                        type="button"
+                        className="track-delete"
+                        disabled={track.locked}
+                        title={
+                          track.locked
+                            ? 'Unlock the track to delete it'
+                            : 'Delete the track with its clips. Undo brings it back.'
+                        }
+                        onClick={() => {
+                          if (edit({ type: 'delete-track', trackId: track.id }))
+                            setSettingsOpen(undefined);
+                        }}
+                      >
+                        <Icon name="remove" />
+                        Delete track
+                      </button>
                     </div>
                   </div>
                   {track.kind === 'audio' ? (

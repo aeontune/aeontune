@@ -267,6 +267,97 @@ describe('instrument patches', () => {
   });
 });
 
+describe('deleting a track', () => {
+  it('takes the track away with its clips and patterns and brings them back on undo', () => {
+    const project = composeProject(DEFAULT_BRIEF, 'delete');
+    const [first, second] = project.tracks;
+    let history = createProjectHistory(project);
+    history = commitProjectEdit(history, {
+      type: 'delete-track',
+      expectedRevision: 0,
+      trackId: first.id,
+    });
+    const without = history.current;
+    expect(without.tracks.map(({ id }) => id)).toEqual(project.tracks.slice(1).map(({ id }) => id));
+    expect(without.clips).toEqual(project.clips.filter(({ trackId }) => trackId !== first.id));
+    // Only the patterns of the other tracks are left, and every one of them is played.
+    const played = new Set(without.clips.map(({ patternId }) => patternId));
+    expect(without.patterns.every(({ id }) => played.has(id))).toBe(true);
+    expect(without.patterns.length).toBeLessThan(project.patterns.length);
+    // The others keep the color that their old place gave them.
+    expect(without.tracks[0].color).toBe(1);
+    expect(without.tracks.find(({ id }) => id === second.id)).toEqual({ ...second, color: 1 });
+    const undone = undoProjectEdit(history, 1).current;
+    expect(undone.tracks).toEqual(project.tracks);
+    expect(undone.clips).toEqual(project.clips);
+    expect(undone.patterns).toEqual(project.patterns);
+  });
+
+  it('keeps a pattern that another track plays and gives up the bank of the track', () => {
+    const base = composeProject(DEFAULT_BRIEF, 'shared');
+    const melodic = base.tracks.filter(({ channel }) => channel !== 9);
+    const [owner, other] = melodic;
+    const clip = base.clips.find(({ trackId }) => trackId === owner.id)!;
+    const project = validateProject({
+      ...base,
+      patterns: base.patterns.map((pattern) =>
+        pattern.id === clip.patternId ? { ...pattern, trackId: owner.id } : pattern,
+      ),
+      clips: [...base.clips, { ...clip, id: 'clip-shared', trackId: other.id }].filter(
+        (item) => item.id === 'clip-shared' || item.trackId !== other.id,
+      ),
+    });
+    const without = applyProjectEdit(project, {
+      type: 'delete-track',
+      expectedRevision: 0,
+      trackId: owner.id,
+    });
+    const kept = without.patterns.find(({ id }) => id === clip.patternId)!;
+    expect(kept.notes).toEqual(project.patterns.find(({ id }) => id === clip.patternId)!.notes);
+    expect(kept.trackId).toBeUndefined();
+    expect(without.clips.some(({ id }) => id === 'clip-shared')).toBe(true);
+  });
+
+  it('leaves a locked track and a track with locked notes alone', () => {
+    const project = composeProject(DEFAULT_BRIEF, 'locks');
+    const [first] = project.tracks;
+    const locked = applyProjectEdit(project, {
+      type: 'set-track-lock',
+      expectedRevision: 0,
+      trackId: first.id,
+      locked: true,
+    });
+    expect(() =>
+      applyProjectEdit(locked, { type: 'delete-track', expectedRevision: 1, trackId: first.id }),
+    ).toThrow('locked track');
+    const clip = project.clips.find(({ trackId }) => trackId === first.id)!;
+    const note = project.patterns.find(({ id }) => id === clip.patternId)!.notes[0];
+    const noteLocked = validateProject({
+      ...project,
+      patterns: project.patterns.map((pattern) =>
+        pattern.id === clip.patternId
+          ? {
+              ...pattern,
+              notes: pattern.notes.map((item) =>
+                item.id === note.id ? { ...item, locked: true } : item,
+              ),
+            }
+          : pattern,
+      ),
+    });
+    expect(() =>
+      applyProjectEdit(noteLocked, {
+        type: 'delete-track',
+        expectedRevision: 0,
+        trackId: first.id,
+      }),
+    ).toThrow('locked notes');
+    expect(() =>
+      applyProjectEdit(project, { type: 'delete-track', expectedRevision: 0, trackId: 'nobody' }),
+    ).toThrow('Unknown track');
+  });
+});
+
 describe('track order', () => {
   it('moves a track with undo and keeps its music, color, channel and lock', () => {
     const project = composeProject(DEFAULT_BRIEF, 'order');

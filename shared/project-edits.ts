@@ -64,6 +64,8 @@ export type ProjectChange =
   | { type: 'add-track'; track: ProjectTrack }
   /** Give a track a new place, counted from 0, in the order that every view shows */
   | { type: 'move-track'; trackId: string; index: number }
+  /** Take a track away with its clips and the patterns that no other track plays */
+  | { type: 'delete-track'; trackId: string }
   | { type: 'rename-track'; trackId: string; name: string }
   | { type: 'set-track-editor'; trackId: string; editor: TrackEditor }
   | { type: 'set-song-end'; tick: number }
@@ -173,6 +175,44 @@ function requireEditableTrack(project: Project, trackId: string) {
   const track = project.tracks.find(({ id }) => id === trackId);
   if (!track) throw new Error('Unknown track');
   if (track.locked) throw new Error('Edit would affect a locked track');
+}
+
+/**
+ * A track leaves with its clips and recordings, and with the patterns that nothing else plays.
+ * A pattern of its bank that another track plays stays with that track.
+ */
+function removeTrack(
+  project: Project,
+  trackId: string,
+): Pick<Project, 'tracks' | 'clips' | 'patterns' | 'audio' | 'audioClips'> {
+  requireEditableTrack(project, trackId);
+  const clips = project.clips.filter((clip) => clip.trackId !== trackId);
+  const stillPlayed = new Set(clips.map(({ patternId }) => patternId));
+  const played = new Set(
+    project.clips.filter((clip) => clip.trackId === trackId).map(({ patternId }) => patternId),
+  );
+  const leaves = ({ id, trackId: owner }: Pattern) =>
+    !stillPlayed.has(id) && (owner === trackId || (owner === undefined && played.has(id)));
+  if (project.patterns.some((pattern) => leaves(pattern) && pattern.notes.some((n) => n.locked)))
+    throw new Error('The track contains locked notes');
+  const audioClips = project.audioClips?.filter((clip) => clip.trackId !== trackId);
+  const heard = new Set(audioClips?.map(({ audioId }) => audioId));
+  return {
+    tracks: project.tracks
+      .map((track, index) =>
+        // A track without a color of its own takes one from its place, which the others keep.
+        track.color === undefined ? { ...track, color: index % TRACK_COLOR_COUNT } : track,
+      )
+      .filter(({ id }) => id !== trackId),
+    clips,
+    patterns: project.patterns
+      .filter((pattern) => !leaves(pattern))
+      .map((pattern) =>
+        pattern.trackId === trackId ? { ...pattern, trackId: undefined } : pattern,
+      ),
+    audio: project.audio?.filter(({ id }) => heard.has(id)),
+    audioClips,
+  };
 }
 
 /** The first melodic channel that no track uses, or the first one when all are taken */
@@ -453,6 +493,8 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
       // The order is a property of the project, so a locked track can move with its music intact.
       return validateProject({ ...revised, tracks });
     }
+    case 'delete-track':
+      return validateProject({ ...revised, ...removeTrack(source, edit.trackId) });
     case 'set-track-editor':
       requireEditableTrack(source, edit.trackId);
       return validateProject({

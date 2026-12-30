@@ -150,7 +150,7 @@ Use hash routing or a single workspace path compatible with static Pages. Avoid 
 
 ## Choose a workflow for each track
 
-**+** next to **Track** adds an empty track and opens its settings: the instrument, the name, the editor, the workflow and the color. While a track has no patterns, its instrument menu lists the drum machines and the instruments alike, and the track becomes a drum track or a melodic track with the choice. A track with patterns keeps its kind.
+**+** next to **Track** adds an empty track and opens its settings: the instrument, the name, the editor, the workflow and the color. While a track has no patterns, its instrument menu lists the drum machines and the instruments alike, and the track becomes a drum track or a melodic track with the choice. A track with patterns keeps its kind. **Delete track** at the end of the settings takes the track away with its clips, and Undo brings it back. A locked track, or one with a locked note, has to be unlocked first.
 
 Every track has a workflow. Change it at any time: the arrow on the track opens the editor and workflow menus. On a phone, it also opens the sound menu and the recording and automation buttons. One song can mix both. Switching keeps the music and is an Undo step.
 
