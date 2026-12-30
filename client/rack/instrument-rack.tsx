@@ -57,28 +57,51 @@ export function moduleModel(track: ProjectTrack, channel: Channel) {
 }
 
 /**
- * In a row of modules a panel fills the height of the rack section by section and grows to the
+ * In a row of modules a panel fills the height of its row section by section and grows to the
  * right. Browsers do not size a box from such an upright flow inside it, so the body takes the
  * width of its panel here. Beside the timeline the panel flows as text does and needs no width.
+ *
+ * Where the rows wrap, a module that is wider than the rack cannot stand in a row. It is marked
+ * wide, takes a row of its own and flows as it does beside the timeline. `layout` names what its
+ * width in a row depends on besides the width of the rack.
  */
-function useFittedBody() {
+function useFittedBody(layout: string) {
   const body = useRef<HTMLDivElement>(null);
+  const [wide, setWide] = useState(false);
+  // What a wide module was last measured for: it cannot tell its width in a row while it wraps.
+  const measured = useRef('');
   useLayoutEffect(() => {
     const element = body.current;
     const panel = element?.querySelector<HTMLElement>(':scope > .rack-panel');
-    if (!element || !panel) return;
+    const module = element?.closest<HTMLElement>('.rack-module');
+    const rack = module?.parentElement;
+    if (!element || !panel || !module || !rack) return;
     const fit = () => {
+      const { paddingLeft, paddingRight, flexWrap } = getComputedStyle(rack);
+      const room = rack.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
+      const state = `${layout}/${room}`;
+      if (module.hasAttribute('data-wide') && measured.current === state) return;
+      measured.current = state;
+      // Stand in a row for the measurement. React sets the attribute again from the state below.
+      module.removeAttribute('data-wide');
       const upright = getComputedStyle(panel).writingMode !== 'horizontal-tb';
-      const width = upright ? `${panel.offsetWidth}px` : '';
+      const plate = module.querySelector<HTMLElement>('.rack-plate')?.offsetWidth ?? 0;
+      const frame = module.offsetWidth - module.clientWidth;
+      const tooWide =
+        upright && flexWrap === 'wrap' && panel.offsetWidth + plate + frame > Math.max(room, 0);
+      if (tooWide) module.setAttribute('data-wide', '');
+      setWide(tooWide);
+      const width = upright && !tooWide ? `${panel.offsetWidth}px` : '';
       if (element.style.width !== width) element.style.width = width;
     };
     const observer = new ResizeObserver(fit);
     observer.observe(element);
     observer.observe(panel);
+    observer.observe(rack);
     fit();
     return () => observer.disconnect();
   });
-  return body;
+  return [body, wide] as const;
 }
 
 /** Pixels that the pointer moves before a press on the grip becomes a drag */
@@ -252,11 +275,12 @@ function RackModule({
   drop: 'before' | 'after' | undefined;
 }) {
   const [browsing, setBrowsing] = useState(false);
-  const body = useFittedBody();
   const bodyId = useId();
   const listId = useId();
   const kind = moduleKind(track, channel);
   const engine = kind === 'engine' ? channel.engine : undefined;
+  const rowHeight = useWorkspaceSize('rackHeight');
+  const [body, wide] = useFittedBody(`${rowHeight}/${kind}/${engine?.engine.id}`);
   const model = moduleModel(track, channel);
   const count = project.tracks.length;
   return (
@@ -269,6 +293,7 @@ function RackModule({
       data-engine={engine?.engine.id}
       data-audible={audible || undefined}
       data-folded={folded || undefined}
+      data-wide={wide && !folded ? '' : undefined}
       data-dragging={dragging || undefined}
       data-drop={drop}
       style={{ '--track-color': trackColor(project, track) } as CSSProperties}

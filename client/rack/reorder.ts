@@ -6,27 +6,44 @@ export interface ModuleBox {
   readonly height: number;
 }
 
-/** Whether the modules stand in a row or in a column */
-export function rackAxis(boxes: readonly ModuleBox[]): 'x' | 'y' {
-  if (boxes.length < 2) return 'x';
-  const [first, last] = [boxes[0], boxes[boxes.length - 1]];
-  return Math.abs(last.left - first.left) >= Math.abs(last.top - first.top) ? 'x' : 'y';
+/** The modules that stand side by side, as indexes in the order of the rack */
+function rows(boxes: readonly ModuleBox[]) {
+  const found: { bottom: number; modules: number[] }[] = [];
+  let top = 0;
+  boxes.forEach((box, index) => {
+    // Modules of one row start at the same height, also when one of them is folded.
+    if (!found.length || Math.abs(box.top - top) >= 1)
+      found.push({ bottom: -Infinity, modules: [] });
+    const row = found[found.length - 1];
+    row.modules.push(index);
+    row.bottom = Math.max(row.bottom, box.top + box.height);
+    top = box.top;
+  });
+  return found;
 }
 
 /**
- * The place that a dragged module takes when it is dropped at a point: before the first other
- * module whose middle the pointer has not passed. Counted in the order without the dragged module,
- * which is the place that `move-track` expects.
+ * The place that a dragged module takes when it is dropped at a point. The modules stand in rows
+ * that wrap, in one row or in a column. The pointer picks the row that it has not passed, and in a
+ * row the first module whose middle it has not passed. A module that is alone in its row is
+ * passed at half its height. Counted in the order without the dragged module, which is the place
+ * that `move-track` expects.
  */
 export function dropPlace(
   boxes: readonly ModuleBox[],
   dragged: number,
   point: { x: number; y: number },
 ) {
-  const axis = rackAxis(boxes);
-  const others = boxes.filter((_, index) => index !== dragged);
-  const before = others.findIndex((box) =>
-    axis === 'x' ? point.x < box.left + box.width / 2 : point.y < box.top + box.height / 2,
-  );
-  return before < 0 ? others.length : before;
+  const all = rows(boxes);
+  const row = all.find(({ bottom }) => point.y < bottom) ?? all[all.length - 1];
+  if (!row) return 0;
+  const passed = (index: number) => {
+    const box = boxes[index];
+    return row.modules.length > 1
+      ? point.x >= box.left + box.width / 2
+      : point.y >= box.top + box.height / 2;
+  };
+  const before = row.modules.find((index) => !passed(index));
+  const place = before ?? row.modules[row.modules.length - 1] + 1;
+  return place - (dragged < place ? 1 : 0);
 }

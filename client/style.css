@@ -2915,8 +2915,9 @@ a {
 /*
  * Instrument rack: one module for each track. A module is a faceplate with a title strip in the
  * color of the track, a strip for the instrument and its program, and a panel of labelled
- * sections. Below the timeline the modules stand in a row of one height, and their sections fill
- * that height column by column. Beside the timeline they stack, and the sections wrap to the width.
+ * sections. Below the timeline the modules stand in rows of one height, and their sections fill
+ * that height column by column. On a narrow screen that is one row, which scrolls sideways.
+ * Beside the timeline they stack, and the sections wrap to the width.
  */
 .instrument-rack {
   --cell: 58px;
@@ -3300,6 +3301,33 @@ a {
   background: var(--ink);
 }
 @media (min-width: 901px) {
+  /*
+   * Below the timeline the modules wrap to rows of one height, so the rack never scrolls
+   * sideways. The height of the rack is the height of a row.
+   */
+  .workspace-panel[data-dock='bottom'] .rack-modules {
+    flex-wrap: wrap;
+    height: auto;
+    overflow: visible;
+  }
+  .workspace-panel[data-dock='bottom'] .rack-module {
+    max-width: 100%;
+  }
+  .workspace-panel[data-dock='bottom']
+    .rack-module:not([data-folded], [data-kind='preset'], [data-wide]) {
+    height: calc(min(var(--rack-height) + var(--rack-touch, 0px), 75dvh) - 2 * var(--gap));
+  }
+  /*
+   * A module that is wider than the rack takes a row of its own, as tall as it needs, and its
+   * sections wrap to the width. `useFittedBody` marks it.
+   */
+  .rack-module[data-wide] {
+    flex: 0 0 100%;
+  }
+  .rack-module[data-wide] .rack-panel {
+    height: auto;
+    writing-mode: horizontal-tb;
+  }
   /* Beside the timeline the modules stack like an accordion and take the width of the dock. */
   .workspace-panel[data-dock='side'] .rack-modules {
     flex-direction: column;
@@ -3307,30 +3335,34 @@ a {
     overflow: visible;
     container-type: normal;
   }
-  .workspace-panel[data-dock='side'] :is(.rack-module-title, .rack-module-instrument) {
+  :is(.workspace-panel[data-dock='side'], .rack-module[data-wide])
+    :is(.rack-module-title, .rack-module-instrument) {
     position: static;
     width: auto;
   }
-  .workspace-panel[data-dock='side'] .rack-module {
+  .workspace-panel[data-dock='side'] .rack-module,
+  .rack-module[data-wide] {
     align-self: stretch;
     min-width: 0;
   }
-  .workspace-panel[data-dock='side'] .rack-module-stage {
+  :is(.workspace-panel[data-dock='side'], .rack-module[data-wide]) .rack-module-stage {
     flex: none;
   }
   /* The list of programs takes the place of the panel, at its own height. */
-  .workspace-panel[data-dock='side'] .rack-module-stage[data-browsing] .rack-module-body {
+  :is(.workspace-panel[data-dock='side'], .rack-module[data-wide])
+    .rack-module-stage[data-browsing]
+    .rack-module-body {
     display: none;
   }
-  .workspace-panel[data-dock='side'] .program-layer {
+  :is(.workspace-panel[data-dock='side'], .rack-module[data-wide]) .program-layer {
     position: static;
     flex: 1 1 auto;
     width: 100%;
   }
-  .workspace-panel[data-dock='side'] .rack-module-body {
+  :is(.workspace-panel[data-dock='side'], .rack-module[data-wide]) .rack-module-body {
     overflow: visible;
   }
-  .workspace-panel[data-dock='side'] .program-list {
+  :is(.workspace-panel[data-dock='side'], .rack-module[data-wide]) .program-list {
     position: static;
     width: 100%;
   }
@@ -3960,10 +3992,10 @@ a {
 }
 @media (min-width: 901px) {
   /* Beside the timeline the plate lies along the bottom of the module. */
-  .workspace-panel[data-dock='side'] .rack-module-stage {
+  :is(.workspace-panel[data-dock='side'], .rack-module[data-wide]) .rack-module-stage {
     flex-direction: column;
   }
-  .workspace-panel[data-dock='side'] .rack-plate {
+  :is(.workspace-panel[data-dock='side'], .rack-module[data-wide]) .rack-plate {
     flex-direction: row;
     width: auto;
     height: 26px;
@@ -3978,10 +4010,10 @@ a {
       var(--ruler);
     box-shadow: inset 0 1px 0 var(--hi);
   }
-  .workspace-panel[data-dock='side'] .rack-plate > span {
+  :is(.workspace-panel[data-dock='side'], .rack-module[data-wide]) .rack-plate > span {
     writing-mode: horizontal-tb;
   }
-  .workspace-panel[data-dock='side'] .rack-plate::after {
+  :is(.workspace-panel[data-dock='side'], .rack-module[data-wide]) .rack-plate::after {
     width: auto;
     height: 12px;
     background: linear-gradient(to right, rgb(20 20 20 / 0.55) 0 2px, #fff 2px 3px, transparent 3px)
