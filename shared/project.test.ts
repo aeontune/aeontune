@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { exportMidi } from './midi.js';
 import { compose, composeProject, DEFAULT_BRIEF, GENRES } from './music.js';
 import {
+  AUDIO_PRESET_ID,
   automationParameters,
   compileProject,
   parseProjectJson,
@@ -17,7 +18,7 @@ import {
   redoProjectEdit,
   undoProjectEdit,
 } from './project-edits.js';
-import type { ProjectEdit } from './project-edits.js';
+import type { ProjectEdit, TrackKind } from './project-edits.js';
 
 function projectFixture(): Project {
   const track = (id: string, channel: number): ProjectTrack => ({
@@ -162,22 +163,22 @@ describe('kind of an empty track', () => {
       expectedRevision: 0,
       track: empty,
     });
-    const sound = (source: Project, trackId: string, presetId: string, drums?: boolean) =>
+    const sound = (source: Project, trackId: string, presetId: string, kind?: TrackKind) =>
       applyProjectEdit(source, {
         type: 'set-track-sound',
         expectedRevision: source.revisionId,
         trackId,
         presetId,
-        ...(drums === undefined ? {} : { drums }),
+        ...(kind === undefined ? {} : { kind }),
       });
-    const drums = sound(added, 'new', 'tr-909', true);
+    const drums = sound(added, 'new', 'tr-909', 'drums');
     expect(drums.tracks.at(-1)).toMatchObject({
       presetId: 'tr-909',
       channel: 9,
       role: 'drums',
       editor: 'drums',
     });
-    const back = sound(drums, 'new', 'ukko', false);
+    const back = sound(drums, 'new', 'ukko', 'notes');
     const { channel } = back.tracks.at(-1)!;
     expect(back.tracks.at(-1)).toMatchObject({
       presetId: 'ukko',
@@ -187,12 +188,53 @@ describe('kind of an empty track', () => {
     expect(channel).not.toBe(9);
     expect(project.tracks.some((track) => track.channel === channel)).toBe(false);
     // The same kind, and an edit that does not say the kind, leave the track as it was.
-    expect(sound(added, 'new', 'ukko', false).tracks.at(-1)).toMatchObject({ channel: 4 });
+    expect(sound(added, 'new', 'ukko', 'notes').tracks.at(-1)).toMatchObject({ channel: 4 });
     expect(sound(added, 'new', 'tr-909').tracks.at(-1)).toMatchObject({ channel: 4 });
     // A track with patterns keeps its kind, and the other tracks stay as they were.
     const melodic = project.tracks.find((track) => track.channel !== 9)!;
-    expect(() => sound(project, melodic.id, 'tr-909', true)).toThrow('keeps its kind');
+    expect(() => sound(project, melodic.id, 'tr-909', 'drums')).toThrow('keeps its kind');
     expect(drums.tracks.slice(0, -1)).toEqual(project.tracks);
+  });
+
+  it('becomes an audio track, which names no instrument and has no editor', () => {
+    const project = composeProject(DEFAULT_BRIEF, 'kind');
+    const added = applyProjectEdit(project, {
+      type: 'add-track',
+      expectedRevision: 0,
+      track: empty,
+    });
+    const change = (source: Project, presetId: string, kind?: TrackKind) =>
+      applyProjectEdit(source, {
+        type: 'set-track-sound',
+        expectedRevision: source.revisionId,
+        trackId: 'new',
+        presetId,
+        ...(kind && { kind }),
+      });
+    const audio = change(added, AUDIO_PRESET_ID, 'audio');
+    const track = audio.tracks.at(-1)!;
+    expect(track).toMatchObject({ kind: 'audio', presetId: 'audio', role: 'audio', channel: 4 });
+    expect(track.editor).toBeUndefined();
+    expect(track.workflow).toBeUndefined();
+    expect(parseProjectJson(serializeProject(audio)).tracks.at(-1)).toEqual(track);
+    // From drums the track moves off the drum channel.
+    const fromDrums = change(change(added, 'tr-909', 'drums'), AUDIO_PRESET_ID, 'audio');
+    expect(fromDrums.tracks.at(-1)!.channel).not.toBe(9);
+    // An instrument on an audio track, or audio on a track of notes, is not a project.
+    expect(() => change(added, AUDIO_PRESET_ID)).toThrow('audio track');
+    expect(() => change(audio, 'ukko')).toThrow('audio track');
+    expect(change(audio, 'ukko', 'notes').tracks.at(-1)).toMatchObject({
+      kind: 'midi',
+      presetId: 'ukko',
+      editor: 'piano',
+    });
+    for (const bad of [
+      { type: 'set-track-editor', trackId: 'new', editor: 'piano' },
+      { type: 'set-track-workflow', trackId: 'new', workflow: 'pattern' },
+    ] as const)
+      expect(() =>
+        applyProjectEdit(audio, { ...bad, expectedRevision: audio.revisionId }),
+      ).toThrow();
   });
 });
 

@@ -4222,3 +4222,116 @@ a {
 .midi-notes [data-problem] {
   font-weight: 600;
 }
+
+/*
+ * Audio tracks. A clip on the timeline shows the outline of its recording in the color of its
+ * track, and the panel of the track in the rack has the input, Record and the import of a file.
+ */
+.audio-lane[data-recording] {
+  box-shadow: inset 0 0 0 2px var(--red);
+}
+.audio-clip .lane-clip {
+  color: #000;
+}
+.audio-wave {
+  position: absolute;
+  inset: 2px 17px 2px 28px;
+  width: calc(100% - 45px);
+  height: calc(100% - 4px);
+  image-rendering: pixelated;
+}
+.audio-clip small {
+  position: absolute;
+  top: 0;
+  left: 28px;
+  max-width: calc(100% - 47px);
+  overflow: hidden;
+  padding-inline: 3px;
+  background: var(--pattern-color);
+  font: 650 11px var(--body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A clip whose sound is not in this browser is hatched and plays nothing. */
+.audio-clip[data-state='missing'] {
+  background: repeating-linear-gradient(135deg, var(--pattern-color) 0 6px, var(--inset) 6px 12px);
+}
+.audio-clip[data-state='missing'] .audio-wave {
+  opacity: 0.45;
+}
+/* The start is cut by the left edge, so the grip stands beside it. */
+.clip-resize.clip-trim-start {
+  right: auto;
+  left: 0;
+  width: 10px;
+  min-width: 0;
+  overflow: hidden;
+}
+/* The grip is the way to move a clip with any pointer, so it always shows. */
+.audio-clip .clip-touch-move {
+  display: block;
+  left: 10px;
+}
+.audio-input {
+  grid-column: span 2;
+  justify-items: stretch;
+}
+.audio-input .dropdown {
+  width: 100%;
+  min-width: 0;
+  font-size: 13px;
+}
+.audio-input > span {
+  max-width: none;
+}
+.audio-record button,
+.audio-import button {
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 2px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.audio-record button {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+.audio-record .record-dot {
+  width: 11px;
+  height: 11px;
+}
+.audio-record [data-recording] .record-dot {
+  border-color: var(--red);
+  background: var(--red);
+}
+.audio-notes {
+  width: 230px;
+}
+.audio-notes [data-problem] {
+  font-weight: 600;
+}
+.audio-clip-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.audio-clip-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 6px 8px;
+  border: 1px solid var(--grid);
+  background: var(--field);
+}
+.audio-clip-list li > span:first-of-type {
+  flex: 1 1 12rem;
+  color: var(--quiet);
+  font-size: 13px;
+}
+.audio-clip-list [data-state='missing'] > span:first-of-type {
+  color: var(--red);
+}

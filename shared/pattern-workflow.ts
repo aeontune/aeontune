@@ -265,6 +265,8 @@ export function patternSong(
     ...project,
     durationTicks: Math.max(project.durationTicks, lengthTicks),
     songEndTick: lengthTicks,
+    // A pattern is heard without the recordings of the song.
+    audioClips: [],
     clips: [
       {
         id: 'pattern-preview',

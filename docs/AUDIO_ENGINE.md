@@ -26,6 +26,20 @@ Peak meters tap the signal with analyser nodes that are created when the mixer f
 
 Playback and note audition request a media audio session, so an iPhone or iPad with iOS 16.4 or newer also plays in silent mode. Starting playback can stop audio from other apps.
 
+## Audio tracks
+
+An audio track plays the clips of its recordings through the same channel as a track of notes: the mixer filter, the inserts, the fader, pan, mute and solo. `client/audio-track/clip-player.ts` schedules them, and the transport calls it from its own pump with the anchor, the length of a pass and the played range. For each pass of the range that reaches into the 120 ms window, a clip that overlaps the range gets one buffer source. The source starts on the audio clock at the place of the clip, from the offset of the clip plus what the range or the time has already passed, so playback can begin in the middle of a clip. A clip that crosses the end of the range is cut there and starts again on the next pass of a loop. Sources fade over 4 ms at both ends, and at most 64 play at once.
+
+Every start is derived from the anchor of the transport, so nothing is kept between pumps but the keys of the sources that already started. `reset` fades them out and forgets them. The transport calls it when the loop range changes, and a jump of the playhead must do the same before the next pump. A clip that was moved, cut or removed stops at once, and a recording that finishes decoding during playback joins at the place of the song.
+
+The browser decodes a recording once with an OfflineAudioContext and keeps the buffer while the page is open. It decodes at the rate of the playback clock, or at 48 kHz when a project opens before the clock exists, and playback resamples a buffer of another rate. An import takes MP3 and WAV files up to 64 MB and 10 minutes. The outline of a clip is drawn from peaks of 256 frames each, and from the short outline of the project while the sound loads or when it is missing.
+
+### Recording
+
+Recording asks the browser for the chosen input with echo cancellation, noise suppression and automatic gain switched off, so the input arrives as it is. An AudioWorklet on the playback AudioContext collects the samples, so the take and the song share one clock and one sample rate. The first block of the take carries its time on that clock, and the clip starts at the tick that the transport played then. If the song is stopped, recording starts it. The take ends with a second press of **Record**, when the song stops, or after 10 minutes, and is stored as a 24-bit WAV file in the browser.
+
+A take is late by the way out to the speakers and the way in from the input. The clip leaves out that much of its start: `baseLatency` and `outputLatency` of the AudioContext plus the `latency` that the input reports, limited to half a second. Browsers that report none get no allowance, and there is no manual latency setting yet. The input is not played back while recording, so use the direct monitoring of the audio interface. A take that runs over the end of a loop is placed where it began and is not cut into passes.
+
 ## TB-303
 
 `client/tb303.ts` models the signal path of the instrument sample by sample. `client/tb303-worklet.ts` runs it on the audio thread, and `client/tb303-node.ts` connects it to playback. Every TB-303 track is one continuous voice. If a browser cannot load the worklet, the track plays a simpler oscillator sound.
@@ -94,6 +108,8 @@ The GM kit is no machine. It has a sound for every key of the General MIDI percu
 ## Listening checks
 
 Use the default Afterglow settings (seed 42, F minor, 124 BPM, eight bars per section) with each of the three genres. Compare bars 9–12 with each kit at 70% master volume. Check kick and bass balance, hat decay, clap attack, melodic clarity and loop timing. Test an open hat followed by a closed hat across two drum tracks. Compare the same notes at different velocities. Physical iOS startup, extended playback and subjective listening remain part of [#4](https://github.com/aeontune/aeontune/issues/4).
+
+Audio tracks were checked in a browser with a generated WAV file: import, the waveform, playback through the channel with solo and mute, a loop that starts inside a clip, a changed loop, and a project whose sound is missing. Recording was checked with a generated tone in place of the input, because the test browser blocks the microphone. A take from a real input, the latency allowance against a click, MP3 files, Safari and Firefox, and phones are not checked yet.
 
 ## Further instrument work
 

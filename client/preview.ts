@@ -13,6 +13,7 @@ import { ChannelEffects } from './channel-effects.js';
 import { Tb303Voice } from './tb303-node.js';
 import type { EngineVoice } from './engines/engine.js';
 import { DEFAULT_TB303, TB303_KNOBS } from '../shared/tb303-settings.js';
+import { AudioClipPlayer } from './audio-track/clip-player.js';
 
 /** A TB-303 step is accented or not. The Accent switch of a note compiles to at least 115. */
 export const ACCENT_VELOCITY = 110;
@@ -26,6 +27,8 @@ export type Mix = {
   channels: Channel[];
   master: number;
   kits: ReadonlyMap<Kit, Samples>;
+  /** The recordings of the audio clips that are at hand, by their ID */
+  audio?: ReadonlyMap<string, AudioBuffer>;
 };
 export type Range = { start: number; end: number; loop: boolean };
 
@@ -112,6 +115,8 @@ export class Transport {
   private cycle = 0;
   /** The tick that playback begins or goes on from, and the time when it sounds */
   private entry = { tick: 0, time: 0 };
+  /** Plays the clips of the audio tracks. It follows the anchor, so `reset` is all a jump needs. */
+  private readonly audioClips: AudioClipPlayer;
 
   constructor(
     private readonly context: AudioContext,
@@ -141,6 +146,7 @@ export class Transport {
     limiter.release.value = 0.12;
     this.master.connect(limiter).connect(context.destination);
     this.buses = [];
+    this.audioClips = new AudioClipPlayer(context, (track) => this.buses[track]?.input);
     this.update(mix);
     const first = Math.max(range.start, Math.min(range.end - 1, at));
     const begin = context.currentTime + 0.05;
@@ -194,6 +200,7 @@ export class Transport {
       bus.effects.dispose();
       bus.pan.disconnect();
     }
+    this.audioClips.update(song, mix.audio);
     const solo = mix.channels.some((channel) => channel.solo);
     const now = this.context.currentTime;
     this.master.gain.setTargetAtTime(mix.master, now, 0.006);
@@ -356,6 +363,7 @@ export class Transport {
     }
     this.resetFilters(now);
     this.buses.forEach((bus, index) => bus.effects.reset(this.mix.channels[index].effects ?? []));
+    this.audioClips.reset(now);
     this.pump();
   }
 
@@ -657,9 +665,14 @@ export class Transport {
   }
 
   position() {
+    return this.tickAt(this.context.currentTime);
+  }
+
+  /** The tick that plays at a time of the audio clock, for placing what was recorded then */
+  tickAt(time: number) {
     // The playhead waits on its tick for the short lead before the first sound.
-    if (this.context.currentTime < this.entry.time) return this.entry.tick;
-    const elapsed = Math.max(0, this.context.currentTime - this.anchor);
+    if (time < this.entry.time) return this.entry.tick;
+    const elapsed = Math.max(0, time - this.anchor);
     const offset = elapsed % this.length;
     return this.range.start + Math.floor(offset / this.secondsPerTick);
   }
@@ -683,6 +696,17 @@ export class Transport {
     this.progress(this.position());
     const horizon = now + (typeof document !== 'undefined' && document.hidden ? 1.5 : 0.12);
     this.scheduleFilters(now, horizon);
+    this.audioClips.pump(
+      {
+        anchor: this.anchor,
+        length: this.length,
+        range: this.range,
+        secondsPerTick: this.secondsPerTick,
+        lastCycle: this.lastCycle,
+      },
+      now,
+      horizon,
+    );
     if (!this.events.length) return;
     if (this.cycle < this.currentCycle()) {
       this.cycle = this.currentCycle();
@@ -722,6 +746,7 @@ export class Transport {
       document.removeEventListener('visibilitychange', this.pump);
     this.master.disconnect();
     this.limiter.disconnect();
+    this.audioClips.stop();
     for (const bus of this.buses) {
       bus.synth?.voice.stop();
       bus.engine?.voice.stop();

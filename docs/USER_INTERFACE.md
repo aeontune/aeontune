@@ -119,6 +119,20 @@ Drag a module by its grip to another place, or focus the grip and use the arrow 
 
 The mixer stays in use with the rack open: it is a panel of its own, so both show at once on a large screen, and on a small one the page scrolls from one to the other while the transport bar stays in view. Mute and solo are also on every module.
 
+## Audio tracks
+
+An empty track becomes an audio track when you choose **Audio** at the end of its instrument menu. Such a track plays recordings in place of notes, through its own mixer channel with filter, effects, level, pan, mute and solo. Once it has a clip it stays an audio track, as a track with patterns keeps its kind of instrument.
+
+Its module in **Instruments** has **Input**, **Record** and **Import**:
+
+- **Import** adds an MP3 or a WAV file as a clip on the bar where the song stands. An empty bar of the track on the timeline opens the same file picker for that bar, and a file dropped on the track lands on the bar under it. A file can be up to 64 MB and 10 minutes long. The module says why a file was not taken.
+- **Input** lists the audio inputs of the computer. The browser names them once you have allowed the microphone, and the choice lasts until the page is closed.
+- **Record** asks the browser for the input and records a new clip while the song plays. A stopped song starts first. The clip begins where the recording began, and the track has a red frame while it runs. Press **Record** again, or stop the song, to end the take. If the browser or the system does not allow the microphone, or the input is gone or in use, the module says so.
+
+A clip shows the name and the waveform of its recording in the color of the track. Drag it by its grip to move it, also to another audio track, and drag its edges to cut its start or its end. A cut hides a part of the recording and never moves the sound on the timeline. Clips snap to beats. With a clip focused, Alt and the Left or Right arrow move it by a beat, the arrows on a focused edge cut by a beat, and Delete removes it. Clips that overlap stand on lines below each other and all play. Selecting a clip shows the clips of the track in the Note editor panel, with their place and length and **Duplicate** and **Remove**. Every change is an Undo step, and a locked track keeps its clips.
+
+The sound of a recording stays in this browser. A clip whose sound is not here, for example after opening an .aeon file from another computer, is hatched and marked **Missing**, and the rest of the song plays. The AI assistant leaves audio tracks alone, and MIDI export leaves them out.
+
 ## Planned studio features
 
 Desktop-first DAW-like workspace; tablet editing and mobile audition/prompting are secondary. English UI.

@@ -58,6 +58,7 @@ function requireBars(project: Project, range: BarRange) {
 function requireRange(project: Project, range: TrackRange): ProjectTrack {
   const track = project.tracks.find(({ id }) => id === range.trackId);
   if (!track) throw new Error('Unknown track');
+  if (track.kind === 'audio') throw new Error('An audio track has no notes');
   requireBars(project, range);
   return track;
 }

@@ -60,12 +60,14 @@ Pick a sound from the menu next to the track name. For an acid bass line, choose
 
 Balance the volumes, then try **Filter** and **Effects** on one channel at a time.
 
+To add your own sound, press **+** next to **Track** and choose **Audio** from the instrument menu of the new track. In **Instruments**, **Import** adds an MP3 or a WAV file, and **Record** records the input that you choose while the song plays. Your browser asks before it lets AeonTune use the microphone. Drag a clip by its grip to move it, and drag its edges to cut it.
+
 ## 7. Save and export
 
 ![The bar with playback, tempo and key, the song title, and the save, .aeon and MIDI buttons](../../assets/studio/export.webp)
 
 - The **disk** button keeps the project in this browser. Clearing the browser data deletes it.
-- **.aeon** downloads the whole project. Keep it as a backup and open it with **Import project**.
+- **.aeon** downloads the whole project. Keep it as a backup and open it with **Import project**. The sound of audio clips stays in this browser and is not in the file, so keep those files as well.
 - **MIDI** downloads the notes for your DAW.
 
 ## 8. Continue in your DAW

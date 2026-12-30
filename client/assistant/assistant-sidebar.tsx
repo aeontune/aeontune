@@ -149,7 +149,9 @@ export function AssistantSidebar({
     ({ start, end }) => start === loopBars.start && end === loopBars.end,
   );
   const range = { startTick: (loopBars.start - 1) * bar, durationTicks: bars * bar };
-  const unlocked = (current?.tracks ?? []).filter(({ locked }) => !locked).map(({ id }) => id);
+  // An audio track has no notes for an edit to change, and its recordings are never sent.
+  const noted = (current?.tracks ?? []).filter(({ kind }) => kind !== 'audio');
+  const unlocked = noted.filter(({ locked }) => !locked).map(({ id }) => id);
   const trackIds = unlocked.filter((id) => (picked ?? (track ? [track.id] : [])).includes(id));
   const problem =
     bars > MAX_EDIT_BARS
@@ -159,7 +161,7 @@ export function AssistantSidebar({
         : 'Choose a track that is not locked.';
   const clashing =
     current && chords && !problem
-      ? current.tracks.filter(
+      ? noted.filter(
           ({ id, channel }) =>
             channel !== 9 &&
             !trackIds.includes(id) &&
@@ -405,7 +407,7 @@ export function AssistantSidebar({
               {ai && current && !pending && (
                 <fieldset className="ai-scope">
                   <legend>What can change</legend>
-                  {current.tracks.map(({ id, name, locked }) => (
+                  {noted.map(({ id, name, locked }) => (
                     <label key={id}>
                       <input
                         type="checkbox"

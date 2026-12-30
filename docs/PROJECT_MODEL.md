@@ -2,7 +2,7 @@
 
 Schema version 1 stores the realized arrangement in a portable JSON document. The project includes a stable ID, title, revision, duration, key, and tempo and meter maps. Musical time uses integer ticks at 480 or 960 pulses per quarter note (PPQ). Version 1 accepts a constant tempo and 4/4 meter.
 
-- Tracks store a MIDI channel (zero-based), instrument role, preset reference, mixer settings and a lock.
+- Tracks store a MIDI channel (zero-based), instrument role, preset reference, mixer settings and a lock. The `kind` of a track is `midi` for a track of notes or `audio` for a track of [recordings](#audio-tracks).
 - Patterns contain notes with pattern-relative timing, MIDI pitch and velocity, user or generator provenance, and a lock.
 - Clips place patterns on tracks with an absolute start, duration, optional repetition and semitone transposition. A repeating clip starts a new instance at each pattern boundary. The compiler omits notes that start beyond the clip and trims notes that cross its end.
 - Sections carry timing, an arrangement role, an energy target and references to chord events. Harmony stores chord roots, qualities, extensions and inversions. Chromatic notes are valid.
@@ -23,6 +23,23 @@ The optional `color` of a track is a number from 0 to 11 that refers to a color 
 
 The optional `workflow` of a track selects how the studio arranges it: `pattern` or `timeline`. An omitted value means `timeline`. Both workflows edit the same patterns and clips, so switching does not change the music. A pattern can name a `trackId`, the track whose pattern bank keeps it while no clip uses it. A pattern can keep a `number` for the studio. Others get the lowest free number in bank order, and deleting a pattern stores the numbers of the rest of its bank.
 
+## Audio tracks
+
+A track of `kind: 'audio'` plays recordings in place of notes. Its `presetId` is `audio` and its `role` is `audio`. It keeps a channel that is not the drum channel, and it has no `editor`, no `workflow`, no patterns and no clips of patterns. Validation rejects every other combination, and `set-track-sound` with `kind: 'audio'` turns an empty track into one. A track that has patterns or recordings keeps its kind.
+
+Two optional lists of the project describe the recordings. Projects without them open as before, so the schema version stays 1.
+
+- `audio` has up to 256 recordings: an `id`, a `name`, the length in `frames` at its `sampleRate`, the number of `channels` and `peaks`, an outline of at most 512 numbers from 0 to 255. The outline draws the clip when its sound is not at hand.
+- `audioClips` has up to 4,096 clips: an `id`, the `trackId` of an audio track, the `audioId` of a recording, `startTick`, `durationTicks` and `offsetFrames`, the frame of the recording that plays at the start of the clip. Clips of one track may overlap, and then all of them play.
+
+**The project never holds the sound.** The bytes of a recording stay in the browser that imported or recorded it, in the IndexedDB database `aeontune-audio` under the `id` of the recording. They are not part of a saved project, of an .aeon file or of any request to the server. A project whose recordings are not in the browser opens and plays everything else, and shows those clips as missing. This is a limit of the .aeon file for now: it moves the names and places of the recordings to another browser, and not their sound.
+
+`add-audio-clip` adds a clip, with its recording when the project does not have it yet. `update-audio-clip` changes the track, start, length and offset of a clip, and `delete-audio-clip` removes it together with a recording that no other clip uses. All three refuse a locked track, on both sides of a move. The browser keeps the bytes of a removed recording, so Undo brings the clip back with its sound. Nothing removes them yet except clearing the browser data.
+
+`compileProject` gives an audio track an `audio` list beside its empty `notes`: each clip with its tick, its duration cut at the end of the song, and its offset in seconds. MIDI export leaves audio tracks out. A pattern that plays alone plays without recordings. Range edits, random notes and AI edit refuse an audio track, which has no notes. `shared/audio-clips.ts` has the arithmetic between frames and ticks at the tempo of the project, and the placing, moving and cutting of clips.
+
+A clip keeps its length in ticks and its place in the recording in frames. The sound itself is not stretched, so a change of tempo changes how many bars a clip covers and not how it sounds.
+
 IDs are stable and unique across entities. The runtime validates schema version, IDs, references, timing, MIDI ranges and transposed pitches. Validation limits both stored and expanded note counts to 200,000. Use `parseProjectJson` to validate project JSON and `serializeProject` to write the current schema. Future schema versions will need explicit migrations.
 
 ## Editing and compilation
@@ -33,4 +50,4 @@ The offline composer creates patterns and clips directly from the realized arran
 
 A track can store an ordered `effects` list with up to six inserts. Every insert has an ID, a type, a bypass switch and a wet mix in percent. Delay stores its time in milliseconds and feedback in percent. Overdrive stores its drive in decibels. The list is optional in existing files. The browser playback graph uses these settings, and the MIDI exporter uses the original notes.
 
-AeonTune exports the versioned project JSON as .aeon. Previous .json exports still import using the same schema. See [Save and exchange projects](FOUNDATION.md#save-and-exchange-projects) for the browser library and file workflow. See [Manual editing](USER_INTERFACE.md#manual-editing) for the controls. Harmony metadata changes do not rewrite realized notes. The user can add chord tones to a chosen clip through a note transaction. Sample assets and audio or vocal clips remain future schema work.
+AeonTune exports the versioned project JSON as .aeon. Previous .json exports still import using the same schema. See [Save and exchange projects](FOUNDATION.md#save-and-exchange-projects) for the browser library and file workflow. See [Manual editing](USER_INTERFACE.md#manual-editing) for the controls. Harmony metadata changes do not rewrite realized notes. The user can add chord tones to a chosen clip through a note transaction. Sample assets and vocal clips remain future schema work. [Audio tracks](#audio-tracks) hold recordings.

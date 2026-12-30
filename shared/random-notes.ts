@@ -305,7 +305,8 @@ export function randomRangeEdit(
 ): Extract<ProjectChange, { type: 'replace-range' }> {
   const track = project.tracks.find(({ id }) => id === range.trackId);
   if (!track) throw new Error('Unknown track');
-  if (track.channel === 9) throw new Error('Random notes are for melodic tracks');
+  if (track.channel === 9 || track.kind === 'audio')
+    throw new Error('Random notes are for melodic tracks');
   // Reading the notes also checks that the range is whole bars of the song.
   const kept = rangeNotes(project, range).filter(isProtected);
   const mono = playsMono(project, track);

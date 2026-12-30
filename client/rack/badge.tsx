@@ -129,6 +129,17 @@ export const GLYPHS = {
     '#.#.##.#',
     '#.#.##.#',
   ],
+  /** A sound wave, for a track of recordings */
+  wave: [
+    '........',
+    '...#....',
+    '.#.#..#.',
+    '.#.##.#.',
+    '##.##.##',
+    '.#.##.#.',
+    '.#.#..#.',
+    '...#....',
+  ],
 } as const satisfies Record<string, Glyph>;
 
 export type GlyphName = keyof typeof GLYPHS;
@@ -147,6 +158,7 @@ const BADGES: Readonly<Record<string, GlyphName>> = {
   sid: 'square',
   hex: 'hexagon',
   midi: 'socket',
+  audio: 'wave',
 };
 
 export const badgeOf = (id: string | undefined): GlyphName =>

@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react';
+import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from 'react';
 import type { InstrumentPatch } from '../../shared/instrument-patch.js';
 import type { TrackMix } from '../../shared/project-edits.js';
 import type { DrumLevels, Project, ProjectTrack } from '../../shared/project.js';
@@ -33,6 +33,7 @@ export interface RackSounds {
 
 /** Which panel a track gets */
 export function moduleKind(track: ProjectTrack, channel: Channel) {
+  if (track.kind === 'audio') return 'audio';
   // MIDI has a panel of its own, on a drum track too.
   if (channel.engine?.engine.id === MIDI_INSTRUMENT_ID) return 'midi';
   if (track.channel === 9) return 'drums';
@@ -48,6 +49,7 @@ export const audible = (
 
 /** The ID that picks the badge of a module, and the name on its model plate */
 export function moduleModel(track: ProjectTrack, channel: Channel) {
+  if (track.kind === 'audio') return { id: 'audio', name: 'Audio' };
   if (track.channel === 9 && !channel.engine) {
     const kit = trackKit(track);
     return { id: kitId(kit), name: kit as string };
@@ -117,6 +119,7 @@ export function InstrumentRack({
   lanes,
   edit,
   sounds,
+  audioPanel,
 }: {
   project: Project;
   /** The channel of each track as it sounds now, previews included */
@@ -124,6 +127,8 @@ export function InstrumentRack({
   lanes: Lanes;
   edit: EditProject;
   sounds: RackSounds;
+  /** The panel of an audio track, which plays recordings in place of an instrument */
+  audioPanel?: (track: ProjectTrack) => ReactNode;
 }) {
   const { tracks } = project;
   const folded = useWorkspaceSize('folded');
@@ -222,6 +227,7 @@ export function InstrumentRack({
               lanes={lanes}
               edit={edit}
               sounds={sounds}
+              audioPanel={audioPanel}
               folded={folded.includes(foldKey(track))}
               fold={(fold) =>
                 setWorkspaceSizes({ folded: foldInstrument(folded, foldKey(track), fold) })
@@ -252,6 +258,7 @@ function RackModule({
   lanes,
   edit,
   sounds,
+  audioPanel,
   folded,
   fold,
   grip,
@@ -268,6 +275,7 @@ function RackModule({
   lanes: Lanes;
   edit: EditProject;
   sounds: RackSounds;
+  audioPanel?: (track: ProjectTrack) => ReactNode;
   folded: boolean;
   fold: (fold: boolean) => void;
   grip: object;
@@ -378,7 +386,9 @@ function RackModule({
           {kind !== 'preset' && (
             <div className="rack-module-stage" data-browsing={(engine && browsing) || undefined}>
               <div ref={body} className="rack-module-body">
-                {kind === 'midi' ? (
+                {kind === 'audio' ? (
+                  audioPanel?.(track)
+                ) : kind === 'midi' ? (
                   <MidiPanel track={track} commit={(patch) => sounds.commitPatch(track, patch)} />
                 ) : kind === 'drums' ? (
                   <DrumLevelControls

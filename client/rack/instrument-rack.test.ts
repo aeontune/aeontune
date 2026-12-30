@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ProjectTrack } from '../../shared/project.js';
 import type { Channel } from '../preview.js';
 import { badgeOf } from './badge.js';
-import { audible, moduleModel } from './instrument-rack.js';
+import { audible, moduleKind, moduleModel } from './instrument-rack.js';
 
 const track = (channel: number, presetId: string | null) => ({ channel, presetId }) as ProjectTrack;
 const channel = (preset: string, engine?: { id: string; label: string }) =>
@@ -25,6 +25,17 @@ describe('model of a rack module', () => {
     const pluck = moduleModel(track(2, 'pluck'), channel('pluck'));
     expect(pluck.name).toBe('Glass pluck');
     expect(badgeOf(pluck.id)).toBe('bars');
+  });
+});
+
+describe('module of an audio track', () => {
+  it('is an audio module with a badge of its own, whatever its channel plays', () => {
+    const audio = { ...track(3, 'audio'), kind: 'audio' } as ProjectTrack;
+    expect(moduleKind(audio, channel('pluck'))).toBe('audio');
+    const model = moduleModel(audio, channel('pluck'));
+    expect(model).toEqual({ id: 'audio', name: 'Audio' });
+    expect(badgeOf(model.id)).toBe(badgeOf('audio'));
+    expect(badgeOf('audio')).not.toBe(badgeOf('unknown'));
   });
 });
 
