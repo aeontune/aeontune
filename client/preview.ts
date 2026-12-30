@@ -3,6 +3,8 @@ import type { AutomationPoint, ControlParameter } from '../shared/project.js';
 import type { Kit } from './drum-kit.js';
 import { arpeggiate, monophonic } from '../shared/articulation.js';
 import type { PlayedNote } from '../shared/articulation.js';
+import { sungLyrics } from '../shared/lyrics.js';
+import type { SungLyric } from '../shared/lyrics.js';
 import type { CompiledArrangement, ProjectTrack } from '../shared/project.js';
 import { drumSound, isHat } from './drum-kit.js';
 import type { Samples } from './drum-kit.js';
@@ -11,7 +13,7 @@ import type { Instrument } from './instruments.js';
 import { filterFrequency, MAX_RESONANCE_DB } from './filter-values.js';
 import { ChannelEffects } from './channel-effects.js';
 import { Tb303Voice } from './tb303-node.js';
-import type { EngineVoice } from './engines/engine.js';
+import type { EngineSample, EngineVoice } from './engines/engine.js';
 import { DEFAULT_TB303, TB303_KNOBS } from '../shared/tb303-settings.js';
 import { AudioClipPlayer } from './audio-track/clip-player.js';
 
@@ -22,7 +24,11 @@ const NO_SAMPLES: Samples = new Map();
 
 export type Channel = Pick<ProjectTrack, 'muted' | 'solo' | 'gain' | 'pan'> &
   Instrument &
-  Pick<ProjectTrack, 'filter' | 'automation' | 'effects' | 'drumLevels'> & { kit?: Kit };
+  Pick<ProjectTrack, 'filter' | 'automation' | 'effects' | 'drumLevels'> & {
+    kit?: Kit;
+    /** What the sampler of the track plays */
+    sample?: EngineSample;
+  };
 export type Mix = {
   channels: Channel[];
   master: number;
@@ -44,11 +50,45 @@ export type Tap = 'master' | { track: number; raw?: boolean };
 /** Voices that play or wait at once. The limit guards the audio thread, so a render has none. */
 const MAX_VOICES = 256;
 
+/** How the ticks of the played range lie on the audio clock */
+export interface Timeline {
+  /** The time at which the first tick of the range plays in its first pass */
+  readonly anchor: number;
+  readonly secondsPerTick: number;
+  readonly ppq: number;
+  /** The tempo of the project, which the transport plays at unless something steers it */
+  readonly bpm: number;
+  readonly range: Range;
+  /** The tick that playback begins or goes on from, and the time when it sounds */
+  readonly entry: { readonly tick: number; readonly time: number };
+}
+
+/**
+ * What keeps other gear in time with the transport, or the transport in time with other gear. It
+ * hears where the song is on the audio clock: when playback starts, when it jumps to another place
+ * and when its tempo changes.
+ */
+export interface TransportSync {
+  located(timeline: Timeline, why: 'start' | 'jump' | 'tempo'): void;
+  /** Called on every round of the transport, before it queues notes. It may steer the transport. */
+  pump?(transport: Transport): void;
+  stopped(): void;
+}
+
+/** Seconds from a jump to the first sound of the new place */
+const JUMP_LEAD = 0.025;
+/**
+ * Seconds before the place of `align` whose notes are still started, with what is left of them, if
+ * they sound for a while yet. A song that joins a running clock would otherwise lose every held
+ * note that began just before it joined.
+ */
+const CHASE_SECONDS = 1;
+
 export function channelLevel(channel: Channel, anySolo: boolean) {
   return channel.muted || (anySolo && !channel.solo) ? 0 : channel.gain;
 }
 
-type Event = { track: number; note: PlayedNote; tick: number };
+type Event = { track: number; note: PlayedNote; tick: number; lyric?: SungLyric };
 /** Controls that the lanes of a track move: a channel filter, or the knobs of a TB-303 */
 type Lanes = { params: Partial<Record<ControlParameter, AudioParam>>; nextCycle?: number };
 const laneNames = (lanes: Lanes) => Object.keys(lanes.params) as ControlParameter[];
@@ -95,13 +135,16 @@ export function playbackEvents(song: CompiledArrangement, range: Range, channels
       : (engine ? engine.monophonic?.(values!) : sound?.preset === 'acid')
         ? monophonic(notes, range.end)
         : notes;
+    // An engine that speaks gets the words of every onset with the whole word around them.
+    const sung = engine?.lyrics && notes.some(({ lyric }) => lyric) ? sungLyrics(notes) : undefined;
     for (const note of played) {
       if (note.tick >= range.end) break;
       if (note.tick < range.start && (channel === 9 || note.tick + note.duration <= range.start))
         continue;
       if (events.length >= 200_000)
         throw new RangeError('Too many notes. Select a shorter playback range.');
-      events.push({ track, note, tick: Math.max(range.start, note.tick) });
+      const lyric = sung?.get(note.tick);
+      events.push({ track, note, tick: Math.max(range.start, note.tick), ...(lyric && { lyric }) });
     }
   });
   return events.sort((a, b) => a.tick - b.tick);
@@ -123,11 +166,12 @@ export class Transport {
   private hat?: AudioScheduledSourceNode;
   private readonly noise: AudioBuffer;
   private events: Event[];
-  private readonly secondsPerTick: number;
+  private secondsPerTick: number;
   private length: number;
   private anchor: number;
   private cursor = 0;
   private cycle = 0;
+  private ended = false;
   /** The tick that playback begins or goes on from, and the time when it sounds */
   private entry = { tick: 0, time: 0 };
   /** Plays the clips of the audio tracks. It follows the anchor, so `reset` is all a jump needs. */
@@ -145,6 +189,7 @@ export class Transport {
     at = range.start,
     /** Set for an offline render, which calls `queue` in place of `start` */
     tap?: Tap,
+    private readonly sync?: TransportSync,
   ) {
     if (song.tracks.length > 128 || (range.loop && range.end - range.start < song.ppq / 4)) {
       throw new Error('Unsupported playback range');
@@ -324,9 +369,11 @@ export class Transport {
       if (voice) {
         voice.node.connect(bus.input);
         bus.engine = { id: sound.engine.id, voice };
+        voice.sample?.(channel.sample);
       }
-    } else if (sound && bus.engine && sound.values !== old?.engine?.values) {
-      bus.engine.voice.set(sound.values);
+    } else if (sound && bus.engine) {
+      if (sound.values !== old?.engine?.values) bus.engine.voice.set(sound.values);
+      if (channel.sample !== old?.sample) bus.engine.voice.sample?.(channel.sample);
     }
     if (sound || channel.preset !== 'acid' || drum) {
       bus.synth?.voice.stop();
@@ -372,13 +419,85 @@ export class Transport {
     // The passes of the range count from the new place.
     if (this.lastCycle !== Infinity) this.lastCycle = 0;
     // Notes before the tick stay silent, as when playback starts there.
-    this.jump(next, now, now + 0.025 - this.secondsPerTick / 2);
+    this.jump(next, now, now + JUMP_LEAD - this.secondsPerTick / 2);
+  }
+
+  /**
+   * The tempo that the transport plays at from now on. The place that plays now stays where it
+   * is, so what follows comes sooner or later. Sounds that were already queued keep their times.
+   */
+  setTempo(bpm: number) {
+    const next = 60 / bpm / this.song.ppq;
+    if (!Number.isFinite(next) || next <= 0 || next === this.secondsPerTick) return;
+    const now = this.context.currentTime;
+    const ratio = next / this.secondsPerTick;
+    const moved = (time: number) => now + (time - now) * ratio;
+    this.anchor = moved(this.anchor);
+    this.from = moved(this.from);
+    if (this.entry.time > now) this.entry = { ...this.entry, time: moved(this.entry.time) };
+    this.secondsPerTick = next;
+    this.length = (this.range.end - this.range.start) * next;
+    // The lanes were written on the clock at the tempo before. They are written again from here.
+    this.resetFilters(now);
+    this.sync?.located(this.timeline(), 'tempo');
+  }
+
+  /** The tempo that plays, which is the tempo of the project unless something steers it */
+  get bpm() {
+    return 60 / this.secondsPerTick / this.song.ppq;
+  }
+
+  /**
+   * Ticks that have played since the first pass of the range began, at a time of the audio clock.
+   * It is not a whole number, it goes on through the passes of a loop, and a new tempo does not
+   * move it.
+   */
+  elapsed(time: number) {
+    return (time - this.anchor) / this.secondsPerTick;
+  }
+
+  /**
+   * Go on from another place, given as it should have been at a time of the audio clock: so many
+   * ticks after the start of the range. The number need not be whole, and a loop wraps it. Notes
+   * that began a moment before the new place and still sound are started with what is left of
+   * them. A song that should already be over ends.
+   */
+  align(elapsed: number, at: number) {
+    const { start, end, loop } = this.range;
+    const span = end - start;
+    const now = this.context.currentTime;
+    // The jump is heard a moment from now, and the place has moved on by then.
+    const place = elapsed + (now + JUMP_LEAD - at) / this.secondsPerTick;
+    if (!Number.isFinite(place)) return;
+    if (!loop && place >= span) {
+      this.stop();
+      this.finished();
+      return;
+    }
+    if (this.lastCycle !== Infinity) this.lastCycle = 0;
+    const next = start + (loop ? ((place % span) + span) % span : place);
+    this.jump(next, now, now - CHASE_SECONDS);
+  }
+
+  private timeline(): Timeline {
+    return {
+      anchor: this.anchor,
+      secondsPerTick: this.secondsPerTick,
+      ppq: this.song.ppq,
+      bpm: this.song.bpm,
+      range: this.range,
+      entry: this.entry,
+    };
   }
 
   /** Move the playhead and fade what the place before it had scheduled. */
   private jump(next: number, now: number, from = now) {
-    this.anchor = now + 0.025 - (next - this.range.start) * this.secondsPerTick;
-    this.entry = { tick: next, time: now + 0.025 };
+    this.anchor = now + JUMP_LEAD - (next - this.range.start) * this.secondsPerTick;
+    // A place before the range, which `align` can ask for, waits on the first tick.
+    this.entry = {
+      tick: Math.max(this.range.start, Math.floor(next)),
+      time: Math.max(now + JUMP_LEAD, this.anchor),
+    };
     this.cursor = 0;
     this.cycle = 0;
     this.from = from;
@@ -399,6 +518,7 @@ export class Transport {
     this.resetFilters(now);
     this.buses.forEach((bus, index) => bus.effects.reset(this.mix.channels[index].effects ?? []));
     this.audioClips.reset(now);
+    this.sync?.located(this.timeline(), 'jump');
     this.pump();
   }
 
@@ -480,7 +600,7 @@ export class Transport {
     this.pump();
   }
 
-  private schedule({ track, tick, note }: Event, when: number) {
+  private schedule({ track, tick, note, lyric }: Event, when: number) {
     const drum = this.song.tracks[track].channel === 9;
     const channel = this.mix.channels[track];
     const { preset, automation } = channel;
@@ -501,6 +621,7 @@ export class Transport {
             ),
           ) / 127,
         ...(tick === note.tick && note.slideFrom !== undefined && { slideFrom: note.slideFrom }),
+        ...(lyric && { lyric }),
       });
       return;
     }
@@ -732,6 +853,9 @@ export class Transport {
       this.finished();
       return;
     }
+    this.sync?.pump?.(this);
+    // What steers the transport may have found that the song is over.
+    if (this.ended) return;
     this.progress(this.position());
     this.queue(now + (typeof document !== 'undefined' && document.hidden ? 1.5 : 0.18));
   };
@@ -803,6 +927,7 @@ export class Transport {
   start() {
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.pump);
     this.timer = window.setInterval(this.pump, 30);
+    this.sync?.located(this.timeline(), 'start');
     this.pump();
   }
 
@@ -810,6 +935,8 @@ export class Transport {
     if (this.timer !== undefined) window.clearInterval(this.timer);
     if (typeof document !== 'undefined')
       document.removeEventListener('visibilitychange', this.pump);
+    if (!this.ended) this.sync?.stopped();
+    this.ended = true;
     this.master.disconnect();
     this.limiter.disconnect();
     this.audioClips.stop();

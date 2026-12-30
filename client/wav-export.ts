@@ -36,6 +36,8 @@ export interface WavSource {
   master: number;
   /** The recordings of the audio clips that are at hand, by their ID */
   audio?: ReadonlyMap<string, AudioBuffer>;
+  /** The recording that the slice sampler of each track plays */
+  loops?: readonly (string | undefined)[];
 }
 
 export interface WavFile {
@@ -178,11 +180,13 @@ export function patternPlan(
   };
 }
 
-/** Recordings that the audio clips of the heard tracks need and this browser does not have */
+/** Recordings that the clips and samplers of the heard tracks need and this browser does not have */
 export function missingRecordings(source: WavSource) {
   const heard = heardTracks(source.song, source.channels);
   const ids = source.song.tracks.flatMap(({ audio }, index) =>
-    heard[index] ? (audio ?? []).map(({ audioId }) => audioId) : [],
+    heard[index]
+      ? [...(audio ?? []).map(({ audioId }) => audioId), source.loops?.[index] ?? []].flat()
+      : [],
   );
   return new Set(ids.filter((id) => !source.audio?.has(id))).size;
 }

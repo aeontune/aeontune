@@ -4,4 +4,6 @@ Investigate SoulX-Singer first for score-conditioned singing. Candidate upstream
 
 Desired workflow: melody written in piano roll or AI-generated -> lyrics/syllables aligned to notes -> voice selection -> render to WAV -> aligned audio clip. Preserve source notes and lyrics so users can regenerate just a phrase. Assess pitch, timing, pronunciation, artifacts and quality in a mix. Speech candidates include Kokoro or an external TTS API; synthetic/robot voice via local DSP, vocoder, formant shifting, bitcrushing and pitch control.
 
+The local DSP route has a first spike: [Vipunen](../client/engines/vipunen/README.md), a rule-based formant voice through a channel vocoder, with the words on the notes ([ADR 0013](adr/0013-words-on-notes.md)). The `lyric` of a note is also where a later singing model would find its words.
+
 Run GPU synthesis outside the ordinary Render Node service via a separate Python worker or authorized inference endpoint. Use job IDs, cancellation, progress, signed asset access and explicit cost limits. Never clone a voice without appropriate permission. WAV stem exports should preserve song/section alignment, sample rate and source metadata. Future audio tracks must not alter MIDI-only project behavior.

@@ -4,6 +4,7 @@ import type { NoteChange, NoteFields, NoteTarget } from '../shared/project-edits
 import type { Pattern, ProjectNote, ProjectTrack } from '../shared/project.js';
 import { editorId, pitchName } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
+import { FIRST_SLICE_PITCH, slicePitch } from '../shared/sampler.js';
 import { drumRows, trackKit } from './drum-kit.js';
 import { useDragScroll } from './drag-scroll.js';
 import { isGridClick } from './grid-click.js';
@@ -33,6 +34,23 @@ interface NoteDrag {
   fields?: Partial<NoteFields>;
 }
 
+/** A row for each slice of a sampler, the first at the bottom, and for notes without a slice */
+export function sliceRows(count: number, notes: readonly Pick<ProjectNote, 'pitch'>[]) {
+  const pitches = new Set([
+    ...Array.from({ length: count }, (_, index) => slicePitch(index)),
+    ...notes.map(({ pitch }) => pitch),
+  ]);
+  return new Map(
+    [...pitches]
+      .sort((a, b) => b - a)
+      .map((pitch) => {
+        const slice = pitch - FIRST_SLICE_PITCH;
+        const name = slice >= 0 && slice < count ? `Slice ${slice + 1}` : pitchName(pitch);
+        return [pitch, name] as const;
+      }),
+  );
+}
+
 function NoteRoll({
   target,
   track,
@@ -47,7 +65,10 @@ function NoteRoll({
   const stepWidth = Math.min(28, 16_000_000 / columns);
   const rollWidth = columns * stepWidth;
   const kitRows = useMemo(
-    () => (mode === 'drums' ? drumRows(trackKit(track), pattern.notes) : undefined),
+    () =>
+      mode === 'drums'
+        ? drumRows(trackKit(track), pattern.notes)
+        : track.sampler && sliceRows(track.sampler.slices.length, pattern.notes),
     [mode, track, pattern.notes],
   );
   const rows = useMemo(
@@ -79,7 +100,7 @@ function NoteRoll({
     const element = region.current;
     if (!element) return;
     const pitch = pattern.notes[0]?.pitch ?? (mode === 'mono' ? 45 : 64);
-    const row = mode === 'drums' ? 0 : 127 - pitch;
+    const row = mode === 'drums' ? 0 : rows.indexOf(pitch);
     element.scrollTop = Math.max(0, (row - 4) * ROW_HEIGHT);
     const observer = new ResizeObserver(() => {
       setViewport((current) => ({
@@ -281,7 +302,9 @@ function NoteRoll({
             } as CSSProperties
           }
         >
-          <div className="roll-corner">{mode === 'drums' ? 'Drum' : 'Pitch'}</div>
+          <div className="roll-corner">
+            {mode === 'drums' ? 'Drum' : track.sampler ? 'Slice' : 'Pitch'}
+          </div>
           <div className="roll-ruler" aria-hidden="true">
             {Array.from({ length: Math.max(0, lastBar - firstBar) }, (_, index) => {
               const bar = index + firstBar;
@@ -296,12 +319,10 @@ function NoteRoll({
             {rows.map((pitch) => (
               <button
                 type="button"
-                className={mode === 'drums' ? 'drum-key' : 'piano-key'}
+                className={kitRows ? 'drum-key' : 'piano-key'}
                 key={pitch}
-                data-black={
-                  (mode !== 'drums' && [1, 3, 6, 8, 10].includes(pitch % 12)) || undefined
-                }
-                aria-label={mode === 'drums' ? `Play ${names(pitch)}` : `Play note ${names(pitch)}`}
+                data-black={(!kitRows && [1, 3, 6, 8, 10].includes(pitch % 12)) || undefined}
+                aria-label={kitRows ? `Play ${names(pitch)}` : `Play note ${names(pitch)}`}
                 onClick={() => audition(pitch)}
               >
                 {names(pitch)}
@@ -387,7 +408,7 @@ function NoteRoll({
                   <button
                     type="button"
                     className="roll-note-body"
-                    aria-label={`${names(note.pitch)}, step ${Math.floor(note.startTick / step) + 1}`}
+                    aria-label={`${names(note.pitch)}, step ${Math.floor(note.startTick / step) + 1}${note.lyric ? `, says ${note.lyric}` : ''}`}
                     aria-description={note.slide ? 'Slide' : undefined}
                     disabled={note.locked || track.locked}
                     onClick={() => clickNote(note)}
@@ -401,6 +422,11 @@ function NoteRoll({
                     {note.slide && <span aria-hidden="true">↗</span>}
                     {note.accent && <span aria-hidden="true">!</span>}
                   </button>
+                  {note.lyric && (
+                    <span className="roll-note-lyric" aria-hidden="true">
+                      {note.lyric}
+                    </span>
+                  )}
                   <button
                     type="button"
                     className="roll-note-resize"

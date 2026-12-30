@@ -21,14 +21,19 @@ import type { AutomationParameter, AutomationPoint, TrackFilter } from '../share
 import { automationValue, recordAutomation } from '../shared/automation.js';
 import type { LoopPlace } from '../shared/automation.js';
 import type { TrackMix } from '../shared/project-edits.js';
+import { editorId } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
+import { SamplerPanel } from './sampler/sampler-panel.js';
 import { decodeKit, drumSound, KITS, trackKit } from './drum-kit.js';
 import type { Kit, Samples } from './drum-kit.js';
 import { defaultPreset, synthVoice } from './instruments.js';
 import { loadTb303, Tb303Voice } from './tb303-node.js';
 import { engineValues } from './engines/engine.js';
+import type { EngineSample } from './engines/engine.js';
 import { engineOf, engines } from './engines/registry.js';
 import type { InstrumentPatch } from '../shared/instrument-patch.js';
+import { loopPattern, sliceOfPitch } from '../shared/sampler.js';
+import type { SamplerLoop } from '../shared/sampler.js';
 import { DEFAULT_TB303 } from '../shared/tb303-settings.js';
 import type { Tb303Settings } from '../shared/tb303-settings.js';
 import { Transport } from './preview.js';
@@ -43,6 +48,8 @@ import { Knob } from './knob.js';
 import type { Lanes } from './automation-lanes.js';
 import { InstrumentRack } from './rack/instrument-rack.js';
 import { midiSound, useMidiTracks } from './midi-io/track.js';
+import { midiClock, transportSync } from './midi-io/studio.js';
+import { SyncMenu, SyncedTempo } from './midi-io/sync-menu.js';
 import { FilterControls } from './filter-controls.js';
 import { EffectControls } from './effect-controls.js';
 import { formatDecibels, LevelMeter } from './level-meter.js';
@@ -433,10 +440,28 @@ export function Playback({
     // A new clip lands on the bar where the song stands.
     place: () => Math.floor(beat.get() / bar) * bar,
   });
+  // The loops of the samplers whose sound is at hand. A knob that turns leaves them as they are.
+  const samples = useMemo(
+    () =>
+      new Map(
+        tracks.flatMap(({ id, sampler }): [string, EngineSample][] => {
+          const asset = sampler && project.audio?.find((item) => item.id === sampler.audioId);
+          const buffer = asset && audioTracks.buffers.get(asset.id);
+          return buffer
+            ? [[id, { buffer, sampleRate: asset.sampleRate, slices: sampler.slices }]]
+            : [];
+        }),
+      ),
+    [tracks, project.audio, audioTracks.buffers],
+  );
   const channels = useMemo(
     () =>
       tracks.map((track) => {
-        const current = { ...initialChannel(track), ...overrides.get(track.id) };
+        const current = {
+          ...initialChannel(track),
+          sample: samples.get(track.id),
+          ...overrides.get(track.id),
+        };
         const automation = { ...track.automation };
         for (const parameter of AUTOMATION_PARAMETERS) {
           const key = laneKey(track, parameter);
@@ -446,7 +471,7 @@ export function Playback({
         }
         return { ...current, automation };
       }),
-    [tracks, overrides, touched, bypassed],
+    [tracks, samples, overrides, touched, bypassed],
   );
   const mix: Mix = useMemo(
     () => ({
@@ -545,7 +570,11 @@ export function Playback({
     };
   }, []);
 
-  async function play(repeat: boolean, pattern?: PatternPlace) {
+  /**
+   * Play the song, its loop or one pattern. `begin` is the place of the MIDI device that asked for
+   * it, in clocks from the beginning of its song, where one did.
+   */
+  async function play(repeat: boolean, pattern?: PatternPlace, begin?: number) {
     if (loading) return;
     const played = pattern ? patternSong(project, pattern.trackId, pattern.patternId) : arrangement;
     if (!played) return;
@@ -596,6 +625,8 @@ export function Playback({
           if (message) setError(message);
         },
         first,
+        undefined,
+        transportSync(clock, begin),
       );
       transport.current = player;
       player.start();
@@ -651,9 +682,13 @@ export function Playback({
     return {
       title: project.title,
       song,
-      channels: tracks.map(initialChannel),
+      channels: tracks.map((track) => ({
+        ...initialChannel(track),
+        sample: samples.get(track.id),
+      })),
       master: masterGain,
       audio: audioTracks.buffers,
+      loops: tracks.map(({ sampler }) => sampler?.audioId),
     };
   }
 
@@ -688,6 +723,40 @@ export function Playback({
   }
 
   useImperativeHandle(controls, () => ({ stop, saveWav }));
+
+  // The device whose clock the studio follows starts and stops the song with its own transport.
+  const device = useRef<{ begin: (pulses: number) => void; stop: () => void }>({
+    begin: () => {},
+    stop: () => {},
+  });
+  useEffect(() => {
+    device.current = {
+      begin: (pulses) => {
+        if (loading || !tracks.length) return;
+        const tick = Math.round((pulses * arrangement.ppq) / 24);
+        // The device is beyond the end of this song.
+        if (tick >= arrangement.duration) return;
+        moveCursor(tick);
+        // The song or the loop, whichever played last, as the space bar starts it
+        void play(loop, undefined, pulses);
+      },
+      stop: () => {
+        if (mode === 'stopped') return;
+        // The marker stays where the device stopped, since it may go on from there.
+        const tick = preview ? undefined : transport.current?.position();
+        if (tick !== undefined) moveCursor(tick);
+        stop();
+      },
+    };
+  });
+  useEffect(
+    () =>
+      midiClock().listen({
+        begin: (pulses) => device.current.begin(pulses),
+        stop: () => device.current.stop(),
+      }),
+    [],
+  );
 
   // The space bar starts the song or the loop, whichever played last, and pauses and resumes it.
   const root = useRef<HTMLDivElement>(null);
@@ -761,7 +830,11 @@ export function Playback({
         level.gain.value = master * 0.6;
         sound.node.connect(level).connect(clock.destination);
         auditionSources.current.add(sound);
-        sound.add({ start: when, end: when + 0.28, pitch, velocity: 96 / 127 });
+        sound.sample?.(channel.sample);
+        // A slice is heard whole, a note of a synth for a moment.
+        const slice = channel.sample && sliceOfPitch(channel.sample.slices, pitch);
+        const seconds = slice ? Math.min(2, slice.frames / channel.sample!.sampleRate) : 0.28;
+        sound.add({ start: when, end: when + seconds, pitch, velocity: 96 / 127 });
         sound.finish(() => {
           auditionSources.current.delete(sound);
           level.disconnect();
@@ -842,6 +915,23 @@ export function Playback({
     const track = tracks[index];
     edit({ type: 'set-track-patch', trackId: track.id, patch });
     drop(track, ['engine']);
+  }
+
+  /** Save the loop of a sampler, and with `place` a pattern that plays it where the song stands. */
+  function commitSampler(track: ProjectTrack, sampler: SamplerLoop, place = false) {
+    const startTick = Math.floor(beat.get() / bar) * bar;
+    edit({
+      type: 'set-track-sampler',
+      trackId: track.id,
+      sampler,
+      ...(place && {
+        place: {
+          pattern: loopPattern(sampler, project, track.id, editorId),
+          startTick: startTick < project.durationTicks ? startTick : 0,
+        },
+      }),
+    });
+    drop(track, ['sample']);
   }
 
   function commitFilter(index: number, filter: TrackFilter) {
@@ -1119,7 +1209,9 @@ export function Playback({
           </div>
           <div>
             <dt>BPM</dt>
-            <dd>{song.bpm}</dd>
+            <dd>
+              <SyncedTempo bpm={song.bpm} />
+            </dd>
           </div>
           <div className="transport-extra">
             <dt>Key</dt>
@@ -1130,6 +1222,7 @@ export function Playback({
             <dd>{Number((song.duration / bar).toFixed(2))}</dd>
           </div>
         </dl>
+        <SyncMenu />
         {title}
         {tools}
         {error && <p role="alert">{error}</p>}
@@ -1165,6 +1258,19 @@ export function Playback({
             lanes={lanes}
             edit={edit}
             audioPanel={(track) => <AudioPanel track={track} audio={audioTracks} />}
+            samplerPanel={(track, { sample }) => (
+              <SamplerPanel
+                track={track}
+                asset={project.audio?.find(({ id }) => id === track.sampler?.audioId)}
+                audio={audioTracks}
+                preview={(slices) =>
+                  sample && change(tracks.indexOf(track), { sample: { ...sample, slices } })
+                }
+                commit={(loop) => commitSampler(track, loop)}
+                toPattern={(loop) => commitSampler(track, loop, true)}
+                audition={(pitch) => void audition(track, pitch)}
+              />
+            )}
             sounds={{
               preview: (track, patch) => change(tracks.indexOf(track), patch),
               commitMix: (track, mix) => commit(tracks.indexOf(track), mix),

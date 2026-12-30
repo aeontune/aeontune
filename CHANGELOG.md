@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.1.82 – 2026-12-30
+
+### Added
+
+- **Vipunen**, a machine voice that speaks and sings through a vocoder. It says words in English or Finnish by rule, without samples or a service, and the notes of its track give it the pitch. It has 16 controls and 9 programs, from Speaking machine to Machine choir and Whisper. This is a spike, and nobody has listened to it yet.
+- A **Words** line above the piano roll of a track that plays Vipunen. Write the words of the pattern there: every note gets a syllable in the order the notes start, and the notes show their words. A hyphen splits a word where you want it, `_` lets a note carry on the vowel before it, `+` keeps words on one note, and the last note takes every word that is left, which is how one long note says a sentence.
+- Projects keep the words in an optional `lyric` of a note. The schema version stays 1, and MIDI export leaves the words out.
+
+## 0.1.81 – 2026-12-30
+
+### Added
+
+- **C-64**, an instrument that models the SID sound chip of the Commodore 64 in its two versions, the 6581 and the 8580: three oscillators with sync and ring modulation, one filter, wave tables, pulse-width sweeps, hard restart and chord arpeggios of one note a frame. It has a panel of 69 controls and 57 programs: leads, basses, chord arpeggios, keys, pads, drums and effects. The chip model is written for AeonTune and plays no samples.
+
+## 0.1.80 – 2026-12-30
+
+### Added
+
+- **Sampo**, a sampler for sliced loops. Every slice of a loop has a key, and a pattern of notes plays them, so the loop follows the tempo of the song, can be transposed without a change of its timing and can have its slices in another order. It has a tail that fills the holes at slower tempos, a filter, envelopes, reverse play, 13 programs, and a pitch, level and pan for each slice.
+- Import of REX loops with their own slices: REX2 (.rx2) in mono and stereo with 16 or 24 bits, and the older .rex and .rcy files. WAV and MP3 loops are cut at their hits, or on every 1/4, 1/8 or 1/16.
+- The piano roll of a sampler track has a row for each slice.
+- Projects save the loop in an optional `sampler` of the track. The schema version stays 1, and the sound stays in the browser as for audio tracks.
+
+## 0.1.79 – 2026-12-30
+
+### Added
+
+- **Sync** in the transport bar, for MIDI sync with hardware. **Clock source** is AeonTune, which then is the master at the tempo of the project, or a MIDI input whose clock the studio follows: Start, Continue and Stop of the device start and stop the song, its song position sets the place, and the tempo in the display is the tempo of the device. **Send clock to** has a box for every MIDI output, and each chosen one gets clock, start, stop and the place of the song, also while the studio follows a device. The choice stays in this browser under `aeontune.midi-sync.v1` and is not part of a project. Audio clips and tempo-synced sounds keep the tempo of the project. It needs a browser with Web MIDI and has not yet been tested with hardware.
+
 ## 0.1.78 – 2026-12-30
 
 ### Added

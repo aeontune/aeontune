@@ -1,5 +1,7 @@
 import type { Arpeggio } from '../../shared/articulation.js';
 import type { InstrumentPatch } from '../../shared/instrument-patch.js';
+import type { SungLyric } from '../../shared/lyrics.js';
+import type { SamplerSlice } from '../../shared/sampler.js';
 
 /**
  * The contract between the studio and a synth engine. An engine lives in a folder of its own,
@@ -48,6 +50,25 @@ export interface EngineNote {
   readonly velocity: number;
   /** The pitch that a legato note glides from */
   readonly slideFrom?: number;
+  /** What the note says, for an engine that speaks: its piece of the words and their word */
+  readonly lyric?: SungLyric;
+}
+
+/** What an engine that speaks adds to the contract: its notes carry words. */
+export interface EngineLyrics {
+  /**
+   * A line of words as one piece for each note, in the language of these values. A piece that
+   * ends in a hyphen is part of a word that the next piece carries on.
+   */
+  split(text: string, values: EngineValues): readonly string[];
+}
+
+/** The recording that a sampler plays, with its slices in frames at the rate of the project */
+export interface EngineSample {
+  readonly buffer: AudioBuffer;
+  /** The rate that the slices are counted in, which the decoded recording may not have */
+  readonly sampleRate: number;
+  readonly slices: readonly SamplerSlice[];
 }
 
 /**
@@ -64,6 +85,8 @@ export interface EngineVoice {
    * for a voice whose sound does not pass through its node, such as one that plays external gear.
    */
   level?(gain: number): void;
+  /** Only for a sampler: what it plays, or nothing while the sound is not at hand */
+  sample?(sample: EngineSample | undefined): void;
   add(note: EngineNote): void;
   /** Forget the notes that have not started. Sounding notes run to their end. */
   clear(): void;
@@ -93,6 +116,8 @@ export interface InstrumentEngine {
   arpeggio?(values: EngineValues): Arpeggio | undefined;
   /** True when overlapping notes end the note before them and glide, as on a mono synth */
   monophonic?(values: EngineValues): boolean;
+  /** For an engine that says the words of its notes. The piano roll then takes a line of words. */
+  readonly lyrics?: EngineLyrics;
 }
 
 /** A value for every control: the initial values, then the program, then the turned controls. */

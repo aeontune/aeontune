@@ -6,10 +6,22 @@ import { TB303_WAVES } from './tb303-settings.js';
 import type { Tb303Settings } from './tb303-settings.js';
 import { MAX_PATCH_VALUES } from './instrument-patch.js';
 import type { InstrumentPatch } from './instrument-patch.js';
+import {
+  LOOP_PPQ,
+  MAX_LOOP_BEATS,
+  MAX_SLICE_LEVEL,
+  MAX_SLICES,
+  SAMPLER_ID,
+  SLICE_PITCH_RANGE,
+  SLICE_SOURCES,
+} from './sampler.js';
+import type { SamplerLoop, SamplerSlice } from './sampler.js';
 
 export const PROJECT_SCHEMA_VERSION = 1;
 const MAX_TICK = 0x0fffffff;
 const MAX_EVENTS = 200_000;
+/** Characters in the words of one note */
+export const MAX_LYRIC_LENGTH = 200;
 
 export interface ProjectNote {
   readonly id: string;
@@ -17,6 +29,11 @@ export interface ProjectNote {
   readonly velocity: number;
   readonly slide?: boolean;
   readonly accent?: boolean;
+  /**
+   * What a speaking instrument says on the note: a syllable, a word or several words. A piece
+   * that ends in a hyphen is part of a word that the next note with words carries on.
+   */
+  readonly lyric?: string;
   readonly startTick: number;
   readonly durationTicks: number;
   readonly origin: 'user' | 'generated';
@@ -160,6 +177,8 @@ export interface ProjectTrack {
   readonly tb303?: Tb303Settings;
   /** Program and controls of a synth engine, for tracks whose sound is one */
   readonly patch?: InstrumentPatch;
+  /** The sliced loop of a slice sampler, which plays a recording of the project */
+  readonly sampler?: SamplerLoop;
   /** Tracks without it get a color from their place in the project. */
   readonly color?: number;
   readonly presetId: string | null;
@@ -212,7 +231,7 @@ export interface Project {
   readonly patterns: readonly Pattern[];
   readonly clips: readonly Clip[];
   readonly harmony: readonly HarmonyEvent[];
-  /** The recordings that the audio clips play. Projects without audio leave both out. */
+  /** The recordings that the audio clips and the samplers play. Projects without leave it out. */
   readonly audio?: readonly AudioAsset[];
   readonly audioClips?: readonly AudioClip[];
 }
@@ -246,6 +265,8 @@ export interface CompiledArrangement {
       velocity: number;
       slideFrom?: number;
       slide?: boolean;
+      /** The words of the note, for an instrument that speaks */
+      lyric?: string;
     }[];
   }[];
 }
@@ -266,6 +287,18 @@ function list(value: unknown, field: string, maximum = MAX_EVENTS): unknown[] {
 
 function text(value: unknown, field: string): string {
   if (typeof value !== 'string' || value.length > 100 || !value.trim()) invalid(field);
+  return value;
+}
+
+/** The words of a note: printable text on one line */
+function lyric(value: unknown): string {
+  if (
+    typeof value !== 'string' ||
+    value.length > MAX_LYRIC_LENGTH ||
+    !value.trim() ||
+    /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value)
+  )
+    invalid('note lyric');
   return value;
 }
 
@@ -363,6 +396,36 @@ function validatePatch(value: unknown): InstrumentPatch {
   };
 }
 
+function validateSampler(value: unknown): SamplerLoop {
+  const loop = record(value, 'sampler loop');
+  const lengthTicks = int(loop.lengthTicks, 1, MAX_LOOP_BEATS * LOOP_PPQ, 'loop length');
+  const slices = list(loop.slices, 'slices', MAX_SLICES).map((value): SamplerSlice => {
+    const slice = record(value, 'slice');
+    return {
+      start: int(slice.start, 0, MAX_AUDIO_FRAMES, 'slice start'),
+      frames: int(slice.frames, 1, MAX_AUDIO_FRAMES, 'slice length'),
+      tick: int(slice.tick, 0, lengthTicks - 1, 'slice place'),
+      ...(slice.pitch === undefined
+        ? {}
+        : { pitch: int(slice.pitch, -SLICE_PITCH_RANGE, SLICE_PITCH_RANGE, 'slice pitch') }),
+      ...(slice.level === undefined
+        ? {}
+        : { level: number(slice.level, 0, MAX_SLICE_LEVEL, 'slice level') }),
+      ...(slice.pan === undefined ? {} : { pan: number(slice.pan, -1, 1, 'slice pan') }),
+    };
+  });
+  if (!slices.length) invalid('slices');
+  return {
+    audioId: id(loop.audioId),
+    start: int(loop.start, 0, MAX_AUDIO_FRAMES, 'loop start'),
+    frames: int(loop.frames, 1, MAX_AUDIO_FRAMES, 'loop frames'),
+    lengthTicks,
+    source: option(loop.source, SLICE_SOURCES, 'slice source'),
+    sensitivity: number(loop.sensitivity, 0, 1, 'slice sensitivity'),
+    slices,
+  };
+}
+
 /** Validate an untrusted snapshot and return only the fields supported by this schema. */
 export function validateProject(value: unknown): Project {
   const input = record(value, 'snapshot');
@@ -402,6 +465,9 @@ export function validateProject(value: unknown): Project {
       (track.channel === 9 || track.workflow === 'pattern' || track.editor !== undefined)
     )
       invalid('audio track');
+    // A loop belongs to the slice sampler. The sampler may still wait for its loop.
+    if (track.sampler !== undefined && (presetId !== SAMPLER_ID || track.channel === 9))
+      invalid('sampler track');
     const automation: TrackAutomation = {};
     const filter = track.filter === undefined ? undefined : record(track.filter, 'channel filter');
     const effects = track.effects === undefined ? [] : validateEffects(track.effects, entityId);
@@ -445,6 +511,7 @@ export function validateProject(value: unknown): Project {
       ...(track.patch !== undefined
         ? { patch: validatePatch(track.patch) }
         : replaced && { patch: replaced.patch }),
+      ...(track.sampler === undefined ? {} : { sampler: validateSampler(track.sampler) }),
       ...(track.drumLevels === undefined
         ? {}
         : { drumLevels: validateDrumLevels(track.drumLevels) }),
@@ -483,6 +550,7 @@ export function validateProject(value: unknown): Project {
           velocity: int(note.velocity, 1, 127, 'note velocity'),
           ...(note.slide === undefined ? {} : { slide: boolean(note.slide, 'note slide') }),
           ...(note.accent === undefined ? {} : { accent: boolean(note.accent, 'note accent') }),
+          ...(note.lyric === undefined ? {} : { lyric: lyric(note.lyric) }),
           origin: option(note.origin, ['user', 'generated'] as const, 'note origin'),
           locked: boolean(note.locked, 'note lock'),
         };
@@ -551,6 +619,13 @@ export function validateProject(value: unknown): Project {
           };
         });
   const audioIndex = new Map(audio.map((asset) => [asset.id, asset]));
+  for (const { sampler } of tracks) {
+    if (!sampler) continue;
+    const asset = audioIndex.get(sampler.audioId);
+    if (!asset) invalid('sampler recording');
+    if ([sampler, ...sampler.slices].some(({ start, frames }) => start + frames > asset.frames))
+      invalid('slice outside its recording');
+  }
   const audioClips =
     input.audioClips === undefined
       ? []
@@ -675,6 +750,7 @@ export function compileProject(project: Project): CompiledArrangement {
           pitch: note.pitch + clip.transpose,
           velocity: note.accent ? Math.max(115, note.velocity) : note.velocity,
           ...(note.slide ? { slide: true } : {}),
+          ...(note.lyric ? { lyric: note.lyric } : {}),
         });
       }
     }

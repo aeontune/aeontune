@@ -12,6 +12,7 @@ import {
 import { ChordEditor } from './chord-editor.js';
 import type { EditProject } from './editor-controls.js';
 import { DrumGrid, MonoSequencer, PianoRoll } from './note-editors.js';
+import { LyricsField } from './lyrics-field.js';
 import { StudioWorkspace } from './studio-workspace.js';
 import type { TimelineAudio } from './playback.js';
 import { patternCells } from '../shared/pattern-workflow.js';
@@ -23,6 +24,7 @@ import { AssistantSidebar } from './assistant/assistant-sidebar.js';
 import type { AssistantState } from './assistant/assistant-sidebar.js';
 import { DrumEditor } from './drum-editor.js';
 import type { Pattern, Project, ProjectTrack } from '../shared/project.js';
+import { SAMPLER_ID } from '../shared/sampler.js';
 import { Dropdown } from './dropdown.js';
 import { AudioEditor } from './audio-track/audio-editor.js';
 
@@ -167,7 +169,11 @@ export function ProjectEditor({
   // A bar of the pattern workflow and the step editors have dice of their own.
   const barTicks = project.ppq * 4;
   const randomBars =
-    track && !patterns && !recordings && (editor === 'piano' || editor === 'chords')
+    track &&
+    !patterns &&
+    !recordings &&
+    track.presetId !== SAMPLER_ID &&
+    (editor === 'piano' || editor === 'chords')
       ? wholeBars(
           project,
           clip ?? {
@@ -301,7 +307,9 @@ export function ProjectEditor({
                               : 'Mono sequencer'
                             : editor === 'chords'
                               ? 'Chords'
-                              : 'Piano roll'}
+                              : track.presetId === SAMPLER_ID
+                                ? 'Slices'
+                                : 'Piano roll'}
                     </h3>
                     {!recordings && (editor === 'drums' || editor === 'mono') && pattern && (
                       <button
@@ -314,6 +322,15 @@ export function ProjectEditor({
                       </button>
                     )}
                   </div>
+                  {pattern && !recordings && editor !== 'drums' && editor !== 'chords' && (
+                    <LyricsField
+                      key={`words-${editorKey}`}
+                      track={track}
+                      pattern={pattern}
+                      target={noteProps(pattern).target}
+                      edit={editNotes}
+                    />
+                  )}
                   {recordings ? (
                     <AudioEditor
                       project={project}

@@ -12,6 +12,13 @@ export interface AudioClock {
   readonly baseLatency?: number;
 }
 
+/** An audio clock that tells when it pauses and resumes, as an AudioContext does */
+export type PausableClock = AudioClock & {
+  readonly state?: string;
+  addEventListener?: (type: 'statechange', listener: () => void) => void;
+  removeEventListener?: (type: 'statechange', listener: () => void) => void;
+};
+
 /** A pair of the browser that is older than this is not trusted, in milliseconds */
 const STALE = 500;
 /** A change of the offset beyond this is a new start of the clock and not noise, in milliseconds */
@@ -72,4 +79,13 @@ export function performanceTimeOf(clock: AudioClock, now: number): (seconds: num
       : known + (measured - known) * FOLLOW;
   offsets.set(clock, offset);
   return (seconds) => offset + seconds * 1000;
+}
+
+/**
+ * The other way around: the context time in seconds whose audio the listener hears at a time of
+ * `performance.now()`. It tells where the song is when a message of another device arrives.
+ */
+export function audioTimeOf(clock: AudioClock, now: number): (milliseconds: number) => number {
+  const offset = performanceTimeOf(clock, now)(0);
+  return (milliseconds) => (milliseconds - offset) / 1000;
 }
