@@ -2,6 +2,8 @@
 import { Sampo } from './dsp.js';
 import type { SampoNote, SampoSound, SampoValues } from './dsp.js';
 import type { SamplerSlice } from '../../../shared/sampler.js';
+import { answerSync } from '../../worklet-sync.js';
+import type { SyncMessage } from '../../worklet-sync.js';
 
 export type SampoMessage =
   | { type: 'set'; values: SampoValues }
@@ -12,7 +14,8 @@ export type SampoMessage =
   | { type: 'clear' }
   | { type: 'silence' }
   /** End the processor when the last slice has faded. */
-  | { type: 'finish' };
+  | { type: 'finish' }
+  | SyncMessage;
 
 export interface SampoOptions {
   values: SampoValues;
@@ -41,6 +44,7 @@ class SampoProcessor extends AudioWorkletProcessor {
       else if (data.type === 'notes') this.sampler.add(data.notes);
       else if (data.type === 'clear') this.sampler.clear();
       else if (data.type === 'silence') this.sampler.silence();
+      else if (data.type === 'sync') answerSync(data);
       else this.finishing = true;
     };
   }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.88 – 2026-12-30
+
+### Fixed
+
+- **Saved WAV files have every synth note at its place.** The notes of the synth engines and the TB-303 in the first seconds of a song could be late or missing in the file. Save a song again if its synths play from the start.
+- Two WAV saves of the same project have the same samples.
+- Simple drum sounds with noise sound the same each time.
+
 ## 0.1.87 – 2026-12-30
 
 ### Added
