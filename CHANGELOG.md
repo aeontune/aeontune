@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.84 – 2026-12-30
+
+### Added
+
+- **Remove unused sounds** in Projects frees the browser storage of recordings and imported sounds that no saved project uses, in any account of the browser, and that the open project and its Undo do not need. It shows how many sounds go and their size, and asks first. While AeonTune is open in another tab it removes nothing. Recordings from before version 0.1.83, which no project can open any more, go with it.
+
 ## 0.1.83 – 2026-12-30
 
 ### Changed
