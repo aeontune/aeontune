@@ -147,6 +147,10 @@ const SECTION_STYLES: Record<
   { label: string; energy: number; motifStart: number }
 > = {
   intro: { label: 'Intro', energy: 0.35, motifStart: 0 },
+  verse: { label: 'Verse', energy: 0.7, motifStart: 0 },
+  'pre-chorus': { label: 'Pre-chorus', energy: 0.8, motifStart: 4 },
+  chorus: { label: 'Chorus', energy: 1, motifStart: 2 },
+  bridge: { label: 'Bridge', energy: 0.6, motifStart: 4 },
   a: { label: 'A', energy: 0.8, motifStart: 0 },
   b: { label: 'B', energy: 0.9, motifStart: 2 },
   c: { label: 'C', energy: 0.85, motifStart: 4 },

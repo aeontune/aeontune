@@ -4672,3 +4672,246 @@ a {
 .audio-clip-list [data-state='missing'] > span:first-of-type {
   color: var(--red);
 }
+
+/*
+ * Lyrics of the song: a lane of lines above the tracks, and a panel with the words that follow
+ * playback, the tools of the selected line, tap timing and SRT files.
+ */
+.lyrics-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 2px;
+}
+.lyrics-title strong {
+  font: 500 11px/1 var(--body);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.lane-clips.lyrics-lane {
+  position: relative;
+  min-height: 38px;
+}
+.lyric-block {
+  position: absolute;
+  z-index: 1;
+  inset-block: 3px;
+  min-width: 10px;
+  background: #f8dda8;
+  box-shadow: inset 0 0 0 1px var(--control);
+}
+.lyric-block[data-selected] {
+  z-index: 2;
+  box-shadow: inset 0 0 0 2px var(--focus);
+}
+.lyric-block[data-moving] {
+  z-index: 3;
+  opacity: 0.85;
+}
+/* A line that is written has room for its words, also where it is short. */
+.lyric-block[data-writing] {
+  z-index: 4;
+  min-width: 280px;
+}
+.lyric-input {
+  width: 100%;
+  min-width: 0;
+  user-select: text;
+}
+.lyric-block > .lyric-input {
+  height: 100%;
+  min-height: 0;
+  outline-offset: -2px;
+}
+.lyric-words {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0 9px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: #000;
+  font-size: 13px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  touch-action: none;
+  cursor: grab;
+}
+.lyric-words[aria-pressed='true'] {
+  background: none;
+  color: #000;
+}
+.lyric-block > button:focus-visible {
+  outline-offset: -2px;
+}
+.lyric-edge {
+  position: absolute;
+  inset-block: 0;
+  width: 7px;
+  max-width: 40%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: rgb(20 20 20 / 0.22);
+  box-shadow: none;
+  touch-action: none;
+  cursor: ew-resize;
+}
+.lyric-edge[data-side='start'] {
+  left: 0;
+}
+.lyric-edge[data-side='end'] {
+  right: 0;
+}
+.lyrics-tools,
+.lyrics-tap-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.lyrics-tools,
+.lyrics-draft {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.lyrics-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.lyrics-check input {
+  flex: none;
+  width: auto;
+  min-height: 0;
+}
+.lyrics-form {
+  display: grid;
+  gap: 12px;
+  padding: 10px;
+}
+.lyrics-form p,
+.lyrics-empty {
+  margin: 0;
+}
+.lyrics-empty {
+  padding: 10px;
+}
+.lyrics-form textarea {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+}
+.lyrics-form kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--control);
+  background: var(--field);
+  font: inherit;
+  font-size: 13px;
+}
+.lyrics-form [data-problem] {
+  font-weight: 600;
+}
+.lyrics-offset {
+  display: grid;
+  gap: 4px;
+}
+.lyrics-offset input {
+  display: block;
+  width: 160px;
+  margin-top: 4px;
+}
+.lyrics-offset small {
+  color: var(--quiet);
+}
+.lyrics-list {
+  position: relative;
+  max-height: 336px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--field);
+  list-style: none;
+}
+.lyrics-form .lyrics-list {
+  border: 1px solid var(--line);
+}
+.lyrics-list:focus {
+  outline: none;
+}
+.lyrics-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-inline-end: 12px;
+  border-inline-start: 6px solid transparent;
+}
+.lyrics-list li[data-selected] {
+  border-color: var(--focus);
+}
+.lyrics-list li[data-next] {
+  border-color: var(--amber);
+}
+.lyrics-list li[data-next] .lyrics-row-words {
+  color: var(--ink);
+  font-weight: 700;
+}
+.lyrics-list li.lyrics-heading {
+  padding: 10px 10px 4px;
+  color: var(--quiet);
+  font-size: 13px;
+  font-weight: 700;
+}
+.lyrics-row-words {
+  display: block;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ink);
+  font-size: 18px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.lyrics-row-words:disabled {
+  opacity: 1;
+  background: none;
+  color: var(--quiet);
+}
+.lyrics-row-words:focus-visible {
+  outline-offset: -2px;
+}
+.lyrics-row-words[aria-pressed='true'] {
+  background: var(--inset);
+  color: var(--ink);
+}
+/* The line that is heard. It is told by its ground and its weight, and nothing blinks. */
+.lyrics-row-words[aria-current] {
+  background: var(--green);
+  color: #000;
+  font-weight: 700;
+}
+.lyrics-time {
+  flex: none;
+  color: var(--quiet);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.lyrics-tap {
+  min-width: 220px;
+  min-height: 56px;
+  background: var(--amber);
+  color: #000;
+  font-weight: 700;
+  touch-action: manipulation;
+}
+.lyrics-tap:disabled {
+  background: var(--inset);
+}

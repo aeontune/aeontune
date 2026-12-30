@@ -20,7 +20,7 @@ Choose **Blank project** instead to write everything yourself. Add tracks to it 
 - The names at the top show the sections of the song. The pins below them mark the loop (**L** and **R**) and the end of the song (**E**).
 - Each track has its sound on the left and its clips on the right. The arrow of a track opens its other settings.
 - The strip below the tracks shows the whole song. Drag its window to scroll and its edges to zoom.
-- The **Note editor** and the **Mixer** are below the timeline. Select a clip to see its notes.
+- The **Note editor** and the **Mixer** are below the timeline. Select a clip to see its notes. **Lyrics**, at the bottom, holds the words of the song.
 
 Press the green play button to listen from the start.
 
@@ -77,6 +77,7 @@ Import the MIDI file into your DAW and choose an instrument for each track. MIDI
 
 ## Try next
 
+- Open **Lyrics**, choose **Tap timing** and paste the words of your song to time them as it plays.
 - Generate a song with **Random Acid**, then note its seed if you want it back.
 - Switch a track to **Patterns** and place the same pattern in several bars.
 - [See everything the studio does](../features/).
