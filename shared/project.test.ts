@@ -7,6 +7,7 @@ import {
   automationParameters,
   compileProject,
   parseProjectJson,
+  PROJECT_SCHEMA_VERSION,
   serializeProject,
   validateProject,
 } from './project.js';
@@ -36,7 +37,7 @@ function projectFixture(): Project {
   });
   return {
     projectId: 'fixture',
-    schemaVersion: 1,
+    schemaVersion: PROJECT_SCHEMA_VERSION,
     revisionId: 0,
     title: 'Fixture',
     durationTicks: 1_920,
@@ -487,7 +488,7 @@ describe('versioned projects', () => {
   it('rejects unknown schema versions and non-integer placement', () => {
     const project = projectFixture();
     expect(() => parseProjectJson('{')).toThrow();
-    expect(() => validateProject({ ...project, schemaVersion: 2 })).toThrow(/schema version/);
+    expect(() => validateProject({ ...project, schemaVersion: 1 })).toThrow(/schema version/);
     expect(() => validateProject({ ...project, durationTicks: 1.5 })).toThrow(/duration/);
     expect(() => validateProject({ ...project, tempoMap: [] })).toThrow(/tempo/);
     expect(() =>

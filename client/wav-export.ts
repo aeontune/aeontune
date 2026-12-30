@@ -6,7 +6,7 @@ import type { Kit, Samples } from './drum-kit.js';
 import { channelLevel, playbackEvents, Transport, TRANSPORT_LEAD } from './preview.js';
 import type { Channel, Tap } from './preview.js';
 import { loadTb303 } from './tb303-node.js';
-import { zip } from './zip.js';
+import { zip } from '../shared/zip.js';
 
 /**
  * Saves the sound of a song as WAV files. An OfflineAudioContext renders the song faster than it

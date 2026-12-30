@@ -4,15 +4,15 @@ import { isKitId, trackKit, voices } from '../client/drum-kit.js';
 import { engineValues } from '../client/engines/engine.js';
 import { engineOf } from '../client/engines/registry.js';
 import { playbackEvents } from '../client/preview.js';
-import { readProjectFile } from '../client/project-library.js';
 import { compileProject, PROJECT_SCHEMA_VERSION, serializeProject } from '../shared/project.js';
 import type { Project } from '../shared/project.js';
+import { openProjectFile } from '../shared/project-file.js';
 import { EXAMPLE_SONGS } from '../tools/example-songs.js';
 
-const saved = (file: string) =>
-  readFileSync(new URL(`../examples/songs/${file}`, import.meta.url), 'utf8');
+const saved = (file: string) => readFileSync(new URL(`../examples/songs/${file}`, import.meta.url));
 /** A file as the studio gets it from the file dialog of Import project */
-const imported = (file: string) => readProjectFile(new File([saved(file)], file));
+const imported = async (file: string) =>
+  (await openProjectFile(new File([saved(file)], file))).project;
 const BAR = 4 * 480;
 
 /** The notes that sound, with the arpeggios and the one-voice programs played as in the studio */
@@ -32,9 +32,9 @@ function played(project: Project) {
 }
 
 describe('example songs', () => {
-  it.each(EXAMPLE_SONGS)('$file is the file that its source builds', ({ file, build }) => {
+  it.each(EXAMPLE_SONGS)('$file is the file that its source builds', async ({ file, build }) => {
     // Run `npm run examples:songs` after a change of a song or of the project schema.
-    expect(saved(file)).toBe(serializeProject(build()));
+    expect(serializeProject(await imported(file))).toBe(serializeProject(build()));
     // Nothing in a song is random, so it builds the same again.
     expect(serializeProject(build())).toBe(serializeProject(build()));
   });
@@ -43,8 +43,6 @@ describe('example songs', () => {
     const project = await imported(file);
     expect(project.schemaVersion).toBe(PROJECT_SCHEMA_VERSION);
     expect(project.projectId).toMatch(/^example-/);
-    // The file is what Export writes for the project that it holds.
-    expect(serializeProject(project)).toBe(saved(file));
     const bars = project.durationTicks / BAR;
     expect(bars).toBeGreaterThanOrEqual(24);
     expect(bars).toBeLessThanOrEqual(64);

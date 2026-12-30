@@ -2,6 +2,8 @@
 
 Status: accepted for the slice sampler spike, 2026-12-30 ([#125](https://github.com/aeontune/aeontune/issues/125)). The owner has not yet listened to it, and the questions under Open have to be settled before a release.
 
+Changed by [ADR 0014](0014-aeon-file-as-zip-archive.md): an `.aeon` file carries the loop, and a REX file is kept as it was imported in place of a WAV copy.
+
 Context: the owner wants a sampler in the way of the REX players: a loop that is cut into slices, follows the tempo, can be transposed and has its slices played by notes. Files of ReCycle should open with the slices they carry. AeonTune already has synth engines with a common contract ([ADR 0008](0008-instrument-engines.md)) and recordings whose sound stays in the browser ([ADR 0009](0009-audio-tracks-in-browser-storage.md)).
 
 Decision:

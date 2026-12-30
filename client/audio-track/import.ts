@@ -1,5 +1,8 @@
 import { coarsePeaks } from '../../shared/audio-clips.js';
-import type { AudioAsset } from '../../shared/project.js';
+import { sha256 } from '../../shared/project-file.js';
+import type { AudioAsset, SoundFile, SoundFormat } from '../../shared/project.js';
+import { parseRex } from '../../shared/rex.js';
+import { encodeWav } from './wav.js';
 
 export const MAX_AUDIO_FILE_BYTES = 64 * 1024 * 1024;
 /** Ten minutes. A decoded recording takes about 23 MB of memory for each minute in stereo. */
@@ -48,6 +51,23 @@ export async function decodeAudio(bytes: ArrayBuffer, sampleRate: number): Promi
   return context.decodeAudioData(bytes.slice(0));
 }
 
+/** Decode a sound of a project: its file may also be a REX file, which no browser knows. */
+export function decodeSound(bytes: ArrayBuffer, format: SoundFormat, sampleRate: number) {
+  if (format === 'wav' || format === 'mp3') return decodeAudio(bytes, sampleRate);
+  const rex = parseRex(new Uint8Array(bytes));
+  return decodeAudio(encodeWav(rex.channels, rex.sampleRate), sampleRate);
+}
+
+/** What the project keeps of a file. A sound that is not REX is WAV by its first bytes, or MP3. */
+export async function soundFile(
+  bytes: ArrayBuffer,
+  format: SoundFormat = new TextDecoder('latin1').decode(bytes.slice(0, 4)) === 'RIFF'
+    ? 'wav'
+    : 'mp3',
+): Promise<SoundFile> {
+  return { sha256: await sha256(bytes), bytes: bytes.byteLength, format };
+}
+
 export const bufferChannels = (buffer: AudioBuffer) =>
   Array.from({ length: buffer.numberOfChannels }, (_, channel) => buffer.getChannelData(channel));
 
@@ -55,12 +75,14 @@ export const bufferChannels = (buffer: AudioBuffer) =>
 export function audioAsset(
   id: string,
   name: string,
+  file: SoundFile,
   recording: { length: number; sampleRate: number },
   channels: readonly ArrayLike<number>[],
 ): AudioAsset {
   return {
     id,
     name,
+    file,
     frames: recording.length,
     sampleRate: Math.round(recording.sampleRate),
     channels: channels.length,

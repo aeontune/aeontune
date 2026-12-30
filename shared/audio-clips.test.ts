@@ -28,6 +28,7 @@ const RATE = 48_000;
 const take: AudioAsset = {
   id: 'take',
   name: 'Vocal take',
+  file: { sha256: 'a'.repeat(64), bytes: 1000, format: 'wav' },
   frames: RATE * 10,
   sampleRate: RATE,
   channels: 2,
@@ -91,7 +92,7 @@ describe('audio tracks in the project', () => {
     expect(project.audioClips).toEqual([clipAt(BAR)]);
     // Only names, sizes and the short outline: nothing that could hold sound.
     expect(Object.keys(project.audio![0]).sort()).toEqual(
-      ['channels', 'frames', 'id', 'name', 'peaks', 'sampleRate'].sort(),
+      ['channels', 'file', 'frames', 'id', 'name', 'peaks', 'sampleRate'].sort(),
     );
   });
 
@@ -110,6 +111,15 @@ describe('audio tracks in the project', () => {
     );
     expect(bad({ audio: [{ ...take, peaks: [256] }] })).toThrow('outline');
     expect(bad({ audio: [{ ...take, frames: 0 }] })).toThrow('length');
+    const file = (change: object) =>
+      bad({ audio: [{ ...take, file: { ...take.file, ...change } }] });
+    expect(file({ sha256: 'A'.repeat(64) })).toThrow('hash');
+    expect(file({ sha256: '../../etc/passwd' })).toThrow('hash');
+    expect(file({ format: 'flac' })).toThrow('format');
+    expect(file({ bytes: 0 })).toThrow('size');
+    expect(file({ bytes: 200 * 2 ** 20 })).not.toThrow();
+    expect(file({ bytes: 257 * 2 ** 20 })).toThrow('size');
+    expect(file({ bytes: 65 * 2 ** 20, format: 'rx2' })).toThrow('size');
     expect(bad({ audio: [take, take] })).toThrow('duplicate ID');
     // A pattern has no place on an audio track, and an audio track is not a drum track.
     const pattern = project.patterns[0];
