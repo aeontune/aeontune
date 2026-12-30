@@ -20,10 +20,10 @@ Alternatives that were not taken: audio as base64 in the JSON (a third larger, a
 
 Consequences:
 
-- Files and saved projects of schema version 1, and `.json` files, no longer open, and there is no migration. They stay in the browser until its data is cleared, and so do sounds that were stored under random IDs.
+- Files and saved projects of schema version 1, and `.json` files, no longer open, and there is no migration. The projects stay in the browser until its data is cleared. Sounds that were stored under random IDs go with the unused sounds.
 - An `.aeon` file contains the imported files with their metadata and the takes from the microphone. Sharing it shares them, also where a loop has a licence that forbids it. The privacy page says so. Nothing is uploaded.
 - An MP3 file is decoded by the browser that opens it, and decoders can differ by a few milliseconds at its start.
 - The example songs become binary files. They are still built from sources and compared by content.
-- Removing sounds that no project uses is separate work, which the keys make easier.
+- Sounds that no project uses stay until the user chooses **Remove unused sounds** ([#139](https://github.com/aeontune/aeontune/issues/139)). Nothing goes automatically, because Undo and unsaved projects of other tabs may still need a sound. A tab that runs version 0.1.83 does not say that it is open.
 
 This replaces the part of ADR 0009 that keeps sound out of the `.aeon` file and stores it under random IDs. The rest of ADR 0009 stands.

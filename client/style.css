@@ -3194,6 +3194,17 @@ a {
 .project-library-header :is(h2, p) {
   margin-bottom: 2px;
 }
+.project-sounds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 24px;
+}
+.project-sounds p {
+  margin: 0;
+}
 .project-start-options {
   display: flex;
   flex-wrap: wrap;
