@@ -6,6 +6,7 @@ import type { Project, ProjectTrack, TrackEditor, Workflow } from '../shared/pro
 import { editorId } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
 import { defaultPreset, presets } from './instruments.js';
+import { isMidiTrack, MIDI_INSTRUMENT_ID } from '../shared/midi-instrument.js';
 
 /** Names and hues in the order of the color numbers that a project stores */
 const TRACK_COLORS = [
@@ -134,9 +135,11 @@ export function TrackSound({
       aria-label={label}
       disabled={track.locked}
       value={
-        track.channel === 9
-          ? kitId(trackKit(track))
-          : (engineOf(track.presetId)?.id ?? defaultPreset(track.role, track.presetId))
+        isMidiTrack(track)
+          ? MIDI_INSTRUMENT_ID
+          : track.channel === 9
+            ? kitId(trackKit(track))
+            : (engineOf(track.presetId)?.id ?? defaultPreset(track.role, track.presetId))
       }
       onChange={(event) =>
         edit({
@@ -147,11 +150,15 @@ export function TrackSound({
       }
     >
       {track.channel === 9 ? (
-        KITS.map((kit) => (
-          <option key={kit} value={kitId(kit)}>
-            {kit}
-          </option>
-        ))
+        <>
+          {KITS.map((kit) => (
+            <option key={kit} value={kitId(kit)}>
+              {kit}
+            </option>
+          ))}
+          {/* External gear in place of a drum machine. Melodic tracks list it as an engine. */}
+          <option value={MIDI_INSTRUMENT_ID}>MIDI</option>
+        </>
       ) : (
         <MelodicSounds />
       )}

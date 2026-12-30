@@ -32,6 +32,7 @@ import { CommitSlider } from './commit-slider.js';
 import { Knob } from './knob.js';
 import type { Lanes } from './automation-lanes.js';
 import { InstrumentRack } from './rack/instrument-rack.js';
+import { midiSound, useMidiTracks } from './midi-io/track.js';
 import { FilterControls } from './filter-controls.js';
 import { EffectControls } from './effect-controls.js';
 import { formatDecibels, LevelMeter } from './level-meter.js';
@@ -56,6 +57,8 @@ function initialChannel(track: ProjectTrack): Channel {
     drumLevels: track.drumLevels,
     effects: track.effects,
     acid: track.tb303,
+    // A MIDI track plays external gear, also on a drum track, in place of a kit.
+    ...midiSound(track),
   };
 }
 
@@ -340,6 +343,7 @@ export function Playback({
   children: (audio: TimelineAudio) => ReactNode;
 }) {
   const { tracks } = project;
+  useMidiTracks(project.projectId, tracks);
   // The pattern that plays alone in place of the song
   const [preview, setPreview] = useState<PatternPlace>();
   const patternOnly = useMemo(

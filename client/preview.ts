@@ -220,6 +220,7 @@ export class Transport {
         this.resetLanes(bus.filter.lanes, now);
       }
       this.updateSynth(bus, index, old, now);
+      bus.engine?.voice.level?.(channelLevel(channel, solo));
     });
     if (changed) {
       try {
@@ -259,7 +260,8 @@ export class Transport {
     const channel = this.mix.channels[index];
     const settings = channel.acid ?? DEFAULT_TB303;
     const drum = this.song.tracks[index].channel === 9;
-    const sound = drum ? undefined : channel.engine;
+    // Playback gives a drum track an engine only where the engine plays drums, as MIDI does.
+    const sound = channel.engine;
     if (bus.engine && bus.engine.id !== sound?.engine.id) {
       bus.engine.voice.stop();
       bus.engine.voice.node.disconnect();

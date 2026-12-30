@@ -96,6 +96,17 @@ export const GLYPHS = {
     '..####..',
     '........',
   ],
+  /** The five pins of a MIDI socket */
+  socket: [
+    '..####..',
+    '.#....#.',
+    '#......#',
+    '#.#..#.#',
+    '#......#',
+    '.#.##.#.',
+    '..####..',
+    '........',
+  ],
   /** Level bars, for every other sound */
   bars: [
     '........',
@@ -124,6 +135,7 @@ const BADGES: Readonly<Record<string, GlyphName>> = {
   chip: 'square',
   sid: 'square',
   hex: 'hexagon',
+  midi: 'socket',
 };
 
 export const badgeOf = (id: string | undefined): GlyphName =>
