@@ -54,7 +54,7 @@ The **chord editor** writes whole chords to a clip. Undo and redo cover your cha
 
 - **Drums:** eight drum machines, one on each drum track, with a volume knob for every drum that you use: TR-808, TR-909, CR-78, TR-606, Chip, SID, Hex and a General MIDI kit.
 - **Bass:** a modelled TB-303 with tuning, cutoff, resonance, envelope, decay and accent, and Ukko, a wavetable synth with sub basses, wobble basses and build-up effects.
-- **Harmony and melody:** Otava, a seven-saw polysynth with pads, leads and an arpeggiator that follows the tempo, Kullervo, an analog-style polysynth for massive pads and brass, and Glass pluck.
+- **Harmony and melody:** Otava, a seven-saw polysynth with pads, leads and an arpeggiator that follows the tempo, Kullervo, an analog-style polysynth for massive pads and brass, C-64, a model of the SID sound chip of the Commodore 64 with its leads, basses and chord arpeggios, and Glass pluck.
 - **General MIDI:** the 128 standard programs as simple synthesised sounds. MIDI export names the program, so another player picks the same instrument.
 - **Audio:** a track for your own recordings. Import MP3 and WAV files, or record a take from the input you choose while the song plays. Move and cut the clips by their waveforms on the timeline.
 

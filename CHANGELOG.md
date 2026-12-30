@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.76 – 2026-12-30
+
+### Added
+
+- **C-64**, an instrument that models the SID sound chip of the Commodore 64 in its two versions, the 6581 and the 8580: three oscillators with sync and ring modulation, one filter, wave tables, pulse-width sweeps, hard restart and chord arpeggios of one note a frame. It has a panel of 69 controls and 57 programs: leads, basses, chord arpeggios, keys, pads, drums and effects. The chip model is written for AeonTune and plays no samples.
+
 ## 0.1.75 – 2026-12-30
 
 ### Added

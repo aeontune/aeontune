@@ -75,7 +75,11 @@ The track saves a patch: the program and the controls that were turned away from
 
 [Kullervo](../client/engines/kullervo/README.md) is an analog-style polysynth for massive pads, brass swells and ladder basses. Each voice has two oscillators that stack in up to four detuned unison layers, a sub and noise, a high-pass and a 24 dB ladder low-pass with drive that whistles at the top of its resonance, and separate envelopes for the filter and the level with attacks of up to ten seconds. Every voice drifts in its own seeded way. An LFO with a fade-in gives the vibrato that arrives late, and a string ensemble, a tempo-synced echo and a plate reverb follow, all computed without samples. It has 50 controls and 84 programs, among them 13 pads, 7 brass swells, 17 string sounds from plain analog strings to a string machine, 9 filter sweeps and 22 arpeggio sounds. It plays eight voices, or one with legato glide.
 
-No engine models a particular instrument. Their sound has been measured on offline renders for pitch, level, aliasing and timing, and the owner has not yet listened to the programs.
+### C-64
+
+[C-64](../client/engines/c64/README.md) is the SID sound chip of the Commodore 64, in its two versions, with the tricks of the music routines that played it. A chip model takes register writes and runs every clock cycle: three oscillators with the four waveforms and their combinations, sync and ring modulation, the envelope with its late attack, the filter and the uneven converters of the 6581. A player turns notes into register writes on a frame clock of 50 Hz or more, which gives wave tables, pulse-width sweeps, stepped vibrato and filter sweeps, hard restart and chord arpeggios of one note a frame. It has 69 controls and 57 programs: leads, basses, chord arpeggios, keys, pads, drums and effects. It stacks three oscillators on one note, plays three notes in Poly, or runs a chord as an arpeggio. The model is written for this project ([ADR 0010](adr/0010-original-sid-model.md)); its 6581 filter and combined waveforms are estimates.
+
+Otava, Ukko and Kullervo model no particular instrument; C-64 models the SID. Their sound has been measured on offline renders for pitch, level, aliasing and timing, and the owner has not yet listened to the programs.
 
 ### General MIDI
 
