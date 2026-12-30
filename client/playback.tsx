@@ -40,6 +40,7 @@ import { Dropdown } from './dropdown.js';
 import { AudioPanel } from './audio-track/audio-panel.js';
 import { useAudioTracks } from './audio-track/use-audio-tracks.js';
 import type { AudioTracks } from './audio-track/use-audio-tracks.js';
+import { isTransportSpace } from './space-key.js';
 
 export interface PlaybackControls {
   stop: () => void;
@@ -610,6 +611,38 @@ export function Playback({
 
   useImperativeHandle(controls, () => ({ stop }));
 
+  // The space bar starts the song or the loop, whichever played last, and pauses and resumes it.
+  const root = useRef<HTMLDivElement>(null);
+  const spaceBar = useRef(() => {});
+  useEffect(() => {
+    spaceBar.current = () => {
+      if (loading || !tracks.length) return;
+      if (mode === 'stopped') void play(loop);
+      else void pauseOrResume();
+    };
+  });
+  useEffect(() => {
+    // The press that the transport took must not also press a button on its release.
+    let taken = false;
+    const down = (event: KeyboardEvent) => {
+      // The studio stays in the page while another page of the app is shown.
+      if (!root.current || root.current.closest('[hidden]') || !isTransportSpace(event)) return;
+      event.preventDefault();
+      taken = true;
+      spaceBar.current();
+    };
+    const up = (event: KeyboardEvent) => {
+      if (taken && (event.code === 'Space' || event.key === ' ')) event.preventDefault();
+      taken = false;
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+    };
+  }, []);
+
   async function audition(track: ProjectTrack, pitch: number) {
     playAsMedia();
     auditionContext.current ??= new AudioContext();
@@ -950,14 +983,15 @@ export function Playback({
   const barNumber = (tick: number) => Math.floor(tick / bar) + 1;
 
   return (
-    <div className="playback" role="group" aria-label="Playback">
+    <div ref={root} className="playback" role="group" aria-label="Playback">
       <div className="transport">
         <div className="button-group" role="group" aria-label="Transport">
           <button
             type="button"
             className="icon-button transport-play"
             aria-label="Play song"
-            title="Play song"
+            aria-keyshortcuts={loop ? undefined : 'Space'}
+            title={loop ? 'Play song' : 'Play song (Space)'}
             data-on={(mode === 'playing' && !loop) || undefined}
             disabled={loading || !tracks.length}
             onClick={() => void play(false)}
@@ -968,7 +1002,8 @@ export function Playback({
             type="button"
             className="icon-button transport-loop"
             aria-label="Play loop"
-            title="Play loop"
+            aria-keyshortcuts={loop ? 'Space' : undefined}
+            title={loop ? 'Play loop (Space)' : 'Play loop'}
             data-on={looping || undefined}
             disabled={loading || !tracks.length}
             onClick={() => void play(true)}
@@ -979,7 +1014,8 @@ export function Playback({
             type="button"
             className="icon-button"
             aria-label={mode === 'paused' ? 'Resume' : 'Pause'}
-            title={mode === 'paused' ? 'Resume' : 'Pause'}
+            aria-keyshortcuts={active ? 'Space' : undefined}
+            title={mode === 'paused' ? 'Resume (Space)' : 'Pause (Space)'}
             data-on={mode === 'paused' || undefined}
             disabled={loading || !active}
             onClick={() => void pauseOrResume()}

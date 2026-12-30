@@ -4,6 +4,7 @@
 
 ### Added
 
+- The space bar plays and pauses: it starts the song or the loop, whichever played last, and pauses and resumes it.
 - A play marker on the timeline: a line over the tracks at the place that plays, with a grip in the ruler. Drag the grip or select a place on the ruler to choose where the song starts to play, also while it plays. **Stop** returns the marker to where the song started, and a second **Stop** to the start.
 - New songs use the new instruments. The drums of the local generator and of a described song play one of five drum machines, and the bass, chords and lead each get an Otava or Ukko program that suits the part. Every generated song draws a seed of its own. Random Acid picks TR-909, TR-808 or TR-606 from its seed, and the same seed still gives the same song.
 - A dice button in the note editor writes random notes for a piano-roll or chord track: a bass line, chords or a melody on the key and the chords of the selected clip, or of the loop. In the pattern workflow the dice of a bar does the same. Notes that you wrote or locked stay, and one Undo takes it back.
