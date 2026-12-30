@@ -57,7 +57,11 @@ The track saves a patch: the program and the controls that were turned away from
 
 [Ukko](../client/engines/ukko/README.md) is a wavetable synth for wobble basses and build-up effects. Two oscillators morph through ten tables that are computed from formulas and stored band-limited. A sub, noise, a multimode filter, distortion, two envelopes, two LFOs and a small reverb follow. The Ramp runs from the start of a note over 1/16 note to 16 bars, in time with the tempo, and moves pitch, cutoff, table position, noise, LFO rate or level. It has 65 controls and 47 programs, among them 15 wobbles and 14 risers.
 
-Neither engine models a particular instrument. Their sound has been measured on offline renders for pitch, level, aliasing and timing, and the owner has not yet listened to the programs.
+### Kullervo
+
+[Kullervo](../client/engines/kullervo/README.md) is an analog-style polysynth for massive pads, brass swells and ladder basses. Each voice has two oscillators that stack in up to four detuned unison layers, a sub and noise, a high-pass and a 24 dB ladder low-pass with drive that whistles at the top of its resonance, and separate envelopes for the filter and the level with attacks of up to ten seconds. Every voice drifts in its own seeded way. An LFO with a fade-in gives the vibrato that arrives late, and a string ensemble, a tempo-synced echo and a plate reverb follow, all computed without samples. It has 50 controls and 47 programs, among them 13 pads and 7 brass swells. It plays eight voices, or one with legato glide.
+
+No engine models a particular instrument. Their sound has been measured on offline renders for pitch, level, aliasing and timing, and the owner has not yet listened to the programs.
 
 ## Synthesised drum machines
 

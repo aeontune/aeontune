@@ -30,6 +30,17 @@ export const GLYPHS = {
     '.##.....',
     '.#......',
   ],
+  /** The sword of Kullervo */
+  sword: [
+    '.......#',
+    '......##',
+    '.....##.',
+    '#...##..',
+    '.#.##...',
+    '..##....',
+    '.#.#....',
+    '#...#...',
+  ],
   /** An acid line */
   squiggle: [
     '........',
@@ -115,6 +126,7 @@ export type GlyphName = keyof typeof GLYPHS;
 const BADGES: Readonly<Record<string, GlyphName>> = {
   otava: 'plough',
   ukko: 'bolt',
+  kullervo: 'sword',
   acid: 'squiggle',
   'tr-808': 'drum',
   'tr-909': 'drum',
