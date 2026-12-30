@@ -1,6 +1,8 @@
+import { sidechainSources } from '../shared/channel-effects.js';
 import { MIDI_INSTRUMENT_ID } from '../shared/midi-instrument.js';
 import type { CompiledArrangement } from '../shared/project.js';
 import { encodeWav } from './audio-track/wav.js';
+import { loadEffects } from './effects/node.js';
 import { decodeKit, isHat } from './drum-kit.js';
 import type { Kit, Samples } from './drum-kit.js';
 import { channelLevel, playbackEvents, Transport, TRANSPORT_LEAD } from './preview.js';
@@ -76,10 +78,25 @@ export function heardTracks(song: CompiledArrangement, channels: readonly Channe
   );
 }
 
+/** The tracks that are not heard and that a compressor of a heard track listens to */
+function sidechains(
+  song: CompiledArrangement,
+  channels: readonly Channel[],
+  heard: readonly boolean[],
+) {
+  const sources = new Set(
+    channels.flatMap(({ effects }, index) => (heard[index] ? sidechainSources(effects) : [])),
+  );
+  return song.tracks.map(
+    ({ id }, index) => !heard[index] && sources.has(id) && !external(channels[index]),
+  );
+}
+
 /**
- * The song with only the tracks that a render needs: the heard ones, and the hi-hats of the other
- * drum machines where a heard drum machine has hi-hats, because a hat cuts the hat before it
- * across tracks. Those hats play muted. Every other track is left out, so its instrument costs
+ * The song with only the tracks that a render needs: the heard ones, the ones that their
+ * compressors listen to, and the hi-hats of the other drum machines where a needed drum machine
+ * has hi-hats, because a hat cuts the hat before it across tracks. All but the heard ones play
+ * muted, and without inserts, which neither a sidechain nor a hat hears. Every other track is left out, so its instrument costs
  * no time, and a track of external gear sends no notes.
  */
 function cutDown(
@@ -88,8 +105,11 @@ function cutDown(
   heard: readonly boolean[],
   shape: (channel: Channel) => Channel,
 ) {
+  const shaped = channels.map(shape);
+  const listened = sidechains(song, shaped, heard);
   const choked = song.tracks.some(
-    (track, index) => heard[index] && kitDrums(track, channels[index]) && hasHats(track),
+    (track, index) =>
+      (heard[index] || listened[index]) && kitDrums(track, channels[index]) && hasHats(track),
   );
   const tracks: Track[] = [];
   const kept: Channel[] = [];
@@ -99,7 +119,10 @@ function cutDown(
     if (heard[index]) {
       places.set(index, tracks.length);
       tracks.push(track);
-      kept.push(shape({ ...channel, muted: false, solo: false }));
+      kept.push({ ...shaped[index], muted: false, solo: false });
+    } else if (listened[index]) {
+      tracks.push(track);
+      kept.push({ ...channel, muted: true, solo: false, effects: [] });
     } else if (choked && kitDrums(track, channel) && hasHats(track)) {
       tracks.push({
         ...track,
@@ -180,11 +203,12 @@ export function patternPlan(
   };
 }
 
-/** Recordings that the clips and samplers of the heard tracks need and this browser does not have */
+/** Recordings that the clips and samplers of the needed tracks play and this browser does not have */
 export function missingRecordings(source: WavSource) {
   const heard = heardTracks(source.song, source.channels);
+  const listened = sidechains(source.song, source.channels, heard);
   const ids = source.song.tracks.flatMap(({ audio }, index) =>
-    heard[index]
+    heard[index] || listened[index]
       ? [...(audio ?? []).map(({ audioId }) => audioId), source.loops?.[index] ?? []].flat()
       : [],
   );
@@ -344,6 +368,13 @@ async function render(plan: RenderPlan, sounds: Sounds, options: RenderOptions) 
   const loads: Promise<unknown>[] = [];
   if (channels.some(({ engine, preset }, index) => !engine && preset === 'acid' && !drums[index]))
     loads.push(loadTb303(context));
+  // Playback leaves out an insert that cannot load. A file must not.
+  if (
+    channels.some(({ effects }) =>
+      effects?.some(({ type }) => type === 'reverb' || type === 'compressor'),
+    )
+  )
+    loads.push(loadEffects(context));
   // Playback falls back to a plain sound where an engine cannot load. A file must not.
   for (const engine of new Set(channels.flatMap(({ engine }) => engine?.engine ?? [])))
     loads.push(engine.load(context));

@@ -1,3 +1,5 @@
+import { newEffect } from './channel-effects.js';
+import type { ChannelEffect } from './channel-effects.js';
 import { DEFAULT_TB303 } from './tb303-settings.js';
 import { describe, expect, it } from 'vitest';
 import { exportMidi } from './midi.js';
@@ -298,6 +300,94 @@ describe('instrument patches', () => {
       },
     ])
       expect(() => applyProjectEdit(project, { ...change, patch: bad })).toThrow('Invalid project');
+  });
+});
+
+describe('reverb and compressor', () => {
+  const reverb = { ...newEffect('reverb', 'room'), decayMs: 2400 } as ChannelEffect;
+  const squeeze = newEffect('compressor', 'squeeze');
+  const duck = (sidechainTrackId: string) =>
+    ({ ...newEffect('compressor', 'duck'), sidechainTrackId }) as ChannelEffect;
+  const base = composeProject(DEFAULT_BRIEF, 'effects');
+  const [kick, pad, other] = base.tracks;
+  const withEffects = (effects: readonly ChannelEffect[], trackId = pad.id) =>
+    applyProjectEdit(base, { type: 'set-track-effects', expectedRevision: 0, trackId, effects });
+
+  it('saves them, undoes them and leaves the notes and other projects as they are', () => {
+    const effects = [reverb, squeeze, duck(kick.id)];
+    const saved = withEffects(effects);
+    expect(saved.schemaVersion).toBe(base.schemaVersion);
+    const read = parseProjectJson(serializeProject(saved));
+    expect(read.tracks[1].effects).toEqual(effects);
+    // A compressor of its own channel has no field for a sidechain.
+    expect(read.tracks[1].effects![1]).not.toHaveProperty('sidechainTrackId');
+    expect(compileProject(saved)).toEqual(compileProject(base));
+    let history = createProjectHistory(base);
+    history = commitProjectEdit(history, {
+      type: 'set-track-effects',
+      expectedRevision: 0,
+      trackId: pad.id,
+      effects,
+    });
+    expect(undoProjectEdit(history, 1).current.tracks).toEqual(base.tracks);
+  });
+
+  it('refuses settings outside their range and sidechains that lead nowhere', () => {
+    for (const [effect, message] of [
+      [{ ...reverb, decayMs: 100 }, /Decay/],
+      [{ ...reverb, damping: 101 }, /Damping/],
+      [{ ...reverb, preDelayMs: undefined }, /Pre-delay/],
+      [{ ...squeeze, thresholdDb: 1 }, /Threshold/],
+      [{ ...squeeze, ratio: 2.5 }, /Ratio/],
+      [{ ...squeeze, attackMs: 0 }, /Attack/],
+      [{ ...squeeze, releaseMs: 5000 }, /Release/],
+      [{ ...squeeze, makeupDb: -1 }, /Make-up/],
+      [duck('nobody'), /sidechain/],
+      [duck(pad.id), /sidechain/],
+      [duck('not an ID'), /ID/],
+      [{ ...reverb, type: 'chorus' }, /effect type/],
+    ] as [ChannelEffect, RegExp][])
+      expect(() => withEffects([effect])).toThrow(message);
+    // Two channels can listen to each other: each one hears the other before its inserts.
+    const both = applyProjectEdit(withEffects([duck(kick.id)]), {
+      type: 'set-track-effects',
+      expectedRevision: 1,
+      trackId: kick.id,
+      effects: [{ ...duck(pad.id), id: 'back' }],
+    });
+    expect(both.tracks[0].effects).toHaveLength(1);
+  });
+
+  it('bypasses a compressor whose source is deleted and brings both back on undo', () => {
+    const project = withEffects([reverb, duck(kick.id)]);
+    let history = createProjectHistory(project);
+    history = commitProjectEdit(history, {
+      type: 'delete-track',
+      expectedRevision: 1,
+      trackId: kick.id,
+    });
+    expect(history.current.tracks[0].effects).toEqual([
+      reverb,
+      { ...newEffect('compressor', 'duck'), bypass: true },
+    ]);
+    expect(undoProjectEdit(history, 2).current.tracks).toEqual(project.tracks);
+    // A compressor that listens to another track keeps it.
+    const kept = applyProjectEdit(project, {
+      type: 'delete-track',
+      expectedRevision: 1,
+      trackId: other.id,
+    });
+    expect(kept.tracks[1].effects).toEqual(project.tracks[1].effects);
+
+    const locked = applyProjectEdit(project, {
+      type: 'set-track-lock',
+      expectedRevision: 1,
+      trackId: pad.id,
+      locked: true,
+    });
+    expect(() =>
+      applyProjectEdit(locked, { type: 'delete-track', expectedRevision: 2, trackId: kick.id }),
+    ).toThrow('A compressor of a locked track listens to this track');
   });
 });
 

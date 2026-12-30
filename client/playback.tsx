@@ -52,6 +52,7 @@ import { midiClock, transportSync } from './midi-io/studio.js';
 import { SyncMenu, SyncedTempo } from './midi-io/sync-menu.js';
 import { FilterControls } from './filter-controls.js';
 import { EffectControls } from './effect-controls.js';
+import { loadEffects } from './effects/node.js';
 import { formatDecibels, LevelMeter } from './level-meter.js';
 import { Dropdown } from './dropdown.js';
 import { AudioPanel } from './audio-track/audio-panel.js';
@@ -221,6 +222,7 @@ function Mixer({
           key={selectedTrack.id}
           id={effectsId}
           track={selectedTrack}
+          tracks={tracks}
           preview={(effects) => change(tracks.indexOf(selectedTrack), { effects })}
           change={(effects) => commitEffects(tracks.indexOf(selectedTrack), effects)}
         />
@@ -594,7 +596,8 @@ export function Playback({
       setMode('playing');
       await clock.resume();
       if (request !== generation.current) return;
-      await loadTb303(clock);
+      // Without the processors the reverb and the compressor pass the sound on as it is.
+      await Promise.all([loadTb303(clock), loadEffects(clock).catch(() => undefined)]);
       // An engine that cannot load leaves its tracks on the simple sound.
       await Promise.all(engines.map((engine) => engine.load(clock).catch(() => undefined)));
       if (request !== generation.current) return;

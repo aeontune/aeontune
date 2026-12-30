@@ -146,7 +146,7 @@ Work around these, and tell the owner when a song needs one:
 - **No stretching.** A recording does not follow a change of tempo.
 - **Clips of recordings have no gain and no fades** beyond 4 ms against clicks. Set levels in the cut file, or use two tracks.
 - **No automation of volume, pan or effects.** Only the filter and the velocity of notes move, and the panel of the TB-303.
-- **Channel effects are Delay and Overdrive.** No reverb, compressor, equalizer or sidechain on a channel. A vocal needs its reverb in the recording. The pumping of a sidechain can be written as velocity or cutoff on synth tracks.
+- **Channel effects are Delay, Overdrive, Reverb and Compressor**, and the compressor can listen to another track as its sidechain. There is no equalizer on a channel.
 - **No pitch bend**, only a slide between connected mono notes.
 - **No lyrics on audio tracks** and no view of the words while the song plays.
 - **The studio imports one recording at a time by hand.** A project that a tool builds can have them all.
