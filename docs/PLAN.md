@@ -14,6 +14,7 @@ An AI-assisted composition workstation for electronic music, not a finished-audi
 - 808/909 kits provided by the owner; curated electronic bass, lead, pad, pluck, chord and arpeggio presets.
 - Type 1 MIDI and separate track MIDI files, section/pattern exports and a project bundle. DAW acceptance: Reason, REAPER, GarageBand and Renoise.
 - Local project persistence, import/export of native project format, no MIDI file import.
+- WAV export of the stereo mix, of each track and of a pattern ([#126](https://github.com/aeontune/aeontune/issues/126), [WAV export](WAV_EXPORT.md)), built and checked in Chromium only.
 - Live MIDI input and output through Web MIDI as an instrument of a track ([ADR 0006](adr/0006-web-midi-instrument.md)), built in the instrument rack spike and not yet tested with hardware.
 
 ## Mandatory security milestone

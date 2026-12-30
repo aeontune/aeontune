@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.78 – 2026-12-30
+
+### Added
+
+- **Save WAV** beside the .aeon and MIDI buttons saves the sound of the song ([#126](https://github.com/aeontune/aeontune/issues/126)). **Stereo mix** is one 24-bit file with the song as it plays. **Multitrack** is a ZIP archive with a 32-bit float file for each track that sounds, all of the same length: as in the mix, without its effects, or raw, which is the instrument alone without automation, filter, effects, fader and pan. The song renders in the browser faster than it plays, with a progress bar and **Cancel**, and nothing is uploaded. Tracks of the MIDI instrument are left out.
+- The note editor has a button that saves the pattern as a raw WAV file.
+
+### Changed
+
+- A mixer channel that is new to a playing song starts at its level, pan and filter and no longer fades to them from full level.
+
 ## 0.1.77 – 2026-12-30
 
 ### Changed

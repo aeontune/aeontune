@@ -1,0 +1,449 @@
+import { MIDI_INSTRUMENT_ID } from '../shared/midi-instrument.js';
+import type { CompiledArrangement } from '../shared/project.js';
+import { encodeWav } from './audio-track/wav.js';
+import { decodeKit, isHat } from './drum-kit.js';
+import type { Kit, Samples } from './drum-kit.js';
+import { channelLevel, playbackEvents, Transport, TRANSPORT_LEAD } from './preview.js';
+import type { Channel, Tap } from './preview.js';
+import { loadTb303 } from './tb303-node.js';
+import { zip } from './zip.js';
+
+/**
+ * Saves the sound of a song as WAV files. An OfflineAudioContext renders the song faster than it
+ * plays, through the transport and the signal path of playback, so a file sounds as the song does.
+ * See docs/WAV_EXPORT.md.
+ */
+
+export const WAV_RATE = 48_000;
+
+/**
+ * How the file of a track is made: as the track sounds in the mix, without its insert effects, or
+ * raw, which is the instrument alone without automation, filter, effects, fader and pan.
+ */
+export type StemMode = 'mixed' | 'dry' | 'raw';
+
+export type WavJob =
+  | { kind: 'mix' }
+  | { kind: 'stems'; mode: StemMode }
+  /** The song of the source is one pattern, which is saved raw from the track at this place */
+  | { kind: 'pattern'; track: number; name: string };
+
+export interface WavSource {
+  title: string;
+  song: CompiledArrangement;
+  /** The channel of every track of the song, as the project has it */
+  channels: readonly Channel[];
+  master: number;
+  /** The recordings of the audio clips that are at hand, by their ID */
+  audio?: ReadonlyMap<string, AudioBuffer>;
+}
+
+export interface WavFile {
+  name: string;
+  extension: '.wav' | '.zip';
+  blob: Blob;
+}
+
+/** A failure with a message for the user */
+export class WavExportError extends Error {}
+
+/** One render: a song that is cut down to the tracks it needs, and what is heard of it */
+export interface RenderPlan {
+  /** The name of the heard track, or of the song for the mix */
+  name: string;
+  song: CompiledArrangement;
+  channels: Channel[];
+  tap: Tap;
+}
+
+type Track = CompiledArrangement['tracks'][number];
+
+/** A track that plays external gear makes no sound in the browser. */
+const external = (channel: Channel) => channel.engine?.engine.id === MIDI_INSTRUMENT_ID;
+const kitDrums = (track: Track, channel: Channel) => track.channel === 9 && !channel.engine;
+const hasHats = (track: Track) => track.notes.some(({ pitch }) => isHat(pitch));
+
+/** The tracks that sound in the mix: not muted, in the solo if there is one, and not empty */
+export function heardTracks(song: CompiledArrangement, channels: readonly Channel[]) {
+  const solo = channels.some((channel) => channel.solo);
+  return song.tracks.map(
+    (track, index) =>
+      !external(channels[index]) &&
+      channelLevel(channels[index], solo) > 0 &&
+      (track.notes.length > 0 || !!track.audio?.length),
+  );
+}
+
+/**
+ * The song with only the tracks that a render needs: the heard ones, and the hi-hats of the other
+ * drum machines where a heard drum machine has hi-hats, because a hat cuts the hat before it
+ * across tracks. Those hats play muted. Every other track is left out, so its instrument costs
+ * no time, and a track of external gear sends no notes.
+ */
+function cutDown(
+  song: CompiledArrangement,
+  channels: readonly Channel[],
+  heard: readonly boolean[],
+  shape: (channel: Channel) => Channel,
+) {
+  const choked = song.tracks.some(
+    (track, index) => heard[index] && kitDrums(track, channels[index]) && hasHats(track),
+  );
+  const tracks: Track[] = [];
+  const kept: Channel[] = [];
+  const places = new Map<number, number>();
+  song.tracks.forEach((track, index) => {
+    const channel = channels[index];
+    if (heard[index]) {
+      places.set(index, tracks.length);
+      tracks.push(track);
+      kept.push(shape({ ...channel, muted: false, solo: false }));
+    } else if (choked && kitDrums(track, channel) && hasHats(track)) {
+      tracks.push({
+        ...track,
+        audio: undefined,
+        notes: track.notes.filter(({ pitch }) => isHat(pitch)),
+      });
+      kept.push({
+        ...channel,
+        muted: true,
+        solo: false,
+        filter: undefined,
+        effects: [],
+        automation: {},
+      });
+    }
+  });
+  return { song: { ...song, tracks }, channels: kept, places };
+}
+
+const same = (channel: Channel) => channel;
+const shapes: Record<StemMode, (channel: Channel) => Channel> = {
+  mixed: same,
+  dry: (channel) => ({ ...channel, effects: [] }),
+  raw: (channel) => ({
+    ...channel,
+    gain: 1,
+    pan: 0,
+    filter: undefined,
+    effects: [],
+    automation: {},
+  }),
+};
+
+/** The whole song as it plays, behind the master fader and the limiter */
+export function mixPlan(song: CompiledArrangement, channels: readonly Channel[]): RenderPlan {
+  const cut = cutDown(song, channels, heardTracks(song, channels), same);
+  return { name: song.title, song: cut.song, channels: cut.channels, tap: 'master' };
+}
+
+/** One render for each track that sounds in the mix, in the order of the tracks */
+export function stemPlans(
+  song: CompiledArrangement,
+  channels: readonly Channel[],
+  mode: StemMode,
+): RenderPlan[] {
+  return heardTracks(song, channels).flatMap((heard, index) => {
+    if (!heard) return [];
+    const alone = song.tracks.map((_, other) => other === index);
+    const cut = cutDown(song, channels, alone, shapes[mode]);
+    return {
+      name: song.tracks[index].name,
+      song: cut.song,
+      channels: cut.channels,
+      tap: { track: cut.places.get(index)!, raw: mode === 'raw' },
+    };
+  });
+}
+
+/** One track of a song that is a pattern, raw and whether or not the track is muted */
+export function patternPlan(
+  song: CompiledArrangement,
+  channels: readonly Channel[],
+  track: number,
+  name: string,
+): RenderPlan {
+  if (!song.tracks[track] || !channels[track])
+    throw new WavExportError('This pattern is not in the project any more.');
+  if (external(channels[track]))
+    throw new WavExportError('A MIDI track plays external gear and has no sound to save.');
+  if (!song.tracks[track].notes.length) throw new WavExportError('This pattern has no notes.');
+  const alone = song.tracks.map((_, other) => other === track);
+  const cut = cutDown(song, channels, alone, shapes.raw);
+  return {
+    name,
+    song: cut.song,
+    channels: cut.channels,
+    tap: { track: cut.places.get(track)!, raw: true },
+  };
+}
+
+/** Recordings that the audio clips of the heard tracks need and this browser does not have */
+export function missingRecordings(source: WavSource) {
+  const heard = heardTracks(source.song, source.channels);
+  const ids = source.song.tracks.flatMap(({ audio }, index) =>
+    heard[index] ? (audio ?? []).map(({ audioId }) => audioId) : [],
+  );
+  return new Set(ids.filter((id) => !source.audio?.has(id))).size;
+}
+
+/** Seconds that a render goes on behind the end of the song, for echoes and releases */
+const TAIL_SECONDS = 12;
+/** Seconds of the song between two stops of a render, in which the next notes are queued */
+const STEP_SECONDS = 1;
+/** A sound below this level, -80 dBFS, has ended. */
+const SILENCE = 1e-4;
+/** Seconds that are kept behind the last sound */
+const PAD_SECONDS = 0.1;
+/** Seconds of the fade where a sound is cut that has not ended */
+const FADE_SECONDS = 0.05;
+/** Notes that the voice of a synth engine keeps waiting. Without stops they all wait at once. */
+const MAX_WAITING_NOTES = 4096;
+/** The floats of all tracks of a multitrack save are in memory at once. */
+const MAX_STEM_BYTES = 1.5 * 2 ** 30;
+
+type OfflineClock = Pick<OfflineAudioContext, 'length' | 'sampleRate' | 'startRendering'> &
+  Partial<Pick<OfflineAudioContext, 'suspend' | 'resume'>>;
+
+export interface RenderOptions {
+  /** From 0 to 1 */
+  progress?: (done: number) => void;
+  signal?: AbortSignal;
+}
+
+const aborted = () => new DOMException('The save was cancelled.', 'AbortError');
+
+/**
+ * Render a context whose sound is queued a step at a time: the context stops every second of
+ * its clock and `queue` schedules what starts in the two seconds after it, as the timer of
+ * playback does. A context with everything scheduled at once computes every waiting note in
+ * every block, which takes far longer for a long song. Firefox cannot stop an offline context,
+ * so there everything is queued before the start.
+ */
+export async function renderInSteps(
+  context: OfflineClock,
+  queue: (horizon: number) => void,
+  { progress, signal }: RenderOptions = {},
+  /** Silence the graph, so that a cancelled render ends soon */
+  cancel: () => void = () => {},
+) {
+  if (!context.suspend || !context.resume) {
+    queue(Infinity);
+    const buffer = await context.startRendering();
+    if (signal?.aborted) throw aborted();
+    return buffer;
+  }
+  const seconds = context.length / context.sampleRate;
+  let failure: unknown;
+  let stopped = false;
+  queue(2 * STEP_SECONDS);
+  for (let time = STEP_SECONDS; time < seconds; time += STEP_SECONDS) {
+    void context.suspend(time).then(
+      () => {
+        try {
+          if (signal?.aborted && !stopped) {
+            stopped = true;
+            cancel();
+          }
+          if (!stopped) {
+            queue(time + 2 * STEP_SECONDS);
+            progress?.(time / seconds);
+          }
+        } catch (error) {
+          failure = error;
+          stopped = true;
+        }
+        void context.resume!();
+      },
+      // A stop that the context refuses leaves the notes of an earlier one to play.
+      () => undefined,
+    );
+  }
+  const buffer = await context.startRendering();
+  if (failure) throw failure;
+  if (signal?.aborted) throw aborted();
+  return buffer;
+}
+
+/** The frames up to the last one that is louder than silence */
+export function soundingFrames(channels: readonly Float32Array[], floor = SILENCE) {
+  let last = 0;
+  for (const channel of channels) {
+    for (let index = channel.length - 1; index >= last; index--) {
+      if (Math.abs(channel[index]) > floor) {
+        last = index + 1;
+        break;
+      }
+    }
+  }
+  return last;
+}
+
+/** Where a render ends: behind its last sound, and not before the end of the song */
+export function endFrame(sounding: number, song: number, rendered: number, rate = WAV_RATE) {
+  return Math.min(rendered, Math.max(song, sounding + Math.round(PAD_SECONDS * rate)));
+}
+
+/** The first frames of a sound. Where that cuts a sound that has not ended, it fades out. */
+export function cutSound(channels: readonly Float32Array[], frames: number, rate = WAV_RATE) {
+  const cut = channels.map((channel) => channel.subarray(0, frames));
+  if (soundingFrames(channels) > frames) {
+    const fade = Math.min(frames, Math.round(FADE_SECONDS * rate));
+    for (const channel of cut) {
+      for (let index = 0; index < fade; index++) channel[frames - 1 - index] *= index / fade;
+    }
+  }
+  return cut;
+}
+
+/** A name that every system takes as a file inside an archive */
+export function fileName(name: string, fallback: string) {
+  // eslint-disable-next-line no-control-regex
+  const safe = name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').trim();
+  return safe.replace(/^[.\s-]+|[.\s-]+$/g, '') || fallback;
+}
+
+interface Sounds {
+  master: number;
+  audio?: ReadonlyMap<string, AudioBuffer>;
+  /** Drum machines that an earlier render of the same save has decoded */
+  kits: Map<Kit, Samples>;
+}
+
+const songFrames = ({ duration, bpm, ppq }: CompiledArrangement) =>
+  Math.round(((duration * 60) / bpm / ppq) * WAV_RATE);
+/** The frames before the first tick, in which the mixer settles. The file leaves them out. */
+const leadFrames = () => Math.round(TRANSPORT_LEAD * WAV_RATE);
+const renderedFrames = (song: CompiledArrangement) =>
+  songFrames(song) + Math.round(TAIL_SECONDS * WAV_RATE);
+
+/** The two channels of a plan, from the first tick of its song to the end of the tail */
+async function render(plan: RenderPlan, sounds: Sounds, options: RenderOptions) {
+  const { song, channels } = plan;
+  const context = new OfflineAudioContext({
+    numberOfChannels: 2,
+    length: leadFrames() + renderedFrames(song),
+    sampleRate: WAV_RATE,
+  });
+  const range = { start: 0, end: song.duration, loop: false };
+  if (!('suspend' in context)) {
+    const waiting = new Map<number, number>();
+    for (const { track } of playbackEvents(song, range, channels)) {
+      if (channels[track].engine) waiting.set(track, (waiting.get(track) ?? 0) + 1);
+    }
+    if ([...waiting.values()].some((count) => count > MAX_WAITING_NOTES))
+      throw new WavExportError(
+        'This song has too many notes to save in this browser. Try Chrome, Edge or Safari.',
+      );
+  }
+  const drums = song.tracks.map((track, index) => kitDrums(track, channels[index]));
+  const loads: Promise<unknown>[] = [];
+  if (channels.some(({ engine, preset }, index) => !engine && preset === 'acid' && !drums[index]))
+    loads.push(loadTb303(context));
+  // Playback falls back to a plain sound where an engine cannot load. A file must not.
+  for (const engine of new Set(channels.flatMap(({ engine }) => engine?.engine ?? [])))
+    loads.push(engine.load(context));
+  const kits = new Set(channels.flatMap(({ kit }, index) => (drums[index] && kit ? [kit] : [])));
+  for (const kit of kits) {
+    if (!sounds.kits.has(kit))
+      loads.push(decodeKit(kit, context).then((samples) => sounds.kits.set(kit, samples)));
+  }
+  await Promise.all(loads);
+  if (options.signal?.aborted) throw aborted();
+
+  let failure: string | undefined;
+  const transport = new Transport(
+    context,
+    song,
+    range,
+    { channels, master: sounds.master, kits: sounds.kits, audio: sounds.audio },
+    () => {},
+    (error) => {
+      failure = error;
+    },
+    0,
+    plan.tap,
+  );
+  try {
+    const buffer = await renderInSteps(
+      context,
+      (horizon) => {
+        transport.queue(horizon);
+        if (failure) throw new WavExportError(failure);
+      },
+      options,
+      () => transport.stop(),
+    );
+    return [0, 1].map((channel) => buffer.getChannelData(channel).subarray(leadFrames()));
+  } finally {
+    transport.stop();
+  }
+}
+
+/** Let the page draw between two long steps. */
+const pause = () => new Promise((resolve) => setTimeout(resolve));
+
+/** Render a job and return its file: a WAV, or a ZIP archive with a WAV for each track. */
+export async function renderWav(
+  job: WavJob,
+  source: WavSource,
+  { progress, signal }: RenderOptions = {},
+): Promise<WavFile> {
+  const { song, channels, title } = source;
+  if (!(song.duration > 0)) throw new WavExportError('This song is empty.');
+  const plans =
+    job.kind === 'mix'
+      ? [mixPlan(song, channels)]
+      : job.kind === 'stems'
+        ? stemPlans(song, channels, job.mode)
+        : [patternPlan(song, channels, job.track, job.name)];
+  if (!plans.length || !plans[0].song.tracks.length)
+    throw new WavExportError('Nothing to save: no track of the song makes a sound.');
+  if (plans.length * renderedFrames(song) * 8 > MAX_STEM_BYTES)
+    throw new WavExportError(
+      'This song is too long to save as a multitrack in the browser. Save a stereo mix, or solo fewer tracks at a time.',
+    );
+
+  const sounds: Sounds = { master: source.master, audio: source.audio, kits: new Map() };
+  const rendered: Float32Array[][] = [];
+  for (const [index, plan] of plans.entries()) {
+    rendered.push(
+      await render(plan, sounds, {
+        signal,
+        progress: (done) => progress?.((index + done) / plans.length),
+      }),
+    );
+    progress?.((index + 1) / plans.length);
+  }
+
+  // The files of a multitrack save have one length, so that they line up at both ends.
+  const sounding = Math.max(...rendered.map((sound) => soundingFrames(sound)));
+  const frames = endFrame(sounding, songFrames(song), renderedFrames(song));
+  if (job.kind === 'mix') {
+    const bytes = encodeWav(cutSound(rendered[0], frames), WAV_RATE, 'pcm24');
+    return { name: title, extension: '.wav', blob: new Blob([bytes], { type: 'audio/wav' }) };
+  }
+  // A track alone has no limiter behind it and can be louder than full scale. Floats keep that.
+  if (job.kind === 'pattern') {
+    const bytes = encodeWav(cutSound(rendered[0], frames), WAV_RATE, 'float32');
+    return {
+      name: `${title} ${job.name}`,
+      extension: '.wav',
+      blob: new Blob([bytes], { type: 'audio/wav' }),
+    };
+  }
+  const files = [];
+  const digits = Math.max(2, String(plans.length).length);
+  for (const [index, plan] of plans.entries()) {
+    await pause();
+    if (signal?.aborted) throw aborted();
+    const number = String(index + 1).padStart(digits, '0');
+    files.push({
+      name: `${number} ${fileName(plan.name, 'Track')}.wav`,
+      data: new Uint8Array(encodeWav(cutSound(rendered[index], frames), WAV_RATE, 'float32')),
+    });
+    // The floats of the track are not needed any more.
+    rendered[index] = [];
+  }
+  return { name: `${title} multitrack`, extension: '.zip', blob: zip(files) };
+}

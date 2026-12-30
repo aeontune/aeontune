@@ -2,7 +2,13 @@ import { useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { ArrangementEditor } from './arrangement-editor.js';
 import { trackColor, trackEditor } from './track-controls.js';
-import { newPattern, PatternBar, PreviewButton, randomBar } from './pattern-banks.js';
+import {
+  newPattern,
+  PatternBar,
+  PreviewButton,
+  randomBar,
+  SaveWavButton,
+} from './pattern-banks.js';
 import { ChordEditor } from './chord-editor.js';
 import type { EditProject } from './editor-controls.js';
 import { DrumGrid, MonoSequencer, PianoRoll } from './note-editors.js';
@@ -139,6 +145,10 @@ export function ProjectEditor({
     );
   }
 
+  function saveWav() {
+    if (track && pattern) audio.saveWav({ trackId: track.id, patternId: pattern.id });
+  }
+
   function select(id?: string, destination?: string) {
     if (audio.previewing) audio.preview(undefined);
     setTrackId(destination ?? project.clips.find((item) => item.id === id)?.trackId ?? '');
@@ -251,11 +261,22 @@ export function ProjectEditor({
                         column={column}
                         previewing={audio.previewing}
                         preview={hear}
+                        saving={audio.savingWav}
+                        save={saveWav}
                         select={choose}
                         edit={edit}
                       />
                     ) : (
-                      pattern && <PreviewButton on={audio.previewing} preview={hear} />
+                      pattern && (
+                        <>
+                          <PreviewButton on={audio.previewing} preview={hear} />
+                          <SaveWavButton
+                            track={track}
+                            disabled={!pattern.notes.length || audio.savingWav}
+                            save={saveWav}
+                          />
+                        </>
+                      )
                     )}
                     {randomLabel && (
                       <button
