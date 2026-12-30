@@ -37,6 +37,10 @@
 
 ### Fixed
 
+- A held note no longer goes missing when the page hangs past its start while the song plays. It starts as soon as the page is back, with what is left of it, and notes are queued 180 ms ahead in place of 120 ms.
+- A track that changes from an arpeggio program to a sustained one while the song plays sounds its held chord at once, in place of silence until the next note starts.
+- The play marker moves without laying out and painting the timeline again on every frame.
+- The **Bars** menu of the assistant stays inside the sidebar.
 - The note editor no longer adds a note when a note is dragged or stretched and released over the grid. A note is added only by a press and a release on the same empty place, and the edge that stretches a note is easier to grab.
 - An automated knob shows its own value before the first point of its lane, as playback uses it, and no longer zero.
 
