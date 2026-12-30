@@ -11,7 +11,7 @@
 - **Instruments** is a new panel with a module for each track: its instrument, its programs and its own controls. Fold a module, drag it by its grip to change the order of the tracks, and resize or collapse the whole rack.
 - **Otava**, a seven-saw polysynth with a filter, chorus, echo and arpeggiator, and 36 programs, 17 of them arpeggio sounds.
 - **Ukko**, a wavetable synth for wobble basses and build-up effects, with tempo-synced LFOs, a Ramp for risers and 47 programs.
-- **Kullervo**, an analog-style polysynth for massive pads, brass swells and ladder basses, with unison, drifting voices, a string ensemble, echo and reverb, and 47 programs.
+- **Kullervo**, an analog-style polysynth for massive pads, brass swells and ladder basses, with unison, drifting voices, a string ensemble, echo and reverb, and 68 programs, among them 17 string sounds from plain analog strings to a string machine and 9 filter sweeps.
 - Five synthesised drum machines without samples: **CR-78**, **TR-606**, **Chip**, **SID** and **Hex**.
 - **General MIDI**, an instrument with the 128 standard programs in their 16 families, from Acoustic Grand Piano to Gunshot. The sounds are simple synthesised approximations without samples. MIDI export writes the program of such a track as a Program Change, so another player picks the same instrument.
 - **GM**, a drum kit with a sound for every key of the General MIDI percussion map, 35 to 81.

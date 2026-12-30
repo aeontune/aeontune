@@ -5,6 +5,7 @@ import type { EngineParam } from '../engine.js';
 import kullervo, { kullervoArpeggio, kullervoMonophonic } from './engine.js';
 import { renderOffline } from './offline.js';
 import { attackPosition, decayPosition, KULLERVO_INITIAL } from './params.js';
+import { brightness } from './test-helpers.js';
 
 const RATE = 48_000;
 const param = (id: string) =>
@@ -31,7 +32,7 @@ const FAST = {
   aRelease: decayPosition(0.05),
   fAttack: attackPosition(0.005),
 };
-const CATEGORIES = ['Pad', 'Brass', 'Strings', 'Arp', 'Bass', 'Lead', 'Keys'];
+const CATEGORIES = ['Pad', 'Brass', 'Strings', 'Sweep', 'Arp', 'Bass', 'Lead', 'Keys'];
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -133,6 +134,8 @@ describe('Kullervo programs', () => {
     expect(order.filter((category, i) => category !== order[i - 1])).toEqual(CATEGORIES);
     expect(count('Pad')).toBeGreaterThanOrEqual(12);
     expect(count('Brass')).toBeGreaterThanOrEqual(6);
+    expect(count('Strings')).toBeGreaterThanOrEqual(15);
+    expect(count('Sweep')).toBeGreaterThanOrEqual(8);
     for (const category of CATEGORIES) expect(count(category), category).toBeGreaterThanOrEqual(5);
     // A new track plays the signature pad.
     expect(programs[0]).toMatchObject({ id: 'kullervo-dawn', category: 'Pad' });
@@ -178,6 +181,40 @@ describe('Kullervo programs', () => {
       const mono = program.category === 'Bass' || program.category === 'Lead';
       expect(kullervoMonophonic(values(program.id)), program.id).toBe(mono);
     }
+  });
+
+  it('has plain analog strings: two saws through the filter with no effect', () => {
+    expect(values('raw-saw-strings')).toMatchObject({
+      osc1Wave: 0,
+      osc2Wave: 0,
+      osc2Semi: 0,
+      unison: 1,
+      ensemble: 0,
+      delayMix: 0,
+      reverb: 0,
+    });
+    // A string machine is the opposite: all of its sound comes through the ensemble.
+    expect(values('ensemble-74')).toMatchObject({ ensembleType: 2, ensemble: 1 });
+  });
+
+  it.each(
+    kullervo.programs
+      .filter(({ category }) => category === 'Sweep')
+      .map((program) => [program.name, program] as const),
+  )('moves the filter of %s while its note is held', (_, program) => {
+    const note = { start: 0.01, end: 12, pitch: 60, velocity: 1 };
+    const { left } = renderOffline(values(program.id), [note], 12);
+    const tone: number[] = [];
+    for (let from = 0.5; from < 11.5; from += 0.25) tone.push(brightness(left, from, from + 0.25));
+    expect(Math.max(...tone) / Math.min(...tone)).toBeGreaterThan(2);
+  });
+
+  it('holds the tone of plain strings still, unlike a sweep', () => {
+    const note = { start: 0.01, end: 12, pitch: 60, velocity: 1 };
+    const { left } = renderOffline(values('raw-saw-strings'), [note], 12);
+    const tone: number[] = [];
+    for (let from = 1; from < 11; from += 1) tone.push(brightness(left, from, from + 1));
+    expect(Math.max(...tone) / Math.min(...tone)).toBeLessThan(1.3);
   });
 
   it('has no two programs that are the same sound with another name', () => {

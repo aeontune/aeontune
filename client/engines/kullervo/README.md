@@ -15,7 +15,7 @@ it is a sample or an impulse response: every sound, the reverb included, is comp
 | ----------------- | ---------------------------------------------------------------------------------- |
 | `engine.ts`       | The `InstrumentEngine`: identity, controls, programs, arpeggio and mono mapping    |
 | `params.ts`       | The controls, their groups and the curves from a knob position to a physical value |
-| `programs.ts`     | 47 programs, written in seconds, hertz and switch names                            |
+| `programs.ts`     | 68 programs, written in seconds, hertz and switch names                            |
 | `dsp.ts`          | The signal model: plain arithmetic that runs in the worklet and in Node            |
 | `worklet.ts`      | The audio worklet processor around the model                                       |
 | `node.ts`         | Loads the worklet and wraps the node as an `EngineVoice`                           |
@@ -125,7 +125,7 @@ for a 2 ms dip of the voices, and the kind of chorus fades over 10 ms, so they d
 
 ## Programs
 
-47 programs. The first, Kullervo Dawn, is the sound of a new track: two layers of detuned saws
+68 programs. The first, Kullervo Dawn, is the sound of a new track: two layers of detuned saws
 that open slowly, a vibrato that arrives after a second and a half, the string ensemble and a
 plate of five seconds.
 
@@ -134,7 +134,18 @@ plate of five seconds.
   Sunrise
 - **Brass** (7): Rooftop Brass, Bronze Horn, Herald Swell, War Horn, Grand Fanfare, Velvet Brass,
   Fifth Legion
-- **Strings** (5): Silver Strings, Machine Strings, Cold Violins, Slow Bow, Octave Strings
+- **Strings** (17): Silver Strings, Machine Strings, Cold Violins, Slow Bow, Octave Strings,
+  Analog Strings, Raw Saw Strings, Vintage Strings, Chorus Strings, Ensemble 74, Warm Strings,
+  High Strings, Cello Section, Marcato Strings, Tremolo Strings, Pizzicato, String Swell. Analog
+  Strings, Raw Saw Strings, Vintage Strings and Chorus Strings are the plain string sounds of a
+  polysynth: two oscillators a few cents apart behind a slow attack, with a chorus at most. Raw
+  Saw Strings has no effect at all. Ensemble 74 is a string machine, with all of its sound
+  through the ensemble.
+- **Sweep** (9), whose filter moves for as long as a note is held: Slow Sweep, Falling Sweep,
+  Overtone Sweep, Resonant Tide, Bar Sweep, Hollow Sweep, Polar Wind, Closing Sweep, Wide Sweep.
+  The filter envelope sweeps most of them, over four to eight seconds. A free LFO moves Resonant
+  Tide with a cycle of eleven seconds, and a ramp that follows the tempo starts Bar Sweep again
+  in every bar. Polar Wind is noise through a resonant filter.
 - **Arp** (6), each with its arpeggiator set: Hollow Pulse, Signal Fire, Dusk Runner, Glass
   Stairs, Clockwork Ember, Cold Circuit
 - **Bass** (6), Mono or Legato: Ladder Bass, Pulse Engine, Night Drive, Rubber Growl, Low
@@ -145,11 +156,14 @@ plate of five seconds.
 
 Each program has a Level trim, measured by rendering at 120 BPM with notes of four seconds, so
 that the slowest swells have risen: one note at full velocity peaks near −12 dBFS (−12.5 to
-−11.8 for 40 of the programs) and a four-note chord stays at or below −3.3 dBFS. A program whose
-chord would go higher is trimmed down further, which puts seven single notes between −15.0 and
-−13.0: Tine Dream, Tuonela River, Glass Stairs, Poly Pluck, Hollow Pulse, Winter Cathedral and
-War Horn. The tails of all programs end in exact silence, the longest (Iron Vault) 13 seconds
-after a short note.
+−11.8 for 52 of the programs) and a four-note chord stays at or below −3.3 dBFS. A program whose
+chord would go higher is trimmed down further, which puts eight single notes between −15.0 and
+−13.0: Tine Dream, Tuonela River, Glass Stairs, Poly Pluck, Hollow Pulse, Pizzicato, Winter
+Cathedral and War Horn. Three sweeps are in that range too, because they grow louder after the
+four seconds: Falling Sweep, Polar Wind and Wide Sweep. The peak of a resonant sweep depends on
+the note, since the resonance passes over its overtones: held for 16 seconds, the single notes
+C3, C4 and C5 of the sweeps peak between −15.6 and −8.9 dBFS. The tails of all programs end in
+exact silence, the longest (Iron Vault) 13 seconds after a short note.
 
 ## Quality
 
