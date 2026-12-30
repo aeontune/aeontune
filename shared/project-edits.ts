@@ -234,7 +234,12 @@ function trackKind(
   edit: Extract<ProjectChange, { type: 'set-track-sound' }>,
 ): Partial<ProjectTrack> {
   const track = project.tracks.find(({ id }) => id === edit.trackId)!;
-  if (edit.kind === undefined || edit.kind === trackKindOf(track)) return {};
+  if (edit.kind === undefined || edit.kind === trackKindOf(track)) {
+    // An empty track of notes takes the step sequencer with the TB-303 and gives it back after.
+    if (trackKindOf(track) !== 'notes' || !emptyTrack(project, track)) return {};
+    if (edit.presetId === 'acid') return { editor: 'mono' };
+    return track.presetId === 'acid' && track.editor === 'mono' ? { editor: 'piano' } : {};
+  }
   if (!emptyTrack(project, track))
     throw new Error('A track with patterns or recordings keeps its kind of instrument');
   // A melodic channel of its own, unless the track already has one.
@@ -251,7 +256,13 @@ function trackKind(
     };
   return edit.kind === 'drums'
     ? { kind: 'midi', channel: 9, role: 'drums', editor: 'drums', tb303: undefined }
-    : { kind: 'midi', channel, role: 'instrument', editor: 'piano', drumLevels: undefined };
+    : {
+        kind: 'midi',
+        channel,
+        role: 'instrument',
+        editor: edit.presetId === 'acid' ? 'mono' : 'piano',
+        drumLevels: undefined,
+      };
 }
 
 function editAudioClips(

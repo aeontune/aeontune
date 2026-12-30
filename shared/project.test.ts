@@ -196,6 +196,39 @@ describe('kind of an empty track', () => {
     expect(drums.tracks.slice(0, -1)).toEqual(project.tracks);
   });
 
+  it('takes the step sequencer with the TB-303 while it is empty and gives it back after', () => {
+    const project = composeProject(DEFAULT_BRIEF, 'kind');
+    const added = applyProjectEdit(project, {
+      type: 'add-track',
+      expectedRevision: 0,
+      track: empty,
+    });
+    const sound = (source: Project, trackId: string, presetId: string, kind?: TrackKind) =>
+      applyProjectEdit(source, {
+        type: 'set-track-sound',
+        expectedRevision: source.revisionId,
+        trackId,
+        presetId,
+        ...(kind === undefined ? {} : { kind }),
+      });
+    const acid = sound(added, 'new', 'acid', 'notes');
+    expect(acid.tracks.at(-1)).toMatchObject({ presetId: 'acid', editor: 'mono', channel: 4 });
+    expect(sound(acid, 'new', 'kullervo', 'notes').tracks.at(-1)).toMatchObject({
+      presetId: 'kullervo',
+      editor: 'piano',
+    });
+    // From drums straight to the TB-303
+    const fromDrums = sound(sound(added, 'new', 'tr-909', 'drums'), 'new', 'acid', 'notes');
+    expect(fromDrums.tracks.at(-1)).toMatchObject({ presetId: 'acid', editor: 'mono' });
+    // A track with patterns keeps the editor that it has.
+    const melodic = project.tracks.find(
+      (track) => track.channel !== 9 && track.presetId !== 'acid',
+    )!;
+    const before = melodic.editor;
+    const changed = sound(project, melodic.id, 'acid', 'notes');
+    expect(changed.tracks.find(({ id }) => id === melodic.id)!.editor).toBe(before);
+  });
+
   it('becomes an audio track, which names no instrument and has no editor', () => {
     const project = composeProject(DEFAULT_BRIEF, 'kind');
     const added = applyProjectEdit(project, {
