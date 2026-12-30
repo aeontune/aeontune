@@ -99,6 +99,16 @@ The input of a track plays through to its output at once, without a timestamp: n
 
 The scheduling, the note offs and the input were tested with stand-ins for Web MIDI and the audio clock, and in Chromium with a stand-in for `navigator.requestMIDIAccess`. No MIDI device was used, so the timing at the gear is not measured.
 
+### MIDI sync
+
+The transport is the master of the tempo, or it follows the MIDI clock of one input, as [ADR 0010](adr/0010-midi-sync.md) decides. In both cases it sends its own clock to the outputs that the user chooses.
+
+The sent clock has 24 pulses to a quarter note on the grid of the song. Each pulse gets the `performance.now()` time at which the listener hears its place, as a note of a MIDI track does, and is handed over at most 100 ms ahead. An output starts on a sixteenth note, with Start at the beginning of the song and with the song position and Continue elsewhere. A seek, a pause, a new loop range and a stop send Stop at once, and the output joins again at the next sixteenth of the new place. The passes of a loop send no position.
+
+A followed clock steers the tempo of the transport and never a note. The tempo is measured over the last 48 pulses, and the place of the device is counted from Start, Continue, Stop and the song position. Ten times a second the transport takes the tempo of the clock, up to 8 % faster or slower while it is behind or ahead, and it jumps where it is more than 50 ms off. `Transport.setTempo` keeps the place that plays and moves what follows, and the lanes are written again from there. A song that the device started plays the place of the device, and a song that was started in the studio keeps its place and takes the tempo and the beat.
+
+Audio clips are not stretched, and the tempo-synced parts of the synth engines are set when a voice is made, so both keep the tempo of the project while the studio follows another one. Sync was tested with stand-ins for Web MIDI and for a device, and not with hardware.
+
 ## Synthesised drum machines
 
 The CR-78, TR-606, Chip, SID, Hex and GM kits have no samples. [Their code](../client/drum-synth/README.md) renders each sound once for a sample rate, from resonators, filtered noise, square-wave clusters and models of two sound chips, with seeded noise so that a sound is the same every time. Playback uses the rendered sounds like the sampled ones, with the same hat choke and drum volumes. The levels are computed against the TR-808 and TR-909, and the circuit values are estimates that have not been compared with the machines.

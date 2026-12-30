@@ -15,6 +15,7 @@ An AI-assisted composition workstation for electronic music, not a finished-audi
 - Type 1 MIDI and separate track MIDI files, section/pattern exports and a project bundle. DAW acceptance: Reason, REAPER, GarageBand and Renoise.
 - Local project persistence, import/export of native project format, no MIDI file import.
 - Live MIDI input and output through Web MIDI as an instrument of a track ([ADR 0006](adr/0006-web-midi-instrument.md)), built in the instrument rack spike and not yet tested with hardware.
+- MIDI sync: the studio follows the clock of a MIDI input or is the master, and sends its clock to chosen outputs ([ADR 0010](adr/0010-midi-sync.md), [issue 122](https://github.com/aeontune/aeontune/issues/122)). Built in the MIDI sync spike and not yet tested with hardware.
 
 ## Mandatory security milestone
 

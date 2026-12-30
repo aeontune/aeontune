@@ -40,6 +40,10 @@ export class FakeInput implements MidiInputLike {
   play(...data: number[]) {
     this.onmidimessage?.({ data: Uint8Array.from(data) });
   }
+  /** A message arrives with the time at which the browser got it. */
+  stamped(at: number, ...data: number[]) {
+    this.onmidimessage?.({ data: Uint8Array.from(data), timeStamp: at });
+  }
 }
 
 export class FakeAccess implements MidiAccessLike {
@@ -122,6 +126,52 @@ export class FakeClock {
     this.state = state;
     for (const listener of [...this.listeners]) listener();
   }
+}
+
+/** The audio nodes that the transport makes around a voice. They do nothing. */
+function node(): unknown {
+  const param = {
+    value: 0,
+    cancelScheduledValues: () => undefined,
+    setTargetAtTime: () => undefined,
+    setValueAtTime: () => undefined,
+    linearRampToValueAtTime: () => undefined,
+    exponentialRampToValueAtTime: () => undefined,
+  };
+  const made = {
+    gain: param,
+    pan: param,
+    frequency: param,
+    Q: param,
+    delayTime: param,
+    threshold: param,
+    knee: param,
+    ratio: param,
+    attack: param,
+    release: param,
+    connect: (destination: unknown) => destination,
+    disconnect: () => undefined,
+    start: () => undefined,
+    stop: () => undefined,
+  };
+  return made;
+}
+
+/** An audio context for the transport, with the clock that the test moves by hand */
+export class FakeAudio extends FakeClock {
+  readonly sampleRate = 48_000;
+  readonly destination = {};
+  /** Sounds of the browser that were started, which a MIDI track must not make */
+  sources = 0;
+  createStereoPanner = node;
+  createDynamicsCompressor = node;
+  createBiquadFilter = node;
+  createDelay = node;
+  createWaveShaper = node;
+  createBuffer = () => ({ getChannelData: () => new Float32Array(8) });
+  createOscillator = () => (this.sources++, node());
+  createBufferSource = () => (this.sources++, node());
+  override createGain = node as FakeClock['createGain'];
 }
 
 /** What surrounds a voice, with one output for every slot and a pump that the test turns */
