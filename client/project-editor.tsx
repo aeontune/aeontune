@@ -27,6 +27,8 @@ import type { Pattern, Project, ProjectTrack } from '../shared/project.js';
 import { SAMPLER_ID } from '../shared/sampler.js';
 import { Dropdown } from './dropdown.js';
 import { AudioEditor } from './audio-track/audio-editor.js';
+import { LyricsPanel } from './song-lyrics/lyrics-panel.js';
+import { useSongLyrics } from './song-lyrics/use-song-lyrics.js';
 
 export function ProjectEditor({
   audio,
@@ -55,6 +57,7 @@ export function ProjectEditor({
 }) {
   const [trackId, setTrackId] = useState('');
   const [clipId, setClipId] = useState<string>();
+  const lyrics = useSongLyrics(project, edit, audio);
   // The last selected bar of each track in the pattern workflow
   const [bars, setBars] = useState(new Map<string, number>());
   const selectedClip = project.clips.find(({ id }) => id === clipId);
@@ -223,6 +226,7 @@ export function ProjectEditor({
           <>
             <ArrangementEditor
               audio={audio}
+              lyrics={lyrics}
               project={project}
               loopBars={loopBars}
               setLoopBars={setLoopBars}
@@ -363,6 +367,10 @@ export function ProjectEditor({
               ),
             },
           }),
+          lyrics: {
+            title: 'Lyrics',
+            content: <LyricsPanel project={project} lyrics={lyrics} audio={audio} edit={edit} />,
+          },
         }}
       />
       <AssistantSidebar

@@ -58,6 +58,7 @@ import { AudioPanel } from './audio-track/audio-panel.js';
 import { useAudioTracks } from './audio-track/use-audio-tracks.js';
 import type { AudioTracks } from './audio-track/use-audio-tracks.js';
 import { isTransportSpace } from './space-key.js';
+import { heardTime } from './song-lyrics/heard-time.js';
 import { download } from './download.js';
 import { renderWav, WavExportError } from './wav-export.js';
 import type { WavSource } from './wav-export.js';
@@ -340,9 +341,16 @@ export interface TimelineAudio {
   looping: boolean;
   /** Play the loop, or keep it playing if it already does */
   playLoop: () => void;
+  /** Play the song from the play marker to its end */
+  playSong: () => void;
   stop: () => void;
   /** The tick that plays, in the song or in the previewed pattern */
   position: () => number | undefined;
+  /**
+   * The tick of the song that the listener hears, now or at a time of `performance.now()`, which
+   * is behind `position` by the latency of the output. Missing while no song plays.
+   */
+  heard: (at?: number) => number | undefined;
   /** The tick of the song where the play marker stands, and where the song starts to play */
   cursor: number;
   /** Move the play marker. A song that plays goes on from there. */
@@ -1247,7 +1255,12 @@ export function Playback({
           if (!looping) void play(true);
         },
         stop: () => stop(),
+        playSong: () => void play(false),
         position: () => transport.current?.position(),
+        heard: (at) =>
+          preview || !context.current
+            ? undefined
+            : transport.current?.tickAt(heardTime(context.current, performance.now(), at)),
         cursor,
         seek,
         audioTracks,

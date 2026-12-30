@@ -27,7 +27,7 @@ Each track works in one of two ways, and one song can mix both.
 
 The strip below the tracks shows the whole song. Drag its window to scroll and its edges to zoom. Each track has a color that its patterns, notes and mixer channel share.
 
-Section markers such as Intro and Breakdown name the parts of the song. They are included in the MIDI file.
+Section markers such as Intro, Verse, Chorus and Breakdown name the parts of the song. They are included in the MIDI file.
 
 ## Edit notes by hand
 
@@ -61,6 +61,12 @@ The **chord editor** writes whole chords to a clip. Undo and redo cover your cha
 - **Audio:** a track for your own recordings. Import MP3 and WAV files, or record a take from the input you choose while the song plays. Move and cut the clips by their waveforms on the timeline.
 
 ![TB-303 waveform menu and knobs for tuning, cutoff, resonance, envelope modulation, decay and accent](../../assets/studio/tb303.webp)
+
+## Follow the lyrics
+
+Write the lyrics of your song as lines on the timeline. The **Lyrics** panel follows the song and marks the line that is sung. To time a text, paste it, start the song and press Enter where each line starts. A row such as `[Chorus]` can become a section.
+
+SRT subtitle files can be imported and exported, with an offset for recordings that do not start on bar 1.
 
 ## Mix and automate
 

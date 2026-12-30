@@ -17,11 +17,12 @@ describe('studio workspace layout', () => {
     expect(side.map(({ id, dock }) => [id, dock])).toEqual([
       ['editor', 'bottom'],
       ['rack', 'bottom'],
+      ['lyrics', 'bottom'],
       ['mixer', 'side'],
     ]);
     const swapped = movePanel(DEFAULT_LAYOUT, 'editor', 'bottom', 'mixer');
-    expect(swapped.map(({ id }) => id)).toEqual(['rack', 'editor', 'mixer']);
-    expect(movePanel(swapped, 'editor', 'bottom', 'editor')).toHaveLength(3);
+    expect(swapped.map(({ id }) => id)).toEqual(['rack', 'editor', 'mixer', 'lyrics']);
+    expect(movePanel(swapped, 'editor', 'bottom', 'editor')).toHaveLength(4);
   });
 
   it('stacks the bottom dock below the timeline and the side dock beside both', () => {
@@ -55,11 +56,16 @@ describe('studio workspace layout', () => {
       { id: 'mixer', dock: 'side', collapsed: true },
       { id: 'editor', dock: 'bottom', collapsed: false },
     ];
-    expect(parseLayout(JSON.stringify(old))).toEqual([DEFAULT_LAYOUT[1], ...old]);
+    expect(parseLayout(JSON.stringify(old))).toEqual([
+      DEFAULT_LAYOUT[1],
+      ...old,
+      DEFAULT_LAYOUT[3],
+    ]);
     expect(parseLayout(JSON.stringify([old[1], old[0]]))).toEqual([
       old[1],
       DEFAULT_LAYOUT[1],
       old[0],
+      DEFAULT_LAYOUT[3],
     ]);
   });
 
@@ -69,7 +75,12 @@ describe('studio workspace layout', () => {
       { id: 'editor', dock: 'side', collapsed: false },
       { id: 'mixer', dock: 'bottom', collapsed: true },
     ];
-    expect(parseLayout(JSON.stringify(old))).toEqual([old[1], DEFAULT_LAYOUT[1], old[2]]);
+    expect(parseLayout(JSON.stringify(old))).toEqual([
+      old[1],
+      DEFAULT_LAYOUT[1],
+      old[2],
+      DEFAULT_LAYOUT[3],
+    ]);
     expect(parseLayout(JSON.stringify([old[0]]))).toEqual(DEFAULT_LAYOUT);
   });
 

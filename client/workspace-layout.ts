@@ -1,4 +1,4 @@
-export const PANELS = ['editor', 'rack', 'mixer'] as const;
+export const PANELS = ['editor', 'rack', 'mixer', 'lyrics'] as const;
 export type PanelId = (typeof PANELS)[number];
 export type Dock = 'bottom' | 'side';
 export interface PanelPlacement {
@@ -11,7 +11,8 @@ export type WorkspaceLayout = readonly PanelPlacement[];
 export const DEFAULT_LAYOUT: WorkspaceLayout = PANELS.map((id) => ({
   id,
   dock: 'bottom',
-  collapsed: false,
+  // Most songs have no words, so the lyrics wait as a title until they are opened.
+  collapsed: id === 'lyrics',
 }));
 
 /** Panels of earlier versions. A saved layout may still name them. */

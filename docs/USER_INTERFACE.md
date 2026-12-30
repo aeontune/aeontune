@@ -76,7 +76,7 @@ Drum tracks use General MIDI drum notes on channel 10. Each drum track is one dr
 
 The **Mixer** panel shows vertical volume faders in dB, peak meters, pan, mute and solo for each channel, and the master. Channel meters read the signal after the fader and pan, and the master meter reads the output after the limiter. Fader, pan, mute, solo and master changes are part of the project. A fader or pan move becomes one Undo step when you release it. A locked track keeps its level and pan, but can still be muted and soloed.
 
-Drag the Note editor, Instruments or Mixer header to the right edge to dock it beside the timeline, or lower down to dock it below. Drop a panel above or below another to change their order. The dock button in the header does the same without dragging. Panels below the timeline stay below it, whatever the height of the panels beside it. Drag the left edge of a panel beside the timeline to set the width of that side, and the bottom edge of Instruments to set its height. With the keyboard, focus an edge and use the arrow keys, Home and End. Playback continues while panels move, fold and change size. This browser remembers panel positions and sizes. On screens up to 900 px wide, panels stack below the timeline.
+Drag the Note editor, Instruments, Mixer or Lyrics header to the right edge to dock it beside the timeline, or lower down to dock it below. Drop a panel above or below another to change their order. The dock button in the header does the same without dragging. Panels below the timeline stay below it, whatever the height of the panels beside it. Drag the left edge of a panel beside the timeline to set the width of that side, and the bottom edge of Instruments to set its height. With the keyboard, focus an edge and use the arrow keys, Home and End. Playback continues while panels move, fold and change size. This browser remembers panel positions and sizes. On screens up to 900 px wide, panels stack below the timeline.
 
 Open **Filter** on the mixer channel and enable it, or turn one of its knobs to switch it on. Set the switch to **LPF** (low-pass) to soften high frequencies or **HPF** (high-pass) to remove low frequencies. Turn **Cutoff** and **Resonance**, which show Hz and dB. A double tap opens the filter or removes the resonance. The filter settings travel with the project and support Undo and Redo. When opening a project with existing filter automation, editing the filter controls switches that track from its original voice filter to the mixer channel filter.
 
@@ -84,7 +84,7 @@ Open **Effects** on a mixer channel to insert **Delay** or **Overdrive** while e
 
 ## Manual editing
 
-Drag the timeline to scroll it with the mouse or swipe it on touch. The track and section labels stay pinned. The strip below the timeline shows the whole song in small. Drag its window to scroll, or an edge of the window to zoom. You can also zoom by pinching with two fingers, or with the mouse wheel while Ctrl is held. With the timeline focused, use the + and − keys. Zooming in makes room for automation points, with lines for beats and sixteenth notes. The zoom lasts until the project is closed. Click a clip to open its pattern. Drag the left grip to move it and the right edge to resize it. Right-click a clip, long-press it on touch, or use Shift+F10 to open **Duplicate pattern** and **Remove clip**. A shortened clip asks for confirmation before removing or shortening notes. Drag the right edge of a section to change its duration.
+Drag the timeline to scroll it with the mouse or swipe it on touch. The track and section labels stay pinned. The strip below the timeline shows the whole song in small. Drag its window to scroll, or an edge of the window to zoom. You can also zoom by pinching with two fingers, or with the mouse wheel while Ctrl is held. With the timeline focused, use the + and − keys. Zooming in makes room for automation points, with lines for beats and sixteenth notes. The zoom lasts until the project is closed. Click a clip to open its pattern. Drag the left grip to move it and the right edge to resize it. Right-click a clip, long-press it on touch, or use Shift+F10 to open **Duplicate pattern** and **Remove clip**. A shortened clip asks for confirmation before removing or shortening notes. Drag the right edge of a section to change its duration. Click a section to change its name, its first bar and its **Role**, such as Verse, Chorus or Drop. A new section takes its role from its name until you choose one.
 
 In the drum sequencer, tap a step to switch it on or off. Swipe across steps to paint them, or start on a filled step to clear them. With **Accent** on, a tap or swipe accents the steps, or removes accents when it starts on an accented one. One swipe is one Undo step. Each upright swipe scrolls the page. The buttons on the row of the selected sound write random steps, copy, paste and clear. Pasting works on another sound, bar or drum track. A pattern longer than a bar has numbered buttons for its bars, and a green mark follows playback. When the steps are too narrow for a finger, a tap on a row selects its sound, and that sound gets two lines of large steps. With a keyboard, move with the arrows, use Space for a step and A for an accent. **Note grid** opens the drums on the grid below, for notes between the steps.
 
@@ -135,6 +135,32 @@ Its module in **Instruments** has **Input**, **Record** and **Import**:
 A clip shows the name and the waveform of its recording in the color of the track. Drag it by its grip to move it, also to another audio track, and drag its edges to cut its start or its end. A cut hides a part of the recording and never moves the sound on the timeline. Clips snap to beats. With a clip focused, Alt and the Left or Right arrow move it by a beat, the arrows on a focused edge cut by a beat, and Delete removes it. Clips that overlap stand on lines below each other and all play. Selecting a clip shows the clips of the track in the Note editor panel, with their place and length and **Duplicate** and **Remove**. Every change is an Undo step, and a locked track keeps its clips.
 
 The sound of a recording stays in this browser and goes into the .aeon files that you export. A clip whose sound is not here, for example after the browser data was cleared, is hatched and marked **Missing**, and the rest of the song plays. The AI assistant leaves audio tracks alone, and MIDI export leaves them out.
+
+## Lyrics
+
+The **Lyrics** panel has the words of the song as lines with a time. It is folded at first, below the other panels. While the song plays, it marks the line that is heard and keeps it in the middle of the list. Between two lines nothing is marked. With reduced motion, the list jumps to the line in place of scrolling to it. There are three ways to add lines:
+
+- **Line at the play marker** writes one line where the song stands.
+- **Tap timing** takes a text that you paste, one line on each row. Choose **Play and tap along** and press Enter where each line starts. E ends a line before a pause, Backspace takes the last tap back and plays from a bar before it, and Space pauses. The same steps have buttons for touch. Choose a line that has a time to time it again from there. **Save** writes the lines to the project as one Undo step, and nothing changes before it. A line without an end of its own lasts to the next one, at most four bars.
+- **SRT file** imports and exports subtitles. **Bar 1 in the recording** is the time in seconds where bar 1 starts in the recording that the file belongs to. It is filled in from the first recording on the timeline. The form shows where the first and the last line land before you import. A cue that cannot be used is named by its number, and then nothing is imported.
+
+A row in square brackets, such as `[Chorus]`, is the name of a section and not a line. Tap timing and import can add these as sections on the nearest bar.
+
+Select a line to correct it while the song plays. **Start here** and **End here** use the place that is heard, the arrows move the line by a sixteenth note, and **Move later lines too** takes everything after it along. **Write**, **Split** and **Delete** change its words.
+
+A song with lyrics also has a **Lyrics** lane above the tracks. Drag a line to move it and its edges to change where it starts and ends. Double-click it to write, and use the **+** of an empty bar for a new line. Lines snap to sixteenth notes and never overlap: a line that reaches the next one ends there.
+
+| Key on a line | What it does |
+| --- | --- |
+| Enter or F2 | Write the words |
+| Ctrl or Cmd + Enter while writing | Split the line at the cursor |
+| Alt + Left or Right | Move by a sixteenth note, with Shift by a beat |
+| S | Split at the play marker, or in the middle |
+| Delete | Delete the line |
+| Up and Down in the panel | Go to the line before or after |
+| Tab in the lane, then Left or Right | Move the start or the end |
+
+The code is in `client/song-lyrics/`. The lyrics are part of the project and are never sent to AI edit.
 
 ## Slice sampler
 
