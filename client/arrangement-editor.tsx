@@ -246,6 +246,10 @@ function Timeline({
   const inView = ({ startTick, durationTicks }: { startTick: number; durationTicks: number }) =>
     startTick < viewport.end * bar && startTick + durationTicks > viewport.start * bar;
   const widthTicks = canvasBars * bar;
+  /** How many lanes of a track have points. Its curve button shows that it has automation. */
+  const lanesOf = (track: ProjectTrack) =>
+    Object.values(track.automation ?? {}).filter((points) => points?.length).length;
+  const laneCount = (lanes: number) => (lanes === 1 ? '1 lane' : `${lanes} lanes`);
   function curve(track: ProjectTrack) {
     const { parameter, points, base, bypassed } = audio.lane(track);
     return (
@@ -740,8 +744,16 @@ function Timeline({
                         type="button"
                         className="icon-button"
                         aria-expanded={expanded.has(track.id)}
-                        aria-label={`Add automation for ${track.name}`}
-                        title="Show track automation"
+                        aria-label={
+                          lanesOf(track)
+                            ? `Automation for ${track.name}, ${laneCount(lanesOf(track))}`
+                            : `Add automation for ${track.name}`
+                        }
+                        title={
+                          lanesOf(track)
+                            ? `Show track automation · ${laneCount(lanesOf(track))}`
+                            : 'Show track automation'
+                        }
                         onClick={() => toggleAutomation(track.id)}
                       >
                         <svg
@@ -749,6 +761,7 @@ function Timeline({
                           viewBox="0 0 24 18"
                           aria-hidden="true"
                           data-writing={audio.armed(track.id) && !track.locked}
+                          data-lanes={lanesOf(track) || undefined}
                         >
                           <path d="M5 12.8L10 6.2M13.8 5.6L18.4 10.4" />
                           <circle cx="3.5" cy="14.5" r="2.2" />

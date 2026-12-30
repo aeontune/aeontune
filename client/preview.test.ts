@@ -403,7 +403,10 @@ describe('Web Audio playback', () => {
         },
       ];
       const filter = { enabled: true, mode: 'lowpass', cutoff: 1, resonance: 0 } as const;
-      const automation = { cutoff: [{ tick: 0, value: 0.25 }] };
+      const automation = {
+        cutoff: [{ tick: 0, value: 0.25 }],
+        envMod: [{ tick: 0, value: 0.9 }],
+      };
       const acid = { ...channel, preset: 'acid', filter, automation } as const;
       player.start();
       player.update({ ...mix, channels: [acid] }, { ...song, tracks });
@@ -416,12 +419,17 @@ describe('Web Audio playback', () => {
       ]);
       expect(notes[0].end).toBeCloseTo(notes[1].start);
       expect(params.get('cutoff')?.setValueAtTime).toHaveBeenCalledWith(0.25, 3.05);
+      // Every knob has a lane. One without points keeps the value of the panel.
+      expect(params.get('envMod')?.setValueAtTime).toHaveBeenCalledWith(0.9, 3.05);
+      expect(params.get('accent')?.setValueAtTime).toHaveBeenCalledWith(DEFAULT_TB303.accent, 3.05);
       expect(starts).toHaveLength(1); // the drum hit from before the change
 
       sent.length = 0;
       player.update({ ...mix, channels: [{ ...acid, acid: { ...DEFAULT_TB303, decay: 1 } }] });
       expect(sent).toEqual([]);
+      vi.advanceTimersByTime(30);
       expect(params.get('decay')?.setValueAtTime).toHaveBeenLastCalledWith(1, 3.1);
+      expect(params.get('envMod')?.setValueAtTime).toHaveBeenLastCalledWith(0.9, 3.1);
       player.stop();
       expect(sent.map(({ type }) => type)).toEqual(['silence', 'finish']);
     } finally {

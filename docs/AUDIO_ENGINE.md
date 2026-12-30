@@ -37,7 +37,7 @@ Playback and note audition request a media audio session, so an iPhone or iPad w
 - A slide moves the pitch with a time constant of 22 ms and strikes neither envelope. It needs a note that is still held. An unaccented note sounds for 8 ms after its gate and then falls to silence in another 8 ms.
 - Notes with a velocity of 110 or more are accented. The TB-303 has no other velocity.
 
-The cutoff and resonance lanes of a TB-303 track turn the knobs of the voice. The channel filter keeps its own settings. The seven panel settings are saved with the track.
+The cutoff, resonance, envMod, decay and accent lanes of a TB-303 track turn the knobs of the voice on the audio clock. A knob without points keeps the value of the panel. The channel filter keeps its own settings. The seven panel settings are saved with the track.
 
 The ladder, the envelope modulation curve and the coupling filters follow [Open303](https://github.com/RobinSchmidt/Open303) by Robin Schmidt, under the MIT licence quoted in the source. The accent circuit, the slide and the envelope times follow [Robin Whittle's circuit notes](https://www.firstpr.com.au/rwi/dfish/303-unique.html) and his [Devil Fish manual](https://www.firstpr.com.au/rwi/dfish/Devil-Fish-Manual.pdf). The depth of the accent sweep, the added level of an accent and the release of an accented note are estimates. Two choices differ from the instrument: the level drops less as resonance rises, and tuning covers five semitones each way. The model has not been compared with recordings of a TB-303.
 

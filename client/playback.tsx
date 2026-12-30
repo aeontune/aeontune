@@ -5,6 +5,7 @@ import type { ChannelEffect } from '../shared/channel-effects.js';
 import { patternSong } from '../shared/pattern-workflow.js';
 import {
   AUTOMATION_PARAMETERS,
+  automationParameters,
   DEFAULT_MASTER_GAIN,
   DEFAULT_TRACK_FILTER,
 } from '../shared/project.js';
@@ -254,7 +255,29 @@ function toggled(set: ReadonlySet<string>, key: string, on: boolean) {
 function baseValue(track: ProjectTrack, parameter: AutomationParameter) {
   if (parameter === 'velocity') return 0.5;
   if (track.presetId === 'acid') return (track.tb303 ?? DEFAULT_TB303)[parameter];
+  // Only the TB-303 plays the lanes of its other knobs.
+  if (parameter !== 'cutoff' && parameter !== 'resonance') return DEFAULT_TB303[parameter];
   return track.filter?.[parameter] ?? (parameter === 'cutoff' ? 1 : 0);
+}
+
+const LANE_NAMES: Record<AutomationParameter, string> = {
+  cutoff: 'Filter cutoff',
+  resonance: 'Filter resonance',
+  velocity: 'Velocity scale',
+  envMod: 'Env mod',
+  decay: 'Decay',
+  accent: 'Accent',
+};
+const KNOB_NAMES: Record<AutomationParameter, string> = {
+  ...LANE_NAMES,
+  cutoff: 'Cutoff',
+  resonance: 'Resonance',
+  velocity: 'Velocity',
+};
+
+/** The lane that the automation row of a track shows: the chosen one if its sound plays it */
+function shownParameter(track: ProjectTrack, chosen: AutomationParameter | undefined) {
+  return chosen && automationParameters(track).includes(chosen) ? chosen : 'cutoff';
 }
 
 interface PatternPlace {
@@ -744,7 +767,12 @@ export function Playback({
         automation: lanes.state(track, parameter),
         follow: followed
           ? () =>
-              automationValue(points, (!preview && transport.current?.position()) || position, 0)
+              // Before the first point the lane has the value of the knob.
+              automationValue(
+                points,
+                (!preview && transport.current?.position()) || position,
+                baseValue(track, parameter),
+              )
           : undefined,
         moving: followed && playing,
         change(value) {
@@ -763,13 +791,12 @@ export function Playback({
   };
 
   function automation(track: ProjectTrack) {
-    const parameter = parameters.get(track.id) ?? 'cutoff';
+    const parameter = shownParameter(track, parameters.get(track.id));
     const points = track.automation?.[parameter]?.length ?? 0;
     const on = armed.has(track.id);
     const index = tracks.indexOf(track);
     const acid = channels[index]?.acid ?? DEFAULT_TB303;
     const filter = { ...(channels[index]?.filter ?? DEFAULT_TRACK_FILTER), enabled: true };
-    const settings = track.presetId === 'acid' ? acid : filter;
     const isBypassed = bypassed.has(laneKey(track, parameter));
     return (
       <div className="track-automation" role="group" aria-label={track.name + ' automation'}>
@@ -783,21 +810,25 @@ export function Playback({
               setParameters((previous) => new Map(previous).set(track.id, next));
             }}
           >
-            {AUTOMATION_PARAMETERS.map((name) => (
+            {automationParameters(track).map((name) => (
               <option key={name} value={name}>
-                {name === 'cutoff'
-                  ? 'Filter cutoff'
-                  : name === 'resonance'
-                    ? 'Filter resonance'
-                    : 'Velocity scale'}
+                {LANE_NAMES[name]}
               </option>
             ))}
           </select>
         </label>
         <Knob
           key={parameter}
-          label={parameter[0].toUpperCase() + parameter.slice(1)}
-          value={parameter === 'velocity' ? baseValue(track, parameter) : settings[parameter]}
+          label={KNOB_NAMES[parameter]}
+          value={
+            parameter === 'velocity'
+              ? baseValue(track, parameter)
+              : track.presetId === 'acid'
+                ? acid[parameter]
+                : parameter === 'cutoff' || parameter === 'resonance'
+                  ? filter[parameter]
+                  : baseValue(track, parameter)
+          }
           format={(value) => percent(value) + '%'}
           disabled={track.locked || (parameter === 'velocity' && !(on && playing))}
           {...(parameter === 'velocity'
@@ -984,7 +1015,7 @@ export function Playback({
           setArmed((previous) => toggled(previous, track.id, !previous.has(track.id))),
         automation,
         lane: (track) => {
-          const parameter = parameters.get(track.id) ?? 'cutoff';
+          const parameter = shownParameter(track, parameters.get(track.id));
           return {
             parameter,
             points: track.automation?.[parameter] ?? NO_POINTS,

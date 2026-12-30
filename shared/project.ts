@@ -26,8 +26,33 @@ export const PATTERN_TYPES = ['drums', 'mono', 'piano'] as const;
 export type PatternType = (typeof PATTERN_TYPES)[number];
 export const TRACK_EDITORS = ['drums', 'piano', 'mono', 'chords'] as const;
 export type TrackEditor = (typeof TRACK_EDITORS)[number];
-export const AUTOMATION_PARAMETERS = ['cutoff', 'resonance', 'velocity'] as const;
+export const AUTOMATION_PARAMETERS = [
+  'cutoff',
+  'resonance',
+  'velocity',
+  'envMod',
+  'decay',
+  'accent',
+] as const;
 export type AutomationParameter = (typeof AUTOMATION_PARAMETERS)[number];
+/** Lanes that move a control of the sound. The velocity lane scales the notes instead. */
+export type ControlParameter = Exclude<AutomationParameter, 'velocity'>;
+/** Lanes of every track: the filter and the velocity of the notes */
+const TRACK_PARAMETERS: readonly AutomationParameter[] = ['cutoff', 'resonance', 'velocity'];
+/** Lanes of the TB-303, which also has Env mod, Decay and Accent knobs */
+const TB303_PARAMETERS: readonly AutomationParameter[] = [
+  'cutoff',
+  'resonance',
+  'envMod',
+  'decay',
+  'accent',
+  'velocity',
+];
+
+/** The lanes that the sound of a track plays. A track keeps its other lanes without playing them. */
+export function automationParameters(track: { presetId: string | null }) {
+  return track.presetId === 'acid' ? TB303_PARAMETERS : TRACK_PARAMETERS;
+}
 export interface AutomationPoint {
   readonly tick: number;
   readonly value: number;

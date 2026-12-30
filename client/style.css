@@ -926,6 +926,13 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   stroke: currentColor;
   stroke-width: 2px;
 }
+/* A track that has automation fills the points of its curve button, like an automated knob. */
+.curve-icon[data-lanes] circle {
+  fill: currentColor;
+}
+.track-actions [aria-expanded='false'] .curve-icon[data-lanes] {
+  color: var(--focus);
+}
 .track-actions [data-writing='true'] {
   color: var(--red);
 }

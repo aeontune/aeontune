@@ -2,7 +2,13 @@ import { DEFAULT_TB303 } from './tb303-settings.js';
 import { describe, expect, it } from 'vitest';
 import { exportMidi } from './midi.js';
 import { compose, composeProject, DEFAULT_BRIEF, GENRES } from './music.js';
-import { compileProject, parseProjectJson, serializeProject, validateProject } from './project.js';
+import {
+  automationParameters,
+  compileProject,
+  parseProjectJson,
+  serializeProject,
+  validateProject,
+} from './project.js';
 import type { Project, ProjectTrack } from './project.js';
 import {
   applyProjectEdit,
@@ -366,6 +372,47 @@ describe('project transactions', () => {
     expect(() => applyProjectEdit(locked, { ...change, expectedRevision: 1 })).toThrow(
       /locked track/,
     );
+  });
+
+  it('saves a lane for every knob of the TB-303 and plays them only on a TB-303 track', () => {
+    const project = projectFixture();
+    const trackId = project.tracks[0].id;
+    const automation = {
+      envMod: [{ tick: 0, value: 0.2 }],
+      decay: [
+        { tick: 0, value: 0.1 },
+        { tick: 480, value: 0.9 },
+      ],
+      accent: [{ tick: 240, value: 1 }],
+    };
+    const automated = applyProjectEdit(project, {
+      type: 'set-track-automation',
+      expectedRevision: 0,
+      trackId,
+      automation,
+    });
+    expect(parseProjectJson(serializeProject(automated)).tracks[0].automation).toEqual(automation);
+    expect(() =>
+      applyProjectEdit(project, {
+        type: 'set-track-automation',
+        expectedRevision: 0,
+        trackId,
+        automation: { accent: [{ tick: 0, value: 1.5 }] },
+      }),
+    ).toThrow(/automation value/);
+    expect(automationParameters({ presetId: 'acid' })).toEqual([
+      'cutoff',
+      'resonance',
+      'envMod',
+      'decay',
+      'accent',
+      'velocity',
+    ]);
+    expect(automationParameters({ presetId: 'otava' })).toEqual([
+      'cutoff',
+      'resonance',
+      'velocity',
+    ]);
   });
 
   it('saves and validates channel filters without changing existing automation or other tracks', () => {

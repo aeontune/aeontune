@@ -11,11 +11,17 @@
 - Bright arp can play in random order and at 1/4, 1/32 and triplet rates.
 - A sidebar for the assistant with the conversation, a prompt and earlier chats of the visit. It holds AI edit where that is available.
 - Projects save the program and controls of a synth engine in an optional `patch` of the track.
+- **Env mod**, **Decay** and **Accent** of the TB-303 have automation lanes beside Cutoff and Resonance. Their knobs in the instrument module follow, take over and record the lanes.
+- The curve button of a track is filled and coloured when the track has automation, and its tooltip counts the lanes.
 
 ### Changed
 
 - Tracks keep the order that you give them on the timeline, in the mixer, in the rack and in exported MIDI. Drum tracks no longer move to the top.
 - The TB-303 panel, the Bright arp controls and Drum volumes moved from the mixer to the instrument rack.
+
+### Fixed
+
+- An automated knob shows its own value before the first point of its lane, as playback uses it, and no longer zero.
 
 ## 0.1.73 – 2026-12-29
 

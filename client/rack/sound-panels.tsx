@@ -24,7 +24,7 @@ const TB303_GROUPS = [
   { label: 'Accent', knobs: [['accent', 'Accent', 0]] },
 ] as const;
 
-/** The panel of the TB-303. Its Cutoff and Resonance knobs follow, take over and record lanes. */
+/** The panel of the TB-303. Every knob but Tuning follows, takes over and records its lane. */
 export function Tb303Panel({
   track,
   lanes,
@@ -64,9 +64,9 @@ export function Tb303Panel({
                 brief
                 initial={DEFAULT_TB303[key]}
                 disabled={track.locked}
-                {...(key === 'cutoff' || key === 'resonance'
-                  ? lanes.knob(track, key, preview, save)
-                  : { change: preview, commit: save })}
+                {...(key === 'tuning'
+                  ? { change: preview, commit: save }
+                  : lanes.knob(track, key, preview, save))}
               />
             );
           })}

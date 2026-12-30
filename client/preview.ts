@@ -1,5 +1,5 @@
 import { automationValue, nextAutomationPoint } from '../shared/automation.js';
-import type { AutomationPoint } from '../shared/project.js';
+import type { AutomationPoint, ControlParameter } from '../shared/project.js';
 import type { Kit } from './drum-kit.js';
 import { arpeggiate, defaultArpeggio, monophonic } from '../shared/articulation.js';
 import type { PlayedNote } from '../shared/articulation.js';
@@ -12,7 +12,7 @@ import { filterFrequency, MAX_RESONANCE_DB } from './filter-values.js';
 import { ChannelEffects } from './channel-effects.js';
 import { Tb303Voice } from './tb303-node.js';
 import type { EngineVoice } from './engines/engine.js';
-import { DEFAULT_TB303 } from '../shared/tb303-settings.js';
+import { DEFAULT_TB303, TB303_KNOBS } from '../shared/tb303-settings.js';
 
 /** A TB-303 step is accented or not. The Accent switch of a note compiles to at least 115. */
 export const ACCENT_VELOCITY = 110;
@@ -34,8 +34,9 @@ export function channelLevel(channel: Channel, anySolo: boolean) {
 }
 
 type Event = { track: number; note: PlayedNote; tick: number };
-/** Controls that the cutoff and resonance lanes of a track move */
-type Lanes = { cutoff: AudioParam; resonance: AudioParam; nextCycle?: number };
+/** Controls that the lanes of a track move: a channel filter, or the knobs of a TB-303 */
+type Lanes = { params: Partial<Record<ControlParameter, AudioParam>>; nextCycle?: number };
+const laneNames = (lanes: Lanes) => Object.keys(lanes.params) as ControlParameter[];
 type FilterBus = { node: BiquadFilterNode; wet: GainNode; lanes: Lanes };
 type ChannelBus = {
   input: GainNode;
@@ -200,7 +201,11 @@ export class Transport {
         const wet = this.context.createGain();
         wet.gain.value = 0;
         bus.input.connect(node).connect(wet).connect(bus.postFilter);
-        bus.filter = { node, wet, lanes: { cutoff: node.frequency, resonance: node.Q } };
+        bus.filter = {
+          node,
+          wet,
+          lanes: { params: { cutoff: node.frequency, resonance: node.Q } },
+        };
       }
       if (
         bus.filter &&
@@ -278,12 +283,13 @@ export class Transport {
       voice.node.connect(bus.input);
       bus.synth = {
         voice,
-        lanes: { cutoff: voice.param('cutoff'), resonance: voice.param('resonance') },
+        lanes: {
+          params: Object.fromEntries(TB303_KNOBS.map((knob) => [knob, voice.param(knob)])),
+        },
       };
     } else if (
       channel.acid !== old?.acid ||
-      channel.automation?.cutoff !== old?.automation?.cutoff ||
-      channel.automation?.resonance !== old?.automation?.resonance
+      TB303_KNOBS.some((knob) => channel.automation?.[knob] !== old?.automation?.[knob])
     ) {
       bus.synth.voice.set(settings);
       this.resetLanes(bus.synth.lanes, now);
@@ -332,8 +338,7 @@ export class Transport {
   }
 
   private resetLanes(lanes: Lanes, now: number) {
-    lanes.cutoff.cancelScheduledValues(now);
-    lanes.resonance.cancelScheduledValues(now);
+    for (const param of Object.values(lanes.params)) param.cancelScheduledValues(now);
     lanes.nextCycle = undefined;
   }
 
@@ -563,14 +568,14 @@ export class Transport {
   private scheduleLanes(
     lanes: Lanes,
     automation: Channel['automation'],
-    base: { cutoff: number; resonance: number },
+    base: Partial<Record<ControlParameter, number>>,
     now: number,
     horizon: number,
     scale?: { cutoff: (value: number) => number; resonance: (value: number) => number },
   ) {
-    const cutoff = automation?.cutoff ?? [];
-    const resonance = automation?.resonance ?? [];
-    if (lanes.nextCycle !== undefined && !cutoff.length && !resonance.length) return;
+    const names = laneNames(lanes);
+    // Without points the knobs keep the value that the first cycle gave them.
+    if (lanes.nextCycle !== undefined && !names.some((name) => automation?.[name]?.length)) return;
     const same = (value: number) => value;
     const current = this.currentCycle();
     for (
@@ -584,25 +589,20 @@ export class Transport {
       const first = this.range.start + (when - start) / this.secondsPerTick;
       // Leave the boundary for the next cycle's initial value, including any jump.
       const last = Math.max(first, this.range.end - 0.000001);
-      this.scheduleAutomation(
-        lanes.cutoff,
-        cutoff,
-        first,
-        last,
-        when,
-        base.cutoff,
-        scale?.cutoff ?? same,
-        !!scale,
-      );
-      this.scheduleAutomation(
-        lanes.resonance,
-        resonance,
-        first,
-        last,
-        when,
-        base.resonance,
-        scale?.resonance ?? same,
-      );
+      for (const name of names) {
+        const scaled = name === 'cutoff' || name === 'resonance' ? scale?.[name] : undefined;
+        this.scheduleAutomation(
+          lanes.params[name]!,
+          automation?.[name] ?? [],
+          first,
+          last,
+          when,
+          base[name] ?? 0,
+          scaled ?? same,
+          // A channel filter sweeps its frequency in octaves.
+          !!scale && name === 'cutoff',
+        );
+      }
       lanes.nextCycle = cycle + 1;
     }
   }
