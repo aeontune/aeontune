@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.77 – 2026-12-30
+
+### Changed
+
+- Git ignores a `work/` folder at the root, for source material that stays out of the repository.
+
 ## 0.1.76 – 2026-12-30
 
 ### Security
