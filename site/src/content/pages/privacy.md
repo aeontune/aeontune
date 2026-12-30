@@ -1,7 +1,7 @@
 ---
 title: Privacy
 description: What AeonTune stores about you, where it is kept and how to have it removed.
-updated: 2026-12-29
+updated: 2026-12-30
 ---
 
 AeonTune stores your email address and Google account ID when you sign in. Your music stays in your browser. There are no ads, and your data is not sold.
@@ -32,6 +32,8 @@ The account database and API run at [Render](https://render.com/privacy) in Fran
 ## Your projects
 
 Projects and layout settings are saved in your browser and are not uploaded. The browser also remembers that you have signed in, so that the menu can show it. Signing out removes that. Anyone who can use your browser profile may be able to open them. Clearing the browser data deletes them.
+
+The MIDI instrument connects a track to MIDI devices of your computer. Your browser asks you before AeonTune can use them, and only after you choose **Connect MIDI devices**. AeonTune reads the names and IDs that the browser gives the devices, to list them and to find your choice again. Your browser stores the chosen ones for each track under `aeontune.midi-ports.v1`. They are not part of a project file and are not sent to us or to anyone else. Notes go only to the devices you choose, and what you play on a keyboard is passed to your output and is not recorded. Clearing the browser data removes the stored names, and the site settings of the browser withdraw the permission.
 
 AI features are not available on aeontune.com. This page will be updated before any project data is sent to an AI provider.
 

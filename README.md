@@ -6,7 +6,7 @@ AI-assisted composition and arrangement for electronic music. Create a song from
 
 ## Scope
 
-Progressive House, Melodic House & Techno, and Trance. The first release includes full-song and loop-first workflows, a piano roll, drum step sequencer, chord editor, arrangement, high-quality preview sounds, a basic mixer and multitrack MIDI export. Enter original melodies directly in the piano roll. MIDI import is out of scope. Vocal synthesis and robotic speech are later research.
+Progressive House, Melodic House & Techno, and Trance. The first release includes full-song and loop-first workflows, a piano roll, drum step sequencer, chord editor, arrangement, high-quality preview sounds, a basic mixer and multitrack MIDI export. Enter original melodies directly in the piano roll. MIDI file import is out of scope. Tracks can play external gear live through Web MIDI. Vocal synthesis and robotic speech are later research.
 
 ## Architecture
 

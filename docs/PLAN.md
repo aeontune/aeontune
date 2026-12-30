@@ -14,6 +14,7 @@ An AI-assisted composition workstation for electronic music, not a finished-audi
 - 808/909 kits provided by the owner; curated electronic bass, lead, pad, pluck, chord and arpeggio presets.
 - Type 1 MIDI and separate track MIDI files, section/pattern exports and a project bundle. DAW acceptance: Reason, REAPER, GarageBand and Renoise.
 - Local project persistence, import/export of native project format, no MIDI file import.
+- Live MIDI input and output through Web MIDI as an instrument of a track ([ADR 0006](adr/0006-web-midi-instrument.md)), built in the instrument rack spike and not yet tested with hardware.
 
 ## Mandatory security milestone
 
@@ -39,7 +40,7 @@ Markdown pages in the Astro site present the studio, a first-track guide, the au
 
 ## Later
 
-Investigate SoulX-Singer for sung vocals, speech synthesis, robotic voice and vocoder; export aligned WAV stems. The mixer includes [automatable channel filters](https://github.com/aeontune/aeontune/issues/81) and [serial channel effects](https://github.com/aeontune/aeontune/issues/80) with Delay and Overdrive. [Optional cloud project storage](https://github.com/aeontune/aeontune/issues/79), collaboration, subscriptions and commercial deployment are separate decisions. No MIDI import is planned.
+Investigate SoulX-Singer for sung vocals, speech synthesis, robotic voice and vocoder; export aligned WAV stems. The mixer includes [automatable channel filters](https://github.com/aeontune/aeontune/issues/81) and [serial channel effects](https://github.com/aeontune/aeontune/issues/80) with Delay and Overdrive. [Optional cloud project storage](https://github.com/aeontune/aeontune/issues/79), collaboration, subscriptions and commercial deployment are separate decisions. No MIDI file import is planned.
 
 ## Milestones
 

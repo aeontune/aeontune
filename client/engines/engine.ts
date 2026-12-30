@@ -59,6 +59,11 @@ export interface EngineVoice {
   readonly node: AudioNode;
   /** Turn the controls while notes sound, without clicks. */
   set(values: EngineValues): void;
+  /**
+   * The fader level of the channel: 0 while the track is muted or another track plays solo. Only
+   * for a voice whose sound does not pass through its node, such as one that plays external gear.
+   */
+  level?(gain: number): void;
   add(note: EngineNote): void;
   /** Forget the notes that have not started. Sounding notes run to their end. */
   clear(): void;

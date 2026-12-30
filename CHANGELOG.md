@@ -13,6 +13,7 @@
 - Five synthesised drum machines without samples: **CR-78**, **TR-606**, **Chip**, **SID** and **Hex**.
 - **General MIDI**, an instrument with the 128 standard programs in their 16 families, from Acoustic Grand Piano to Gunshot. The sounds are simple synthesised approximations without samples. MIDI export writes the program of such a track as a Program Change, so another player picks the same instrument.
 - **GM**, a drum kit with a sound for every key of the General MIDI percussion map, 35 to 81.
+- **MIDI**, an instrument that plays external synths and drum machines through Web MIDI in place of a sound of the browser, on melodic and drum tracks. Its module has the output port, the channel, the input port of a keyboard that plays through to the output, **Panic** and the state of the connection. The channel is saved with the project, and the ports stay in this browser. It needs Chrome, Edge or Firefox, and it has not yet been tested with hardware.
 - Arpeggios can play in random order and at 1/4, 1/32 and triplet rates.
 - A sidebar for the assistant with the conversation, a prompt and earlier chats of the visit. It holds AI edit where that is available.
 - Projects save the program and controls of a synth engine in an optional `patch` of the track.

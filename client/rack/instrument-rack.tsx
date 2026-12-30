@@ -19,6 +19,8 @@ import { InstrumentBadge } from './badge.js';
 import { EnginePanel, ProgramBar, ProgramList } from './engine-panel.js';
 import { dropPlace } from './reorder.js';
 import { Tb303Panel } from './sound-panels.js';
+import { MIDI_INSTRUMENT_ID } from '../../shared/midi-instrument.js';
+import { MidiPanel } from '../midi-io/midi-panel.js';
 
 /** What the rack needs from playback to preview a control and to save it as one edit */
 export interface RackSounds {
@@ -31,6 +33,8 @@ export interface RackSounds {
 
 /** Which panel a track gets */
 export function moduleKind(track: ProjectTrack, channel: Channel) {
+  // MIDI has a panel of its own, on a drum track too.
+  if (channel.engine?.engine.id === MIDI_INSTRUMENT_ID) return 'midi';
   if (track.channel === 9) return 'drums';
   if (channel.engine) return 'engine';
   return channel.preset === 'acid' ? 'tb303' : 'preset';
@@ -44,7 +48,7 @@ export const audible = (
 
 /** The ID that picks the badge of a module, and the name on its model plate */
 export function moduleModel(track: ProjectTrack, channel: Channel) {
-  if (track.channel === 9) {
+  if (track.channel === 9 && !channel.engine) {
     const kit = trackKit(track);
     return { id: kitId(kit), name: kit as string };
   }
@@ -344,7 +348,9 @@ function RackModule({
           {kind !== 'preset' && (
             <div className="rack-module-stage" data-browsing={(engine && browsing) || undefined}>
               <div ref={body} className="rack-module-body">
-                {kind === 'drums' ? (
+                {kind === 'midi' ? (
+                  <MidiPanel track={track} commit={(patch) => sounds.commitPatch(track, patch)} />
+                ) : kind === 'drums' ? (
                   <DrumLevelControls
                     project={project}
                     track={track}
