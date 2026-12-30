@@ -3,6 +3,7 @@ import type { Tb303Message } from './tb303-worklet.js';
 import type { Tb303Note } from './tb303.js';
 import { TB303_KNOBS } from '../shared/tb303-settings.js';
 import type { Tb303Settings } from '../shared/tb303-settings.js';
+import { synced } from './worklet-sync.js';
 
 const ready = new WeakSet<BaseAudioContext>();
 const loading = new WeakMap<BaseAudioContext, Promise<void>>();
@@ -80,6 +81,9 @@ export class Tb303Voice {
   finish(ended?: () => void) {
     if (ended) this.node.port.onmessage = ended;
     this.send({ type: 'finish' });
+  }
+  synced() {
+    return synced(this.node.port);
   }
   stop() {
     this.silence();

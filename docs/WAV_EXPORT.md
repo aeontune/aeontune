@@ -37,7 +37,8 @@ A track that is not saved still plays unheard in the render if a compressor of a
 `client/wav-export.ts` renders with an `OfflineAudioContext`, faster than the song plays. It makes the same `Transport` that playback uses and gives it a tap in place of the output: the master, one channel behind its pan, or the input of one channel for a raw save. The engines, the TB-303, the drum machines, the filters, the inserts and the automation are therefore the code of playback, and nothing is written twice.
 
 - Playback fills a short queue from a timer. A render has no timer: the context stops every second of its own clock, and `Transport.queue` schedules what starts in the two seconds after that. Scheduling a whole song at once would make the browser compute every waiting note in every block.
-- Firefox cannot stop an offline context. There everything is scheduled before the start, which is slower, and a track of a synth engine with more than 4096 notes is refused, because the voice of an engine keeps no more waiting.
+- Notes for a synth engine and the TB-303 travel to the audio thread as messages, and a browser takes no message while it renders. So the render starts, and goes on after each stop, only when every voice has answered that it has its notes (`client/worklet-sync.ts`). An instrument that does not answer within 10 seconds stops the save.
+- Firefox cannot stop an offline context. There everything is scheduled before the start, which is slower, and a track of a synth engine with more than 4096 notes is refused, because the voice of an engine keeps no more waiting. If no voice answers before the start there, the render starts after the 10 seconds all the same, because it is not known whether Firefox takes messages that early.
 - A render starts 50 ms before the first tick, as playback does, so that the mixer has settled. The file leaves those 50 ms out.
 - The render goes on for 12 seconds behind the end of the song for echoes and releases. The file ends 0.1 seconds behind the last sample above -80 dBFS and never before the end of the song. A sound that still rings after the 12 seconds fades out over 50 ms.
 - Each track of a multitrack save is rendered alone, with only its own instrument and those of its sidechains in the context. The hi-hats of the other drum machines play along muted where the track has hi-hats, because a hat cuts the hat before it across tracks.
@@ -46,8 +47,20 @@ A track that is not saved still plays unheard in the render if a compressor of a
 
 A synth engine that cannot load stops the save. Playback falls back to a plain sound there, and a file must not.
 
+## The same file every time
+
+Two saves of the same project in the same browser have the same samples. This needs three things:
+
+- **Notes arrive in time.** Up to version 0.1.87 the render did not wait for the messages above. In Chromium the notes of the first second were then late in nearly every save: the first sound of a pad on the first tick came 0.96 seconds into the file, and the first notes of a lead or a bass were missing. Which notes were late changed from save to save, and such files differed by up to 0.58 of full scale.
+- **Sounds are added in a fixed order.** Chromium adds the inputs of an audio node in an order that changes, and with more than two of them the rounding changes too. That made one or two steps of 24 bits, and now and then it tipped the limiter to another gain for a moment, up to 938 steps or -79 dBFS for 70 ms. In a render no more than two sounds of notes, clips or channels meet in one node (`client/ordered-sum.ts`). Playback adds them directly.
+- **Everything random has a seed**, in the engines and in the noise of the simple drum sounds.
+
+Another browser, another version of a browser or another computer may round differently. The ZIP archive of a multitrack save holds the time of the save for each file, so two archives differ in those bytes while the WAV files in them are the same.
+
 ## Verified and open
 
-Checked in Chromium on a Mac with the example songs: the stereo mix of Warehouse Sunrise (86 seconds, 14 tracks) rendered in about 6 seconds and its multitrack saves in 6 to 9 seconds. The first sound of each of its tracks was within a few samples of the tick of its first note, exactly so for the drum machines. Two renders of the mix differed by at most two steps of the 24 bits. A solo limited the save to its track, the three ways gave the expected levels and tails, and the dialog, its progress and the button of the note editor worked.
+Checked in Chromium on a Mac with the example songs: the stereo mix of Warehouse Sunrise (86 seconds, 14 tracks) rendered in about 6 seconds and its multitrack saves in 6 to 9 seconds. The first sound of each of its tracks was within a few samples of the tick of its first note, exactly so for the drum machines. A solo limited the save to its track, the three ways gave the expected levels and tails, and the dialog, its progress and the button of the note editor worked.
 
-Not checked yet: listening to the files, opening them in a DAW, an unpacker other than the tests of the archive format, Safari, Firefox and its path without stops, phones, songs with audio tracks, and long songs near the memory limit.
+Repeated saves were compared sample by sample for [issue #149](https://github.com/aeontune/aeontune/issues/149), in Chromium 156 on a Mac: ten generated songs with six saves each while the page was kept busy, songs whose synths play from the first tick, each synth engine, the TB-303, simple drum sounds, overlapping mono and stereo clips, reverb, delay and a compressor with a sidechain, the example songs, and multitrack and pattern saves. No sample differed, and the first notes were at their place. Two saves of Pocket Quest through the dialog of a built app were the same file, byte for byte. In the WebKit build of Playwright, which is close to Safari, two single tracks and three whole mixes gave the same result. Four saves of a song of 62 seconds took 5.0 seconds in place of 4.7, measured once.
+
+Not checked yet: listening to the files, opening them in a DAW, an unpacker other than the tests of the archive format, Safari itself, Firefox and its path without stops, phones, songs with audio tracks, and long songs near the memory limit.

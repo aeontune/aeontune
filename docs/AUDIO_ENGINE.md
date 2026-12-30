@@ -40,7 +40,7 @@ Playback and note audition request a media audio session, so an iPhone or iPad w
 
 ## Offline render
 
-**Save WAV** renders the song with an `OfflineAudioContext` through the same transport, without its timer: the context stops every second and the transport queues the next two. A tap chooses what is heard: the master, one channel or one instrument. See [WAV export](WAV_EXPORT.md).
+**Save WAV** renders the song with an `OfflineAudioContext` through the same transport, without its timer: the context stops every second and the transport queues the next two. A tap chooses what is heard: the master, one channel or one instrument. The render waits at each stop until the voices have their notes, and adds sounds in a fixed order, so that a file is the same each time. See [WAV export](WAV_EXPORT.md).
 
 ## Audio tracks
 
@@ -77,7 +77,7 @@ The ladder, the envelope modulation curve and the coupling filters follow [Open3
 
 A synth engine is a folder under `client/engines/` whose `engine.ts` exports an `InstrumentEngine`, as [the contract](../client/engines/engine.ts) describes. The [registry](../client/engines/registry.ts) finds every such folder, so a new engine changes no shared file. An engine lists its controls in groups and its programs in categories. The instrument rack draws its panel from that list.
 
-One voice object plays every note of a track and renders on the audio thread. Playback sends it notes on the audio clock, at most 1.5 seconds ahead. The voice gets the tempo when it is made, for tempo-synced modulation and echoes. An engine can ask for an arpeggio or for mono notes that glide, and playback then prepares the notes as it does for Bright arp and the TB-303.
+One voice object plays every note of a track and renders on the audio thread. Playback sends it notes on the audio clock, at most 1.5 seconds ahead. The processor answers a `sync` message, which tells an offline render that the notes before it have arrived. The voice gets the tempo when it is made, for tempo-synced modulation and echoes. An engine can ask for an arpeggio or for mono notes that glide, and playback then prepares the notes as it does for Bright arp and the TB-303.
 
 The track saves a patch: the program and the controls that were turned away from it. A changed sound drops the patch. Automation lanes of an engine track move the channel filter, the volume and the pan. The controls of the engine have no lanes yet.
 

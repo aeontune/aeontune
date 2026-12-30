@@ -14,6 +14,8 @@ import { filterFrequency, MAX_RESONANCE_DB } from './filter-values.js';
 import { ChannelEffects } from './channel-effects.js';
 import { stretches, writeLane } from './lane-schedule.js';
 import { FADER_SMOOTHING, MixLane, NO_POINTS, panTargets, volumeTarget } from './mix-lane.js';
+import { anyOrder, inOrder } from './ordered-sum.js';
+import type { SumInput } from './ordered-sum.js';
 import { Tb303Voice } from './tb303-node.js';
 import type { EngineSample, EngineVoice } from './engines/engine.js';
 import { DEFAULT_TB303, TB303_KNOBS } from '../shared/tb303-settings.js';
@@ -116,6 +118,9 @@ const laneNames = (lanes: Lanes) => Object.keys(lanes.params) as ControlParamete
 type FilterBus = { node: BiquadFilterNode; wet: GainNode; lanes: Lanes };
 type ChannelBus = {
   input: GainNode;
+  /** Where the sounds of single notes and clips play in: `input`, or `postFilter` */
+  sounds: SumInput;
+  filteredSounds: SumInput;
   dry: GainNode;
   postFilter: GainNode;
   level: GainNode;
@@ -201,6 +206,10 @@ export class Transport {
   /** Plays the clips of the audio tracks. It follows the anchor, so `reset` is all a jump needs. */
   private readonly audioClips: AudioClipPlayer;
   private readonly maxVoices: number;
+  /** Whether sounds are added in a fixed order, so that a file is the same each time it is saved */
+  private readonly ordered: boolean;
+  /** Where the channels play into the master */
+  private readonly channelSum: SumInput;
 
   constructor(
     private readonly context: BaseAudioContext,
@@ -223,6 +232,7 @@ export class Transport {
     this.secondsPerTick = 60 / song.bpm / song.ppq;
     this.length = (range.end - range.start) * this.secondsPerTick;
     this.noise = makeNoise(context);
+    this.ordered = !!tap;
     this.maxVoices = tap ? Infinity : MAX_VOICES;
     this.master = context.createGain();
     this.master.gain.value = mix.master;
@@ -234,9 +244,12 @@ export class Transport {
     limiter.attack.value = 0.003;
     limiter.release.value = 0.12;
     this.master.connect(limiter);
+    this.channelSum = this.sum(this.master);
     if (!tap || tap === 'master') limiter.connect(context.destination);
     this.buses = [];
-    this.audioClips = new AudioClipPlayer(context, (track) => this.buses[track]?.input);
+    this.audioClips = new AudioClipPlayer(context, (track, from, until) =>
+      this.buses[track]?.sounds(from, until),
+    );
     this.update(mix);
     if (tap && tap !== 'master') {
       const bus = this.buses[tap.track];
@@ -248,6 +261,10 @@ export class Transport {
     this.entry = { tick: first, time: begin };
     // Notes before the first tick stay silent.
     if (first > range.start) this.from = begin - this.secondsPerTick / 2;
+  }
+
+  private sum(node: AudioNode): SumInput {
+    return this.ordered ? inOrder(this.context, node) : anyOrder(node);
   }
 
   update(mix: Mix, song = this.song) {
@@ -290,12 +307,14 @@ export class Transport {
       level.gain.value = channelLevel(channel, solo);
       pan.pan.value = channel.pan;
       input.connect(dry).connect(postFilter);
-      level.connect(pan).connect(this.master);
+      level.connect(pan).connect(this.channelSum());
       const effects = new ChannelEffects(this.context, postFilter, level, this.sidechainOf);
       effects.pan(channel.pan);
       const fader = [volumeTarget(level.gain)];
       this.buses.push({
         input,
+        sounds: this.sum(input),
+        filteredSounds: this.sum(postFilter),
         dry,
         postFilter,
         level,
@@ -771,9 +790,9 @@ export class Transport {
       );
       output.connect(filter).connect(envelope);
       // These voices already have a legacy filter. Keep their tails out of the channel filter.
-      envelope.connect(bus.postFilter);
+      envelope.connect(bus.filteredSounds(when, when + duration));
     } else {
-      output.connect(envelope).connect(bus.input);
+      output.connect(envelope).connect(bus.sounds(when, when + duration));
     }
     if (drum && isHat(note.pitch)) {
       const previous = this.hat && this.sources.get(this.hat);
@@ -948,6 +967,16 @@ export class Transport {
       }
       this.schedule(event, when);
     }
+  }
+
+  /**
+   * Resolves when the audio thread has taken every note that was queued. An offline render waits
+   * for it before it goes on.
+   */
+  async synced() {
+    await Promise.all(
+      this.buses.flatMap(({ synth, engine }) => [synth?.voice.synced(), engine?.voice.synced()]),
+    );
   }
 
   /**

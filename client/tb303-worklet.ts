@@ -2,6 +2,8 @@
 import { Tb303 } from './tb303.js';
 import type { Tb303Note } from './tb303.js';
 import { TB303_KNOBS } from '../shared/tb303-settings.js';
+import { answerSync } from './worklet-sync.js';
+import type { SyncMessage } from './worklet-sync.js';
 
 export type Tb303Message =
   | { type: 'notes'; notes: Tb303Note[] }
@@ -9,7 +11,8 @@ export type Tb303Message =
   | { type: 'clear' }
   | { type: 'silence' }
   /** End the processor when the last note has faded. */
-  | { type: 'finish' };
+  | { type: 'finish' }
+  | SyncMessage;
 
 declare const sampleRate: number;
 declare const currentTime: number;
@@ -36,6 +39,7 @@ class Tb303Processor extends AudioWorkletProcessor {
       if (data.type === 'notes') this.synth.add(data.notes);
       else if (data.type === 'clear') this.synth.clear();
       else if (data.type === 'silence') this.synth.silence();
+      else if (data.type === 'sync') answerSync(data);
       else this.finishing = true;
     };
   }

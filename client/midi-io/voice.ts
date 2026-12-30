@@ -146,6 +146,9 @@ export class MidiVoice implements EngineVoice, Flushable {
     this.settle();
   }
 
+  /** Its notes stay on this side, so there is nothing to wait for. */
+  async synced() {}
+
   stop() {
     if (this.disposed) return;
     const at = this.release();

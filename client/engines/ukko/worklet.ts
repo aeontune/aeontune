@@ -2,6 +2,8 @@
 import { Ukko } from './dsp.js';
 import type { UkkoNote } from './dsp.js';
 import { wavetables } from './tables.js';
+import { answerSync } from '../../worklet-sync.js';
+import type { SyncMessage } from '../../worklet-sync.js';
 
 export type UkkoMessage =
   | { type: 'set'; values: Readonly<Record<string, number>> }
@@ -10,7 +12,8 @@ export type UkkoMessage =
   | { type: 'clear' }
   | { type: 'silence' }
   /** End the processor when the last note and its tail have faded. */
-  | { type: 'finish' };
+  | { type: 'finish' }
+  | SyncMessage;
 
 export interface UkkoOptions {
   bpm: number;
@@ -44,6 +47,7 @@ class UkkoProcessor extends AudioWorkletProcessor {
       else if (data.type === 'notes') this.synth.add(data.notes);
       else if (data.type === 'clear') this.synth.clear();
       else if (data.type === 'silence') this.synth.silence();
+      else if (data.type === 'sync') answerSync(data);
       else this.finishing = true;
     };
   }

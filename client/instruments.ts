@@ -1,4 +1,5 @@
 import type { PlayedNote } from '../shared/articulation.js';
+import { seededRandom } from '../shared/seeded-random.js';
 import type { Tb303Settings } from '../shared/tb303-settings.js';
 import { isHat } from './drum-kit.js';
 import type { Samples } from './drum-kit.js';
@@ -23,10 +24,14 @@ export function defaultPreset(presetId: string | null): Preset {
   return presetId && Object.hasOwn(presets, presetId) ? (presetId as Preset) : 'pluck';
 }
 
+const NOISE_SEED = 0x6e6f6973;
+
+/** The same noise every time, so that a song sounds and renders the same */
 export function makeNoise(context: BaseAudioContext) {
   const noise = context.createBuffer(1, context.sampleRate, context.sampleRate);
   const channel = noise.getChannelData(0);
-  for (let i = 0; i < channel.length; i++) channel[i] = Math.random() * 2 - 1;
+  const random = seededRandom(NOISE_SEED);
+  for (let i = 0; i < channel.length; i++) channel[i] = random() * 2 - 1;
   return noise;
 }
 

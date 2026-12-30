@@ -170,8 +170,8 @@ export class AudioClipPlayer {
 
   constructor(
     private readonly context: BaseAudioContext,
-    /** Where the track at a place plays in: the input of its bus */
-    private readonly output: (track: number) => AudioNode | undefined,
+    /** Where the track at a place plays in between two times: the input of its bus */
+    private readonly output: (track: number, from: number, until: number) => AudioNode | undefined,
   ) {}
 
   /**
@@ -204,11 +204,12 @@ export class AudioClipPlayer {
     for (const start of clipStarts(this.clips, timing, now + LEAD, horizon)) {
       if (this.sounding.has(start.key) || this.sounding.size >= MAX_SOUNDING) continue;
       const buffer = this.buffers.get(start.clip.audioId);
-      const output = this.output(start.clip.track);
       // A recording that is not there yet starts when it arrives, as far in as the song has got.
-      if (!buffer || !output) continue;
+      if (!buffer) continue;
       const duration = Math.min(start.duration, buffer.duration - start.offset);
       if (duration < 0.002) continue;
+      const output = this.output(start.clip.track, start.when, start.when + duration);
+      if (!output) continue;
       const source = this.context.createBufferSource();
       const gain = this.context.createGain();
       const { secondsPerTick } = timing;

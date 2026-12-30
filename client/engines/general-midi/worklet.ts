@@ -1,6 +1,8 @@
 /** Runs the General MIDI instrument on the audio thread. Loaded as its own module. */
 import { GeneralMidiSynth } from './dsp.js';
 import type { GmNote, GmValues } from './dsp.js';
+import { answerSync } from '../../worklet-sync.js';
+import type { SyncMessage } from '../../worklet-sync.js';
 
 export type GmMessage =
   | { type: 'set'; values: GmValues }
@@ -9,7 +11,8 @@ export type GmMessage =
   | { type: 'clear' }
   | { type: 'silence' }
   /** End the processor when the last note has faded. */
-  | { type: 'finish' };
+  | { type: 'finish' }
+  | SyncMessage;
 
 export interface GmOptions {
   values: GmValues;
@@ -34,6 +37,7 @@ class GeneralMidiProcessor extends AudioWorkletProcessor {
       else if (data.type === 'notes') this.synth.add(data.notes);
       else if (data.type === 'clear') this.synth.clear();
       else if (data.type === 'silence') this.synth.silence();
+      else if (data.type === 'sync') answerSync(data);
       else this.finishing = true;
     };
   }
