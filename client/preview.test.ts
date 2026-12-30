@@ -523,6 +523,132 @@ describe('Web Audio playback', () => {
     expect(calls.at(-1)).toEqual(['stop']);
   });
 
+  /** A synth engine whose voice logs what playback sends to it */
+  function loggedEngine(calls: unknown[][]) {
+    const log =
+      (name: string) =>
+      (...values: unknown[]) =>
+        calls.push([name, ...values]);
+    const voice: EngineVoice = {
+      node: { connect: vi.fn(), disconnect: vi.fn() } as unknown as AudioNode,
+      set: log('set'),
+      add: log('add'),
+      clear: log('clear'),
+      silence: log('silence'),
+      finish: log('finish'),
+      stop: log('stop'),
+    };
+    const engine: InstrumentEngine = {
+      id: 'logged-synth',
+      label: 'Logged synth',
+      order: 0,
+      params: [
+        {
+          id: 'arp',
+          label: 'Arp',
+          group: 'Arp',
+          min: 0,
+          max: 1,
+          initial: 0,
+          options: ['Off', 'On'],
+        },
+      ],
+      programs: [{ id: 'init', name: 'Init', category: 'Pad', values: {} }],
+      load: () => Promise.resolve(),
+      create: () => voice,
+      arpeggio: (values) => (values.arp === 1 ? defaultArpeggio : undefined),
+    };
+    const added = () =>
+      calls.filter(([name]) => name === 'add').map(([, note]) => note as EngineNote);
+    return { engine, added };
+  }
+
+  it('starts a held note late after the page stalled and leaves out what it missed', () => {
+    const { player, song, clock, starts, mix } = fixture();
+    const calls: unknown[][] = [];
+    const { engine, added } = loggedEngine(calls);
+    const beat = song.ppq;
+    const tracks = [
+      {
+        id: 'pad',
+        name: 'Pad',
+        channel: 0,
+        notes: [
+          // Two seconds from the second beat, and a short note with it
+          { pitch: 60, tick: beat, duration: 4 * beat, velocity: 100 },
+          { pitch: 72, tick: beat, duration: beat / 4, velocity: 100 },
+        ],
+      },
+      {
+        id: 'kick',
+        name: 'Kick',
+        channel: 9,
+        notes: [{ pitch: 36, tick: beat, duration: 100, velocity: 100 }],
+      },
+    ];
+    const sound = { ...channel, kit: undefined, engine: { engine, values: engineValues(engine) } };
+    player.start();
+    player.update({ ...mix, channels: [sound, channel] }, { ...song, tracks });
+    player.changeLoopRange(0, 16 * beat, false);
+    expect(added()).toEqual([]);
+    const hits = starts.length;
+    // The page hangs from before the second beat at 3.525 until 3.9.
+    clock.currentTime = 3.9;
+    vi.advanceTimersByTime(30);
+    // The long note sounds from now to its own end. The short note and the kick are over.
+    expect(added()).toHaveLength(1);
+    expect(added()[0]).toMatchObject({ start: 3.9, pitch: 60 });
+    expect(added()[0].end).toBeCloseTo(5.525);
+    expect(starts).toHaveLength(hits);
+    player.stop();
+  });
+
+  it('sounds a held chord at once when its track stops arpeggiating', () => {
+    const { player, song, clock, mix } = fixture();
+    const calls: unknown[][] = [];
+    const { engine, added } = loggedEngine(calls);
+    const tracks = [
+      {
+        id: 'pad',
+        name: 'Pad',
+        channel: 0,
+        notes: [60, 64, 67].map((pitch) => ({
+          pitch,
+          tick: 0,
+          duration: 8 * song.ppq,
+          velocity: 100,
+        })),
+      },
+    ];
+    const sound = (arp: number) => ({
+      ...channel,
+      kit: undefined,
+      engine: { engine, values: { arp } },
+    });
+    player.start();
+    player.update({ ...mix, channels: [sound(1)] }, { ...song, tracks });
+    player.changeLoopRange(0, 16 * song.ppq, false);
+    clock.currentTime = 3.6;
+    vi.advanceTimersByTime(30);
+    // Steps of the arpeggio so far, each a short note
+    expect(added().length).toBeGreaterThan(3);
+    expect(added().every(({ start, end }) => end - start < 0.2)).toBe(true);
+    calls.length = 0;
+    player.update({ ...mix, channels: [sound(0)] });
+    // The chord has no note sounding, so all three start now and last to their end at 7.025.
+    expect(calls.map(([name]) => name)).toEqual(['set', 'clear', 'add', 'add', 'add']);
+    expect(added().map(({ pitch }) => pitch)).toEqual([60, 64, 67]);
+    for (const note of added()) {
+      expect(note.start).toBeCloseTo(3.6);
+      expect(note.end).toBeCloseTo(7.025);
+    }
+    // A change that keeps the track sustained does not start the chord again.
+    calls.length = 0;
+    player.update({ ...mix, channels: [{ ...sound(0), gain: 0.4 }] });
+    expect(added()).toEqual([]);
+    player.stop();
+  });
+
   it('keeps every track on its own bus when the tracks change their order while playing', () => {
     const { player, song, clock, starts, sourceNodes, filters, mix } = fixture();
     const log: string[] = [];

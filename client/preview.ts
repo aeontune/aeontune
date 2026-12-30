@@ -57,6 +57,9 @@ type ChannelBus = {
 };
 
 /** Whether the engine of a track plays its chords as an arpeggio */
+/** Seconds that a note must still sound to start late, after the page stalled past its start */
+const LATE_NOTE_SECONDS = 0.1;
+
 function arpeggiated(channel: Channel | undefined) {
   const { engine, values } = channel?.engine ?? {};
   return !!engine?.arpeggio?.(values!);
@@ -398,6 +401,10 @@ export class Transport {
           previous[index].engine?.engine !== channel.engine?.engine) &&
         this.song.tracks[index].channel !== 9,
     );
+    // A track that stops arpeggiating has no note of its held chord sounding.
+    const unfolded = this.mix.channels.map(
+      (channel, index) => !switched[index] && arpeggiated(previous[index]) && !arpeggiated(channel),
+    );
     this.from = this.context.currentTime;
     this.hat = undefined;
     for (const [source, voice] of this.sources) {
@@ -424,12 +431,12 @@ export class Transport {
     this.cursor = 0;
     this.cycle = this.currentCycle();
     // Audition a new sound immediately on held notes, keeping arps on the grid.
-    if (this.from >= this.anchor && switched.some(Boolean)) {
+    if (this.from >= this.anchor && (switched.some(Boolean) || unfolded.some(Boolean))) {
       const tick = this.position();
       for (const event of this.events) {
         if (event.tick > tick) break;
         if (
-          switched[event.track] &&
+          (switched[event.track] || unfolded[event.track]) &&
           !arpeggiated(this.mix.channels[event.track]) &&
           event.note.tick + event.note.duration > tick &&
           this.sources.size < 256
@@ -694,7 +701,7 @@ export class Transport {
       return;
     }
     this.progress(this.position());
-    const horizon = now + (typeof document !== 'undefined' && document.hidden ? 1.5 : 0.12);
+    const horizon = now + (typeof document !== 'undefined' && document.hidden ? 1.5 : 0.18);
     this.scheduleFilters(now, horizon);
     this.audioClips.pump(
       {
@@ -725,7 +732,11 @@ export class Transport {
         (event.tick - this.range.start) * this.secondsPerTick;
       if (when >= horizon) return;
       this.cursor++;
-      if (when <= this.from || when < now - 0.015) continue;
+      if (when <= this.from) continue;
+      if (when < now - 0.015) {
+        this.catchUp(event, when, now);
+        continue;
+      }
       if (this.sources.size >= 256) {
         this.stop();
         this.finished('Too many simultaneous notes. Reduce the number of overlapping clips.');
@@ -734,6 +745,20 @@ export class Transport {
       this.schedule(event, when);
     }
   };
+
+  /**
+   * The page stalled past the start of a note. A hit that was missed stays out, and so does a
+   * short note, but a note that would still sound for a while starts now with what is left of it.
+   */
+  private catchUp(event: Event, when: number, now: number) {
+    if (this.song.tracks[event.track].channel === 9) return;
+    const { note } = event;
+    const end = when + (note.tick + note.duration - event.tick) * this.secondsPerTick;
+    if (end - now < LATE_NOTE_SECONDS || this.sources.size >= 256) return;
+    const tick = Math.round(event.tick + (now - when) / this.secondsPerTick);
+    this.schedule({ ...event, tick }, now);
+  }
+
   start() {
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.pump);
     this.timer = window.setInterval(this.pump, 30);
