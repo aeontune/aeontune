@@ -39,7 +39,8 @@ export interface PlaybackControls {
   stop: () => void;
 }
 
-function initialChannel(track: ProjectTrack): Channel {
+/** How a track of a project sounds before the mixer changes it */
+export function initialChannel(track: ProjectTrack): Channel {
   const { muted, solo, gain, pan, role, presetId } = track;
   return {
     muted,

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.74 – 2026-12-30
+
+### Added
+
+- A proposal in **Describe a song** can be heard before it becomes a project. The play button plays the song from the start, and each section plays it from there.
+
 ## 0.1.73 – 2026-12-29
 
 ### Added
