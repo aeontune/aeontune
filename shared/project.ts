@@ -1,8 +1,11 @@
 import { monophonic } from './articulation.js';
 import { EFFECT_SETTINGS, EFFECT_TYPES, MAX_CHANNEL_EFFECTS } from './channel-effects.js';
 import type { ChannelEffect } from './channel-effects.js';
+import { replacedSound } from './replaced-sounds.js';
 import { TB303_WAVES } from './tb303-settings.js';
 import type { Tb303Settings } from './tb303-settings.js';
+import { MAX_PATCH_VALUES } from './instrument-patch.js';
+import type { InstrumentPatch } from './instrument-patch.js';
 
 export const PROJECT_SCHEMA_VERSION = 1;
 const MAX_TICK = 0x0fffffff;
@@ -24,8 +27,33 @@ export const PATTERN_TYPES = ['drums', 'mono', 'piano'] as const;
 export type PatternType = (typeof PATTERN_TYPES)[number];
 export const TRACK_EDITORS = ['drums', 'piano', 'mono', 'chords'] as const;
 export type TrackEditor = (typeof TRACK_EDITORS)[number];
-export const AUTOMATION_PARAMETERS = ['cutoff', 'resonance', 'velocity'] as const;
+export const AUTOMATION_PARAMETERS = [
+  'cutoff',
+  'resonance',
+  'velocity',
+  'envMod',
+  'decay',
+  'accent',
+] as const;
 export type AutomationParameter = (typeof AUTOMATION_PARAMETERS)[number];
+/** Lanes that move a control of the sound. The velocity lane scales the notes instead. */
+export type ControlParameter = Exclude<AutomationParameter, 'velocity'>;
+/** Lanes of every track: the filter and the velocity of the notes */
+const TRACK_PARAMETERS: readonly AutomationParameter[] = ['cutoff', 'resonance', 'velocity'];
+/** Lanes of the TB-303, which also has Env mod, Decay and Accent knobs */
+const TB303_PARAMETERS: readonly AutomationParameter[] = [
+  'cutoff',
+  'resonance',
+  'envMod',
+  'decay',
+  'accent',
+  'velocity',
+];
+
+/** The lanes that the sound of a track plays. A track keeps its other lanes without playing them. */
+export function automationParameters(track: { presetId: string | null }) {
+  return track.presetId === 'acid' ? TB303_PARAMETERS : TRACK_PARAMETERS;
+}
 export interface AutomationPoint {
   readonly tick: number;
   readonly value: number;
@@ -74,6 +102,40 @@ export interface Clip {
   readonly transpose: number;
 }
 
+/** The sound that an audio track names in place of an instrument */
+export const AUDIO_PRESET_ID = 'audio';
+export const MAX_AUDIO_ASSETS = 256;
+export const MAX_AUDIO_CLIPS = 4096;
+export const MAX_AUDIO_PEAKS = 512;
+/** Three hours at 192 kHz */
+const MAX_AUDIO_FRAMES = 3 * 60 * 60 * 192_000;
+
+/**
+ * A recording that the browser keeps. The project knows its name, its size and a coarse outline
+ * of it, and never holds its sound.
+ */
+export interface AudioAsset {
+  readonly id: string;
+  readonly name: string;
+  /** Length in sample frames at `sampleRate` */
+  readonly frames: number;
+  readonly sampleRate: number;
+  readonly channels: number;
+  /** The loudest sample of each slice of the recording, 0 to 255, for where the sound is away */
+  readonly peaks: readonly number[];
+}
+
+/** A part of a recording on an audio track. It plays at the speed that it was recorded at. */
+export interface AudioClip {
+  readonly id: string;
+  readonly trackId: string;
+  readonly audioId: string;
+  readonly startTick: number;
+  readonly durationTicks: number;
+  /** Frames of the recording that the clip leaves out at its start */
+  readonly offsetFrames: number;
+}
+
 /** Gain of the sounds of a drum machine by MIDI pitch. A sound without one plays at 1. */
 export type DrumLevels = Readonly<Record<string, number>>;
 export const MAX_DRUM_LEVEL = 2;
@@ -84,7 +146,8 @@ export const TRACK_COLOR_COUNT = 12;
 export interface ProjectTrack {
   readonly id: string;
   readonly name: string;
-  readonly kind: 'midi';
+  /** A MIDI track plays notes with an instrument. An audio track plays recordings. */
+  readonly kind: 'midi' | 'audio';
   readonly role: string;
   readonly editor?: TrackEditor;
   /** Tracks without it use the timeline. */
@@ -95,6 +158,8 @@ export interface ProjectTrack {
   readonly effects?: readonly ChannelEffect[];
   /** Knobs of the TB-303 sound */
   readonly tb303?: Tb303Settings;
+  /** Program and controls of a synth engine, for tracks whose sound is one */
+  readonly patch?: InstrumentPatch;
   /** Tracks without it get a color from their place in the project. */
   readonly color?: number;
   readonly presetId: string | null;
@@ -147,6 +212,19 @@ export interface Project {
   readonly patterns: readonly Pattern[];
   readonly clips: readonly Clip[];
   readonly harmony: readonly HarmonyEvent[];
+  /** The recordings that the audio clips play. Projects without audio leave both out. */
+  readonly audio?: readonly AudioAsset[];
+  readonly audioClips?: readonly AudioClip[];
+}
+
+/** A clip of an audio track as playback gets it */
+export interface CompiledAudioClip {
+  id: string;
+  audioId: string;
+  tick: number;
+  duration: number;
+  /** Seconds into the recording where the clip starts */
+  offset: number;
 }
 
 export interface CompiledArrangement {
@@ -159,6 +237,8 @@ export interface CompiledArrangement {
     id: string;
     name: string;
     channel: number;
+    /** The clips of an audio track, which has no notes. MIDI export leaves the track out. */
+    audio?: CompiledAudioClip[];
     notes: {
       pitch: number;
       tick: number;
@@ -271,6 +351,18 @@ function validateTb303(value: unknown): Tb303Settings {
   };
 }
 
+function validatePatch(value: unknown): InstrumentPatch {
+  const patch = record(value, 'instrument patch');
+  const values = Object.entries(record(patch.values, 'instrument controls'));
+  if (values.length > MAX_PATCH_VALUES) invalid('instrument controls');
+  return {
+    program: id(patch.program),
+    values: Object.fromEntries(
+      values.map(([name, value]) => [id(name), number(value, -1e6, 1e6, 'instrument control')]),
+    ),
+  };
+}
+
 /** Validate an untrusted snapshot and return only the fields supported by this schema. */
 export function validateProject(value: unknown): Project {
   const input = record(value, 'snapshot');
@@ -297,6 +389,19 @@ export function validateProject(value: unknown): Project {
   const key = record(input.key, 'key');
   const tracks = list(input.tracks, 'tracks', 65_534).map((value): ProjectTrack => {
     const track = record(value, 'track');
+    const presetId = track.presetId === null ? null : id(track.presetId);
+    // A melodic track with a sound of the first sound set opens with the program that took
+    // its place.
+    const kind = option(track.kind, ['midi', 'audio'] as const, 'track kind');
+    const replaced =
+      track.channel === 9 || kind === 'audio' ? undefined : replacedSound(presetId, track.role);
+    // An audio track names no instrument, and only an audio track names none.
+    if ((kind === 'audio') !== (presetId === AUDIO_PRESET_ID)) invalid('audio track');
+    if (
+      kind === 'audio' &&
+      (track.channel === 9 || track.workflow === 'pattern' || track.editor !== undefined)
+    )
+      invalid('audio track');
     const automation: TrackAutomation = {};
     const filter = track.filter === undefined ? undefined : record(track.filter, 'channel filter');
     const effects = track.effects === undefined ? [] : validateEffects(track.effects, entityId);
@@ -316,7 +421,7 @@ export function validateProject(value: unknown): Project {
     return {
       id: entityId(track.id),
       name: text(track.name, 'track name'),
-      kind: option(track.kind, ['midi'] as const, 'track kind'),
+      kind,
       role: text(track.role, 'track role'),
       ...(track.editor === undefined
         ? {}
@@ -327,7 +432,7 @@ export function validateProject(value: unknown): Project {
       ...(track.color === undefined
         ? {}
         : { color: int(track.color, 0, TRACK_COLOR_COUNT - 1, 'track color') }),
-      presetId: track.presetId === null ? null : id(track.presetId),
+      presetId: replaced ? replaced.presetId : presetId,
       channel: int(track.channel, 0, 15, 'MIDI channel'),
       muted: boolean(track.muted, 'track mute'),
       solo: boolean(track.solo, 'track solo'),
@@ -337,6 +442,9 @@ export function validateProject(value: unknown): Project {
       ...(Object.keys(automation).length ? { automation } : {}),
       ...(effects.length ? { effects } : {}),
       ...(track.tb303 === undefined ? {} : { tb303: validateTb303(track.tb303) }),
+      ...(track.patch !== undefined
+        ? { patch: validatePatch(track.patch) }
+        : replaced && { patch: replaced.patch }),
       ...(track.drumLevels === undefined
         ? {}
         : { drumLevels: validateDrumLevels(track.drumLevels) }),
@@ -388,6 +496,7 @@ export function validateProject(value: unknown): Project {
   for (const pattern of patterns) {
     if (pattern.trackId === undefined) continue;
     if (!tracksById.has(pattern.trackId)) invalid('pattern track');
+    if (tracksById.get(pattern.trackId)!.kind === 'audio') invalid('pattern on an audio track');
     if (!fits(pattern, pattern.trackId)) invalid('pattern and track type');
   }
   let estimatedNotes = 0;
@@ -397,6 +506,7 @@ export function validateProject(value: unknown): Project {
     const patternId = id(clip.patternId);
     const pattern = patternIndex.get(patternId);
     if (!pattern || !tracksById.has(trackId)) invalid('clip reference');
+    if (tracksById.get(trackId)!.kind === 'audio') invalid('pattern on an audio track');
     if (!fits(pattern, trackId)) invalid('pattern and track type');
     const placement = span(clip, durationTicks, 'clip');
     const repeat = boolean(clip.repeat, 'clip repeat');
@@ -424,6 +534,40 @@ export function validateProject(value: unknown): Project {
       inversion: int(chord.inversion, 0, 11, 'chord inversion'),
     };
   });
+  const audio =
+    input.audio === undefined
+      ? []
+      : list(input.audio, 'audio', MAX_AUDIO_ASSETS).map((value): AudioAsset => {
+          const asset = record(value, 'recording');
+          return {
+            id: entityId(asset.id),
+            name: text(asset.name, 'recording name'),
+            frames: int(asset.frames, 1, MAX_AUDIO_FRAMES, 'recording length'),
+            sampleRate: int(asset.sampleRate, 3000, 768_000, 'recording sample rate'),
+            channels: int(asset.channels, 1, 32, 'recording channels'),
+            peaks: list(asset.peaks, 'recording outline', MAX_AUDIO_PEAKS).map((peak) =>
+              int(peak, 0, 255, 'recording outline'),
+            ),
+          };
+        });
+  const audioIndex = new Map(audio.map((asset) => [asset.id, asset]));
+  const audioClips =
+    input.audioClips === undefined
+      ? []
+      : list(input.audioClips, 'audio clips', MAX_AUDIO_CLIPS).map((value): AudioClip => {
+          const clip = record(value, 'audio clip');
+          const trackId = id(clip.trackId);
+          const audioId = id(clip.audioId);
+          const asset = audioIndex.get(audioId);
+          if (!asset || tracksById.get(trackId)?.kind !== 'audio') invalid('audio clip reference');
+          return {
+            id: entityId(clip.id),
+            trackId,
+            audioId,
+            ...span(clip, durationTicks, 'audio clip'),
+            offsetFrames: int(clip.offsetFrames, 0, asset.frames - 1, 'audio clip offset'),
+          };
+        });
   const chordIndex = new Map(harmony.map((chord) => [chord.id, chord]));
   const sections = list(input.sections, 'sections').map((value): ProjectSection => {
     const section = record(value, 'section');
@@ -476,6 +620,8 @@ export function validateProject(value: unknown): Project {
     clips,
     sections,
     harmony,
+    ...(audio.length ? { audio } : {}),
+    ...(audioClips.length ? { audioClips } : {}),
   };
 }
 
@@ -495,12 +641,15 @@ export function parseProjectJson(json: string): Project {
 export function compileProject(project: Project): CompiledArrangement {
   const source = validateProject(project);
   const end = source.songEndTick ?? source.durationTicks;
-  const tracks: CompiledArrangement['tracks'] = source.tracks.map(({ id, name, channel }) => ({
-    id,
-    name,
-    channel,
-    notes: [],
-  }));
+  const tracks: CompiledArrangement['tracks'] = source.tracks.map(
+    ({ id, name, channel, kind }) => ({
+      id,
+      name,
+      channel,
+      ...(kind === 'audio' ? { audio: [] } : {}),
+      notes: [],
+    }),
+  );
   const trackTypes = new Map(source.tracks.map(({ id, editor }) => [id, editor]));
   const trackIndex = new Map(tracks.map((track) => [track.id, track]));
   const patternIndex = new Map(source.patterns.map((pattern) => [pattern.id, pattern]));
@@ -538,7 +687,21 @@ export function compileProject(project: Project): CompiledArrangement {
         : notes;
     for (const note of rendered) track.notes.push(note);
   }
-  for (const track of tracks) track.notes.sort((a, b) => a.tick - b.tick);
+  const recordings = new Map((source.audio ?? []).map((asset) => [asset.id, asset]));
+  for (const clip of source.audioClips ?? []) {
+    if (clip.startTick >= end) continue;
+    trackIndex.get(clip.trackId)!.audio!.push({
+      id: clip.id,
+      audioId: clip.audioId,
+      tick: clip.startTick,
+      duration: Math.min(clip.durationTicks, end - clip.startTick),
+      offset: clip.offsetFrames / recordings.get(clip.audioId)!.sampleRate,
+    });
+  }
+  for (const track of tracks) {
+    track.notes.sort((a, b) => a.tick - b.tick);
+    track.audio?.sort((a, b) => a.tick - b.tick);
+  }
   return {
     title: source.title,
     bpm: source.tempoMap[0].bpm,

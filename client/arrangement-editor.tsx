@@ -14,7 +14,8 @@ import { Icon } from './icons.js';
 import { PatternLane } from './pattern-banks.js';
 import {
   TrackWorkflow,
-  AddTrack,
+  emptyTrack,
+  newTrack,
   TrackName,
   TrackSound,
   TrackColor,
@@ -27,6 +28,9 @@ import { useTimelineZoom } from './timeline-zoom.js';
 import { TimelineOverview } from './timeline-overview.js';
 import { AutomationCurve } from './automation-curve.js';
 import type { TimelineAudio } from './playback.js';
+import { Dropdown } from './dropdown.js';
+import { markerTick, PlayMarker } from './play-marker.js';
+import { AudioLane } from './audio-track/audio-lane.js';
 
 /** Width in pixels that is drawn outside each side of the view */
 const OVERSCAN = 256;
@@ -59,6 +63,8 @@ function layout<T extends { startTick: number; durationTicks: number }>(
 }
 
 function compatible(project: Project, pattern: Pattern, track: ProjectTrack) {
+  // An audio track plays recordings and has no place for a pattern.
+  if (track.kind === 'audio') return false;
   const sources = project.clips.filter((clip) => clip.patternId === pattern.id);
   return pattern.type
     ? (pattern.type === 'drums') === (track.channel === 9)
@@ -139,7 +145,7 @@ function Timeline({
   openNotes: (clipId: string | undefined, track: ProjectTrack) => void;
 } & LoopControls) {
   const [slot, setSlot] = useState<{ trackId: string; tick: number }>();
-  const patternSelect = useRef<HTMLSelectElement>(null);
+  const patternSelect = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (slot) patternSelect.current?.focus();
   }, [slot]);
@@ -152,17 +158,17 @@ function Timeline({
   }>();
   const [lengthPreview, setLengthPreview] = useState<{ id: string; length: number }>();
   const [endPreview, setEndPreview] = useState<number>();
-  const [addingTrack, setAddingTrack] = useState(false);
   const [expanded, setExpanded] = useState(new Set<string>());
   // Narrow screens keep the track menus closed. Wide screens always show them.
   const [settingsOpen, setSettingsOpen] = useState<string>();
   const [viewport, setViewport] = useState({ start: 0, end: 24 });
   const region = useRef<HTMLDivElement>(null);
+  const ruler = useRef<HTMLDivElement>(null);
   const { barWidth, zoom, showBars } = useTimelineZoom(region);
   const panning = useDragScroll(
     (target) =>
       !target.closest(
-        '.lane-label, .timeline-marker, .section-marker, .section-resize, .clip-resize, .clip-touch-move, .curve-point',
+        '.lane-label, .timeline-marker, .play-marker-grip, .section-marker, .section-resize, .clip-resize, .clip-touch-move, .curve-point',
       ),
     'x',
   );
@@ -235,11 +241,8 @@ function Timeline({
     { length: Math.max(0, Math.min(canvasBars, viewport.end) - viewport.start) },
     (_, index) => index + viewport.start,
   );
-  // Drum machines come first.
-  const tracks = [
-    ...project.tracks.filter(({ channel }) => channel === 9),
-    ...project.tracks.filter(({ channel }) => channel !== 9),
-  ];
+  // Every view shows the tracks in the order of the project, which the instrument rack arranges.
+  const { tracks } = project;
   const lanes = useMemo(() => {
     const clips = new Map(project.tracks.map(({ id }) => [id, [] as Clip[]]));
     for (const clip of project.clips) clips.get(clip.trackId)?.push(clip);
@@ -249,6 +252,10 @@ function Timeline({
   const inView = ({ startTick, durationTicks }: { startTick: number; durationTicks: number }) =>
     startTick < viewport.end * bar && startTick + durationTicks > viewport.start * bar;
   const widthTicks = canvasBars * bar;
+  /** How many lanes of a track have points. Its curve button shows that it has automation. */
+  const lanesOf = (track: ProjectTrack) =>
+    Object.values(track.automation ?? {}).filter((points) => points?.length).length;
+  const laneCount = (lanes: number) => (lanes === 1 ? '1 lane' : `${lanes} lanes`);
   function curve(track: ProjectTrack) {
     const { parameter, points, base, bypassed } = audio.lane(track);
     return (
@@ -423,9 +430,6 @@ function Timeline({
       <header className="panel-bar">
         <h3>Arrangement</h3>
       </header>
-      {addingTrack && (
-        <AddTrack project={project} edit={edit} close={() => setAddingTrack(false)} />
-      )}
       {marker && (
         <form
           className="editor-form pattern-placement"
@@ -515,6 +519,13 @@ function Timeline({
             } as CSSProperties
           }
         >
+          <PlayMarker
+            audio={audio}
+            ruler={ruler}
+            barWidth={barWidth}
+            ppq={project.ppq}
+            duration={project.durationTicks}
+          />
           <div className="lane-row ruler-row">
             <div className="lane-label track-title">
               <strong>Track</strong>
@@ -540,14 +551,28 @@ function Timeline({
                   className="icon-button add-track-button"
                   title="Add a track"
                   aria-label="Add a track"
-                  aria-expanded={addingTrack}
-                  onClick={() => setAddingTrack(!addingTrack)}
+                  onClick={() => {
+                    // The new track opens on its settings, where it gets its instrument.
+                    const track = newTrack(project);
+                    if (edit({ type: 'add-track', track })) setSettingsOpen(track.id);
+                  }}
                 >
                   <Icon name="plus" />
                 </button>
               </div>
             </div>
-            <div className="lane-ruler">
+            <div
+              ref={ruler}
+              className="lane-ruler"
+              // A click on the ruler moves the play marker there. A drag still pans the timeline.
+              onClick={(event) => {
+                if ((event.target as Element).closest('button')) return;
+                const { left } = event.currentTarget.getBoundingClientRect();
+                audio.seek(
+                  markerTick(event.clientX - left, barWidth, project.ppq, project.durationTicks),
+                );
+              }}
+            >
               {columns.map((column) => (
                 <span
                   key={column}
@@ -743,8 +768,16 @@ function Timeline({
                         type="button"
                         className="icon-button"
                         aria-expanded={expanded.has(track.id)}
-                        aria-label={`Add automation for ${track.name}`}
-                        title="Show track automation"
+                        aria-label={
+                          lanesOf(track)
+                            ? `Automation for ${track.name}, ${laneCount(lanesOf(track))}`
+                            : `Add automation for ${track.name}`
+                        }
+                        title={
+                          lanesOf(track)
+                            ? `Show track automation · ${laneCount(lanesOf(track))}`
+                            : 'Show track automation'
+                        }
                         onClick={() => toggleAutomation(track.id)}
                       >
                         <svg
@@ -752,6 +785,7 @@ function Timeline({
                           viewBox="0 0 24 18"
                           aria-hidden="true"
                           data-writing={audio.armed(track.id) && !track.locked}
+                          data-lanes={lanesOf(track) || undefined}
                         >
                           <path d="M5 12.8L10 6.2M13.8 5.6L18.4 10.4" />
                           <circle cx="3.5" cy="14.5" r="2.2" />
@@ -761,35 +795,60 @@ function Timeline({
                       </button>
                     </div>
                     <div className="track-settings" id={`settings-${track.id}`}>
-                      <TrackSound track={track} edit={edit} />
+                      <TrackSound track={track} edit={edit} empty={emptyTrack(project, track)} />
                       <TrackName key={track.name} track={track} edit={edit} />
-                      <select
-                        className="track-editor-select"
-                        aria-label={track.name + ' editor'}
+                      {/* An audio track has no notes, so no editor and no patterns. */}
+                      {track.kind !== 'audio' && (
+                        <>
+                          <Dropdown
+                            className="track-editor-select"
+                            label={track.name + ' editor'}
+                            disabled={track.locked}
+                            value={trackEditor(track)}
+                            options={(Object.keys(EDITORS) as TrackEditor[]).map((id) => ({
+                              value: id,
+                              label: EDITORS[id],
+                            }))}
+                            onChange={(editor) => {
+                              if (edit({ type: 'set-track-editor', trackId: track.id, editor }))
+                                select(undefined, track.id);
+                            }}
+                          />
+                          <TrackWorkflow track={track} edit={edit} />
+                        </>
+                      )}
+                      <TrackColor project={project} track={track} edit={edit} />
+                      <button
+                        type="button"
+                        className="track-delete"
                         disabled={track.locked}
-                        value={trackEditor(track)}
-                        onChange={(event) => {
-                          if (
-                            edit({
-                              type: 'set-track-editor',
-                              trackId: track.id,
-                              editor: event.target.value as TrackEditor,
-                            })
-                          )
-                            select(undefined, track.id);
+                        title={
+                          track.locked
+                            ? 'Unlock the track to delete it'
+                            : 'Delete the track with its clips. Undo brings it back.'
+                        }
+                        onClick={() => {
+                          if (edit({ type: 'delete-track', trackId: track.id }))
+                            setSettingsOpen(undefined);
                         }}
                       >
-                        {Object.entries(EDITORS).map(([id, label]) => (
-                          <option key={id} value={id}>
-                            {label}
-                          </option>
-                        ))}
-                      </select>
-                      <TrackWorkflow track={track} edit={edit} />
-                      <TrackColor project={project} track={track} edit={edit} />
+                        <Icon name="remove" />
+                        Delete track
+                      </button>
                     </div>
                   </div>
-                  {track.workflow === 'pattern' ? (
+                  {track.kind === 'audio' ? (
+                    <AudioLane
+                      project={project}
+                      track={track}
+                      columns={columns}
+                      barWidth={barWidth}
+                      view={{ start: viewport.start * bar, end: viewport.end * bar }}
+                      audio={audio.audioTracks}
+                      edit={edit}
+                      open={() => select(undefined, track.id)}
+                    />
+                  ) : track.workflow === 'pattern' ? (
                     <div
                       className="lane-clips pattern-lane"
                       style={{ '--track-color': trackColor(project, track) } as CSSProperties}
@@ -1147,17 +1206,23 @@ function Timeline({
             <div className="fields">
               <label>
                 Pattern
-                <select name="pattern" ref={patternSelect}>
-                  <option value="">New empty pattern</option>
-                  {project.patterns.map(
-                    (pattern, i) =>
-                      compatible(project, pattern, destination) && (
-                        <option value={pattern.id} key={pattern.id}>
-                          Pattern {i + 1} ({pattern.notes.length} notes)
-                        </option>
-                      ),
-                  )}
-                </select>
+                <Dropdown<string>
+                  name="pattern"
+                  ref={patternSelect}
+                  options={[
+                    { value: '', label: 'New empty pattern' },
+                    ...project.patterns.flatMap((pattern, i) =>
+                      compatible(project, pattern, destination)
+                        ? [
+                            {
+                              value: pattern.id,
+                              label: `Pattern ${i + 1} (${pattern.notes.length} notes)`,
+                            },
+                          ]
+                        : [],
+                    ),
+                  ]}
+                />
               </label>
             </div>
             <div className="editor-actions">

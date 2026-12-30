@@ -2,19 +2,21 @@
 
 ## Browser playback
 
-The studio plays compiled project ticks with Web Audio. Play or preview resumes an AudioContext directly from a gesture. A 30 ms timer queues the next 120 ms of notes against the audio clock. Loop boundaries are derived from the initial clock position. Stale events are skipped after a scheduling stall. Pause suspends the clock and stop cancels scheduled sources. An edit replaces queued onsets while preserving sounding notes, tempo and the original time reference. Notes already playing end by the range boundary. Seek starts a new range. Replacing the project, leaving the studio or signing out stops playback.
+The studio plays compiled project ticks with Web Audio. Play or preview resumes an AudioContext directly from a gesture. A 30 ms timer queues the next 180 ms of notes against the audio clock, so the page may hang for about 130 ms before a note is late. Loop boundaries are derived from the initial clock position. After a longer stall a drum hit or a short note that was missed stays out, and a note that would still sound for 100 ms or more starts at once with what is left of it, so a held chord does not go missing for its whole length. Pause suspends the clock and stop cancels scheduled sources. An edit replaces queued onsets while preserving sounding notes, tempo and the original time reference. Notes already playing end by the range boundary. Seek starts a new range. Replacing the project, leaving the studio or signing out stops playback.
 
 When the document is hidden the queue extends to 1.5 seconds to tolerate throttled timers. Browser or OS suspension can still interrupt playback. Resume from a gesture if necessary. A suspended clock retains its position and an advancing clock skips missed cycles.
 
 Native Web Audio provides buffer playback, oscillator envelopes, panning and dynamics for this scope. Tone.js offers additional time and instrument abstractions, but the project already compiles tempo and note events to a single tick timeline. Revisit that choice for tempo automation or more complex signal processing. Current safeguards limit playback to 128 tracks and 256 active or scheduled voices.
 
-The owner-approved [compact kits](../client/samples/README.md) contain 16 TR-808 sounds and 11 TR-909 sounds. The [manifest](../client/drum-kit.ts) maps channel 10 pitches to one-shots. The selected kit loads on demand, with decoded buffers reused within the open project. MIDI note velocity scales amplitude. A new closed, pedal or open hat cuts the previous hat across tracks. Unsupported drum pitches use electronic percussion. The original Sub bass (triangle), Warm pad and Glass pluck presets retain their IDs. Deep sub uses a sine wave with a softer attack.
+The owner-approved [compact kits](../client/samples/README.md) contain 16 TR-808 sounds and 11 TR-909 sounds. Five more drum machines and a General MIDI kit are [synthesised in code](#synthesised-drum-machines). The [manifest](../client/drum-kit.ts) maps channel 10 pitches to one-shots. The selected kit loads on demand, with decoded buffers reused within the open project. MIDI note velocity scales amplitude. A new closed, pedal or open hat cuts the previous hat across tracks. Unsupported drum pitches use electronic percussion. The original Sub bass (triangle), Warm pad and Glass pluck presets retain their IDs. Deep sub uses a sine wave with a softer attack.
 
 The [TB-303 sound](#tb-303) gives the highest simultaneous pitch priority. A new onset ends the previous note, and overlapping notes slide.
 
-Bright arp plays held notes on the project eighth- or sixteenth-note grid. Up / down avoids repeating the endpoints. Octave expansion deduplicates pitches and stays within MIDI bounds. A new phrase resets the pattern. Seeking into a held chord retains the original phase. Gate length never extends beyond the source note or loop boundary. The playback queue is limited to 200,000 events after expansion.
+The arpeggiator of a synth engine, such as Bright Arp of Otava, plays held notes on the note grid of the project, from quarter notes to thirty-second notes. Up / down avoids repeating the endpoints. Octave expansion deduplicates pitches and stays within MIDI bounds. A new phrase resets the pattern. Seeking into a held chord retains the original phase. Gate length never extends beyond the source note or loop boundary. The playback queue is limited to 200,000 events after expansion.
 
 Track gain, pan, mute, solo and master gain are saved with the project. The drum machine is a sound of its track. Drum tracks saved without one use the TR-808. MIDI export uses the original notes.
+
+A track whose sound is a [synth engine](#synth-engines) plays through one voice of that engine in place of the per-note oscillators. The channel filter, inserts, fader and pan follow it as for any other track. If the engine cannot load, the track plays the simple pluck sound.
 
 Each configured channel sums its voices into a mixer filter before gain and pan. The filter can run in low-pass or high-pass mode, with a dry path for bypass. Cutoff and resonance automation follow the audio clock continuously across notes and reset at the loop boundary. The saved settings apply before the first automation point. A bypassed filter retains its automation lanes for later use. A track with automation and no explicit channel filter keeps the original per-voice low-pass processing.
 
@@ -23,6 +25,20 @@ The channel has up to six serial inserts between the filter output and the fader
 Peak meters tap the signal with analyser nodes that are created when the mixer first reads them. They do not change the audio path.
 
 Playback and note audition request a media audio session, so an iPhone or iPad with iOS 16.4 or newer also plays in silent mode. Starting playback can stop audio from other apps.
+
+## Audio tracks
+
+An audio track plays the clips of its recordings through the same channel as a track of notes: the mixer filter, the inserts, the fader, pan, mute and solo. `client/audio-track/clip-player.ts` schedules them, and the transport calls it from its own pump with the anchor, the length of a pass and the played range. For each pass of the range that reaches into the 180 ms window, a clip that overlaps the range gets one buffer source. The source starts on the audio clock at the place of the clip, from the offset of the clip plus what the range or the time has already passed, so playback can begin in the middle of a clip. A clip that crosses the end of the range is cut there and starts again on the next pass of a loop. Sources fade over 4 ms at both ends, and at most 64 play at once.
+
+Every start is derived from the anchor of the transport, so nothing is kept between pumps but the keys of the sources that already started. `reset` fades them out and forgets them. The transport calls it when the loop range changes, and a jump of the playhead must do the same before the next pump. A clip that was moved, cut or removed stops at once, and a recording that finishes decoding during playback joins at the place of the song.
+
+The browser decodes a recording once with an OfflineAudioContext and keeps the buffer while the page is open. It decodes at the rate of the playback clock, or at 48 kHz when a project opens before the clock exists, and playback resamples a buffer of another rate. An import takes MP3 and WAV files up to 64 MB and 10 minutes. The outline of a clip is drawn from peaks of 256 frames each, and from the short outline of the project while the sound loads or when it is missing.
+
+### Recording
+
+Recording asks the browser for the chosen input with echo cancellation, noise suppression and automatic gain switched off, so the input arrives as it is. An AudioWorklet on the playback AudioContext collects the samples, so the take and the song share one clock and one sample rate. The first block of the take carries its time on that clock, and the clip starts at the tick that the transport played then. If the song is stopped, recording starts it. The take ends with a second press of **Record**, when the song stops, or after 10 minutes, and is stored as a 24-bit WAV file in the browser.
+
+A take is late by the way out to the speakers and the way in from the input. The clip leaves out that much of its start: `baseLatency` and `outputLatency` of the AudioContext plus the `latency` that the input reports, limited to half a second. Browsers that report none get no allowance, and there is no manual latency setting yet. The input is not played back while recording, so use the direct monitoring of the audio interface. A take that runs over the end of a loop is placed where it began and is not cut into passes.
 
 ## TB-303
 
@@ -35,13 +51,65 @@ Playback and note audition request a media audio session, so an iPhone or iPad w
 - A slide moves the pitch with a time constant of 22 ms and strikes neither envelope. It needs a note that is still held. An unaccented note sounds for 8 ms after its gate and then falls to silence in another 8 ms.
 - Notes with a velocity of 110 or more are accented. The TB-303 has no other velocity.
 
-The cutoff and resonance lanes of a TB-303 track turn the knobs of the voice. The channel filter keeps its own settings. The seven panel settings are saved with the track.
+The cutoff, resonance, envMod, decay and accent lanes of a TB-303 track turn the knobs of the voice on the audio clock. A knob without points keeps the value of the panel. The channel filter keeps its own settings. The seven panel settings are saved with the track.
 
 The ladder, the envelope modulation curve and the coupling filters follow [Open303](https://github.com/RobinSchmidt/Open303) by Robin Schmidt, under the MIT licence quoted in the source. The accent circuit, the slide and the envelope times follow [Robin Whittle's circuit notes](https://www.firstpr.com.au/rwi/dfish/303-unique.html) and his [Devil Fish manual](https://www.firstpr.com.au/rwi/dfish/Devil-Fish-Manual.pdf). The depth of the accent sweep, the added level of an accent and the release of an accented note are estimates. Two choices differ from the instrument: the level drops less as resonance rises, and tuning covers five semitones each way. The model has not been compared with recordings of a TB-303.
+
+## Synth engines
+
+A synth engine is a folder under `client/engines/` whose `engine.ts` exports an `InstrumentEngine`, as [the contract](../client/engines/engine.ts) describes. The [registry](../client/engines/registry.ts) finds every such folder, so a new engine changes no shared file. An engine lists its controls in groups and its programs in categories. The instrument rack draws its panel from that list.
+
+One voice object plays every note of a track and renders on the audio thread. Playback sends it notes on the audio clock, at most 1.5 seconds ahead. The voice gets the tempo when it is made, for tempo-synced modulation and echoes. An engine can ask for an arpeggio or for mono notes that glide, and playback then prepares the notes as it does for Bright arp and the TB-303.
+
+The track saves a patch: the program and the controls that were turned away from it. A changed sound drops the patch. Automation lanes of an engine track move the channel filter. The controls of the engine have no lanes yet.
+
+### Otava
+
+[Otava](../client/engines/otava/README.md) is a virtual-analog polysynth with a seven-saw oscillator, a second oscillator with ring modulation or sync, a sub, a multimode filter, two envelopes, an LFO, a chorus, a tempo-synced echo and an arpeggiator. It has 46 controls and 36 programs, 17 of them arpeggio sounds. It plays eight voices, or one with legato glide.
+
+### Ukko
+
+[Ukko](../client/engines/ukko/README.md) is a wavetable synth for wobble basses and build-up effects. Two oscillators morph through ten tables that are computed from formulas and stored band-limited. A sub, noise, a multimode filter, distortion, two envelopes, two LFOs and a small reverb follow. The Ramp runs from the start of a note over 1/16 note to 16 bars, in time with the tempo, and moves pitch, cutoff, table position, noise, LFO rate or level. It has 65 controls and 47 programs, among them 15 wobbles and 14 risers.
+
+### Kullervo
+
+[Kullervo](../client/engines/kullervo/README.md) is an analog-style polysynth for massive pads, brass swells and ladder basses. Each voice has two oscillators that stack in up to four detuned unison layers, a sub and noise, a high-pass and a 24 dB ladder low-pass with drive that whistles at the top of its resonance, and separate envelopes for the filter and the level with attacks of up to ten seconds. Every voice drifts in its own seeded way. An LFO with a fade-in gives the vibrato that arrives late, and a string ensemble, a tempo-synced echo and a plate reverb follow, all computed without samples. It has 50 controls and 84 programs, among them 13 pads, 7 brass swells, 17 string sounds from plain analog strings to a string machine, 9 filter sweeps and 22 arpeggio sounds. It plays eight voices, or one with legato glide.
+
+No engine models a particular instrument. Their sound has been measured on offline renders for pitch, level, aliasing and timing, and the owner has not yet listened to the programs.
+
+### General MIDI
+
+[General MIDI](../client/engines/general-midi/README.md) is a compatibility layer and not a synth to design sounds on: the 128 programs of General MIDI Level 1 under their standard names, in the 16 families. A track that plays it exports its program to the MIDI file, see [MIDI export](MIDI_EXPORT.md#general-midi-programs). [ADR 0007](adr/0007-general-midi-compatibility-layer.md) has the reasons.
+
+One small voice plays every program: two oscillators, phase modulation of a sine, noise, a two-pole low-pass with an envelope, a level envelope, one LFO and a pitch bend at the start of a note. A program is a row of numbers for that voice, built from a base for its family and what the program changes. The engine has no samples. It plays 16 notes in mono, and a new note beyond that takes the place of the quietest tail. Its panel has Volume, Vibrato, Bright, Attack and Release, and the number of the program is a control that the panel does not draw.
+
+One note of every program peaks at −12 dBFS at a typical pitch, by a measured table of gains. The programs are estimates by description, measured for level, pitch, length and silence at the end. Nobody has listened to them, and many will not resemble their name.
+
+### MIDI
+
+[MIDI](../client/engines/midi/README.md) is an engine without sound: its voice sends the notes of the track to a MIDI output through the Web MIDI API, as [ADR 0006](adr/0006-web-midi-instrument.md) decides. It is the only engine that also plays drum tracks. The notes are those that playback gives every engine, after the arpeggio or mono articulation of the track and with the velocity lane applied.
+
+Playback queues notes on the audio clock, and the voice keeps each until 100 ms before it is due, or 1.5 s on a hidden page. It then sends the note on with a timestamp: the `performance.now()` time at which the listener hears that moment of the audio, taken from `AudioContext.getOutputTimestamp()`. Where a browser does not pair the two clocks, the current time and the output latency of the context stand in. One reading of the clocks is off by up to a millisecond, so the offset follows new readings slowly and jumps only after a pause or a change of the output device. A 25 ms timer hands messages over and never decides when one sounds.
+
+A message that is sent cannot be taken back. A stop, a seek or an edit can therefore be heard up to 100 ms late on the gear, and a note whose note on is already out gets its note off at the same time. Nothing is left hanging: a note off goes to the port and channel of its note on, a sounding pitch ends before it is struck again, and stop, a removed track or another sound end every note and send All Notes Off. A seek and a moved loop end every note. Pause stops the audio clock, so sounding notes end and waiting ones play after resume. Mute, and solo on another track, end the notes and drop those that come. Leaving the page stops playback as before.
+
+The fader, pan, filter, inserts and meters of the channel do nothing on a MIDI track, since no audio returns from the gear. Note audition in the editors plays through the output as well.
+
+The input of a track plays through to its output at once, without a timestamp: notes, controllers, pressure and pitch bend, moved to the channel of the track. System messages do not pass. Held keys and the sustain pedal are lifted when the ports, the channel or the project change, when the keyboard is unplugged and when the page goes away. Input is not recorded, and it does not play the instruments of other tracks.
+
+The scheduling, the note offs and the input were tested with stand-ins for Web MIDI and the audio clock, and in Chromium with a stand-in for `navigator.requestMIDIAccess`. No MIDI device was used, so the timing at the gear is not measured.
+
+## Synthesised drum machines
+
+The CR-78, TR-606, Chip, SID, Hex and GM kits have no samples. [Their code](../client/drum-synth/README.md) renders each sound once for a sample rate, from resonators, filtered noise, square-wave clusters and models of two sound chips, with seeded noise so that a sound is the same every time. Playback uses the rendered sounds like the sampled ones, with the same hat choke and drum volumes. The levels are computed against the TR-808 and TR-909, and the circuit values are estimates that have not been compared with the machines.
+
+The GM kit is no machine. It has a sound for every key of the General MIDI percussion map, 35 to 81: 18 are the sounds of the Hex, TR-606 and CR-78 kits, and 20 are simple new ones, such as timbales, agogos, wood blocks, whistles, cuícas and three more cymbals. A drum part that was written for a General MIDI player has all of its sounds in it. Keys that the other kits treat as one sound, such as the two kicks, stay one sound.
 
 ## Listening checks
 
 Use the default Afterglow settings (seed 42, F minor, 124 BPM, eight bars per section) with each of the three genres. Compare bars 9–12 with each kit at 70% master volume. Check kick and bass balance, hat decay, clap attack, melodic clarity and loop timing. Test an open hat followed by a closed hat across two drum tracks. Compare the same notes at different velocities. Physical iOS startup, extended playback and subjective listening remain part of [#4](https://github.com/aeontune/aeontune/issues/4).
+
+Audio tracks were checked in a browser with a generated WAV file: import, the waveform, playback through the channel with solo and mute, a loop that starts inside a clip, a changed loop, and a project whose sound is missing. Recording was checked with a generated tone in place of the input, because the test browser blocks the microphone. A take from a real input, the latency allowance against a click, MP3 files, Safari and Firefox, and phones are not checked yet.
 
 ## Further instrument work
 

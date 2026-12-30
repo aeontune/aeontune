@@ -1,3 +1,5 @@
+import { songSounds } from './generated-sounds.js';
+import type { GeneratedSound } from './generated-sounds.js';
 import { PROJECT_SCHEMA_VERSION, validateProject } from './project.js';
 import type {
   Clip,
@@ -207,7 +209,8 @@ function randomGenerator(seed: number) {
   };
 }
 
-const SCALES = {
+/** Semitones of each degree of a key from its root */
+export const SCALES: Readonly<Record<Brief['mode'], readonly number[]>> = {
   major: [0, 2, 4, 5, 7, 9, 11],
   minor: [0, 2, 3, 5, 7, 8, 10],
 };
@@ -330,6 +333,16 @@ export function composeProject(input: Brief | SongPlan, projectId: string): Proj
     });
   }
 
+  // The sounds come from a stream of their own, so the notes of a seed stay what they were.
+  const sounds = songSounds(brief.seed);
+  const soundOf = (id: string, channel: number): { presetId: string } | GeneratedSound =>
+    channel === 9
+      ? { presetId: sounds.kit }
+      : id === 'bass'
+        ? sounds.bass
+        : id === 'chords'
+          ? sounds.chords
+          : sounds.lead;
   const patterns: Pattern[] = [];
   const clips: Clip[] = [];
   const tracks: ProjectTrack[] = song.tracks.map(({ id, name, channel, notes }) => {
@@ -368,7 +381,7 @@ export function composeProject(input: Brief | SongPlan, projectId: string): Proj
       name,
       kind: 'midi',
       role: id,
-      presetId: null,
+      ...soundOf(id, channel),
       channel,
       muted: false,
       solo: false,

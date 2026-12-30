@@ -1,10 +1,13 @@
-import { trackKit } from './drum-kit.js';
-import { useEffect, useRef } from 'react';
-import type { FormEvent } from 'react';
+import { isKitId, kitId, KITS, trackKit } from './drum-kit.js';
+import { engineOf, engines } from './engines/registry.js';
+import { AUDIO_PRESET_ID } from '../shared/project.js';
 import type { Project, ProjectTrack, TrackEditor, Workflow } from '../shared/project.js';
 import { editorId } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
+import { emptyTrack, freeChannel, trackKindOf } from '../shared/project-edits.js';
 import { defaultPreset, presets } from './instruments.js';
+import { isMidiTrack, MIDI_INSTRUMENT_ID } from '../shared/midi-instrument.js';
+import { Dropdown } from './dropdown.js';
 
 /** Names and hues in the order of the color numbers that a project stores */
 const TRACK_COLORS = [
@@ -101,139 +104,116 @@ export function TrackName({ track, edit }: { track: ProjectTrack; edit: EditProj
   );
 }
 
-export function TrackSound({ track, edit }: { track: ProjectTrack; edit: EditProject }) {
+/** The synth engines, then the simple sounds */
+const melodicSounds = () => [
+  ...engines.map(({ id, label }) => ({ value: id, label })),
+  ...Object.entries(presets).map(([id, sound]) => ({ value: id, label: sound.label })),
+];
+
+const WORKFLOWS: readonly { value: Workflow; label: string }[] = [
+  { value: 'pattern', label: 'Patterns' },
+  { value: 'timeline', label: 'Timeline' },
+];
+
+export { emptyTrack };
+
+/** A track that the user then gives its sound and its other choices */
+export function newTrack(project: Project): ProjectTrack {
+  const names = new Set(project.tracks.map(({ name }) => name));
+  let number = project.tracks.length + 1;
+  while (names.has(`Track ${number}`)) number++;
+  return {
+    id: editorId('track'),
+    name: `Track ${number}`,
+    kind: 'midi',
+    channel: freeChannel(project),
+    role: 'instrument',
+    editor: 'piano',
+    presetId: engines[0].id,
+    workflow: 'timeline',
+    muted: false,
+    solo: false,
+    gain: 1,
+    pan: 0,
+    locked: false,
+  };
+}
+
+const AUDIO_SOUND = { value: AUDIO_PRESET_ID as string, label: 'Audio' };
+
+export function TrackSound({
+  track,
+  edit,
+  label = track.name + ' sound',
+  empty = false,
+}: {
+  track: ProjectTrack;
+  edit: EditProject;
+  label?: string;
+  /** A track without patterns or recordings lists every kind of sound alike */
+  empty?: boolean;
+}) {
+  const kind = trackKindOf(track);
+  const kits = KITS.map((kit) => ({
+    value: kitId(kit) as string,
+    label: empty ? `${kit} drums` : (kit as string),
+  }));
   return (
-    <select
-      aria-label={track.name + ' sound'}
+    <Dropdown<string>
+      label={label ?? `${track.name} sound`}
       disabled={track.locked}
       value={
-        track.channel === 9
-          ? trackKit(track).toLowerCase()
-          : defaultPreset(track.role, track.presetId)
+        kind === 'audio'
+          ? AUDIO_PRESET_ID
+          : isMidiTrack(track)
+            ? MIDI_INSTRUMENT_ID
+            : kind === 'drums'
+              ? kitId(trackKit(track))
+              : (engineOf(track.presetId)?.id ?? defaultPreset(track.presetId))
       }
-      onChange={(event) =>
+      options={
+        empty
+          ? // MIDI stays on the kind that the track has. Audio plays recordings in place of notes.
+            [...kits, ...melodicSounds(), AUDIO_SOUND]
+          : kind === 'audio'
+            ? [AUDIO_SOUND]
+            : kind === 'drums'
+              ? // External gear in place of a drum machine. Melodic tracks list it as an engine.
+                [...kits, { value: MIDI_INSTRUMENT_ID, label: 'MIDI' }]
+              : melodicSounds()
+      }
+      onChange={(presetId) =>
         edit({
           type: 'set-track-sound',
           trackId: track.id,
-          presetId: event.target.value,
+          presetId,
+          ...(empty && {
+            kind:
+              presetId === AUDIO_PRESET_ID
+                ? 'audio'
+                : presetId === MIDI_INSTRUMENT_ID
+                  ? kind === 'drums'
+                    ? 'drums'
+                    : 'notes'
+                  : isKitId(presetId)
+                    ? 'drums'
+                    : 'notes',
+          }),
         })
       }
-    >
-      {track.channel === 9 ? (
-        <>
-          <option value="tr-808">TR-808</option>
-          <option value="tr-909">TR-909</option>
-        </>
-      ) : (
-        Object.entries(presets).map(([id, sound]) => (
-          <option key={id} value={id}>
-            {sound.label}
-          </option>
-        ))
-      )}
-    </select>
+    />
   );
 }
 
 export function TrackWorkflow({ track, edit }: { track: ProjectTrack; edit: EditProject }) {
   return (
-    <select
+    <Dropdown
       className="track-editor-select"
-      aria-label={track.name + ' workflow'}
+      label={track.name + ' workflow'}
       disabled={track.locked}
       value={track.workflow ?? 'timeline'}
-      onChange={(event) =>
-        edit({
-          type: 'set-track-workflow',
-          trackId: track.id,
-          workflow: event.target.value as Workflow,
-        })
-      }
-    >
-      <option value="pattern">Patterns</option>
-      <option value="timeline">Timeline</option>
-    </select>
-  );
-}
-
-export function AddTrack({
-  project,
-  edit,
-  close,
-}: {
-  project: Project;
-  edit: EditProject;
-  close: () => void;
-}) {
-  const nameInput = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    nameInput.current?.focus();
-  }, []);
-  function add(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    const sound = String(data.get('sound'));
-    const channel = sound.startsWith('tr-')
-      ? 9
-      : (Array.from({ length: 16 }, (_, index) => index).find(
-          (index) => index !== 9 && !project.tracks.some((track) => track.channel === index),
-        ) ?? 0);
-    const track: ProjectTrack = {
-      id: editorId('track'),
-      name:
-        String(data.get('name')).trim() ||
-        (channel === 9 ? 'Drums' : presets[sound as keyof typeof presets].label),
-      kind: 'midi',
-      channel,
-      role: channel === 9 ? 'drums' : 'instrument',
-      editor: channel === 9 ? 'drums' : sound === 'acid' ? 'mono' : 'piano',
-      presetId: sound,
-      workflow: data.get('workflow') === 'pattern' ? 'pattern' : 'timeline',
-      muted: false,
-      solo: false,
-      gain: 1,
-      pan: 0,
-      locked: false,
-    };
-    if (edit({ type: 'add-track', track })) close();
-  }
-
-  return (
-    <div className="editor-panel add-track-panel">
-      <form className="editor-form" onSubmit={add}>
-        <div className="fields">
-          <label>
-            Track name
-            <input ref={nameInput} name="name" maxLength={100} placeholder="Use instrument name" />
-          </label>
-          <label>
-            Instrument
-            <select name="sound">
-              <option value="tr-808">TR-808 drums</option>
-              <option value="tr-909">TR-909 drums</option>
-              {Object.entries(presets).map(([id, sound]) => (
-                <option key={id} value={id}>
-                  {sound.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Workflow
-            <select name="workflow">
-              <option value="pattern">Patterns</option>
-              <option value="timeline">Timeline</option>
-            </select>
-          </label>
-        </div>
-        <div className="editor-actions">
-          <button type="submit">Add track</button>
-          <button type="button" onClick={close}>
-            Cancel
-          </button>
-        </div>
-      </form>
-    </div>
+      options={WORKFLOWS}
+      onChange={(workflow) => edit({ type: 'set-track-workflow', trackId: track.id, workflow })}
+    />
   );
 }

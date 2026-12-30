@@ -172,10 +172,110 @@ input:disabled {
   }
 }
 button[aria-pressed='true'],
-button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle) {
+button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle, .dropdown) {
   border-color: var(--ink);
   background: var(--ink);
   color: var(--surface);
+}
+/*
+ * Dropdown: a button with the current choice, and a list of radio buttons that opens over the
+ * page in place of the menu of the system. `client/dropdown.tsx` places the list.
+ */
+.dropdown {
+  justify-content: flex-start;
+  width: 100%;
+  min-width: 0;
+  padding-right: 8px;
+  background: var(--field);
+  text-align: left;
+}
+.dropdown > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The mark of a menu: a small triangle of pixels */
+.dropdown::after {
+  content: '';
+  flex: none;
+  width: 10px;
+  height: 5px;
+  background:
+    linear-gradient(45deg, transparent 50%, var(--quiet) 50%) 0 0 / 5px 5px no-repeat,
+    linear-gradient(-45deg, transparent 50%, var(--quiet) 50%) 5px 0 / 5px 5px no-repeat;
+}
+.dropdown:disabled {
+  color: var(--quiet);
+  background: var(--field);
+}
+.dropdown[aria-expanded='true'] {
+  border-color: var(--ink);
+}
+.dropdown-list {
+  position: fixed;
+  inset: auto;
+  max-width: min(360px, 100vw - 8px);
+  margin: 0;
+  padding: 2px;
+  border: 2px solid var(--edge);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  color: var(--ink);
+  background: var(--field);
+  box-shadow: 4px 4px 0 rgb(20 20 20 / 0.22);
+}
+.dropdown-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 3px 12px 3px 8px;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+/* The radio button is the choice for the keyboard and for a screen reader. The row shows it. */
+.dropdown-option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.dropdown-option::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+}
+.dropdown-option:has(input:checked) {
+  color: var(--surface);
+  background: var(--ink);
+}
+.dropdown-option:has(input:checked)::before {
+  background: currentColor;
+}
+.dropdown-option:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.dropdown-option[data-disabled] {
+  color: var(--quiet);
+  cursor: default;
+}
+@media (hover: hover) {
+  .dropdown-option:hover:not([data-disabled], :has(input:checked)) {
+    background: var(--ruler);
+  }
+}
+@media (pointer: coarse) {
+  .dropdown-option {
+    min-height: var(--size);
+    font-size: 16px;
+  }
 }
 .button-primary:not(:disabled) {
   border-color: var(--lavender);
@@ -491,7 +591,7 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   gap: var(--gap);
 }
 .studio-workspace[data-side] {
-  grid-template-columns: minmax(0, 1fr) minmax(320px, 34%);
+  grid-template-columns: minmax(0, 1fr) min(var(--side-width), 60%);
 }
 .workspace-timeline {
   grid-column: 1;
@@ -502,10 +602,15 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   padding: 0;
 }
 .workspace-panel {
+  position: relative;
   grid-column: 1 / -1;
 }
 .studio-workspace[data-side] .workspace-panel[data-dock='side'] {
   grid-column: 2;
+}
+/* The bottom dock stays below the timeline, whatever the height of the panels beside it. */
+.studio-workspace[data-side] .workspace-panel[data-dock='bottom'] {
+  grid-column: 1;
 }
 .editor-status {
   margin: 0;
@@ -557,7 +662,7 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   padding: 8px 10px;
   border-bottom: 1px solid var(--line);
 }
-.editor-bar > select {
+.editor-bar > .dropdown {
   flex: none;
   width: 190px;
   font-weight: 700;
@@ -575,7 +680,7 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   border-block: 1px solid var(--control);
   font-variant-numeric: tabular-nums;
 }
-.pattern-bar select {
+.pattern-bar .dropdown {
   width: auto;
 }
 .pattern-place,
@@ -629,7 +734,7 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   border-color: var(--ink);
 }
 @media (max-width: 700px) {
-  .editor-bar > select {
+  .editor-bar > .dropdown {
     width: auto;
     flex: 1;
   }
@@ -642,6 +747,8 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
 /* Arrangement */
 .arrangement-lanes {
   --track-heading-width: 332px;
+  --band: 22px;
+  position: relative;
   width: max(100%, calc(var(--track-heading-width) + var(--timeline-width)));
 }
 .lane-row {
@@ -692,16 +799,72 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
 }
 /* One ruler: the sections above, and the bars with the pins for the loop and the end below */
 .lane-ruler {
-  --band: 22px;
   position: relative;
   height: calc(var(--band) * 2 + 4px);
   background: var(--ruler);
   font-variant-numeric: tabular-nums;
 }
 @media (pointer: coarse) {
-  .lane-ruler {
+  .arrangement-lanes {
     --band: 28px;
   }
+}
+/*
+ * Play marker: a line over the lanes at the tick that plays, with a grip in the ruler. It goes
+ * under the names of the tracks when the timeline scrolls. `client/play-marker.tsx` moves it.
+ */
+.play-marker {
+  position: absolute;
+  inset-block: 0;
+  left: var(--track-heading-width);
+  z-index: 5;
+  width: 0;
+  pointer-events: none;
+  /* The line moves on every frame while the song plays. A transform keeps the layout and the
+     paint of the lanes out of it. */
+  transform: translateX(var(--at, 0px));
+  will-change: transform;
+}
+.play-marker::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: -1px;
+  width: 2px;
+  background: #0a7a33;
+}
+.play-marker-grip {
+  position: absolute;
+  top: calc(var(--band) + 2px);
+  left: -7px;
+  width: 14px;
+  max-width: none;
+  height: 13px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: ew-resize;
+}
+/* The shape of the grip: a plate with a point on the line */
+.play-marker-grip::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #0a7a33;
+  clip-path: polygon(0 0, 100% 0, 100% 55%, 50% 100%, 0 55%);
+}
+/* A larger target than the grip that is drawn */
+.play-marker-grip::after {
+  content: '';
+  position: absolute;
+  inset: -4px -6px -6px;
+}
+.lane-ruler {
+  cursor: pointer;
 }
 .timeline-bar {
   position: absolute;
@@ -877,12 +1040,18 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   grid-area: 1 / 2;
   padding-left: 8px;
 }
-.track-heading:not([data-open]) :is(.track-editor-select, .track-rename, .track-colors) {
+.track-heading:not([data-open])
+  :is(.track-editor-select, .track-rename, .track-colors, .track-delete) {
   display: none;
 }
 .track-editor-select,
-.track-rename {
+.track-rename,
+.track-delete {
   grid-column: 1 / -1;
+}
+.track-delete {
+  justify-content: center;
+  gap: 6px;
 }
 .track-actions {
   display: flex;
@@ -920,6 +1089,13 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   fill: none;
   stroke: currentColor;
   stroke-width: 2px;
+}
+/* A track that has automation fills the points of its curve button, like an automated knob. */
+.curve-icon[data-lanes] circle {
+  fill: currentColor;
+}
+.track-actions [aria-expanded='false'] .curve-icon[data-lanes] {
+  color: var(--focus);
 }
 .track-actions [data-writing='true'] {
   color: var(--red);
@@ -996,7 +1172,7 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   border: 0;
 }
 
-/* AI edit */
+/* Versions that the assistant proposes */
 .ai-panel {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1013,19 +1189,11 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
 .ai-note {
   color: var(--quiet);
 }
-.ai-fields,
 .ai-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
   gap: 8px;
-}
-.ai-fields label {
-  flex: 0 1 190px;
-  font-size: 13px;
-}
-.ai-fields .ai-prompt {
-  flex: 1 1 240px;
 }
 .ai-scope {
   display: flex;
@@ -1222,8 +1390,7 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   justify-content: start;
   font-size: 13px;
 }
-.mixer-filter,
-.sound-controls {
+.mixer-filter {
   display: grid;
   /* A wide button must not stretch the column past the edge of the channel. */
   grid-template-columns: minmax(0, 1fr);
@@ -1234,7 +1401,7 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   border: 0;
   font-size: 12px;
 }
-:is(.mixer-filter, .sound-controls) > button {
+.mixer-filter > button {
   padding-block: 4px;
   white-space: normal;
 }
@@ -1928,10 +2095,6 @@ a {
   opacity: 0;
   pointer-events: none;
 }
-.sound-controls select {
-  width: 100%;
-  min-width: 0;
-}
 .record-dot {
   display: inline-block;
   width: 13px;
@@ -2144,9 +2307,16 @@ a {
   box-shadow: inset 0 -3px var(--focus);
 }
 .roll-note .roll-note-resize {
+  position: relative;
   flex: 0 0 min(8px, 42%);
   cursor: ew-resize;
   background: color-mix(in srgb, var(--track-color, var(--teal)), #000 35%);
+}
+/* A larger target than the edge that is drawn, so that a near miss does not add a note */
+.roll-note .roll-note-resize::after {
+  content: '';
+  position: absolute;
+  inset: 0 -4px 0 -2px;
 }
 /* Rows of steps, as on a drum machine, in the form of the timeline */
 .step-editor {
@@ -2855,4 +3025,1335 @@ a {
 }
 .project-art[data-color='blue'] {
   --art-ink: #3e619b;
+}
+
+/* Edges that set a size: the height of the rack, the width beside the timeline and of the assistant */
+.resize-edge {
+  position: relative;
+  flex: none;
+  background: var(--ruler);
+  touch-action: none;
+}
+.resize-edge::before {
+  content: '';
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 36px;
+  height: 2px;
+  margin: -1px 0 0 -18px;
+  background: var(--control);
+}
+.resize-edge[data-edge='bottom'] {
+  height: 10px;
+  border-top: 1px solid var(--line);
+  cursor: ns-resize;
+}
+.resize-edge[data-edge='left'] {
+  position: absolute;
+  inset: -2px auto -2px -10px;
+  z-index: 2;
+  width: 12px;
+  background: none;
+  cursor: ew-resize;
+}
+.resize-edge[data-edge='left']::before {
+  width: 2px;
+  height: 36px;
+  margin: -18px 0 0 -1px;
+}
+.resize-edge:is(:hover, :focus-visible, :active) {
+  background: var(--lavender);
+}
+.resize-edge:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+@media (pointer: coarse) {
+  .resize-edge[data-edge='bottom'] {
+    height: 18px;
+  }
+  .resize-edge[data-edge='left'] {
+    left: -14px;
+    width: 20px;
+  }
+}
+@media (max-width: 900px) {
+  .resize-edge[data-edge='left'] {
+    display: none;
+  }
+}
+
+/*
+ * Instrument rack: one module for each track. A module is a faceplate with a title strip in the
+ * color of the track, a strip for the instrument and its program, and a panel of labelled
+ * sections. Below the timeline the modules stand in rows of one height, and their sections fill
+ * that height column by column. On a narrow screen that is one row, which scrolls sideways.
+ * Beside the timeline they stack, and the sections wrap to the width.
+ */
+.instrument-rack {
+  --cell: 58px;
+  /* The title strip of a module holds Mute, Solo and Fold, so it has the height of a control. */
+  --rack-bar: var(--size);
+  min-width: 0;
+  background: var(--inset);
+}
+@media (pointer: coarse) {
+  /* Controls are taller on touch, so the same size of the rack holds the same rows of them. */
+  .instrument-rack {
+    --rack-touch: 48px;
+  }
+}
+.rack-modules {
+  /* The strips of a module that is wider than the rack stay in view by this width. */
+  container-type: inline-size;
+  display: flex;
+  align-items: stretch;
+  gap: var(--gap);
+  height: min(var(--rack-height) + var(--rack-touch, 0px), 75dvh);
+  padding: var(--gap);
+  overflow: auto hidden;
+  /* No scroll snapping: it would pull the rack to a module whenever that module changes width. */
+  overscroll-behavior-x: contain;
+}
+.rack-module {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-width: 200px;
+  max-width: none;
+  border: 2px solid var(--edge);
+  background: var(--surface);
+}
+.rack-module:is([data-folded], [data-kind='preset']) {
+  align-self: flex-start;
+}
+.rack-module[data-kind='engine']:not([data-folded]) {
+  min-width: min(430px, 100vw - 6 * var(--gap));
+}
+.rack-module[data-dragging] {
+  opacity: 0.55;
+}
+/* Where a dragged module lands */
+.rack-module[data-drop]::after {
+  content: '';
+  position: absolute;
+  inset: -2px auto -2px calc(-2px - var(--gap) / 2 - 2px);
+  z-index: 3;
+  width: 4px;
+  background: var(--focus);
+}
+.rack-module[data-drop='after']::after {
+  inset-inline: auto calc(-2px - var(--gap) / 2 - 2px);
+}
+/* The strips of a module that is wider than the rack keep their controls in view. */
+.rack-module-title,
+.rack-module-instrument {
+  position: sticky;
+  left: 0;
+  display: flex;
+  align-items: center;
+  width: min(100%, 100cqi - 2 * var(--gap) - 4px, 340px);
+}
+.rack-module-title {
+  height: 100%;
+}
+.rack-module-instrument {
+  flex-wrap: wrap;
+  gap: var(--gap);
+  width: min(100%, 100cqi - 2 * var(--gap) - 4px, 560px);
+}
+.rack-module-header {
+  flex: none;
+  box-sizing: content-box;
+  height: var(--rack-bar);
+  border-bottom: 1px solid var(--edge);
+  background: var(--track-color, var(--ruler));
+  color: #000;
+}
+.rack-module[data-folded] .rack-module-header {
+  border-bottom: 0;
+}
+.rack-module-header button {
+  height: 100%;
+  min-height: 0;
+  border-color: transparent;
+  background: none;
+  color: inherit;
+  font-weight: 700;
+}
+.rack-module-header button:disabled {
+  opacity: 0.4;
+}
+.rack-grip {
+  cursor: grab;
+  touch-action: none;
+}
+.rack-grip:active {
+  cursor: grabbing;
+}
+.rack-module-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0 8px 0 2px;
+  overflow: hidden;
+  font: 600 12px/1 var(--body);
+  letter-spacing: 0.1em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.rack-mix {
+  display: flex;
+  height: 100%;
+}
+.rack-mix button[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--amber);
+  color: #000;
+}
+.rack-mix [data-switch='solo'][aria-pressed='true'] {
+  background: var(--green);
+}
+.rack-module-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+/* The instrument and its program */
+.rack-module-sound {
+  flex: none;
+  padding: var(--gap);
+  border-bottom: 1px solid var(--line);
+  background: var(--ruler);
+}
+.rack-module[data-kind='preset'] .rack-module-sound {
+  border-bottom: 0;
+}
+.rack-module-instrument > .dropdown {
+  flex: 1 1 130px;
+  max-width: 180px;
+}
+.rack-module[data-kind='preset'] .rack-module-instrument > .dropdown {
+  max-width: none;
+}
+.program-bar {
+  display: flex;
+  /* Beside the instrument on a phone, so that the panel below keeps its height. */
+  flex: 1 1 200px;
+  min-width: 0;
+}
+/* With Reset the bar needs a row of its own where the strip is narrow. */
+.program-bar:has(.program-reset) {
+  flex-basis: 300px;
+}
+.program-bar > button + button {
+  margin-left: -1px;
+}
+.program-current {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  min-width: 0;
+  gap: 8px;
+  background: var(--field);
+}
+.program-current[aria-expanded='true'] {
+  border-color: var(--ink);
+  box-shadow: inset 0 -3px var(--ink);
+}
+/* The category gives way to the name of the program. */
+.program-category-name {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--quiet);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+@container (max-width: 480px) {
+  /* A phone shows the name of the program alone. The list still groups by category. */
+  .program-category-name {
+    display: none;
+  }
+}
+.program-name {
+  flex: 0 1 auto;
+  min-width: min(100%, 6ch);
+  overflow: hidden;
+  white-space: nowrap;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.program-edited {
+  flex: none;
+  margin-left: auto;
+  padding: 2px 5px;
+  background: var(--amber);
+  font-size: 11px;
+  line-height: 1.2;
+}
+.rack-module-stage {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+}
+.rack-module-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+.rack-panel {
+  display: flex;
+  flex-flow: row wrap;
+  align-content: flex-start;
+  align-items: flex-start;
+  gap: var(--gap);
+  height: 100%;
+  padding: var(--gap);
+  /* An upright flow fills the height first and grows to the right, so the module takes the width
+     that its sections need at the height of the rack. */
+  writing-mode: vertical-lr;
+}
+.rack-panel > * {
+  writing-mode: horizontal-tb;
+}
+/* A section of a panel */
+.rack-group {
+  flex: none;
+  width: calc(var(--columns, 1) * var(--cell) + 14px);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.rack-group-label {
+  margin: 0;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--line);
+  background: var(--ruler);
+  font: 500 10px/1 var(--body);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.rack-controls {
+  display: grid;
+  grid-template-columns: repeat(var(--columns, 1), var(--cell));
+  gap: 8px 0;
+  padding: 6px;
+}
+.rack-controls .knob {
+  font-size: 11px;
+}
+/* A long name takes a second line before it is cut. */
+.rack-controls .knob > span:last-child,
+.rack-option > span {
+  display: -webkit-box;
+  max-width: var(--cell);
+  overflow: hidden;
+  line-height: 1.15;
+  overflow-wrap: break-word;
+  hyphens: auto;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.rack-controls .knob > .knob-label[data-value] {
+  display: block;
+  overflow: visible;
+  white-space: nowrap;
+}
+/* A long value may reach over the names beside it while the knob turns. */
+.rack-controls .knob-label[data-value]::after {
+  z-index: 1;
+  padding-inline: 3px;
+  background: var(--surface);
+}
+/* A control with positions, in the cell of a knob */
+.rack-option {
+  display: grid;
+  align-content: end;
+  justify-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding-inline: 3px;
+  font-size: 11px;
+  line-height: 1.3;
+  text-align: center;
+}
+.rack-select > span {
+  max-width: calc(2 * var(--cell));
+}
+.rack-select {
+  grid-column: span 2;
+}
+.rack-select .dropdown {
+  font-size: 13px;
+}
+.rack-switch button {
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 2px;
+  overflow: hidden;
+  background: var(--field);
+  font-size: 11px;
+  font-weight: 600;
+}
+.rack-switch-lamp {
+  width: 16px;
+  height: 6px;
+  border: 1px solid var(--edge);
+  background: var(--line);
+}
+.rack-switch [aria-checked='true'] .rack-switch-lamp {
+  background: var(--red);
+}
+.rack-notes {
+  display: grid;
+  gap: 6px;
+  width: 190px;
+}
+.rack-notes p {
+  margin: 0;
+  font-size: 12px;
+}
+.rack-notes button {
+  white-space: normal;
+  padding-block: 4px;
+  font-size: 12px;
+}
+/* The programs of an engine, over the part of its panel that is in view */
+.program-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: var(--surface);
+}
+.program-list {
+  position: sticky;
+  left: 0;
+  /* Below its program bar and no wider than a comfortable list, so it stays in view. */
+  width: min(100%, 100cqi - 2 * var(--gap) - 4px, 760px);
+  height: 100%;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: var(--gap);
+  overflow: auto;
+  background: var(--surface);
+}
+.program-category h5 {
+  position: sticky;
+  top: calc(-1 * var(--gap));
+  z-index: 1;
+  margin: 0 0 4px;
+  padding: 4px 6px;
+  background: var(--ruler);
+  font: 500 10px/1 var(--body);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.program-buttons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 144px), 1fr));
+  gap: 4px;
+}
+.program-buttons button {
+  justify-content: flex-start;
+  overflow: hidden;
+  background: var(--field);
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+.program-buttons button[aria-pressed='true'] {
+  background: var(--ink);
+}
+@media (min-width: 901px) {
+  /*
+   * Below the timeline the modules wrap to rows of one height, so the rack never scrolls
+   * sideways. The height of the rack is the height of a row.
+   */
+  .workspace-panel[data-dock='bottom'] .rack-modules {
+    flex-wrap: wrap;
+    height: auto;
+    overflow: visible;
+  }
+  .workspace-panel[data-dock='bottom'] .rack-module {
+    max-width: 100%;
+  }
+  .workspace-panel[data-dock='bottom']
+    .rack-module:not([data-folded], [data-kind='preset'], [data-wide]) {
+    height: calc(min(var(--rack-height) + var(--rack-touch, 0px), 75dvh) - 2 * var(--gap));
+  }
+  /*
+   * A module that is wider than the rack takes a row of its own, as tall as it needs, and its
+   * sections wrap to the width. `useFittedBody` marks it.
+   */
+  .rack-module[data-wide] {
+    flex: 0 0 100%;
+  }
+  .rack-module[data-wide] .rack-panel {
+    height: auto;
+    writing-mode: horizontal-tb;
+  }
+  /* Beside the timeline the modules stack like an accordion and take the width of the dock. */
+  .workspace-panel[data-dock='side'] .rack-modules {
+    flex-direction: column;
+    height: auto;
+    overflow: visible;
+    container-type: normal;
+  }
+  :is(.workspace-panel[data-dock='side'], .rack-module[data-wide])
+    :is(.rack-module-title, .rack-module-instrument) {
+    position: static;
+    width: auto;
+  }
+  .workspace-panel[data-dock='side'] .rack-module,
+  .rack-module[data-wide] {
+    align-self: stretch;
+    min-width: 0;
+  }
+  :is(.workspace-panel[data-dock='side'], .rack-module[data-wide]) .rack-module-stage {
+    flex: none;
+  }
+  /* The list of programs takes the place of the panel, at its own height. */
+  :is(.workspace-panel[data-dock='side'], .rack-module[data-wide])
+    .rack-module-stage[data-browsing]
+    .rack-module-body {
+    display: none;
+  }
+  :is(.workspace-panel[data-dock='side'], .rack-module[data-wide]) .program-layer {
+    position: static;
+    flex: 1 1 auto;
+    width: 100%;
+  }
+  :is(.workspace-panel[data-dock='side'], .rack-module[data-wide]) .rack-module-body {
+    overflow: visible;
+  }
+  :is(.workspace-panel[data-dock='side'], .rack-module[data-wide]) .program-list {
+    position: static;
+    width: 100%;
+  }
+  .workspace-panel[data-dock='side'] .program-bar {
+    flex-basis: 100%;
+  }
+  /* Sections of three controls in a row fill balanced columns, so a large panel stays short. */
+  .workspace-panel[data-dock='side'] .rack-panel {
+    display: block;
+    height: auto;
+    columns: calc(3 * var(--cell) + 14px);
+    column-gap: var(--gap);
+    writing-mode: horizontal-tb;
+  }
+  /* A panel of one section, as the volumes of a drum machine, takes the whole width. */
+  .workspace-panel[data-dock='side'] .rack-panel:has(> :only-child) {
+    columns: auto;
+  }
+  .workspace-panel[data-dock='side'] .rack-panel > * {
+    margin-bottom: var(--gap);
+    break-inside: avoid;
+  }
+  .workspace-panel[data-dock='side'] .rack-group {
+    width: auto;
+  }
+  .workspace-panel[data-dock='side'] .rack-controls {
+    grid-template-columns: repeat(auto-fill, var(--cell));
+    justify-content: space-evenly;
+  }
+  .workspace-panel[data-dock='side'] .rack-notes {
+    width: auto;
+  }
+  .workspace-panel[data-dock='side'] .rack-module[data-drop]::after {
+    inset: calc(-2px - var(--gap) / 2 - 2px) -2px auto;
+    width: auto;
+    height: 4px;
+  }
+  .workspace-panel[data-dock='side'] .rack-module[data-drop='after']::after {
+    inset-block: auto calc(-2px - var(--gap) / 2 - 2px);
+  }
+}
+
+/*
+ * Assistant: a sidebar at the right edge of the studio for prompts, with the thread above the
+ * composer. It is a drawer over the studio on narrow screens.
+ */
+.assistant-toggle {
+  min-width: var(--size);
+  margin-left: auto;
+}
+.studio-layout[data-assistant] {
+  min-height: calc(100dvh - 72px);
+  padding-right: calc(var(--assistant-width) + var(--gap));
+}
+.assistant {
+  position: fixed;
+  top: var(--assistant-top, 0px);
+  right: var(--gap);
+  bottom: var(--assistant-bottom, 0px);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  width: var(--assistant-width);
+  border: 2px solid var(--edge);
+  background: var(--surface);
+}
+.assistant[hidden],
+.assistant-backdrop {
+  display: none;
+}
+.assistant-header {
+  flex: none;
+}
+.assistant-header button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--surface);
+}
+.assistant-thread,
+.assistant-chats {
+  display: grid;
+  flex: 1 1 0;
+  align-content: start;
+  gap: 12px;
+  min-height: 0;
+  padding: 10px;
+  overflow: hidden auto;
+  background: var(--inset);
+}
+.assistant-empty {
+  margin: 0;
+  font-size: 13px;
+}
+.assistant-turn {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.assistant-prompt {
+  justify-self: end;
+  max-width: 92%;
+  padding: 8px 10px;
+  border: 1px solid var(--edge);
+  background: var(--lavender);
+}
+.assistant-prompt p {
+  margin: 0;
+  color: #000;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.assistant-prompt small,
+.assistant-chats small {
+  display: block;
+  color: #33332f;
+  font-size: 12px;
+}
+.assistant-answer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.assistant-answer > p {
+  margin: 0;
+  font-size: 13px;
+}
+.assistant-answer > .ai-panel {
+  width: 100%;
+  padding: 0;
+}
+.assistant-outcome {
+  padding: 3px 6px;
+  border: 1px solid var(--edge);
+  background: var(--ruler);
+  color: #000;
+  font: 600 10px/1 var(--body);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+[data-outcome='asking'] .assistant-outcome {
+  background: var(--amber);
+}
+[data-outcome='proposed'] .assistant-outcome {
+  background: var(--lavender);
+}
+[data-outcome='accepted'] .assistant-outcome {
+  background: var(--green);
+}
+[data-outcome='failed'] .assistant-outcome {
+  background: var(--red);
+  color: #fff;
+}
+.assistant-composer {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  max-height: 60%;
+  padding: 10px;
+  overflow: hidden auto;
+  border-top: 2px solid var(--edge);
+}
+.assistant-composer p {
+  margin: 0;
+  font-size: 13px;
+}
+.assistant-composer p:empty {
+  display: none;
+}
+.assistant-composer .ai-bars {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  gap: 8px;
+}
+/* The menu takes the room beside its label and stays inside the sidebar. */
+.assistant-composer .ai-bars .dropdown {
+  flex: 1 1 0;
+  width: auto;
+}
+.assistant-input {
+  display: flex;
+  align-items: stretch;
+  gap: var(--gap);
+}
+.assistant-input textarea {
+  min-height: calc(var(--size) * 2);
+  resize: none;
+}
+.assistant-input button {
+  height: auto;
+}
+.assistant-chats ol {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.assistant-chats li > button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 10px;
+  background: var(--surface);
+  text-align: left;
+  white-space: normal;
+}
+.assistant-chats li > button[aria-current] {
+  border-color: var(--ink);
+  box-shadow: inset 4px 0 var(--ink);
+}
+.assistant-chat-project {
+  color: var(--quiet);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.assistant-chat-turn {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 2px 8px;
+  width: 100%;
+}
+.assistant-chat-prompt {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.assistant-chat-turn small {
+  grid-column: 1 / -1;
+}
+@media (max-width: 900px) {
+  .studio-layout[data-assistant] {
+    min-height: 0;
+    padding-right: 0;
+  }
+  .assistant {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 41;
+    width: min(100vw, 420px);
+    border-width: 0 0 0 2px;
+  }
+  .assistant-backdrop:not([hidden]) {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: block;
+    background: rgb(20 20 20 / 45%);
+  }
+}
+@media (max-width: 700px) {
+  .assistant-toggle span {
+    display: none;
+  }
+  /* On a phone the button of the assistant stands in the project row, so the display of the
+     transport keeps its room beside the transport buttons. */
+  .transport .assistant-toggle {
+    order: -1;
+  }
+  .transport .project-title {
+    flex-basis: 90px;
+  }
+  .project-files button:not(.icon-button) .icon {
+    display: none;
+  }
+}
+@media (max-width: 379px) {
+  .transport-display > div:nth-child(2) {
+    display: none;
+  }
+}
+
+/*
+ * Finish. The app reads as one piece of gear: the light falls from the top left, so a raised
+ * edge is light above and to the left and dark below and to the right, and a well is the
+ * opposite. The marks are hard pixels, never a blur, and nothing here moves.
+ */
+:root {
+  --hi: rgb(255 255 255 / 0.9);
+  --lo: rgb(20 20 20 / 0.16);
+  --raised: inset 1px 1px 0 var(--hi), inset -1px -1px 0 var(--lo);
+  --pressed: inset 1px 1px 0 rgb(0 0 0 / 0.4), inset -1px -1px 0 rgb(255 255 255 / 0.2);
+  --sunk: inset 1px 1px 0 rgb(20 20 20 / 0.2), inset -1px -1px 0 var(--hi);
+  --cast: 2px 2px 0 rgb(20 20 20 / 0.16);
+  --engraved: 0 1px 0 rgb(255 255 255 / 0.85);
+  --pixel: linear-gradient(var(--edge), var(--edge));
+  /* Three engraved lines, as on the grip of a case */
+  --slats: linear-gradient(to bottom, rgb(20 20 20 / 0.3) 0 1px, var(--hi) 1px 2px, transparent 2px)
+    0 0 / 100% 4px;
+}
+
+/* Buttons stand up from the surface and go down when pressed. Fields are wells. */
+:where(button, .button-link) {
+  box-shadow: var(--raised);
+}
+:where(button:disabled) {
+  box-shadow: none;
+}
+:where(button:active:not(:disabled), button[aria-pressed='true'], .transport [data-on]) {
+  box-shadow: var(--pressed);
+}
+:where(input:not([type='range'], [type='checkbox'], [type='radio'], [type='color']), textarea) {
+  box-shadow: var(--sunk);
+}
+:where(select) {
+  box-shadow: var(--raised);
+}
+/* Not the buttons that are a name, a handle or a part of a title strip */
+.panel-bar .icon-button,
+.rack-module-header button,
+.track-name,
+.drum-key,
+.section-resize,
+.mode-switch {
+  box-shadow: none;
+}
+
+/*
+ * Boxes: a hard shadow below and to the right, and corners cut by one pixel step. The page shows
+ * through the cut, one pixel of the edge joins the two sides, and the shadow follows the shape.
+ * A pixel here is 2px, the width of the edge.
+ */
+.transport,
+.workspace-timeline > section,
+.workspace-panel,
+.assistant {
+  box-shadow: var(--cast);
+}
+.workspace-timeline > section {
+  position: relative;
+}
+@media (min-width: 701px) {
+  :is(.transport, .workspace-timeline > section, .workspace-panel, .assistant)::before,
+  :is(.transport, .workspace-timeline > section, .workspace-panel, .assistant)::after {
+    --cut: linear-gradient(var(--page), var(--page));
+    --shade: linear-gradient(rgb(20 20 20 / 0.16), rgb(20 20 20 / 0.16));
+    content: '';
+    position: absolute;
+    /* From the outside of the edge to the outside of the shadow */
+    inset: -2px -4px auto -2px;
+    z-index: 8;
+    height: 6px;
+    background:
+      var(--pixel) left 2px top 2px / 2px 2px,
+      var(--cut) left top / 4px 2px,
+      var(--cut) left top 2px / 2px 2px,
+      var(--pixel) right 4px top 2px / 2px 2px,
+      var(--cut) right 2px top / 4px 2px,
+      var(--cut) right 2px top 2px / 2px 2px,
+      var(--cut) right top 2px / 2px 4px;
+    background-repeat: no-repeat;
+    pointer-events: none;
+  }
+  :is(.transport, .workspace-timeline > section, .workspace-panel, .assistant)::after {
+    inset: auto -4px -4px -2px;
+    background:
+      var(--pixel) left 2px bottom 4px / 2px 2px,
+      var(--cut) left bottom 2px / 4px 2px,
+      var(--cut) left bottom 4px / 2px 2px,
+      var(--cut) left 2px bottom / 4px 2px,
+      var(--pixel) right 4px bottom 4px / 2px 2px,
+      var(--shade) right 2px bottom 2px / 4px 2px,
+      var(--shade) right 2px bottom 4px / 2px 2px,
+      var(--cut) right 2px bottom 2px / 4px 2px,
+      var(--cut) right 2px bottom 4px / 2px 2px,
+      var(--cut) right bottom / 4px 2px,
+      var(--cut) right bottom 2px / 2px 2px;
+    background-repeat: no-repeat;
+  }
+}
+/* The drawer lies over the studio, where the page does not show through a cut. */
+@media (max-width: 900px) {
+  .assistant::before,
+  .assistant::after {
+    content: none;
+  }
+}
+
+/* Title strips */
+.panel-bar {
+  background: linear-gradient(to bottom, #fcfcf9, var(--surface) 50%, #e4e4de);
+  box-shadow: inset 0 1px 0 var(--hi);
+}
+.panel-bar h3,
+.workspace-panel-grip,
+.rack-group-label,
+.mixer-strip > strong,
+.rack-plate {
+  text-shadow: var(--engraved);
+}
+.panel-bar > h3,
+.workspace-panel-grip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+@media (min-width: 701px) {
+  .panel-bar > h3::after,
+  .workspace-panel-grip::after {
+    content: '';
+    flex: 1 1 0;
+    height: 10px;
+    margin-inline: 4px 8px;
+    background: var(--slats);
+  }
+}
+
+/* The display of the transport is a dark well with a lamp that is lit while the song plays. */
+.transport-display {
+  border-color: #000;
+  background:
+    repeating-linear-gradient(to bottom, rgb(255 255 255 / 0.045) 0 1px, transparent 1px 3px),
+    #0b0b0b;
+  box-shadow:
+    -1px -1px 0 rgb(20 20 20 / 0.3),
+    1px 1px 0 #fff,
+    inset 0 2px 0 #000;
+}
+.transport-display > div:first-child {
+  position: relative;
+}
+.transport-display > div:first-child::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 4px;
+  height: 4px;
+  background: #24402c;
+}
+.transport-display[data-running] > div:first-child::after {
+  background: var(--green);
+  box-shadow: 0 0 0 1px rgb(63 220 109 / 0.3);
+}
+
+/* Timeline: the ruler and the names of the tracks are raised plates. */
+.lane-ruler {
+  background: linear-gradient(to bottom, #ebebe6, var(--ruler) 60%, #d3d3cc);
+}
+.track-heading {
+  box-shadow:
+    inset 8px 0 var(--track-color),
+    inset 9px 0 rgb(20 20 20 / 0.35),
+    inset 0 1px 0 var(--hi);
+}
+.track-heading[data-armed] {
+  box-shadow:
+    inset 8px 0 var(--red),
+    inset 9px 0 rgb(20 20 20 / 0.35),
+    inset 0 1px 0 var(--hi);
+}
+
+/* Mixer: name plates, a well for the fader and its meter, a cap with a shadow, switch lamps */
+.mixer-channels,
+.rack-modules {
+  /* Perforated where no strip or module stands */
+  background:
+    linear-gradient(90deg, var(--inset) 3px, transparent 3px) 0 0 / 4px 4px,
+    linear-gradient(rgb(20 20 20 / 0.2) 1px, var(--inset) 1px) 0 0 / 4px 4px;
+}
+.mixer-strip {
+  box-shadow: inset 1px 0 0 var(--hi);
+}
+.mixer-strip > strong {
+  background: linear-gradient(to bottom, #ebebe6, var(--ruler) 60%, #d3d3cc);
+}
+.mixer-fader {
+  /* The meter stands in a black bezel with a light lower edge. */
+  background:
+    linear-gradient(#0b0b0b, #0b0b0b) calc(50% + 25px) 8px / 16px 144px no-repeat,
+    linear-gradient(#fff, #fff) calc(50% + 26px) 9px / 16px 144px no-repeat,
+    var(--ruler);
+  box-shadow: var(--sunk);
+}
+.mixer-fader input[type='range'] {
+  background:
+    linear-gradient(#000, #000) center / 6px 100% no-repeat,
+    linear-gradient(#fff, #fff) calc(50% + 1px) 1px / 6px 100% no-repeat,
+    repeating-linear-gradient(to bottom, #6e6e69 0 2px, transparent 2px calc((100% - 2px) / 8))
+      center / 28px 100% no-repeat;
+}
+.mixer-fader input::-webkit-slider-thumb {
+  background: linear-gradient(
+    to bottom,
+    #fafaf6 0 2px,
+    #d6d6cf 2px 42%,
+    #000 42% 58%,
+    #c4c4bd 58% calc(100% - 2px),
+    #8f8f88 calc(100% - 2px)
+  );
+  box-shadow: 2px 3px 0 rgb(20 20 20 / 0.22);
+}
+.mixer-fader input::-moz-range-thumb {
+  background: linear-gradient(
+    to bottom,
+    #fafaf6 0 2px,
+    #d6d6cf 2px 42%,
+    #000 42% 58%,
+    #c4c4bd 58% calc(100% - 2px),
+    #8f8f88 calc(100% - 2px)
+  );
+  box-shadow: 2px 3px 0 rgb(20 20 20 / 0.22);
+}
+.mix-switches button {
+  position: relative;
+}
+.mix-switches button::before {
+  content: '';
+  position: absolute;
+  top: calc(50% - 3px);
+  left: 8px;
+  width: 6px;
+  height: 6px;
+  background: #9a9a93;
+  box-shadow: var(--sunk);
+}
+.mix-switches button[aria-pressed='true']::before {
+  background: #fff6d6;
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+/* Knobs: a knurled skirt, a cap that catches the light and a shadow on the plate */
+.knob-dial {
+  background:
+    radial-gradient(circle at 37% 30%, rgb(255 255 255 / 0.95) 0, rgb(255 255 255 / 0) 30%),
+    radial-gradient(circle, #dcdcd5 0 53%, #45453f 54% 59%, transparent 60%),
+    repeating-conic-gradient(rgb(20 20 20 / 0.2) 0 5deg, transparent 5deg 10deg),
+    linear-gradient(135deg, #f8f8f2, #85857e);
+  box-shadow:
+    inset 0 0 0 2px #2c2c29,
+    0 2px 0 var(--ink),
+    2px 4px 0 rgb(20 20 20 / 0.14);
+}
+
+/* Rack: the title strip of a module, its sections and its model plate */
+.rack-module {
+  box-shadow: var(--cast);
+}
+.rack-module-header {
+  background:
+    linear-gradient(to bottom, rgb(255 255 255 / 0.32), transparent 55%, rgb(20 20 20 / 0.08)),
+    var(--track-color, var(--ruler));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55);
+}
+.pixel-badge {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+.rack-module-title > .pixel-badge {
+  margin-inline: 2px 6px;
+}
+.rack-module-sound {
+  box-shadow: inset 0 1px 0 var(--hi);
+}
+.rack-group {
+  box-shadow:
+    inset 1px 1px 0 var(--hi),
+    1px 1px 0 var(--hi);
+}
+.rack-group-label {
+  background: linear-gradient(to bottom, #ebebe6, var(--ruler) 60%, #d3d3cc);
+}
+.program-current {
+  box-shadow: var(--sunk);
+}
+.rack-switch-lamp {
+  box-shadow: inset 1px 1px 0 rgb(255 255 255 / 0.45);
+}
+/* The end of the faceplate: a lamp, the badge and the name of the instrument, then the vents. */
+.rack-plate {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 26px;
+  padding: 20px 0;
+  border-left: 1px solid var(--line);
+  /* A rivet at each end */
+  background:
+    linear-gradient(135deg, #fff 50%, #77776f 50%) center top 7px / 5px 5px no-repeat,
+    linear-gradient(135deg, #fff 50%, #77776f 50%) center bottom 7px / 5px 5px no-repeat,
+    linear-gradient(var(--control), var(--control)) center top 6px / 7px 7px no-repeat,
+    linear-gradient(var(--control), var(--control)) center bottom 6px / 7px 7px no-repeat,
+    var(--ruler);
+  box-shadow: inset 1px 0 0 var(--hi);
+  color: var(--ink);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.rack-plate::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  background: #6f7a71;
+  box-shadow: 0 0 0 1px var(--ink);
+}
+.rack-module[data-audible] .rack-plate::before {
+  background: var(--green);
+}
+.rack-plate > span {
+  flex: none;
+  font: 600 11px/1 var(--body);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+}
+.rack-plate::after {
+  content: '';
+  flex: 1 1 0;
+  width: 12px;
+  min-height: 0;
+  background: linear-gradient(to bottom, rgb(20 20 20 / 0.55) 0 2px, #fff 2px 3px, transparent 3px)
+    0 0 / 100% 6px;
+}
+.rack-module-stage[data-browsing] .rack-plate {
+  display: none;
+}
+@media (min-width: 901px) {
+  /* Beside the timeline the plate lies along the bottom of the module. */
+  :is(.workspace-panel[data-dock='side'], .rack-module[data-wide]) .rack-module-stage {
+    flex-direction: column;
+  }
+  :is(.workspace-panel[data-dock='side'], .rack-module[data-wide]) .rack-plate {
+    flex-direction: row;
+    width: auto;
+    height: 26px;
+    padding: 0 20px;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+    background:
+      linear-gradient(135deg, #fff 50%, #77776f 50%) left 7px center / 5px 5px no-repeat,
+      linear-gradient(135deg, #fff 50%, #77776f 50%) right 7px center / 5px 5px no-repeat,
+      linear-gradient(var(--control), var(--control)) left 6px center / 7px 7px no-repeat,
+      linear-gradient(var(--control), var(--control)) right 6px center / 7px 7px no-repeat,
+      var(--ruler);
+    box-shadow: inset 0 1px 0 var(--hi);
+  }
+  :is(.workspace-panel[data-dock='side'], .rack-module[data-wide]) .rack-plate > span {
+    writing-mode: horizontal-tb;
+  }
+  :is(.workspace-panel[data-dock='side'], .rack-module[data-wide]) .rack-plate::after {
+    width: auto;
+    height: 12px;
+    background: linear-gradient(to right, rgb(20 20 20 / 0.55) 0 2px, #fff 2px 3px, transparent 3px)
+      0 0 / 6px 100%;
+  }
+}
+/* A phone keeps the controls and drops the plate. */
+@media (max-width: 700px), (pointer: coarse) {
+  .rack-plate {
+    display: none;
+  }
+}
+
+/* Assistant: the thread is a well and each turn a card on it. */
+.assistant-thread,
+.assistant-chats {
+  box-shadow: inset 0 2px 0 rgb(20 20 20 / 0.07);
+}
+.assistant-prompt,
+.assistant-answer,
+.assistant-chats li > button {
+  box-shadow: 1px 1px 0 rgb(20 20 20 / 0.14);
+}
+.assistant-composer {
+  box-shadow: inset 0 1px 0 var(--hi);
+}
+
+/* The panel of a MIDI track: ports, channel and the state of the connection */
+.midi-port {
+  grid-column: 1 / -1;
+  justify-items: stretch;
+}
+.midi-port .dropdown {
+  width: 100%;
+  min-width: 0;
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+.midi-port > span {
+  max-width: none;
+}
+.midi-panic button {
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 2px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.midi-notes {
+  width: 230px;
+}
+.midi-notes [data-problem] {
+  font-weight: 600;
+}
+
+/*
+ * Audio tracks. A clip on the timeline shows the outline of its recording in the color of its
+ * track, and the panel of the track in the rack has the input, Record and the import of a file.
+ */
+.audio-lane[data-recording] {
+  box-shadow: inset 0 0 0 2px var(--red);
+}
+.audio-clip .lane-clip {
+  color: #000;
+}
+.audio-wave {
+  position: absolute;
+  inset: 2px 17px 2px 28px;
+  width: calc(100% - 45px);
+  height: calc(100% - 4px);
+  image-rendering: pixelated;
+}
+.audio-clip small {
+  position: absolute;
+  top: 0;
+  left: 28px;
+  max-width: calc(100% - 47px);
+  overflow: hidden;
+  padding-inline: 3px;
+  background: var(--pattern-color);
+  font: 650 11px var(--body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A clip whose sound is not in this browser is hatched and plays nothing. */
+.audio-clip[data-state='missing'] {
+  background: repeating-linear-gradient(135deg, var(--pattern-color) 0 6px, var(--inset) 6px 12px);
+}
+.audio-clip[data-state='missing'] .audio-wave {
+  opacity: 0.45;
+}
+/* The start is cut by the left edge, so the grip stands beside it. */
+.clip-resize.clip-trim-start {
+  right: auto;
+  left: 0;
+  width: 10px;
+  min-width: 0;
+  overflow: hidden;
+}
+/* The grip is the way to move a clip with any pointer, so it always shows. */
+.audio-clip .clip-touch-move {
+  display: block;
+  left: 10px;
+}
+.audio-input {
+  grid-column: span 2;
+  justify-items: stretch;
+}
+.audio-input .dropdown {
+  width: 100%;
+  min-width: 0;
+  font-size: 13px;
+}
+.audio-input > span {
+  max-width: none;
+}
+.audio-record button,
+.audio-import button {
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 2px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.audio-record button {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+.audio-record .record-dot {
+  width: 11px;
+  height: 11px;
+}
+.audio-record [data-recording] .record-dot {
+  border-color: var(--red);
+  background: var(--red);
+}
+.audio-notes {
+  width: 230px;
+}
+.audio-notes [data-problem] {
+  font-weight: 600;
+}
+.audio-clip-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.audio-clip-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 6px 8px;
+  border: 1px solid var(--grid);
+  background: var(--field);
+}
+.audio-clip-list li > span:first-of-type {
+  flex: 1 1 12rem;
+  color: var(--quiet);
+  font-size: 13px;
+}
+.audio-clip-list [data-state='missing'] > span:first-of-type {
+  color: var(--red);
 }

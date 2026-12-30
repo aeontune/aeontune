@@ -6,6 +6,8 @@ import { editorId, pitchName } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
 import { drumRows, trackKit } from './drum-kit.js';
 import { useDragScroll } from './drag-scroll.js';
+import { isGridClick } from './grid-click.js';
+import type { Point } from './grid-click.js';
 
 const ROW_HEIGHT = 28;
 const STEPS_PER_BAR = 16;
@@ -57,6 +59,8 @@ function NoteRoll({
   const region = useRef<HTMLDivElement>(null);
   const drag = useRef<NoteDrag | undefined>(undefined);
   const skipClick = useRef(-Infinity);
+  // Where a press began on the empty grid. A press on a note leaves it empty.
+  const press = useRef<Point | undefined>(undefined);
   const [preview, setPreview] = useState<{ id: string; fields: Partial<NoteFields> }>();
   const [viewport, setViewport] = useState({ left: 0, top: 0, width: 900, height: 460 });
   const [cursor, setCursor] = useState({ column: 0, row: 0 });
@@ -145,7 +149,12 @@ function NoteRoll({
     });
   }
   function clickGrid(event: MouseEvent<HTMLDivElement>) {
+    const pressed = press.current;
+    press.current = undefined;
     if (event.target !== event.currentTarget || event.detail === 0) return;
+    // The release of a note that was dragged or stretched is not a click on the grid.
+    const release = { x: event.clientX, y: event.clientY };
+    if (!isGridClick(pressed, release, performance.now() - skipClick.current)) return;
     const bounds = event.currentTarget.getBoundingClientRect();
     const column = Math.floor((event.clientX - bounds.left) / stepWidth);
     const row = Math.floor((event.clientY - bounds.top) / ROW_HEIGHT);
@@ -314,6 +323,12 @@ function NoteRoll({
                   ),
                 });
               }
+            }}
+            onPointerDown={(event) => {
+              press.current =
+                event.target === event.currentTarget && event.button === 0
+                  ? { x: event.clientX, y: event.clientY }
+                  : undefined;
             }}
             onClick={clickGrid}
             onKeyDown={(event) => {

@@ -31,8 +31,11 @@ export class SongPreview {
       const channels = project.tracks.map(initialChannel);
       const missing = new Set(channels.flatMap(({ kit }) => kit ?? []));
       for (const kit of this.kits.keys()) missing.delete(kit);
+      // A synth engine that fails to load leaves its track on a plain oscillator.
+      const engines = new Set(channels.flatMap(({ engine }) => engine?.engine ?? []));
       await Promise.all([
         loadTb303(clock),
+        ...[...engines].map((engine) => engine.load(clock).catch(() => undefined)),
         ...[...missing].map(async (kit) => this.kits.set(kit, await decodeKit(kit, clock))),
       ]);
       if (request !== this.request) return;

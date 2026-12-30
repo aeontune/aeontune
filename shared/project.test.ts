@@ -2,7 +2,14 @@ import { DEFAULT_TB303 } from './tb303-settings.js';
 import { describe, expect, it } from 'vitest';
 import { exportMidi } from './midi.js';
 import { compose, composeProject, DEFAULT_BRIEF, GENRES } from './music.js';
-import { compileProject, parseProjectJson, serializeProject, validateProject } from './project.js';
+import {
+  AUDIO_PRESET_ID,
+  automationParameters,
+  compileProject,
+  parseProjectJson,
+  serializeProject,
+  validateProject,
+} from './project.js';
 import type { Project, ProjectTrack } from './project.js';
 import {
   applyProjectEdit,
@@ -11,7 +18,7 @@ import {
   redoProjectEdit,
   undoProjectEdit,
 } from './project-edits.js';
-import type { ProjectEdit } from './project-edits.js';
+import type { ProjectEdit, TrackKind } from './project-edits.js';
 
 function projectFixture(): Project {
   const track = (id: string, channel: number): ProjectTrack => ({
@@ -20,7 +27,7 @@ function projectFixture(): Project {
     name: id,
     kind: 'midi',
     role: 'bass',
-    presetId: null,
+    presetId: 'pluck',
     muted: false,
     solo: false,
     gain: 1,
@@ -130,6 +137,338 @@ describe('TB-303 settings', () => {
       expect(() => applyProjectEdit(project, { ...change, tb303: { ...tb303, ...patch } })).toThrow(
         'TB-303',
       );
+  });
+});
+
+describe('kind of an empty track', () => {
+  const empty: ProjectTrack = {
+    id: 'new',
+    name: 'Track 5',
+    kind: 'midi',
+    role: 'instrument',
+    editor: 'piano',
+    presetId: 'otava',
+    channel: 4,
+    muted: false,
+    solo: false,
+    gain: 1,
+    pan: 0,
+    locked: false,
+  };
+
+  it('changes between drums and notes with its sound while it has no patterns', () => {
+    const project = composeProject(DEFAULT_BRIEF, 'kind');
+    const added = applyProjectEdit(project, {
+      type: 'add-track',
+      expectedRevision: 0,
+      track: empty,
+    });
+    const sound = (source: Project, trackId: string, presetId: string, kind?: TrackKind) =>
+      applyProjectEdit(source, {
+        type: 'set-track-sound',
+        expectedRevision: source.revisionId,
+        trackId,
+        presetId,
+        ...(kind === undefined ? {} : { kind }),
+      });
+    const drums = sound(added, 'new', 'tr-909', 'drums');
+    expect(drums.tracks.at(-1)).toMatchObject({
+      presetId: 'tr-909',
+      channel: 9,
+      role: 'drums',
+      editor: 'drums',
+    });
+    const back = sound(drums, 'new', 'ukko', 'notes');
+    const { channel } = back.tracks.at(-1)!;
+    expect(back.tracks.at(-1)).toMatchObject({
+      presetId: 'ukko',
+      role: 'instrument',
+      editor: 'piano',
+    });
+    expect(channel).not.toBe(9);
+    expect(project.tracks.some((track) => track.channel === channel)).toBe(false);
+    // The same kind, and an edit that does not say the kind, leave the track as it was.
+    expect(sound(added, 'new', 'ukko', 'notes').tracks.at(-1)).toMatchObject({ channel: 4 });
+    expect(sound(added, 'new', 'tr-909').tracks.at(-1)).toMatchObject({ channel: 4 });
+    // A track with patterns keeps its kind, and the other tracks stay as they were.
+    const melodic = project.tracks.find((track) => track.channel !== 9)!;
+    expect(() => sound(project, melodic.id, 'tr-909', 'drums')).toThrow('keeps its kind');
+    expect(drums.tracks.slice(0, -1)).toEqual(project.tracks);
+  });
+
+  it('takes the step sequencer with the TB-303 while it is empty and gives it back after', () => {
+    const project = composeProject(DEFAULT_BRIEF, 'kind');
+    const added = applyProjectEdit(project, {
+      type: 'add-track',
+      expectedRevision: 0,
+      track: empty,
+    });
+    const sound = (source: Project, trackId: string, presetId: string, kind?: TrackKind) =>
+      applyProjectEdit(source, {
+        type: 'set-track-sound',
+        expectedRevision: source.revisionId,
+        trackId,
+        presetId,
+        ...(kind === undefined ? {} : { kind }),
+      });
+    const acid = sound(added, 'new', 'acid', 'notes');
+    expect(acid.tracks.at(-1)).toMatchObject({ presetId: 'acid', editor: 'mono', channel: 4 });
+    expect(sound(acid, 'new', 'kullervo', 'notes').tracks.at(-1)).toMatchObject({
+      presetId: 'kullervo',
+      editor: 'piano',
+    });
+    // From drums straight to the TB-303
+    const fromDrums = sound(sound(added, 'new', 'tr-909', 'drums'), 'new', 'acid', 'notes');
+    expect(fromDrums.tracks.at(-1)).toMatchObject({ presetId: 'acid', editor: 'mono' });
+    // A track with patterns keeps the editor that it has.
+    const melodic = project.tracks.find(
+      (track) => track.channel !== 9 && track.presetId !== 'acid',
+    )!;
+    const before = melodic.editor;
+    const changed = sound(project, melodic.id, 'acid', 'notes');
+    expect(changed.tracks.find(({ id }) => id === melodic.id)!.editor).toBe(before);
+  });
+
+  it('becomes an audio track, which names no instrument and has no editor', () => {
+    const project = composeProject(DEFAULT_BRIEF, 'kind');
+    const added = applyProjectEdit(project, {
+      type: 'add-track',
+      expectedRevision: 0,
+      track: empty,
+    });
+    const change = (source: Project, presetId: string, kind?: TrackKind) =>
+      applyProjectEdit(source, {
+        type: 'set-track-sound',
+        expectedRevision: source.revisionId,
+        trackId: 'new',
+        presetId,
+        ...(kind && { kind }),
+      });
+    const audio = change(added, AUDIO_PRESET_ID, 'audio');
+    const track = audio.tracks.at(-1)!;
+    expect(track).toMatchObject({ kind: 'audio', presetId: 'audio', role: 'audio', channel: 4 });
+    expect(track.editor).toBeUndefined();
+    expect(track.workflow).toBeUndefined();
+    expect(parseProjectJson(serializeProject(audio)).tracks.at(-1)).toEqual(track);
+    // From drums the track moves off the drum channel.
+    const fromDrums = change(change(added, 'tr-909', 'drums'), AUDIO_PRESET_ID, 'audio');
+    expect(fromDrums.tracks.at(-1)!.channel).not.toBe(9);
+    // An instrument on an audio track, or audio on a track of notes, is not a project.
+    expect(() => change(added, AUDIO_PRESET_ID)).toThrow('audio track');
+    expect(() => change(audio, 'ukko')).toThrow('audio track');
+    expect(change(audio, 'ukko', 'notes').tracks.at(-1)).toMatchObject({
+      kind: 'midi',
+      presetId: 'ukko',
+      editor: 'piano',
+    });
+    for (const bad of [
+      { type: 'set-track-editor', trackId: 'new', editor: 'piano' },
+      { type: 'set-track-workflow', trackId: 'new', workflow: 'pattern' },
+    ] as const)
+      expect(() =>
+        applyProjectEdit(audio, { ...bad, expectedRevision: audio.revisionId }),
+      ).toThrow();
+  });
+});
+
+describe('instrument patches', () => {
+  it('saves the program and controls of a track and drops them with its sound', () => {
+    const project = composeProject(DEFAULT_BRIEF, 'patch');
+    const trackId = project.tracks[1].id;
+    const change = { type: 'set-track-patch', expectedRevision: 0, trackId } as const;
+    const patch = { program: 'wide-pluck', values: { cutoff: 0.4, detune: 12 } };
+    const saved = applyProjectEdit(project, { ...change, patch });
+    expect(parseProjectJson(serializeProject(saved)).tracks[1].patch).toEqual(patch);
+    expect(saved.tracks[0]).toEqual(project.tracks[0]);
+    const other = applyProjectEdit(saved, {
+      type: 'set-track-sound',
+      expectedRevision: saved.revisionId,
+      trackId,
+      presetId: 'pluck',
+    });
+    expect(other.tracks[1].patch).toBeUndefined();
+    for (const bad of [
+      { program: '', values: {} },
+      { program: 'a', values: { cutoff: NaN } },
+      { program: 'a', values: { 'bad key': 1 } },
+      {
+        program: 'a',
+        values: Object.fromEntries(Array.from({ length: 129 }, (_, i) => ['v' + i, 0])),
+      },
+    ])
+      expect(() => applyProjectEdit(project, { ...change, patch: bad })).toThrow('Invalid project');
+  });
+});
+
+describe('deleting a track', () => {
+  it('takes the track away with its clips and patterns and brings them back on undo', () => {
+    const project = composeProject(DEFAULT_BRIEF, 'delete');
+    const [first, second] = project.tracks;
+    let history = createProjectHistory(project);
+    history = commitProjectEdit(history, {
+      type: 'delete-track',
+      expectedRevision: 0,
+      trackId: first.id,
+    });
+    const without = history.current;
+    expect(without.tracks.map(({ id }) => id)).toEqual(project.tracks.slice(1).map(({ id }) => id));
+    expect(without.clips).toEqual(project.clips.filter(({ trackId }) => trackId !== first.id));
+    // Only the patterns of the other tracks are left, and every one of them is played.
+    const played = new Set(without.clips.map(({ patternId }) => patternId));
+    expect(without.patterns.every(({ id }) => played.has(id))).toBe(true);
+    expect(without.patterns.length).toBeLessThan(project.patterns.length);
+    // The others keep the color that their old place gave them.
+    expect(without.tracks[0].color).toBe(1);
+    expect(without.tracks.find(({ id }) => id === second.id)).toEqual({ ...second, color: 1 });
+    const undone = undoProjectEdit(history, 1).current;
+    expect(undone.tracks).toEqual(project.tracks);
+    expect(undone.clips).toEqual(project.clips);
+    expect(undone.patterns).toEqual(project.patterns);
+  });
+
+  it('keeps a pattern that another track plays and gives up the bank of the track', () => {
+    const base = composeProject(DEFAULT_BRIEF, 'shared');
+    const melodic = base.tracks.filter(({ channel }) => channel !== 9);
+    const [owner, other] = melodic;
+    const clip = base.clips.find(({ trackId }) => trackId === owner.id)!;
+    const project = validateProject({
+      ...base,
+      patterns: base.patterns.map((pattern) =>
+        pattern.id === clip.patternId ? { ...pattern, trackId: owner.id } : pattern,
+      ),
+      clips: [...base.clips, { ...clip, id: 'clip-shared', trackId: other.id }].filter(
+        (item) => item.id === 'clip-shared' || item.trackId !== other.id,
+      ),
+    });
+    const without = applyProjectEdit(project, {
+      type: 'delete-track',
+      expectedRevision: 0,
+      trackId: owner.id,
+    });
+    const kept = without.patterns.find(({ id }) => id === clip.patternId)!;
+    expect(kept.notes).toEqual(project.patterns.find(({ id }) => id === clip.patternId)!.notes);
+    expect(kept.trackId).toBeUndefined();
+    expect(without.clips.some(({ id }) => id === 'clip-shared')).toBe(true);
+  });
+
+  it('leaves a locked track and a track with locked notes alone', () => {
+    const project = composeProject(DEFAULT_BRIEF, 'locks');
+    const [first] = project.tracks;
+    const locked = applyProjectEdit(project, {
+      type: 'set-track-lock',
+      expectedRevision: 0,
+      trackId: first.id,
+      locked: true,
+    });
+    expect(() =>
+      applyProjectEdit(locked, { type: 'delete-track', expectedRevision: 1, trackId: first.id }),
+    ).toThrow('locked track');
+    const clip = project.clips.find(({ trackId }) => trackId === first.id)!;
+    const note = project.patterns.find(({ id }) => id === clip.patternId)!.notes[0];
+    const noteLocked = validateProject({
+      ...project,
+      patterns: project.patterns.map((pattern) =>
+        pattern.id === clip.patternId
+          ? {
+              ...pattern,
+              notes: pattern.notes.map((item) =>
+                item.id === note.id ? { ...item, locked: true } : item,
+              ),
+            }
+          : pattern,
+      ),
+    });
+    expect(() =>
+      applyProjectEdit(noteLocked, {
+        type: 'delete-track',
+        expectedRevision: 0,
+        trackId: first.id,
+      }),
+    ).toThrow('locked notes');
+    expect(() =>
+      applyProjectEdit(project, { type: 'delete-track', expectedRevision: 0, trackId: 'nobody' }),
+    ).toThrow('Unknown track');
+  });
+});
+
+describe('track order', () => {
+  it('moves a track with undo and keeps its music, color, channel and lock', () => {
+    const project = composeProject(DEFAULT_BRIEF, 'order');
+    const ids = project.tracks.map(({ id }) => id);
+    const [first, second] = ids;
+    const locked = applyProjectEdit(project, {
+      type: 'set-track-lock',
+      expectedRevision: 0,
+      trackId: first,
+      locked: true,
+    });
+    let history = createProjectHistory(locked);
+    history = commitProjectEdit(history, {
+      type: 'move-track',
+      expectedRevision: 1,
+      trackId: first,
+      index: ids.length - 1,
+    });
+    const moved = history.current;
+    expect(moved.tracks.map(({ id }) => id)).toEqual([...ids.slice(1), first]);
+    // Every track keeps the color that its old place gave it.
+    expect(moved.tracks.map(({ color }) => color)).toEqual([
+      ...ids.slice(1).map((_, index) => index + 1),
+      0,
+    ]);
+    for (const track of locked.tracks)
+      expect(moved.tracks.find(({ id }) => id === track.id)).toEqual({
+        ...track,
+        color: locked.tracks.indexOf(track),
+      });
+    expect(moved.clips).toEqual(locked.clips);
+    expect(moved.patterns).toEqual(locked.patterns);
+    expect(parseProjectJson(serializeProject(moved))).toEqual(moved);
+
+    // The compiled song and the MIDI file follow the order, and every track keeps its notes.
+    const before = compileProject(locked);
+    const after = compileProject(moved);
+    expect(after.tracks.map(({ id }) => id)).toEqual(moved.tracks.map(({ id }) => id));
+    for (const track of before.tracks)
+      expect(after.tracks.find(({ id }) => id === track.id)).toEqual(track);
+    expect(exportMidi(moved)).toHaveLength(exportMidi(locked).length);
+    const names = (midi: Uint8Array) => {
+      const text = new TextDecoder('latin1').decode(midi);
+      return locked.tracks
+        .map(({ name }) => ({ name, at: text.indexOf(name) }))
+        .sort((a, b) => a.at - b.at)
+        .map(({ name }) => name);
+    };
+    expect(names(exportMidi(moved))).toEqual(moved.tracks.map(({ name }) => name));
+
+    // An edit that names a track still finds it.
+    const renamed = applyProjectEdit(moved, {
+      type: 'rename-track',
+      expectedRevision: 2,
+      trackId: second,
+      name: 'Renamed',
+    });
+    expect(renamed.tracks[0]).toMatchObject({ id: second, name: 'Renamed' });
+
+    const undone = undoProjectEdit(history, 2);
+    expect(undone.current.tracks).toEqual(locked.tracks);
+    expect(redoProjectEdit(undone, 3).current.tracks).toEqual(moved.tracks);
+  });
+
+  it('rejects unknown tracks, places outside the project and moves that change nothing', () => {
+    const project = composeProject(DEFAULT_BRIEF, 'order');
+    const trackId = project.tracks[1].id;
+    const move = (id: string, index: number) =>
+      applyProjectEdit(project, { type: 'move-track', expectedRevision: 0, trackId: id, index });
+    expect(() => move('missing', 0)).toThrow('Unknown track');
+    for (const index of [-1, 0.5, project.tracks.length, NaN])
+      expect(() => move(trackId, index)).toThrow('Unknown place');
+    expect(() => move(trackId, 1)).toThrow('already there');
+    expect(move(trackId, 0).tracks.map(({ id }) => id)).toEqual([
+      trackId,
+      project.tracks[0].id,
+      ...project.tracks.slice(2).map(({ id }) => id),
+    ]);
   });
 });
 
@@ -256,6 +595,76 @@ describe('project transactions', () => {
     expect(() => applyProjectEdit(locked, { ...change, expectedRevision: 1 })).toThrow(
       /locked track/,
     );
+  });
+
+  it('opens the sounds of the first sound set with the programs that took their place', () => {
+    const project = projectFixture();
+    const [first, second] = project.tracks;
+    const opened = (track: Partial<ProjectTrack>) =>
+      validateProject({ ...project, tracks: [{ ...first, ...track }, second] }).tracks[0];
+    expect(opened({ presetId: 'sub' })).toMatchObject({
+      presetId: 'ukko',
+      patch: { program: 'sub-bass', values: {} },
+    });
+    expect(opened({ presetId: 'deep' }).patch?.program).toBe('sub-sine');
+    expect(opened({ presetId: 'arp' })).toMatchObject({
+      presetId: 'otava',
+      patch: { program: 'bright-arp' },
+    });
+    expect(opened({ presetId: 'pad' }).patch?.program).toBe('warm-pad');
+    // A track without a sound played one by its role.
+    expect(opened({ presetId: null, role: 'bass' })).toMatchObject({
+      presetId: 'ukko',
+      patch: { program: 'sub-bass' },
+    });
+    expect(opened({ presetId: null, role: 'chords' }).presetId).toBe('otava');
+    expect(opened({ presetId: null, role: 'lead' }).presetId).toBeNull();
+    // Drum tracks and other sounds stay as they are, and opening twice changes nothing more.
+    expect(opened({ presetId: null, role: 'bass', channel: 9 }).presetId).toBeNull();
+    expect(opened({ presetId: 'acid' }).patch).toBeUndefined();
+    const once = opened({ presetId: 'sub' });
+    expect(opened(once)).toEqual(once);
+  });
+
+  it('saves a lane for every knob of the TB-303 and plays them only on a TB-303 track', () => {
+    const project = projectFixture();
+    const trackId = project.tracks[0].id;
+    const automation = {
+      envMod: [{ tick: 0, value: 0.2 }],
+      decay: [
+        { tick: 0, value: 0.1 },
+        { tick: 480, value: 0.9 },
+      ],
+      accent: [{ tick: 240, value: 1 }],
+    };
+    const automated = applyProjectEdit(project, {
+      type: 'set-track-automation',
+      expectedRevision: 0,
+      trackId,
+      automation,
+    });
+    expect(parseProjectJson(serializeProject(automated)).tracks[0].automation).toEqual(automation);
+    expect(() =>
+      applyProjectEdit(project, {
+        type: 'set-track-automation',
+        expectedRevision: 0,
+        trackId,
+        automation: { accent: [{ tick: 0, value: 1.5 }] },
+      }),
+    ).toThrow(/automation value/);
+    expect(automationParameters({ presetId: 'acid' })).toEqual([
+      'cutoff',
+      'resonance',
+      'envMod',
+      'decay',
+      'accent',
+      'velocity',
+    ]);
+    expect(automationParameters({ presetId: 'otava' })).toEqual([
+      'cutoff',
+      'resonance',
+      'velocity',
+    ]);
   });
 
   it('saves and validates channel filters without changing existing automation or other tracks', () => {

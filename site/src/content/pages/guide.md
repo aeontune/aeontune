@@ -11,7 +11,7 @@ This guide takes a generated arrangement, makes it yours and brings it to your D
 
 ![New project form with Local generator selected and fields for title, genre, tempo, key, mode and bars per section](../../assets/studio/new-project.webp)
 
-Choose **Blank project** instead to write everything yourself. Add tracks to it with **+** next to **Track**.
+Choose **Blank project** instead to write everything yourself. Add tracks to it with **+** next to **Track**. A new track is empty and opens on its settings, where you choose its instrument, name and workflow.
 
 ## 2. Find your way around
 
@@ -26,7 +26,7 @@ Press the green play button to listen from the start.
 
 ## 3. Loop the part you work on
 
-Drag the pins **L** and **R** around a few bars and press the loop button next to play. The loop keeps playing while you edit, so you hear each change in context.
+Drag the green play marker in the ruler, or select a place on the ruler, to choose where the song starts to play. The space bar plays and pauses. Drag the pins **L** and **R** around a few bars and press the loop button next to play. The loop keeps playing while you edit, so you hear each change in context.
 
 ![Loop pins L and R around bars 1 to 4](../../assets/studio/loop.webp)
 
@@ -60,12 +60,14 @@ Pick a sound from the menu next to the track name. For an acid bass line, choose
 
 Balance the volumes, then try **Filter** and **Effects** on one channel at a time.
 
+To add your own sound, press **+** next to **Track** and choose **Audio** from the instrument menu of the new track. In **Instruments**, **Import** adds an MP3 or a WAV file, and **Record** records the input that you choose while the song plays. Your browser asks before it lets AeonTune use the microphone. Drag a clip by its grip to move it, and drag its edges to cut it.
+
 ## 7. Save and export
 
 ![The bar with playback, tempo and key, the song title, and the save, .aeon and MIDI buttons](../../assets/studio/export.webp)
 
 - The **disk** button keeps the project in this browser. Clearing the browser data deletes it.
-- **.aeon** downloads the whole project. Keep it as a backup and open it with **Import project**.
+- **.aeon** downloads the whole project. Keep it as a backup and open it with **Import project**. The sound of audio clips stays in this browser and is not in the file, so keep those files as well.
 - **MIDI** downloads the notes for your DAW.
 
 ## 8. Continue in your DAW

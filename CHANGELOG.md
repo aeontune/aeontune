@@ -1,5 +1,53 @@
 # Changelog
 
+## 0.1.75 – 2026-12-30
+
+### Added
+
+- Three example songs in `examples/songs` to open with **Import project**: Clockwork Picnic, Pocket Quest and Warehouse Sunrise. They are original pieces that use Otava, Ukko, Kullervo, seven drum machines and the TB-303, and they are built from sources with `npm run examples:songs`.
+- The space bar plays and pauses: it starts the song or the loop, whichever played last, and pauses and resumes it.
+- A play marker on the timeline: a line over the tracks at the place that plays, with a grip in the ruler. Drag the grip or select a place on the ruler to choose where the song starts to play, also while it plays. **Stop** returns the marker to where the song started, and a second **Stop** to the start.
+- New songs use the new instruments. The drums of the local generator and of a described song play one of five drum machines, and the bass, chords and lead each get an Otava or Ukko program that suits the part. Every generated song draws a seed of its own. Random Acid picks TR-909, TR-808 or TR-606 from its seed, and the same seed still gives the same song.
+- A dice button in the note editor writes random notes for a piano-roll or chord track: a bass line, chords or a melody on the key and the chords of the selected clip, or of the loop. In the pattern workflow the dice of a bar does the same. Notes that you wrote or locked stay, and one Undo takes it back.
+- **Instruments** is a new panel with a module for each track: its instrument, its programs and its own controls. Fold a module, drag it by its grip to change the order of the tracks, and resize or collapse the whole rack.
+- **Otava**, a seven-saw polysynth with a filter, chorus, echo and arpeggiator, and 36 programs, 17 of them arpeggio sounds.
+- **Ukko**, a wavetable synth for wobble basses and build-up effects, with tempo-synced LFOs, a Ramp for risers and 47 programs.
+- **Kullervo**, an analog-style polysynth for massive pads, brass swells and ladder basses, with unison, drifting voices, a string ensemble, echo and reverb, and 84 programs, among them 17 string sounds from plain analog strings to a string machine, 9 filter sweeps and 22 arpeggio sounds at every rate from quarter notes to thirty-seconds.
+- Five synthesised drum machines without samples: **CR-78**, **TR-606**, **Chip**, **SID** and **Hex**.
+- **General MIDI**, an instrument with the 128 standard programs in their 16 families, from Acoustic Grand Piano to Gunshot. The sounds are simple synthesised approximations without samples. MIDI export writes the program of such a track as a Program Change, so another player picks the same instrument.
+- **GM**, a drum kit with a sound for every key of the General MIDI percussion map, 35 to 81.
+- **MIDI**, an instrument that plays external synths and drum machines through Web MIDI in place of a sound of the browser, on melodic and drum tracks. Its module has the output port, the channel, the input port of a keyboard that plays through to the output, **Panic** and the state of the connection. The channel is saved with the project, and the ports stay in this browser. It needs Chrome, Edge or Firefox, and it has not yet been tested with hardware.
+- Arpeggios can play in random order and at 1/4, 1/32 and triplet rates.
+- A sidebar for the assistant with the conversation, a prompt and earlier chats of the visit. It holds AI edit where that is available.
+- Projects save the program and controls of a synth engine in an optional `patch` of the track.
+- **Env mod**, **Decay** and **Accent** of the TB-303 have automation lanes beside Cutoff and Resonance. Their knobs in the instrument module follow, take over and record the lanes.
+- The curve button of a track is filled and coloured when the track has automation, and its tooltip counts the lanes.
+- A proposal in **Describe a song** plays with the synth engines and the drum machine that the song gets in the studio.
+- **Audio tracks**. An empty track becomes one from **Audio** in its instrument menu. Import MP3 and WAV files up to 64 MB and 10 minutes from the module of the track, from an empty bar or by dropping a file on the track, or choose an input and record a take while the song plays. Clips show their waveforms, move by their grip, also between audio tracks, and are cut at both edges. They play through the mixer channel of the track with its filter, effects, mute and solo. Recordings stay in the browser: a project and an .aeon file have their names and places without their sound, and a clip whose sound is missing is marked and silent. MIDI export and the AI assistant leave audio tracks out.
+- Projects describe audio tracks with `kind: 'audio'` and the optional lists `audio` and `audioClips`. The schema version stays 1.
+
+### Changed
+
+- A pattern can be longer than its bars: the length menu of the pattern workflow goes on in whole bars up to 8, and a longer pattern takes the free bars after its placements.
+- An empty track that becomes a TB-303 opens in the step sequencer, as a generated TB-303 track does.
+- **Delete track** in the settings of a track takes the track away with its clips and the patterns that no other track plays. Undo brings it back, and a locked track or a track with a locked note stays. Projects get the edit `delete-track`.
+- **+** next to **Track** adds an empty track at once and opens its settings, in place of a form. An empty track can become a drum track or a melodic track from its instrument menu.
+- Tracks keep the order that you give them on the timeline, in the mixer, in the rack and in exported MIDI. Drum tracks no longer move to the top.
+- Below the timeline the instrument modules wrap to rows, so the rack no longer scrolls sideways. A module that is wider than the rack takes a row of its own and wraps its sections.
+- Menus open as lists in the look of the studio in place of the menus of the system, with the arrow keys, typing, Enter and Escape as before.
+- The TB-303 panel and Drum volumes moved from the mixer to the instrument rack.
+- **Sub bass**, **Deep sub**, **Bright arp** and **Warm pad** are now programs of the synth engines: Sub Bass and Sub Sine of Ukko, and Bright Arp and Warm Pad of Otava. A project that used the old sounds opens with these programs, and so does a bass or chord track without a sound. The arpeggiator settings of Bright Arp are saved with the project.
+
+### Fixed
+
+- A held note no longer goes missing when the page hangs past its start while the song plays. It starts as soon as the page is back, with what is left of it, and notes are queued 180 ms ahead in place of 120 ms.
+- A track that changes from an arpeggio program to a sustained one while the song plays sounds its held chord at once, in place of silence until the next note starts.
+- The studio no longer draws the timeline, the mixer and every instrument again on each beat while a song plays, which made edits and program changes stutter in songs with many instruments. Only the bar display follows the beat, and the knobs of an instrument are drawn again only when its own sound changes.
+- The play marker moves without laying out and painting the timeline again on every frame.
+- The **Bars** menu of the assistant stays inside the sidebar.
+- The note editor no longer adds a note when a note is dragged or stretched and released over the grid. A note is added only by a press and a release on the same empty place, and the edge that stretches a note is easier to grab.
+- An automated knob shows its own value before the first point of its lane, as playback uses it, and no longer zero.
+
 ## 0.1.74 – 2026-12-30
 
 ### Added

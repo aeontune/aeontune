@@ -3,11 +3,14 @@ import { DEFAULT_TB303 } from '../shared/tb303-settings.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { composeProject, DEFAULT_BRIEF, GENRES } from '../shared/music.js';
+import { defaultArpeggio } from '../shared/articulation.js';
 import { compileProject } from '../shared/project.js';
 import type { ChannelEffect } from '../shared/channel-effects.js';
 import { defaultPreset } from './instruments.js';
 import { drumRows, trackKit, voices } from './drum-kit.js';
 import { channelLevel, playbackEvents, Transport } from './preview.js';
+import { engineValues, formatValue } from './engines/engine.js';
+import type { EngineNote, EngineVoice, InstrumentEngine } from './engines/engine.js';
 
 describe('compact drum kits', () => {
   it('shows the sounds of the drum machine first and keeps other notes', () => {
@@ -60,7 +63,7 @@ const channel = {
   pan: 0,
   solo: false,
   muted: false,
-  preset: 'sub' as const,
+  preset: 'pluck' as const,
 };
 
 describe('Web Audio playback', () => {
@@ -73,9 +76,9 @@ describe('Web Audio playback', () => {
     expect(channelLevel(channel, true)).toBe(0);
     expect(channelLevel({ ...channel, solo: true }, true)).toBe(0.6);
     expect(channelLevel({ ...channel, solo: true, muted: true }, true)).toBe(0);
-    expect(defaultPreset('bass', null)).toBe('sub');
-    expect(defaultPreset('chords', 'unknown')).toBe('pad');
-    expect(defaultPreset('bass', 'pluck')).toBe('pluck');
+    expect(defaultPreset(null)).toBe('pluck');
+    expect(defaultPreset('otava')).toBe('pluck');
+    expect(defaultPreset('acid')).toBe('acid');
   });
 
   it.each(GENRES)('schedules the four-bar %s fixture chronologically', (genre) => {
@@ -401,7 +404,10 @@ describe('Web Audio playback', () => {
         },
       ];
       const filter = { enabled: true, mode: 'lowpass', cutoff: 1, resonance: 0 } as const;
-      const automation = { cutoff: [{ tick: 0, value: 0.25 }] };
+      const automation = {
+        cutoff: [{ tick: 0, value: 0.25 }],
+        envMod: [{ tick: 0, value: 0.9 }],
+      };
       const acid = { ...channel, preset: 'acid', filter, automation } as const;
       player.start();
       player.update({ ...mix, channels: [acid] }, { ...song, tracks });
@@ -414,17 +420,300 @@ describe('Web Audio playback', () => {
       ]);
       expect(notes[0].end).toBeCloseTo(notes[1].start);
       expect(params.get('cutoff')?.setValueAtTime).toHaveBeenCalledWith(0.25, 3.05);
+      // Every knob has a lane. One without points keeps the value of the panel.
+      expect(params.get('envMod')?.setValueAtTime).toHaveBeenCalledWith(0.9, 3.05);
+      expect(params.get('accent')?.setValueAtTime).toHaveBeenCalledWith(DEFAULT_TB303.accent, 3.05);
       expect(starts).toHaveLength(1); // the drum hit from before the change
 
       sent.length = 0;
       player.update({ ...mix, channels: [{ ...acid, acid: { ...DEFAULT_TB303, decay: 1 } }] });
       expect(sent).toEqual([]);
+      vi.advanceTimersByTime(30);
       expect(params.get('decay')?.setValueAtTime).toHaveBeenLastCalledWith(1, 3.1);
+      expect(params.get('envMod')?.setValueAtTime).toHaveBeenLastCalledWith(0.9, 3.1);
       player.stop();
       expect(sent.map(({ type }) => type)).toEqual(['silence', 'finish']);
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('plays a synth engine track as one voice and turns its controls', () => {
+    const { player, song, clock, starts, mix } = fixture();
+    const calls: unknown[][] = [];
+    const log =
+      (name: string) =>
+      (...values: unknown[]) =>
+        calls.push([name, ...values]);
+    const voice: EngineVoice = {
+      node: { connect: vi.fn(), disconnect: vi.fn() } as unknown as AudioNode,
+      set: log('set'),
+      add: log('add'),
+      clear: log('clear'),
+      silence: log('silence'),
+      finish: log('finish'),
+      stop: log('stop'),
+    };
+    const engine: InstrumentEngine = {
+      id: 'test-synth',
+      label: 'Test synth',
+      order: 0,
+      params: [
+        { id: 'cutoff', label: 'Cutoff', group: 'Filter', min: 0, max: 1, initial: 0.5 },
+        {
+          id: 'mono',
+          label: 'Mono',
+          group: 'Voice',
+          min: 0,
+          max: 1,
+          initial: 0,
+          options: ['Off', 'On'],
+        },
+      ],
+      programs: [{ id: 'init', name: 'Init', category: 'Lead', values: { cutoff: 0.8 } }],
+      load: () => Promise.resolve(),
+      create: (_context, values, bpm) => (calls.push(['create', values, bpm]), voice),
+      monophonic: (values) => values.mono === 1,
+    };
+    expect(engineValues(engine)).toEqual({ cutoff: 0.8, mono: 0 });
+    expect(engineValues(engine, { program: 'gone', values: { cutoff: 7, mono: 0.6 } })).toEqual({
+      cutoff: 1,
+      mono: 1,
+    });
+    expect(formatValue(engine.params[0], 0.25)).toBe('25%');
+    expect(formatValue(engine.params[1], 1)).toBe('On');
+
+    const q = song.ppq / 4;
+    const tracks = [
+      {
+        id: 'lead',
+        name: 'Lead',
+        channel: 0,
+        notes: [
+          { pitch: 60, tick: 0, duration: q * 2, velocity: 127 },
+          { pitch: 64, tick: q, duration: q, velocity: 64 },
+        ],
+      },
+    ];
+    const values = engineValues(engine);
+    const sound = { ...channel, kit: undefined, engine: { engine, values } };
+    player.start();
+    player.update({ ...mix, channels: [sound] }, { ...song, tracks });
+    clock.currentTime = 3.1;
+    vi.advanceTimersByTime(30);
+    expect(calls[0]).toEqual(['create', values, song.bpm]);
+    expect(voice.node.connect).toHaveBeenCalledTimes(1);
+    const notes = calls.filter(([name]) => name === 'add').map(([, note]) => note as EngineNote);
+    expect(notes).toMatchObject([
+      { start: 3.05, pitch: 60, velocity: 1 },
+      { pitch: 64, velocity: 64 / 127 },
+    ]);
+    // Polyphonic: the first note keeps its length under the second.
+    expect(notes[0].end).toBeGreaterThan(notes[1].start);
+    expect(starts).toHaveLength(1); // the drum hit from before the change
+
+    // A turned control reaches the voice. Mono queues the coming note again, as a glide.
+    calls.length = 0;
+    const mono = { ...values, mono: 1 };
+    player.update({ ...mix, channels: [{ ...sound, engine: { engine, values: mono } }] });
+    expect(calls.map(([name]) => name)).toEqual(['set', 'clear', 'add']);
+    expect(calls[0][1]).toBe(mono);
+    expect(calls[2][1]).toMatchObject({ pitch: 64, slideFrom: 60 });
+    player.stop();
+    expect(calls.at(-1)).toEqual(['stop']);
+  });
+
+  /** A synth engine whose voice logs what playback sends to it */
+  function loggedEngine(calls: unknown[][]) {
+    const log =
+      (name: string) =>
+      (...values: unknown[]) =>
+        calls.push([name, ...values]);
+    const voice: EngineVoice = {
+      node: { connect: vi.fn(), disconnect: vi.fn() } as unknown as AudioNode,
+      set: log('set'),
+      add: log('add'),
+      clear: log('clear'),
+      silence: log('silence'),
+      finish: log('finish'),
+      stop: log('stop'),
+    };
+    const engine: InstrumentEngine = {
+      id: 'logged-synth',
+      label: 'Logged synth',
+      order: 0,
+      params: [
+        {
+          id: 'arp',
+          label: 'Arp',
+          group: 'Arp',
+          min: 0,
+          max: 1,
+          initial: 0,
+          options: ['Off', 'On'],
+        },
+      ],
+      programs: [{ id: 'init', name: 'Init', category: 'Pad', values: {} }],
+      load: () => Promise.resolve(),
+      create: () => voice,
+      arpeggio: (values) => (values.arp === 1 ? defaultArpeggio : undefined),
+    };
+    const added = () =>
+      calls.filter(([name]) => name === 'add').map(([, note]) => note as EngineNote);
+    return { engine, added };
+  }
+
+  it('starts a held note late after the page stalled and leaves out what it missed', () => {
+    const { player, song, clock, starts, mix } = fixture();
+    const calls: unknown[][] = [];
+    const { engine, added } = loggedEngine(calls);
+    const beat = song.ppq;
+    const tracks = [
+      {
+        id: 'pad',
+        name: 'Pad',
+        channel: 0,
+        notes: [
+          // Two seconds from the second beat, and a short note with it
+          { pitch: 60, tick: beat, duration: 4 * beat, velocity: 100 },
+          { pitch: 72, tick: beat, duration: beat / 4, velocity: 100 },
+        ],
+      },
+      {
+        id: 'kick',
+        name: 'Kick',
+        channel: 9,
+        notes: [{ pitch: 36, tick: beat, duration: 100, velocity: 100 }],
+      },
+    ];
+    const sound = { ...channel, kit: undefined, engine: { engine, values: engineValues(engine) } };
+    player.start();
+    player.update({ ...mix, channels: [sound, channel] }, { ...song, tracks });
+    player.changeLoopRange(0, 16 * beat, false);
+    expect(added()).toEqual([]);
+    const hits = starts.length;
+    // The page hangs from before the second beat at 3.525 until 3.9.
+    clock.currentTime = 3.9;
+    vi.advanceTimersByTime(30);
+    // The long note sounds from now to its own end. The short note and the kick are over.
+    expect(added()).toHaveLength(1);
+    expect(added()[0]).toMatchObject({ start: 3.9, pitch: 60 });
+    expect(added()[0].end).toBeCloseTo(5.525);
+    expect(starts).toHaveLength(hits);
+    player.stop();
+  });
+
+  it('sounds a held chord at once when its track stops arpeggiating', () => {
+    const { player, song, clock, mix } = fixture();
+    const calls: unknown[][] = [];
+    const { engine, added } = loggedEngine(calls);
+    const tracks = [
+      {
+        id: 'pad',
+        name: 'Pad',
+        channel: 0,
+        notes: [60, 64, 67].map((pitch) => ({
+          pitch,
+          tick: 0,
+          duration: 8 * song.ppq,
+          velocity: 100,
+        })),
+      },
+    ];
+    const sound = (arp: number) => ({
+      ...channel,
+      kit: undefined,
+      engine: { engine, values: { arp } },
+    });
+    player.start();
+    player.update({ ...mix, channels: [sound(1)] }, { ...song, tracks });
+    player.changeLoopRange(0, 16 * song.ppq, false);
+    clock.currentTime = 3.6;
+    vi.advanceTimersByTime(30);
+    // Steps of the arpeggio so far, each a short note
+    expect(added().length).toBeGreaterThan(3);
+    expect(added().every(({ start, end }) => end - start < 0.2)).toBe(true);
+    calls.length = 0;
+    player.update({ ...mix, channels: [sound(0)] });
+    // The chord has no note sounding, so all three start now and last to their end at 7.025.
+    expect(calls.map(([name]) => name)).toEqual(['set', 'clear', 'add', 'add', 'add']);
+    expect(added().map(({ pitch }) => pitch)).toEqual([60, 64, 67]);
+    for (const note of added()) {
+      expect(note.start).toBeCloseTo(3.6);
+      expect(note.end).toBeCloseTo(7.025);
+    }
+    // A change that keeps the track sustained does not start the chord again.
+    calls.length = 0;
+    player.update({ ...mix, channels: [{ ...sound(0), gain: 0.4 }] });
+    expect(added()).toEqual([]);
+    player.stop();
+  });
+
+  it('keeps every track on its own bus when the tracks change their order while playing', () => {
+    const { player, song, clock, starts, sourceNodes, filters, mix } = fixture();
+    const log: string[] = [];
+    const voice: EngineVoice = {
+      node: { connect: vi.fn(), disconnect: vi.fn() } as unknown as AudioNode,
+      set: () => log.push('set'),
+      add: (note) => log.push('add ' + note.pitch),
+      clear: () => log.push('clear'),
+      silence: () => log.push('silence'),
+      finish: () => log.push('finish'),
+      stop: () => log.push('stop'),
+    };
+    const engine: InstrumentEngine = {
+      id: 'test-synth',
+      label: 'Test synth',
+      order: 0,
+      params: [],
+      programs: [{ id: 'init', name: 'Init', category: 'Lead', values: {} }],
+      load: () => Promise.resolve(),
+      create: () => (log.push('create'), voice),
+    };
+    const q = song.ppq / 4;
+    const drums = song.tracks[0];
+    const lead = {
+      id: 'lead',
+      name: 'Lead',
+      channel: 0,
+      notes: [
+        { pitch: 60, tick: 0, duration: q, velocity: 100 },
+        { pitch: 64, tick: q * 2, duration: q, velocity: 100 },
+      ],
+    };
+    const filter = { enabled: true, mode: 'lowpass', cutoff: 0.4, resonance: 0 } as const;
+    const drumChannel = { ...channel, gain: 0.3, filter };
+    const leadChannel = { ...channel, kit: undefined, gain: 0.9, engine: { engine, values: {} } };
+    player.start();
+    player.update(
+      { ...mix, channels: [drumChannel, leadChannel] },
+      { ...song, tracks: [drums, lead] },
+    );
+    clock.currentTime = 3.06;
+    vi.advanceTimersByTime(30);
+    expect(log).toEqual(['create', 'clear', 'add 60']);
+    expect(filters).toHaveLength(1);
+    const hits = starts.length;
+    const sounding = sourceNodes.length;
+
+    // The lead moves above the drums: one voice, one filter, and no note starts again.
+    log.length = 0;
+    player.update(
+      { ...mix, channels: [leadChannel, drumChannel] },
+      { ...song, tracks: [lead, drums] },
+    );
+    expect(log).toEqual(['clear']);
+    expect(filters).toHaveLength(1);
+    expect(starts).toHaveLength(hits);
+    expect(sourceNodes).toHaveLength(sounding);
+    expect(voice.node.disconnect).not.toHaveBeenCalled();
+
+    // The next note of the lead still reaches its voice, on the same clock.
+    clock.currentTime = 3.05 + q * 2 * (60 / song.bpm / song.ppq) - 0.05;
+    vi.advanceTimersByTime(30);
+    expect(log).toEqual(['clear', 'add 64']);
+    expect(player.position()).toBeGreaterThan(q);
+    player.stop();
   });
 
   it('fades held voices on sound changes and starts arps on the next grid step', () => {
@@ -443,7 +732,12 @@ describe('Web Audio playback', () => {
     player.update({ ...mix, channels: [{ ...channel, preset: 'acid' }] });
     expect(starts.at(-1)).toBeCloseTo(3.1);
     expect(stops.at(-2)?.at(-1)).toBeCloseTo(3.11);
-    player.update({ ...mix, channels: [{ ...channel, preset: 'arp' }] });
+    // An engine that cannot load its voice still arpeggiates, on the sound of an oscillator.
+    const arp = {
+      create: () => undefined,
+      arpeggio: () => defaultArpeggio,
+    } as unknown as InstrumentEngine;
+    player.update({ ...mix, channels: [{ ...channel, engine: { engine: arp, values: {} } }] });
     expect(starts.at(-1)).toBeCloseTo(3.175);
     expect(stops.at(-2)?.at(-1)).toBeCloseTo(3.11);
     expect(stops.at(-1)?.[0]).toBeCloseTo(3.175 + 0.125 * 0.65);
@@ -500,6 +794,54 @@ describe('Web Audio playback', () => {
     clock.currentTime = 32.23;
     tab.dispatchEvent(new Event('visibilitychange'));
     expect(starts).toHaveLength(7);
+  });
+
+  it('starts at a tick inside its range and plays on from a tick that it is moved to', () => {
+    const { clock, song, mix, starts } = fixture();
+    const finished = vi.fn();
+    const half = song.ppq / 2;
+    // A quarter note is half a second. The hits are at its start and at its middle.
+    const player = new Transport(
+      clock as unknown as AudioContext,
+      song,
+      { start: 0, end: song.ppq, loop: false },
+      mix,
+      vi.fn(),
+      finished,
+      half,
+    );
+    player.start();
+    expect(starts).toEqual([3.05]);
+    // The playhead waits on its tick for the lead before the first sound.
+    expect(player.position()).toBe(half);
+    clock.currentTime = 3.06;
+    expect(player.position()).toBeGreaterThan(half);
+    // The range ends a quarter of a second later, without the hit that was before the start.
+    clock.currentTime = 3.29;
+    vi.advanceTimersByTime(30);
+    expect(finished).not.toHaveBeenCalled();
+    clock.currentTime = 3.31;
+    vi.advanceTimersByTime(30);
+    expect(finished).toHaveBeenCalledOnce();
+    expect(starts).toEqual([3.05]);
+
+    const loop = fixture();
+    loop.player.start();
+    expect(loop.starts).toEqual([3.05]);
+    loop.clock.currentTime = 3.1;
+    loop.player.seek(half);
+    expect(loop.starts[1]).toBeCloseTo(3.125);
+    expect(loop.starts).toHaveLength(2);
+    loop.clock.currentTime = 3.125;
+    expect(loop.player.position()).toBe(half);
+    // The loop goes on from the new place: its start comes a quarter of a second later.
+    loop.clock.currentTime = 3.3;
+    vi.advanceTimersByTime(30);
+    expect(loop.starts[2]).toBeCloseTo(3.375);
+    // A tick outside the range stays inside it.
+    loop.player.seek(song.ppq * 8);
+    expect(loop.player.position()).toBeLessThan(song.ppq);
+    loop.player.stop();
   });
 
   it('uses the audio clock across loops, chokes open hats across tracks and scales velocity', () => {

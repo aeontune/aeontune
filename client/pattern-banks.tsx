@@ -13,22 +13,24 @@ import { Icon } from './icons.js';
 import { patternColor, trackEditor } from './track-controls.js';
 import { editorId } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
+import { randomNotesEdit, wholeBars } from './random-notes.js';
+import { Dropdown } from './dropdown.js';
 
 function acidPart(track: ProjectTrack) {
   if (track.channel === 9) return 'drums';
-  const low =
-    track.role === 'bass' ||
-    (track.role !== 'lead' && ['acid', 'sub', 'deep'].includes(track.presetId ?? ''));
+  const low = track.role === 'bass' || (track.role !== 'lead' && track.presetId === 'acid');
   return low ? 'bass' : 'lead';
 }
 
-/** New notes for one bar of a track, in the key of the project */
+/** New notes for one bar of drums or of a mono line, in the key of the project */
 export function randomBar(project: Project, track: ProjectTrack) {
   const seed = crypto.getRandomValues(new Uint32Array(1))[0];
   return randomAcidNotes(acidPart(track), seed, project.key, project.ppq);
 }
 
 const STEPS_PER_BAR = 16;
+/** The longest pattern that the length menu offers */
+const MAX_PATTERN_BARS = 8;
 
 // Notes behind the end of a shortened pattern. They come back when it gets longer again.
 const cutNotes = new Map<string, Map<string, ProjectNote>>();
@@ -82,6 +84,25 @@ export function PatternBar({
 
   const stepTicks = project.ppq / 4;
   const steps = pattern ? Math.ceil(pattern.lengthTicks / stepTicks) : 0;
+  // Every step of the bars that the pattern has, then whole bars up to the longest pattern
+  const bars = Math.max(1, Math.ceil(steps / STEPS_PER_BAR));
+  const longest = Math.max(
+    bars,
+    Math.min(MAX_PATTERN_BARS, Math.floor(project.durationTicks / (project.ppq * 4))),
+  );
+  const lengths = [
+    ...Array.from({ length: bars * STEPS_PER_BAR }, (_, index) => ({
+      value: index + 1,
+      label:
+        index + 1 === bars * STEPS_PER_BAR && bars > 1
+          ? `${index + 1} steps · ${bars} bars`
+          : `${index + 1} ${index ? 'steps' : 'step'}`,
+    })),
+    ...Array.from({ length: longest - bars }, (_, index) => ({
+      value: (bars + index + 1) * STEPS_PER_BAR,
+      label: `${(bars + index + 1) * STEPS_PER_BAR} steps · ${bars + index + 1} bars`,
+    })),
+  ];
 
   function setLength(count: number) {
     if (!pattern) return;
@@ -201,22 +222,14 @@ export function PatternBar({
         </div>
       )}
       {pattern && (
-        <select
-          aria-label="Length of the pattern"
-          title="Length of the pattern. It starts again after its last step."
+        <Dropdown
+          label="Length of the pattern"
+          title="Length of the pattern, up to 8 bars. It starts again after its last step."
           value={steps}
           disabled={track.locked}
-          onChange={(event) => setLength(Number(event.target.value))}
-        >
-          {Array.from(
-            { length: Math.max(1, Math.ceil(steps / STEPS_PER_BAR)) * STEPS_PER_BAR },
-            (_, index) => (
-              <option key={index} value={index + 1}>
-                {index + 1} {index ? 'steps' : 'step'}
-              </option>
-            ),
-          )}
-        </select>
+          options={lengths}
+          onChange={setLength}
+        />
       )}
       <div className="button-group" role="group" aria-label="Pattern actions">
         <button
@@ -227,6 +240,16 @@ export function PatternBar({
           disabled={track.locked}
           onClick={() => {
             const lengthTicks = pattern?.lengthTicks ?? project.ppq * 4;
+            if (track.channel !== 9 && trackEditor(track) !== 'mono') {
+              // A piano roll gets notes on the chords of its bars. Notes that the user wrote or
+              // locked stay in the new pattern, and the old one stays in the bank.
+              const bars = wholeBars(project, {
+                startTick: start * project.ppq * 4,
+                durationTicks: lengthTicks,
+              });
+              if (bars) edit(randomNotesEdit(project, track, bars));
+              return;
+            }
             placeNew(
               randomBar(project, track)
                 .filter(({ startTick }) => startTick < lengthTicks)

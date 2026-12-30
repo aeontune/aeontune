@@ -1,7 +1,7 @@
 import { automationValue, nextAutomationPoint } from '../shared/automation.js';
-import type { AutomationPoint } from '../shared/project.js';
+import type { AutomationPoint, ControlParameter } from '../shared/project.js';
 import type { Kit } from './drum-kit.js';
-import { arpeggiate, defaultArpeggio, monophonic } from '../shared/articulation.js';
+import { arpeggiate, monophonic } from '../shared/articulation.js';
 import type { PlayedNote } from '../shared/articulation.js';
 import type { CompiledArrangement, ProjectTrack } from '../shared/project.js';
 import { drumSound, isHat } from './drum-kit.js';
@@ -11,7 +11,9 @@ import type { Instrument } from './instruments.js';
 import { filterFrequency, MAX_RESONANCE_DB } from './filter-values.js';
 import { ChannelEffects } from './channel-effects.js';
 import { Tb303Voice } from './tb303-node.js';
-import { DEFAULT_TB303 } from '../shared/tb303-settings.js';
+import type { EngineVoice } from './engines/engine.js';
+import { DEFAULT_TB303, TB303_KNOBS } from '../shared/tb303-settings.js';
+import { AudioClipPlayer } from './audio-track/clip-player.js';
 
 /** A TB-303 step is accented or not. The Accent switch of a note compiles to at least 115. */
 export const ACCENT_VELOCITY = 110;
@@ -25,6 +27,8 @@ export type Mix = {
   channels: Channel[];
   master: number;
   kits: ReadonlyMap<Kit, Samples>;
+  /** The recordings of the audio clips that are at hand, by their ID */
+  audio?: ReadonlyMap<string, AudioBuffer>;
 };
 export type Range = { start: number; end: number; loop: boolean };
 
@@ -33,8 +37,9 @@ export function channelLevel(channel: Channel, anySolo: boolean) {
 }
 
 type Event = { track: number; note: PlayedNote; tick: number };
-/** Controls that the cutoff and resonance lanes of a track move */
-type Lanes = { cutoff: AudioParam; resonance: AudioParam; nextCycle?: number };
+/** Controls that the lanes of a track move: a channel filter, or the knobs of a TB-303 */
+type Lanes = { params: Partial<Record<ControlParameter, AudioParam>>; nextCycle?: number };
+const laneNames = (lanes: Lanes) => Object.keys(lanes.params) as ControlParameter[];
 type FilterBus = { node: BiquadFilterNode; wet: GainNode; lanes: Lanes };
 type ChannelBus = {
   input: GainNode;
@@ -45,20 +50,39 @@ type ChannelBus = {
   filter?: FilterBus;
   /** Plays every note of a TB-303 track as one voice */
   synth?: { voice: Tb303Voice; lanes: Lanes };
+  /** Plays every note of a track whose sound is a synth engine */
+  engine?: { id: string; voice: EngineVoice };
   effects: ChannelEffects;
   meter?: AnalyserNode;
 };
+
+/** Whether the engine of a track plays its chords as an arpeggio */
+/** Seconds that a note must still sound to start late, after the page stalled past its start */
+const LATE_NOTE_SECONDS = 0.1;
+
+function arpeggiated(channel: Channel | undefined) {
+  const { engine, values } = channel?.engine ?? {};
+  return !!engine?.arpeggio?.(values!);
+}
+
+/** What turns the notes of an engine track into the notes that sound */
+function articulation(channel: Channel | undefined) {
+  const { engine, values } = channel?.engine ?? {};
+  if (!engine) return '';
+  return JSON.stringify([engine.arpeggio?.(values!), engine.monophonic?.(values!)]);
+}
 
 export function playbackEvents(song: CompiledArrangement, range: Range, channels?: Channel[]) {
   const events: Event[] = [];
   song.tracks.forEach(({ notes, channel }, track) => {
     const sound = channel === 9 ? undefined : channels?.[track];
-    const played =
-      sound?.preset === 'arp'
-        ? arpeggiate(notes, song.ppq, range, sound.arp ?? defaultArpeggio)
-        : sound?.preset === 'acid'
-          ? monophonic(notes, range.end)
-          : notes;
+    const { engine, values } = sound?.engine ?? {};
+    const arpeggio = engine?.arpeggio?.(values!);
+    const played = arpeggio
+      ? arpeggiate(notes, song.ppq, range, arpeggio)
+      : (engine ? engine.monophonic?.(values!) : sound?.preset === 'acid')
+        ? monophonic(notes, range.end)
+        : notes;
     for (const note of played) {
       if (note.tick >= range.end) break;
       if (note.tick < range.start && (channel === 9 || note.tick + note.duration <= range.start))
@@ -92,6 +116,10 @@ export class Transport {
   private anchor: number;
   private cursor = 0;
   private cycle = 0;
+  /** The tick that playback begins or goes on from, and the time when it sounds */
+  private entry = { tick: 0, time: 0 };
+  /** Plays the clips of the audio tracks. It follows the anchor, so `reset` is all a jump needs. */
+  private readonly audioClips: AudioClipPlayer;
 
   constructor(
     private readonly context: AudioContext,
@@ -100,6 +128,8 @@ export class Transport {
     private mix: Mix,
     private readonly progress: (tick: number) => void,
     private readonly finished: (error?: string) => void,
+    /** The tick of the range that plays first. The range starts over from its start. */
+    at = range.start,
   ) {
     if (song.tracks.length > 128 || (range.loop && range.end - range.start < song.ppq / 4)) {
       throw new Error('Unsupported playback range');
@@ -119,8 +149,14 @@ export class Transport {
     limiter.release.value = 0.12;
     this.master.connect(limiter).connect(context.destination);
     this.buses = [];
+    this.audioClips = new AudioClipPlayer(context, (track) => this.buses[track]?.input);
     this.update(mix);
-    this.anchor = context.currentTime + 0.05;
+    const first = Math.max(range.start, Math.min(range.end - 1, at));
+    const begin = context.currentTime + 0.05;
+    this.anchor = begin - (first - range.start) * this.secondsPerTick;
+    this.entry = { tick: first, time: begin };
+    // Notes before the first tick stay silent.
+    if (first > range.start) this.from = begin - this.secondsPerTick / 2;
   }
 
   update(mix: Mix, song = this.song) {
@@ -129,7 +165,7 @@ export class Transport {
       this.finished('Playback supports up to 128 tracks.');
       return;
     }
-    const previous = this.mix.channels;
+    const previous = this.follow(song);
     const changed =
       song !== this.song ||
       mix.kits !== this.mix.kits ||
@@ -137,7 +173,8 @@ export class Transport {
         const old = previous[index];
         return (
           ch.preset !== old?.preset ||
-          ch.arp !== old.arp ||
+          ch.engine?.engine !== old.engine?.engine ||
+          articulation(ch) !== articulation(old) ||
           ch.kit !== old.kit ||
           ch.automation?.velocity !== old.automation?.velocity ||
           ((!ch.filter || !old.filter) &&
@@ -162,9 +199,11 @@ export class Transport {
     }
     for (const bus of this.buses.splice(song.tracks.length)) {
       bus.synth?.voice.stop();
+      bus.engine?.voice.stop();
       bus.effects.dispose();
       bus.pan.disconnect();
     }
+    this.audioClips.update(song, mix.audio);
     const solo = mix.channels.some((channel) => channel.solo);
     const now = this.context.currentTime;
     this.master.gain.setTargetAtTime(mix.master, now, 0.006);
@@ -182,7 +221,11 @@ export class Transport {
         const wet = this.context.createGain();
         wet.gain.value = 0;
         bus.input.connect(node).connect(wet).connect(bus.postFilter);
-        bus.filter = { node, wet, lanes: { cutoff: node.frequency, resonance: node.Q } };
+        bus.filter = {
+          node,
+          wet,
+          lanes: { params: { cutoff: node.frequency, resonance: node.Q } },
+        };
       }
       if (
         bus.filter &&
@@ -197,6 +240,7 @@ export class Transport {
         this.resetLanes(bus.filter.lanes, now);
       }
       this.updateSynth(bus, index, old, now);
+      bus.engine?.voice.level?.(channelLevel(channel, solo));
     });
     if (changed) {
       try {
@@ -210,10 +254,49 @@ export class Transport {
     }
   }
 
+  /**
+   * Tracks that only changed their order keep their buses, so sounding notes, filters and inserts
+   * move with the track. Returns the channels from before, in the new order.
+   */
+  private follow(song: CompiledArrangement) {
+    const previous = this.mix.channels;
+    const before = this.song.tracks;
+    if (song === this.song || song.tracks.length !== before.length) return previous;
+    if (song.tracks.every(({ id }, index) => id === before[index].id)) return previous;
+    const places = new Map(before.map(({ id }, index) => [id, index]));
+    const from = song.tracks.map(({ id }) => places.get(id));
+    if (new Set(from).size !== from.length || from.includes(undefined)) return previous;
+    const buses = this.buses.slice();
+    const to = new Map<number, number>();
+    from.forEach((old, index) => {
+      if (buses[old!]) this.buses[index] = buses[old!];
+      to.set(old!, index);
+    });
+    for (const voice of this.sources.values()) voice.track = to.get(voice.track) ?? voice.track;
+    return from.map((old) => previous[old!]);
+  }
+
   private updateSynth(bus: ChannelBus, index: number, old: Channel | undefined, now: number) {
     const channel = this.mix.channels[index];
     const settings = channel.acid ?? DEFAULT_TB303;
-    if (channel.preset !== 'acid' || this.song.tracks[index].channel === 9) {
+    const drum = this.song.tracks[index].channel === 9;
+    // Playback gives a drum track an engine only where the engine plays drums, as MIDI does.
+    const sound = channel.engine;
+    if (bus.engine && bus.engine.id !== sound?.engine.id) {
+      bus.engine.voice.stop();
+      bus.engine.voice.node.disconnect();
+      bus.engine = undefined;
+    }
+    if (sound && !bus.engine) {
+      const voice = sound.engine.create(this.context, sound.values, this.song.bpm);
+      if (voice) {
+        voice.node.connect(bus.input);
+        bus.engine = { id: sound.engine.id, voice };
+      }
+    } else if (sound && bus.engine && sound.values !== old?.engine?.values) {
+      bus.engine.voice.set(sound.values);
+    }
+    if (sound || channel.preset !== 'acid' || drum) {
       bus.synth?.voice.stop();
       bus.synth = undefined;
     } else if (!bus.synth) {
@@ -222,12 +305,13 @@ export class Transport {
       voice.node.connect(bus.input);
       bus.synth = {
         voice,
-        lanes: { cutoff: voice.param('cutoff'), resonance: voice.param('resonance') },
+        lanes: {
+          params: Object.fromEntries(TB303_KNOBS.map((knob) => [knob, voice.param(knob)])),
+        },
       };
     } else if (
       channel.acid !== old?.acid ||
-      channel.automation?.cutoff !== old?.automation?.cutoff ||
-      channel.automation?.resonance !== old?.automation?.resonance
+      TB303_KNOBS.some((knob) => channel.automation?.[knob] !== old?.automation?.[knob])
     ) {
       bus.synth.voice.set(settings);
       this.resetLanes(bus.synth.lanes, now);
@@ -245,11 +329,27 @@ export class Transport {
     this.length = (end - start) * this.secondsPerTick;
     this.lastCycle = loop ? Infinity : 0;
     // Keep the playhead inside the new range. Fade voices scheduled for the old range.
-    const next = position >= start && position < end ? position : start;
-    this.anchor = now + 0.025 - (next - start) * this.secondsPerTick;
+    this.jump(position >= start && position < end ? position : start, now);
+  }
+
+  /** Play on from another tick of the range. */
+  seek(tick: number) {
+    const { start, end } = this.range;
+    const now = this.context.currentTime;
+    const next = Math.max(start, Math.min(end - 1, tick));
+    // The passes of the range count from the new place.
+    if (this.lastCycle !== Infinity) this.lastCycle = 0;
+    // Notes before the tick stay silent, as when playback starts there.
+    this.jump(next, now, now + 0.025 - this.secondsPerTick / 2);
+  }
+
+  /** Move the playhead and fade what the place before it had scheduled. */
+  private jump(next: number, now: number, from = now) {
+    this.anchor = now + 0.025 - (next - this.range.start) * this.secondsPerTick;
+    this.entry = { tick: next, time: now + 0.025 };
     this.cursor = 0;
     this.cycle = 0;
-    this.from = now;
+    this.from = from;
     this.hat = undefined;
     for (const [source, voice] of this.sources) {
       if (voice.when > now || voice.end <= now) source.stop();
@@ -260,9 +360,13 @@ export class Transport {
       }
     }
     this.sources.clear();
-    for (const { synth } of this.buses) synth?.voice.silence();
+    for (const { synth, engine } of this.buses) {
+      synth?.voice.silence();
+      engine?.voice.silence();
+    }
     this.resetFilters(now);
     this.buses.forEach((bus, index) => bus.effects.reset(this.mix.channels[index].effects ?? []));
+    this.audioClips.reset(now);
     this.pump();
   }
 
@@ -273,8 +377,7 @@ export class Transport {
   }
 
   private resetLanes(lanes: Lanes, now: number) {
-    lanes.cutoff.cancelScheduledValues(now);
-    lanes.resonance.cancelScheduledValues(now);
+    for (const param of Object.values(lanes.params)) param.cancelScheduledValues(now);
     lanes.nextCycle = undefined;
   }
 
@@ -294,8 +397,13 @@ export class Transport {
     const switched = this.mix.channels.map(
       (channel, index) =>
         previous[index] &&
-        previous[index].preset !== channel.preset &&
+        (previous[index].preset !== channel.preset ||
+          previous[index].engine?.engine !== channel.engine?.engine) &&
         this.song.tracks[index].channel !== 9,
+    );
+    // A track that stops arpeggiating has no note of its held chord sounding.
+    const unfolded = this.mix.channels.map(
+      (channel, index) => !switched[index] && arpeggiated(previous[index]) && !arpeggiated(channel),
     );
     this.from = this.context.currentTime;
     this.hat = undefined;
@@ -311,7 +419,10 @@ export class Transport {
         this.hat = source;
       }
     }
-    for (const { synth } of this.buses) synth?.voice.clear();
+    for (const { synth, engine } of this.buses) {
+      synth?.voice.clear();
+      engine?.voice.clear();
+    }
     // A cancelled future hat may have scheduled an early stop on the current one.
     if (this.hat) {
       const current = this.sources.get(this.hat);
@@ -320,13 +431,13 @@ export class Transport {
     this.cursor = 0;
     this.cycle = this.currentCycle();
     // Audition a new sound immediately on held notes, keeping arps on the grid.
-    if (this.from >= this.anchor && switched.some(Boolean)) {
+    if (this.from >= this.anchor && (switched.some(Boolean) || unfolded.some(Boolean))) {
       const tick = this.position();
       for (const event of this.events) {
         if (event.tick > tick) break;
         if (
-          switched[event.track] &&
-          this.mix.channels[event.track].preset !== 'arp' &&
+          (switched[event.track] || unfolded[event.track]) &&
+          !arpeggiated(this.mix.channels[event.track]) &&
           event.note.tick + event.note.duration > tick &&
           this.sources.size < 256
         ) {
@@ -343,7 +454,24 @@ export class Transport {
     const { preset, automation } = channel;
     const samples = (channel.kit && this.mix.kits.get(channel.kit)) ?? NO_SAMPLES;
     const remaining = (this.range.end - tick) * this.secondsPerTick;
-    const { synth } = this.buses[track];
+    const { synth, engine } = this.buses[track];
+    if (engine) {
+      engine.voice.add({
+        start: when,
+        end: when + Math.min(remaining, (note.tick + note.duration - tick) * this.secondsPerTick),
+        pitch: note.pitch,
+        velocity:
+          Math.max(
+            1,
+            Math.min(
+              127,
+              note.velocity * 2 * automationValue(automation?.velocity ?? [], tick, 0.5),
+            ),
+          ) / 127,
+        ...(tick === note.tick && note.slideFrom !== undefined && { slideFrom: note.slideFrom }),
+      });
+      return;
+    }
     if (synth) {
       // The TB-303 has no velocity, only accents. A recorded velocity lane still scales the level.
       synth.voice.add({
@@ -378,7 +506,7 @@ export class Transport {
     const attack = Math.min(duration / 4, drum ? 0.001 : presets[preset].attack);
     envelope.gain.setValueAtTime(sampled ? peak : 0, when);
     envelope.gain.linearRampToValueAtTime(peak, when + attack);
-    if (sampled || (!drum && preset !== 'pluck' && preset !== 'arp')) {
+    if (sampled || (!drum && preset !== 'pluck')) {
       envelope.gain.setValueAtTime(peak, when + duration - Math.min(duration / 3, 0.025));
     }
     envelope.gain.exponentialRampToValueAtTime(0.0001, when + duration);
@@ -483,14 +611,14 @@ export class Transport {
   private scheduleLanes(
     lanes: Lanes,
     automation: Channel['automation'],
-    base: { cutoff: number; resonance: number },
+    base: Partial<Record<ControlParameter, number>>,
     now: number,
     horizon: number,
     scale?: { cutoff: (value: number) => number; resonance: (value: number) => number },
   ) {
-    const cutoff = automation?.cutoff ?? [];
-    const resonance = automation?.resonance ?? [];
-    if (lanes.nextCycle !== undefined && !cutoff.length && !resonance.length) return;
+    const names = laneNames(lanes);
+    // Without points the knobs keep the value that the first cycle gave them.
+    if (lanes.nextCycle !== undefined && !names.some((name) => automation?.[name]?.length)) return;
     const same = (value: number) => value;
     const current = this.currentCycle();
     for (
@@ -504,25 +632,20 @@ export class Transport {
       const first = this.range.start + (when - start) / this.secondsPerTick;
       // Leave the boundary for the next cycle's initial value, including any jump.
       const last = Math.max(first, this.range.end - 0.000001);
-      this.scheduleAutomation(
-        lanes.cutoff,
-        cutoff,
-        first,
-        last,
-        when,
-        base.cutoff,
-        scale?.cutoff ?? same,
-        !!scale,
-      );
-      this.scheduleAutomation(
-        lanes.resonance,
-        resonance,
-        first,
-        last,
-        when,
-        base.resonance,
-        scale?.resonance ?? same,
-      );
+      for (const name of names) {
+        const scaled = name === 'cutoff' || name === 'resonance' ? scale?.[name] : undefined;
+        this.scheduleAutomation(
+          lanes.params[name]!,
+          automation?.[name] ?? [],
+          first,
+          last,
+          when,
+          base[name] ?? 0,
+          scaled ?? same,
+          // A channel filter sweeps its frequency in octaves.
+          !!scale && name === 'cutoff',
+        );
+      }
       lanes.nextCycle = cycle + 1;
     }
   }
@@ -549,7 +672,14 @@ export class Transport {
   }
 
   position() {
-    const elapsed = Math.max(0, this.context.currentTime - this.anchor);
+    return this.tickAt(this.context.currentTime);
+  }
+
+  /** The tick that plays at a time of the audio clock, for placing what was recorded then */
+  tickAt(time: number) {
+    // The playhead waits on its tick for the short lead before the first sound.
+    if (time < this.entry.time) return this.entry.tick;
+    const elapsed = Math.max(0, time - this.anchor);
     const offset = elapsed % this.length;
     return this.range.start + Math.floor(offset / this.secondsPerTick);
   }
@@ -571,8 +701,19 @@ export class Transport {
       return;
     }
     this.progress(this.position());
-    const horizon = now + (typeof document !== 'undefined' && document.hidden ? 1.5 : 0.12);
+    const horizon = now + (typeof document !== 'undefined' && document.hidden ? 1.5 : 0.18);
     this.scheduleFilters(now, horizon);
+    this.audioClips.pump(
+      {
+        anchor: this.anchor,
+        length: this.length,
+        range: this.range,
+        secondsPerTick: this.secondsPerTick,
+        lastCycle: this.lastCycle,
+      },
+      now,
+      horizon,
+    );
     if (!this.events.length) return;
     if (this.cycle < this.currentCycle()) {
       this.cycle = this.currentCycle();
@@ -591,7 +732,11 @@ export class Transport {
         (event.tick - this.range.start) * this.secondsPerTick;
       if (when >= horizon) return;
       this.cursor++;
-      if (when <= this.from || when < now - 0.015) continue;
+      if (when <= this.from) continue;
+      if (when < now - 0.015) {
+        this.catchUp(event, when, now);
+        continue;
+      }
       if (this.sources.size >= 256) {
         this.stop();
         this.finished('Too many simultaneous notes. Reduce the number of overlapping clips.');
@@ -600,6 +745,20 @@ export class Transport {
       this.schedule(event, when);
     }
   };
+
+  /**
+   * The page stalled past the start of a note. A hit that was missed stays out, and so does a
+   * short note, but a note that would still sound for a while starts now with what is left of it.
+   */
+  private catchUp(event: Event, when: number, now: number) {
+    if (this.song.tracks[event.track].channel === 9) return;
+    const { note } = event;
+    const end = when + (note.tick + note.duration - event.tick) * this.secondsPerTick;
+    if (end - now < LATE_NOTE_SECONDS || this.sources.size >= 256) return;
+    const tick = Math.round(event.tick + (now - when) / this.secondsPerTick);
+    this.schedule({ ...event, tick }, now);
+  }
+
   start() {
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.pump);
     this.timer = window.setInterval(this.pump, 30);
@@ -612,8 +771,10 @@ export class Transport {
       document.removeEventListener('visibilitychange', this.pump);
     this.master.disconnect();
     this.limiter.disconnect();
+    this.audioClips.stop();
     for (const bus of this.buses) {
       bus.synth?.voice.stop();
+      bus.engine?.voice.stop();
       bus.effects.dispose();
     }
     for (const source of this.sources.keys()) source.stop();

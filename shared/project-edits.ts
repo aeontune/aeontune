@@ -5,11 +5,12 @@ import {
   repeatPattern,
   resizePattern,
 } from './pattern-workflow.js';
-import { validateProject } from './project.js';
+import { TRACK_COLOR_COUNT, validateProject } from './project.js';
 import { replaceChords, replaceRange } from './range-edits.js';
 import type { BarRange, ChordFields, RangeNoteFields } from './range-edits.js';
 import type { ChannelEffect } from './channel-effects.js';
 import type { Tb303Settings } from './tb303-settings.js';
+import type { InstrumentPatch } from './instrument-patch.js';
 import type {
   TrackAutomation,
   Workflow,
@@ -17,6 +18,8 @@ import type {
   DrumLevels,
   TrackFilter,
   ProjectSection,
+  AudioAsset,
+  AudioClip,
   Clip,
   HarmonyEvent,
   Pattern,
@@ -43,12 +46,26 @@ export type ClipPlacement = Pick<
 
 export type TrackMix = Pick<ProjectTrack, 'gain' | 'pan' | 'muted' | 'solo'>;
 
+export type AudioClipPlacement = Pick<
+  AudioClip,
+  'trackId' | 'startTick' | 'durationTicks' | 'offsetFrames'
+>;
+
+/** What a track plays: a drum machine, an instrument with notes, or recordings */
+export type TrackKind = 'drums' | 'notes' | 'audio';
+export const trackKindOf = (track: Pick<ProjectTrack, 'kind' | 'channel'>): TrackKind =>
+  track.kind === 'audio' ? 'audio' : track.channel === 9 ? 'drums' : 'notes';
+
 /** Notes of one clip, or of a pattern everywhere it plays */
 export type NoteTarget =
   { clipId: string; patternId?: undefined } | { patternId: string; clipId?: undefined };
 
 export type ProjectChange =
   | { type: 'add-track'; track: ProjectTrack }
+  /** Give a track a new place, counted from 0, in the order that every view shows */
+  | { type: 'move-track'; trackId: string; index: number }
+  /** Take a track away with its clips and the patterns that no other track plays */
+  | { type: 'delete-track'; trackId: string }
   | { type: 'rename-track'; trackId: string; name: string }
   | { type: 'set-track-editor'; trackId: string; editor: TrackEditor }
   | { type: 'set-song-end'; tick: number }
@@ -57,7 +74,16 @@ export type ProjectChange =
   | { type: 'resize-section'; id: string; durationTicks: number }
   | { type: 'resize-clip'; clipId: string; durationTicks: number }
   | { type: 'duplicate-clip'; clipId: string; startTick: number }
-  | { type: 'set-track-sound'; trackId: string; presetId: string }
+  /**
+   * `kind` says what the sound is. A track changes between drums, notes and audio only while it
+   * has no patterns and no recordings, and it then takes the channel and the editor of its new
+   * kind. An audio track names AUDIO_PRESET_ID in place of an instrument.
+   */
+  | { type: 'set-track-sound'; trackId: string; presetId: string; kind?: TrackKind }
+  /** With a recording, add it to the project in the same step */
+  | { type: 'add-audio-clip'; clip: AudioClip; audio?: AudioAsset }
+  | { type: 'update-audio-clip'; clipId: string; placement: AudioClipPlacement }
+  | { type: 'delete-audio-clip'; clipId: string }
   | {
       type: 'set-track-automation';
       trackId: string;
@@ -69,6 +95,7 @@ export type ProjectChange =
   | { type: 'set-drum-levels'; trackId: string; levels: DrumLevels }
   | { type: 'set-track-effects'; trackId: string; effects: readonly ChannelEffect[] }
   | { type: 'set-track-tb303'; trackId: string; tb303: Tb303Settings }
+  | { type: 'set-track-patch'; trackId: string; patch: InstrumentPatch }
   | { type: 'set-track-mix'; trackId: string; mix: Partial<TrackMix> }
   | { type: 'set-track-workflow'; trackId: string; workflow: Workflow }
   | { type: 'set-track-color'; trackId: string; color: number }
@@ -124,6 +151,8 @@ function collectIds(project: Project): Set<string> {
     project.projectId,
     ...project.tracks.map(({ id }) => id),
     ...project.clips.map(({ id }) => id),
+    ...(project.audio ?? []).map(({ id }) => id),
+    ...(project.audioClips ?? []).map(({ id }) => id),
     ...project.sections.map(({ id }) => id),
     ...project.harmony.map(({ id }) => id),
     ...project.patterns.flatMap((pattern) => [pattern.id, ...pattern.notes.map(({ id }) => id)]),
@@ -146,6 +175,132 @@ function requireEditableTrack(project: Project, trackId: string) {
   const track = project.tracks.find(({ id }) => id === trackId);
   if (!track) throw new Error('Unknown track');
   if (track.locked) throw new Error('Edit would affect a locked track');
+}
+
+/**
+ * A track leaves with its clips and recordings, and with the patterns that nothing else plays.
+ * A pattern of its bank that another track plays stays with that track.
+ */
+function removeTrack(
+  project: Project,
+  trackId: string,
+): Pick<Project, 'tracks' | 'clips' | 'patterns' | 'audio' | 'audioClips'> {
+  requireEditableTrack(project, trackId);
+  const clips = project.clips.filter((clip) => clip.trackId !== trackId);
+  const stillPlayed = new Set(clips.map(({ patternId }) => patternId));
+  const played = new Set(
+    project.clips.filter((clip) => clip.trackId === trackId).map(({ patternId }) => patternId),
+  );
+  const leaves = ({ id, trackId: owner }: Pattern) =>
+    !stillPlayed.has(id) && (owner === trackId || (owner === undefined && played.has(id)));
+  if (project.patterns.some((pattern) => leaves(pattern) && pattern.notes.some((n) => n.locked)))
+    throw new Error('The track contains locked notes');
+  const audioClips = project.audioClips?.filter((clip) => clip.trackId !== trackId);
+  const heard = new Set(audioClips?.map(({ audioId }) => audioId));
+  return {
+    tracks: project.tracks
+      .map((track, index) =>
+        // A track without a color of its own takes one from its place, which the others keep.
+        track.color === undefined ? { ...track, color: index % TRACK_COLOR_COUNT } : track,
+      )
+      .filter(({ id }) => id !== trackId),
+    clips,
+    patterns: project.patterns
+      .filter((pattern) => !leaves(pattern))
+      .map((pattern) =>
+        pattern.trackId === trackId ? { ...pattern, trackId: undefined } : pattern,
+      ),
+    audio: project.audio?.filter(({ id }) => heard.has(id)),
+    audioClips,
+  };
+}
+
+/** The first melodic channel that no track uses, or the first one when all are taken */
+export function freeChannel(project: Pick<Project, 'tracks'>) {
+  for (let channel = 0; channel < 16; channel++)
+    if (channel !== 9 && !project.tracks.some((track) => track.channel === channel)) return channel;
+  return 0;
+}
+
+/** Whether a track has no patterns and no recordings, so that it can still change its kind */
+export const emptyTrack = (project: Project, track: Pick<ProjectTrack, 'id'>) =>
+  !project.clips.some(({ trackId }) => trackId === track.id) &&
+  !project.patterns.some(({ trackId }) => trackId === track.id) &&
+  !(project.audioClips ?? []).some(({ trackId }) => trackId === track.id);
+
+/** What changes on a track whose new sound is of another kind: drums, notes or audio */
+function trackKind(
+  project: Project,
+  edit: Extract<ProjectChange, { type: 'set-track-sound' }>,
+): Partial<ProjectTrack> {
+  const track = project.tracks.find(({ id }) => id === edit.trackId)!;
+  if (edit.kind === undefined || edit.kind === trackKindOf(track)) {
+    // An empty track of notes takes the step sequencer with the TB-303 and gives it back after.
+    if (trackKindOf(track) !== 'notes' || !emptyTrack(project, track)) return {};
+    if (edit.presetId === 'acid') return { editor: 'mono' };
+    return track.presetId === 'acid' && track.editor === 'mono' ? { editor: 'piano' } : {};
+  }
+  if (!emptyTrack(project, track))
+    throw new Error('A track with patterns or recordings keeps its kind of instrument');
+  // A melodic channel of its own, unless the track already has one.
+  const channel = track.channel === 9 ? freeChannel(project) : track.channel;
+  if (edit.kind === 'audio')
+    return {
+      kind: 'audio',
+      channel,
+      role: 'audio',
+      editor: undefined,
+      workflow: undefined,
+      tb303: undefined,
+      drumLevels: undefined,
+    };
+  return edit.kind === 'drums'
+    ? { kind: 'midi', channel: 9, role: 'drums', editor: 'drums', tb303: undefined }
+    : {
+        kind: 'midi',
+        channel,
+        role: 'instrument',
+        editor: edit.presetId === 'acid' ? 'mono' : 'piano',
+        drumLevels: undefined,
+      };
+}
+
+function editAudioClips(
+  project: Project,
+  edit: Extract<
+    ProjectChange,
+    { type: 'add-audio-clip' | 'update-audio-clip' | 'delete-audio-clip' }
+  >,
+): Pick<Project, 'audio' | 'audioClips'> {
+  const audio = project.audio ?? [];
+  const clips = project.audioClips ?? [];
+  if (edit.type === 'add-audio-clip') {
+    requireEditableTrack(project, edit.clip.trackId);
+    const known = audio.some(({ id }) => id === edit.clip.audioId);
+    if (edit.audio && edit.audio.id !== edit.clip.audioId)
+      throw new Error('The new clip must play the new recording');
+    return {
+      audio: edit.audio && !known ? [...audio, edit.audio] : audio,
+      audioClips: [...clips, edit.clip],
+    };
+  }
+  const clip = clips.find(({ id }) => id === edit.clipId);
+  if (!clip) throw new Error('Unknown audio clip');
+  requireEditableTrack(project, clip.trackId);
+  if (edit.type === 'delete-audio-clip') {
+    const audioClips = clips.filter(({ id }) => id !== clip.id);
+    // A recording that no clip plays leaves the project. The browser keeps its sound for undo.
+    const played = new Set(audioClips.map(({ audioId }) => audioId));
+    return { audio: audio.filter(({ id }) => played.has(id)), audioClips };
+  }
+  const { trackId, startTick, durationTicks, offsetFrames } = edit.placement;
+  requireEditableTrack(project, trackId);
+  return {
+    audio,
+    audioClips: clips.map((item) =>
+      item.id === clip.id ? { ...clip, trackId, startTick, durationTicks, offsetFrames } : item,
+    ),
+  };
 }
 
 function patternTracks(project: Project, pattern: Pattern) {
@@ -334,6 +489,23 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
   switch (edit.type) {
     case 'add-track':
       return validateProject({ ...revised, tracks: [...source.tracks, edit.track] });
+    case 'move-track': {
+      const from = source.tracks.findIndex(({ id }) => id === edit.trackId);
+      if (from < 0) throw new Error('Unknown track');
+      if (!Number.isInteger(edit.index) || edit.index < 0 || edit.index >= source.tracks.length)
+        throw new Error('Unknown place for the track');
+      if (edit.index === from) throw new Error('The track is already there');
+      // A track without a color of its own takes one from its place, so a move would repaint it.
+      const tracks = source.tracks.map((track, index) =>
+        track.color === undefined ? { ...track, color: index % TRACK_COLOR_COUNT } : track,
+      );
+      const [moved] = tracks.splice(from, 1);
+      tracks.splice(edit.index, 0, moved);
+      // The order is a property of the project, so a locked track can move with its music intact.
+      return validateProject({ ...revised, tracks });
+    }
+    case 'delete-track':
+      return validateProject({ ...revised, ...removeTrack(source, edit.trackId) });
     case 'set-track-editor':
       requireEditableTrack(source, edit.trackId);
       return validateProject({
@@ -433,11 +605,13 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
     case 'set-track-workflow':
     case 'set-track-color':
     case 'set-track-tb303':
+    case 'set-track-patch':
     case 'set-track-effects': {
       requireEditableTrack(source, edit.trackId);
       const patch =
         edit.type === 'set-track-sound'
-          ? { presetId: edit.presetId }
+          ? // A patch belongs to the sound that it was made on.
+            { presetId: edit.presetId, patch: undefined, ...trackKind(source, edit) }
           : edit.type === 'set-track-automation'
             ? { automation: edit.automation, ...(edit.filter && { filter: edit.filter }) }
             : edit.type === 'set-track-filter'
@@ -450,7 +624,9 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
                     ? { color: edit.color }
                     : edit.type === 'set-track-tb303'
                       ? { tb303: edit.tb303 }
-                      : { effects: edit.effects };
+                      : edit.type === 'set-track-patch'
+                        ? { patch: edit.patch }
+                        : { effects: edit.effects };
       return validateProject({
         ...revised,
         tracks: source.tracks.map((track) =>
@@ -584,6 +760,10 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
     case 'update-clip':
     case 'delete-clip':
       return validateProject({ ...revised, clips: editPlacement(source, edit) });
+    case 'add-audio-clip':
+    case 'update-audio-clip':
+    case 'delete-audio-clip':
+      return validateProject({ ...revised, ...editAudioClips(source, edit) });
     case 'add-chord':
     case 'update-chord':
     case 'delete-chord':

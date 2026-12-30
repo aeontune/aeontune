@@ -56,10 +56,10 @@ export class Tb303Voice {
     return param;
   }
 
-  /** Turn the knobs that have no automation lane. */
+  /** Set the controls that have no automation lane. The transport schedules the five knobs. */
   set(settings: Tb303Settings) {
     for (const [name, value] of this.values(settings)) {
-      if (name !== 'cutoff' && name !== 'resonance')
+      if (!(TB303_KNOBS as readonly string[]).includes(name))
         this.param(name).setValueAtTime(value, this.context.currentTime);
     }
   }

@@ -14,6 +14,7 @@ An AI-assisted composition workstation for electronic music, not a finished-audi
 - 808/909 kits provided by the owner; curated electronic bass, lead, pad, pluck, chord and arpeggio presets.
 - Type 1 MIDI and separate track MIDI files, section/pattern exports and a project bundle. DAW acceptance: Reason, REAPER, GarageBand and Renoise.
 - Local project persistence, import/export of native project format, no MIDI file import.
+- Live MIDI input and output through Web MIDI as an instrument of a track ([ADR 0006](adr/0006-web-midi-instrument.md)), built in the instrument rack spike and not yet tested with hardware.
 
 ## Mandatory security milestone
 
@@ -27,6 +28,8 @@ Google sign-in is required for the hosted workspace. Non-AI features are availab
 4. Put manual composition, local generation, pattern placement and track automation around the timeline ([#77](https://github.com/aeontune/aeontune/issues/77)).
 5. Build scoped AI composition against a mock provider ([#39](https://github.com/aeontune/aeontune/issues/39)). Edits of several tracks and the chords in up to 16 bars work in local development. Songs from a description and several versions side by side work there too, and the owner has listened to the results. The scope of #39 with a mock provider is complete. The database part of the quota and cost controls ([#44](https://github.com/aeontune/aeontune/issues/44)) exists, and the AI routes check the session, grant and limits before the mock provider on the test service. Administrators see the usage and can stop AI. The [acceptance record](AI_ACCEPTANCE.md) lists what is still open: hosted checks with the mock, the frontend review and a live provider with its own limits. Complete them and obtain owner approval before any live calls. Track user-funded access separately ([#27](https://github.com/aeontune/aeontune/issues/27)).
 
+The instrument spike adds a rack where each track has its instrument with its own controls ([ADR 0008](adr/0008-instrument-engines.md)), the Otava, Ukko and Kullervo synth engines, a General MIDI instrument and kit as a compatibility layer whose program goes into exported MIDI, five synthesised drum machines, audio tracks whose sound stays in the browser ([ADR 0009](adr/0009-audio-tracks-in-browser-storage.md)), a play marker that can be dragged, empty tracks that then get their instrument, a free order of tracks and a sidebar for the assistant. The owner reviews it by ear and by hand before any of it is merged.
+
 ## Visual identity
 
 Apply the selected Vector direction across the public site and studio ([#64](https://github.com/aeontune/aeontune/issues/64)). Show a light product photograph with an AeonTune arrangement on the public homepage ([#65](https://github.com/aeontune/aeontune/issues/65)), using the approved Steps mark and wordmark ([#66](https://github.com/aeontune/aeontune/issues/66)).
@@ -37,7 +40,7 @@ Markdown pages in the Astro site present the studio, a first-track guide, the au
 
 ## Later
 
-Investigate SoulX-Singer for sung vocals, speech synthesis, robotic voice and vocoder; export aligned WAV stems. The mixer includes [automatable channel filters](https://github.com/aeontune/aeontune/issues/81) and [serial channel effects](https://github.com/aeontune/aeontune/issues/80) with Delay and Overdrive. [Optional cloud project storage](https://github.com/aeontune/aeontune/issues/79), collaboration, subscriptions and commercial deployment are separate decisions. No MIDI import is planned.
+Investigate SoulX-Singer for sung vocals, speech synthesis, robotic voice and vocoder; export aligned WAV stems. The mixer includes [automatable channel filters](https://github.com/aeontune/aeontune/issues/81) and [serial channel effects](https://github.com/aeontune/aeontune/issues/80) with Delay and Overdrive. [Optional cloud project storage](https://github.com/aeontune/aeontune/issues/79), collaboration, subscriptions and commercial deployment are separate decisions. No MIDI file import is planned.
 
 ## Milestones
 

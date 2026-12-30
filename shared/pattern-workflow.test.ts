@@ -194,6 +194,35 @@ describe('pattern workflow', () => {
     expect(() => shorten(locked, 12)).toThrow(/locked track/);
   });
 
+  it('gives a pattern that grows over its bars the free bars after its placements', () => {
+    const id = 'pattern-bass-4';
+    const length = (project: Project, bars: number) =>
+      edit(project, { type: 'set-pattern-length', patternId: id, lengthTicks: bars * BAR });
+    const clipsOf = (project: Project) =>
+      project.clips
+        .filter((clip) => clip.trackId === 'bass' && clip.patternId === id)
+        .map(({ startTick, durationTicks }) => [startTick / BAR + 1, durationTicks / BAR]);
+    // Bar 1 has the pattern and bars 2 and 3 are free.
+    const alone = place(place(place(song, 1, id), 2, null), 3, null);
+    const others = alone.clips.filter((clip) => clip.patternId !== id);
+    const two = length(alone, 2);
+    expect(two.patterns.find((item) => item.id === id)!.lengthTicks).toBe(2 * BAR);
+    expect(clipsOf(two).find(([bar]) => bar === 1)).toEqual([1, 2]);
+    expect(order(two, 'bass').slice(0, 3)).toEqual(['4', '+', '-']);
+    // The placements of the other patterns stay where they were.
+    expect(two.clips.filter((clip) => clip.patternId !== id)).toEqual(others);
+    // A pattern on the next bar stops the growth, and the longer pattern plays its first bar.
+    const tight = length(place(alone, 2, 'pattern-bass-9'), 2);
+    expect(clipsOf(tight).find(([bar]) => bar === 1)).toEqual([1, 1]);
+    expect(tight.clips.filter((clip) => clip.patternId !== id)).toEqual(
+      place(alone, 2, 'pattern-bass-9').clips.filter((clip) => clip.patternId !== id),
+    );
+    // Back to one bar: the placement keeps its two bars and plays the pattern twice.
+    const back = length(two, 1);
+    expect(clipsOf(back).find(([bar]) => bar === 1)).toEqual([1, 2]);
+    expect(parseProjectJson(serializeProject(two))).toEqual(two);
+  });
+
   it('keeps patterns of a bar and a half on whole bars', () => {
     const long = edit(song, {
       type: 'place-pattern',

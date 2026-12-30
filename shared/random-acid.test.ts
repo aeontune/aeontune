@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { exportMidi } from './midi.js';
 import { compileProject, parseProjectJson, serializeProject } from './project.js';
+import { ACID_KITS, acidKit } from './generated-sounds.js';
 import { composeRandomAcid, MAX_ACID_SEED, writeAcid } from './random-acid.js';
 
 const BAR = 1920;
@@ -35,6 +36,32 @@ describe('Random Acid', () => {
     for (const seed of [-1, 0.5, Number.NaN, MAX_ACID_SEED + 1])
       expect(() => make(seed)).toThrow('Invalid random seed');
     expect(() => composeRandomAcid({ seed: 1, title: 'Acid', bpm: 99 }, 'acid')).toThrow();
+  });
+
+  it('picks the drum machine from the seed and leaves the song as it was', () => {
+    const seeds = Array.from({ length: 120 }, (_, index) => index * 7919);
+    for (const seed of seeds) {
+      const project = make(seed);
+      const [drums, bass, lead] = project.tracks;
+      expect(drums.presetId).toBe(acidKit(seed));
+      expect(ACID_KITS).toContain(drums.presetId);
+      expect(make(seed).tracks[0].presetId).toBe(drums.presetId);
+      // The two TB-303 tracks stay what they are.
+      expect([bass.presetId, lead.presetId]).toEqual(['acid', 'acid']);
+      expect([bass.editor, lead.editor]).toEqual(['mono', 'mono']);
+    }
+    expect(new Set(seeds.map((seed) => make(seed).tracks[0].presetId))).toEqual(new Set(ACID_KITS));
+    // The notes still come from the seed alone: the project is the song that writeAcid gives.
+    const song = writeAcid(303);
+    const project = make(303);
+    expect(project.durationTicks).toBe(song.total * BAR);
+    expect(project.patterns).toHaveLength(30);
+    const bank = (id: string) => project.patterns.filter(({ trackId }) => trackId === id);
+    expect(bank('bass')[1].notes.map(({ pitch }) => pitch)).toEqual(
+      song.patterns.bass[1].pitches.filter(Boolean),
+    );
+    expect(bank('drums')[2].notes.filter(({ pitch }) => pitch === 36)).toHaveLength(4);
+    expect(project.tracks[1].automation?.cutoff).toHaveLength(song.total);
   });
 
   it('keeps the arrangement complete and valid across seeds', () => {

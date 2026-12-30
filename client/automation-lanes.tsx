@@ -1,4 +1,5 @@
 import type { ComponentProps } from 'react';
+import { automationParameters } from '../shared/project.js';
 import type { AutomationParameter, ProjectTrack } from '../shared/project.js';
 import type { Knob, KnobAutomation } from './knob.js';
 
@@ -15,19 +16,33 @@ export interface Lanes {
   bypass: (track: ProjectTrack, parameter: AutomationParameter, on: boolean) => void;
 }
 
-const FILTER_PARAMETERS = ['cutoff', 'resonance'] as const;
+const LANE_NAMES: Record<AutomationParameter, string> = {
+  cutoff: 'cutoff',
+  resonance: 'resonance',
+  velocity: 'velocity',
+  envMod: 'env mod',
+  decay: 'decay',
+  accent: 'accent',
+};
 
-/** Buttons that return bypassed filter knobs to their lanes */
+/** The knobs of a track that follow lanes: its filter, and the other knobs of a TB-303 */
+function knobParameters(track: ProjectTrack) {
+  return automationParameters(track).filter((name) => name !== 'velocity');
+}
+
+/** Buttons that return bypassed knobs to their lanes */
 export function BackToAutomation({ track, lanes }: { track: ProjectTrack; lanes: Lanes }) {
-  return FILTER_PARAMETERS.filter((name) => lanes.state(track, name) === 'bypassed').map((name) => (
-    <button key={name} type="button" onClick={() => lanes.bypass(track, name, false)}>
-      Back to {name} automation
-    </button>
-  ));
+  return knobParameters(track)
+    .filter((name) => lanes.state(track, name) === 'bypassed')
+    .map((name) => (
+      <button key={name} type="button" onClick={() => lanes.bypass(track, name, false)}>
+        Back to {LANE_NAMES[name]} automation
+      </button>
+    ));
 }
 
 export function hasFilterLanes(track: ProjectTrack, lanes: Lanes) {
-  return FILTER_PARAMETERS.some((name) => lanes.state(track, name));
+  return knobParameters(track).some((name) => lanes.state(track, name));
 }
 
 export const TAKE_OVER_HINT =

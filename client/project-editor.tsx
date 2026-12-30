@@ -10,14 +10,20 @@ import { StudioWorkspace } from './studio-workspace.js';
 import type { TimelineAudio } from './playback.js';
 import { patternCells } from '../shared/pattern-workflow.js';
 import { AcidEditor } from './acid-editor.js';
-import { AiPanel } from './ai-panel.js';
+import { Icon } from './icons.js';
+import { barsLabel, randomNotesEdit, wholeBars } from './random-notes.js';
 import type { AiEditing } from './ai-panel.js';
+import { AssistantSidebar } from './assistant/assistant-sidebar.js';
+import type { AssistantState } from './assistant/assistant-sidebar.js';
 import { DrumEditor } from './drum-editor.js';
 import type { Pattern, Project, ProjectTrack } from '../shared/project.js';
+import { Dropdown } from './dropdown.js';
+import { AudioEditor } from './audio-track/audio-editor.js';
 
 export function ProjectEditor({
   audio,
   ai,
+  assistant,
   project,
   loopBars,
   setLoopBars,
@@ -29,6 +35,8 @@ export function ProjectEditor({
   audio: TimelineAudio;
   /** Missing where the server offers no AI edits */
   ai?: AiEditing;
+  /** The sidebar for prompts, which is there with or without AI edits */
+  assistant: AssistantState;
   project: Project;
   loopBars: { start: number; end: number };
   setLoopBars: (range: { start: number; end: number }) => void;
@@ -46,7 +54,9 @@ export function ProjectEditor({
     project.tracks.find(({ id }) => id === (selectedClip?.trackId ?? trackId)) ??
     project.tracks.find(({ workflow }) => workflow === 'pattern') ??
     project.tracks[0];
-  const patterns = track?.workflow === 'pattern';
+  // An audio track has recordings in place of notes, so it has none of the note editors.
+  const recordings = track?.kind === 'audio';
+  const patterns = !recordings && track?.workflow === 'pattern';
   const clip = patterns ? undefined : selectedClip;
   const column = patterns ? selectedBar(track.id) : 0;
   // An empty bar shows an empty pattern. Its first note adds the pattern to the song.
@@ -143,6 +153,36 @@ export function ProjectEditor({
   // Chord events have a place on the timeline, so patterns use the piano roll instead.
   const trackType = track && trackEditor(track);
   const editor = patterns && trackType === 'chords' ? 'piano' : trackType;
+  // Random notes go to the selected clip, or to the loop where the track has no clip selected.
+  // A bar of the pattern workflow and the step editors have dice of their own.
+  const barTicks = project.ppq * 4;
+  const randomBars =
+    track && !patterns && !recordings && (editor === 'piano' || editor === 'chords')
+      ? wholeBars(
+          project,
+          clip ?? {
+            startTick: (loopBars.start - 1) * barTicks,
+            durationTicks: (loopBars.end - loopBars.start + 1) * barTicks,
+          },
+        )
+      : undefined;
+  const randomLabel =
+    randomBars &&
+    `Random notes for ${clip ? 'this clip' : 'the loop'}, ${barsLabel(project, randomBars)}`;
+
+  /** Replace the generated notes of the bars. Notes that the user wrote or locked stay. */
+  function writeRandom() {
+    if (!track || !randomBars) return;
+    const next = edit(randomNotesEdit(project, track, randomBars));
+    if (!next) return;
+    const written = next.clips.find(
+      (item) => item.trackId === track.id && item.startTick === randomBars.startTick,
+    );
+    setTrackId(track.id);
+    setClipId(written?.id);
+    if (audio.previewing)
+      audio.preview(written && { trackId: track.id, patternId: written.patternId });
+  }
   const Editor = editor === 'drums' ? DrumGrid : editor === 'mono' ? MonoSequencer : PianoRoll;
   const editorKey = clip?.id ?? `${track?.id}-${column}`;
   const noteProps = (pattern: Pattern) => ({
@@ -185,22 +225,10 @@ export function ProjectEditor({
           </>
         }
         panels={{
-          ...(ai &&
-            track && {
-              ai: {
-                title: 'AI edit',
-                content: (
-                  <AiPanel
-                    ai={ai}
-                    audio={audio}
-                    track={track}
-                    loopBars={loopBars}
-                    setLoopBars={setLoopBars}
-                  />
-                ),
-              },
-            }),
-          ...(project.tracks.length > 0 && { mixer: { title: 'Mixer', content: audio.mixer } }),
+          ...(project.tracks.length > 0 && {
+            rack: { title: 'Instruments', content: audio.rack },
+            mixer: { title: 'Mixer', content: audio.mixer },
+          }),
           ...(track && {
             editor: {
               title: 'Note editor',
@@ -210,18 +238,13 @@ export function ProjectEditor({
                   style={{ '--track-color': trackColor(project, track) } as CSSProperties}
                 >
                   <div className="editor-bar">
-                    <select
-                      aria-label="Track to edit"
+                    <Dropdown
+                      label="Track to edit"
                       value={track.id}
-                      onChange={(event) => choose(event.target.value)}
-                    >
-                      {project.tracks.map(({ id, name }) => (
-                        <option key={id} value={id}>
-                          {name}
-                        </option>
-                      ))}
-                    </select>
-                    {patterns ? (
+                      options={project.tracks.map(({ id, name }) => ({ value: id, label: name }))}
+                      onChange={choose}
+                    />
+                    {recordings ? null : patterns ? (
                       <PatternBar
                         project={project}
                         track={track}
@@ -234,18 +257,32 @@ export function ProjectEditor({
                     ) : (
                       pattern && <PreviewButton on={audio.previewing} preview={hear} />
                     )}
+                    {randomLabel && (
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label={randomLabel}
+                        title={randomLabel}
+                        disabled={track.locked}
+                        onClick={writeRandom}
+                      >
+                        <Icon name="random" />
+                      </button>
+                    )}
                     <h3 ref={heading} tabIndex={-1} className="editor-heading">
-                      {editor === 'drums'
-                        ? 'Drum sequencer'
-                        : editor === 'mono'
-                          ? track.presetId === 'acid'
-                            ? 'TB-303 sequencer'
-                            : 'Mono sequencer'
-                          : editor === 'chords'
-                            ? 'Chords'
-                            : 'Piano roll'}
+                      {recordings
+                        ? 'Audio clips'
+                        : editor === 'drums'
+                          ? 'Drum sequencer'
+                          : editor === 'mono'
+                            ? track.presetId === 'acid'
+                              ? 'TB-303 sequencer'
+                              : 'Mono sequencer'
+                            : editor === 'chords'
+                              ? 'Chords'
+                              : 'Piano roll'}
                     </h3>
-                    {(editor === 'drums' || editor === 'mono') && pattern && (
+                    {!recordings && (editor === 'drums' || editor === 'mono') && pattern && (
                       <button
                         type="button"
                         aria-pressed={freeNotes}
@@ -256,7 +293,14 @@ export function ProjectEditor({
                       </button>
                     )}
                   </div>
-                  {editor === 'chords' ? (
+                  {recordings ? (
+                    <AudioEditor
+                      project={project}
+                      track={track}
+                      audio={audio.audioTracks}
+                      edit={edit}
+                    />
+                  ) : editor === 'chords' ? (
                     <ChordEditor
                       project={project}
                       clip={clip}
@@ -282,6 +326,15 @@ export function ProjectEditor({
             },
           }),
         }}
+      />
+      <AssistantSidebar
+        assistant={assistant}
+        ai={ai}
+        audio={audio}
+        projectTitle={project.title}
+        track={track}
+        loopBars={loopBars}
+        setLoopBars={setLoopBars}
       />
     </fieldset>
   );

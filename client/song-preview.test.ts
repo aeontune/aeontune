@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { composeProject, DEFAULT_BRIEF } from '../shared/music.js';
 import { compileProject } from '../shared/project.js';
 import { decodeKit } from './drum-kit.js';
+import { engineOf } from './engines/registry.js';
 import { Transport } from './preview.js';
 import { SongPreview } from './song-preview.js';
 import type { SongPreviewState } from './song-preview.js';
@@ -63,6 +64,22 @@ describe('hearing a song before it becomes a project', () => {
     await preview.play(project);
     expect(players.mock.instances[0].stop).toHaveBeenCalled();
     expect(decodeKit).toHaveBeenCalledTimes(decoded);
+  });
+
+  it('loads the synth engines of the song and plays without one that fails', async () => {
+    const used = [...new Set(project.tracks.flatMap((track) => engineOf(track.presetId) ?? []))];
+    expect(used.length).toBeGreaterThan(0);
+    const loads = used.map((engine, index) =>
+      vi
+        .spyOn(engine, 'load')
+        .mockImplementation(() => (index ? Promise.resolve() : Promise.reject(new Error('Off')))),
+    );
+    await preview.play(project);
+    for (const load of loads) expect(load).toHaveBeenCalledWith(clock);
+    const [, , , mix] = players.mock.calls[0];
+    expect(mix.channels.filter(({ engine }) => engine)).toHaveLength(3);
+    expect(states.at(-1)?.mode).toBe('loading');
+    for (const load of loads) load.mockRestore();
   });
 
   it('stays silent when it is stopped while the sounds load', async () => {

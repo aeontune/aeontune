@@ -20,7 +20,7 @@ const SongPicture = memo(function SongPicture({
       preserveAspectRatio="none"
       aria-hidden="true"
     >
-      {project.clips.map((clip) => {
+      {[...project.clips, ...(project.audioClips ?? [])].map((clip) => {
         const row = rows.get(clip.trackId);
         return (
           row && (

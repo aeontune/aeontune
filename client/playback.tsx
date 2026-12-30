@@ -1,10 +1,19 @@
-import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import {
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import type { CSSProperties, ReactNode, Ref } from 'react';
 import type { CompiledArrangement, DrumLevels, Project, ProjectTrack } from '../shared/project.js';
 import type { ChannelEffect } from '../shared/channel-effects.js';
 import { patternSong } from '../shared/pattern-workflow.js';
 import {
   AUTOMATION_PARAMETERS,
+  automationParameters,
   DEFAULT_MASTER_GAIN,
   DEFAULT_TRACK_FILTER,
 } from '../shared/project.js';
@@ -13,27 +22,35 @@ import { automationValue, recordAutomation } from '../shared/automation.js';
 import type { LoopPlace } from '../shared/automation.js';
 import type { TrackMix } from '../shared/project-edits.js';
 import type { EditProject } from './editor-controls.js';
-import { decodeKit, drumSound, trackKit } from './drum-kit.js';
+import { decodeKit, drumSound, KITS, trackKit } from './drum-kit.js';
 import type { Kit, Samples } from './drum-kit.js';
-import { defaultArpeggio } from '../shared/articulation.js';
-import type { Arpeggio } from '../shared/articulation.js';
-import { defaultPreset, presets, synthVoice } from './instruments.js';
+import { defaultPreset, synthVoice } from './instruments.js';
 import { loadTb303, Tb303Voice } from './tb303-node.js';
+import { engineValues } from './engines/engine.js';
+import { engineOf, engines } from './engines/registry.js';
+import type { InstrumentPatch } from '../shared/instrument-patch.js';
 import { DEFAULT_TB303 } from '../shared/tb303-settings.js';
 import type { Tb303Settings } from '../shared/tb303-settings.js';
 import { Transport } from './preview.js';
+import { beatClock } from './beat-clock.js';
+import type { BeatClock } from './beat-clock.js';
 import type { Channel, Mix } from './preview.js';
 import { playAsMedia } from './audio-session.js';
 import { Icon } from './icons.js';
 import { trackColor } from './track-controls.js';
 import { CommitSlider } from './commit-slider.js';
 import { Knob } from './knob.js';
-import { BackToAutomation, hasFilterLanes, TAKE_OVER_HINT } from './automation-lanes.js';
 import type { Lanes } from './automation-lanes.js';
-import { DrumLevelControls } from './drum-levels.js';
+import { InstrumentRack } from './rack/instrument-rack.js';
+import { midiSound, useMidiTracks } from './midi-io/track.js';
 import { FilterControls } from './filter-controls.js';
 import { EffectControls } from './effect-controls.js';
 import { formatDecibels, LevelMeter } from './level-meter.js';
+import { Dropdown } from './dropdown.js';
+import { AudioPanel } from './audio-track/audio-panel.js';
+import { useAudioTracks } from './audio-track/use-audio-tracks.js';
+import type { AudioTracks } from './audio-track/use-audio-tracks.js';
+import { isTransportSpace } from './space-key.js';
 
 export interface PlaybackControls {
   stop: () => void;
@@ -41,155 +58,29 @@ export interface PlaybackControls {
 
 /** How a track of a project sounds before the mixer changes it */
 export function initialChannel(track: ProjectTrack): Channel {
-  const { muted, solo, gain, pan, role, presetId } = track;
+  const { muted, solo, gain, pan, presetId } = track;
+  const engine = track.channel === 9 ? undefined : engineOf(presetId);
   return {
+    ...(engine && { engine: { engine, values: engineValues(engine, track.patch) } }),
     muted,
     solo,
     gain,
     pan,
-    preset: defaultPreset(role, presetId),
+    preset: defaultPreset(presetId),
     kit: track.channel === 9 ? trackKit(track) : undefined,
     automation: track.automation,
     filter: track.filter,
     drumLevels: track.drumLevels,
     effects: track.effects,
     acid: track.tb303,
+    // A MIDI track plays external gear, also on a drum track, in place of a kit.
+    ...midiSound(track),
   };
 }
 
-const tb303Knobs = [
-  ['tuning', 'Tuning', -1],
-  ['cutoff', 'Cutoff', 0],
-  ['resonance', 'Resonance', 0],
-  ['envMod', 'Env mod', 0],
-  ['decay', 'Decay', 0],
-  ['accent', 'Accent', 0],
-] as const;
-
 const percent = (value: number) => String(Math.round(value * 100));
 
-function Tb303Controls({
-  track,
-  lanes,
-  settings,
-  change,
-  commit,
-}: {
-  track: ProjectTrack;
-  lanes: Lanes;
-  settings: Tb303Settings;
-  change: (settings: Tb303Settings) => void;
-  commit: (settings: Tb303Settings) => void;
-}) {
-  return (
-    <fieldset className="sound-controls" disabled={track.locked}>
-      <legend>{presets.acid.label}</legend>
-      <label>
-        Waveform
-        <select
-          value={settings.wave}
-          onChange={(event) =>
-            commit({ ...settings, wave: event.target.value === 'square' ? 'square' : 'saw' })
-          }
-        >
-          <option value="saw">Saw</option>
-          <option value="square">Square</option>
-        </select>
-      </label>
-      <div className="knobs">
-        {tb303Knobs.map(([key, label, min]) => {
-          const preview = (value: number) => change({ ...settings, [key]: value });
-          const save = (value: number) => commit({ ...settings, [key]: value });
-          return (
-            <Knob
-              key={key}
-              label={label}
-              min={min}
-              value={settings[key]}
-              format={percent}
-              initial={DEFAULT_TB303[key]}
-              disabled={track.locked}
-              {...(key === 'cutoff' || key === 'resonance'
-                ? lanes.knob(track, key, preview, save)
-                : { change: preview, commit: save })}
-            />
-          );
-        })}
-      </div>
-      <BackToAutomation track={track} lanes={lanes} />
-      <p>
-        {hasFilterLanes(track, lanes)
-          ? TAKE_OVER_HINT
-          : 'Use Accent and Slide on notes. Consecutive accents open the filter further.'}
-      </p>
-    </fieldset>
-  );
-}
-
-function ArpeggioControls({
-  channel,
-  locked,
-  change,
-}: {
-  channel: Channel;
-  locked: boolean;
-  change: (patch: Partial<Channel>) => void;
-}) {
-  const { arp = defaultArpeggio } = channel;
-  return (
-    <fieldset className="sound-controls" disabled={locked}>
-      <legend>{presets.arp.label}</legend>
-      <label>
-        Direction
-        <select
-          value={arp.direction}
-          onChange={(e) =>
-            change({ arp: { ...arp, direction: e.target.value as Arpeggio['direction'] } })
-          }
-        >
-          <option value="up">Up</option>
-          <option value="down">Down</option>
-          <option value="up-down">Up / down</option>
-        </select>
-      </label>
-      <label>
-        Rate
-        <select
-          value={arp.division}
-          onChange={(e) => change({ arp: { ...arp, division: e.target.value === '8' ? 8 : 16 } })}
-        >
-          <option value="8">1/8</option>
-          <option value="16">1/16</option>
-        </select>
-      </label>
-      <label>
-        Octaves
-        <select
-          value={arp.octaves}
-          onChange={(e) => change({ arp: { ...arp, octaves: Number(e.target.value) } })}
-        >
-          {[1, 2, 3].map((n) => (
-            <option key={n}>{n}</option>
-          ))}
-        </select>
-      </label>
-      <Knob
-        label="Gate"
-        min={0.1}
-        step={0.05}
-        value={arp.gate / 100}
-        format={(value) => percent(value) + '%'}
-        initial={defaultArpeggio.gate / 100}
-        disabled={locked}
-        change={(gate) => change({ arp: { ...arp, gate: Math.round(gate * 100) } })}
-      />
-      <p>Hold notes or chords to arpeggiate them. MIDI exports the original notes.</p>
-    </fieldset>
-  );
-}
-
 function Mixer({
-  project,
   tracks,
   colorOf,
   channels,
@@ -198,15 +89,12 @@ function Mixer({
   setMaster,
   commit,
   commitMaster,
-  commitTb303,
   commitFilter,
-  commitDrumLevels,
   commitEffects,
   lanes,
   peak,
   metering,
 }: {
-  project: Project;
   tracks: readonly ProjectTrack[];
   colorOf: (track: ProjectTrack) => string;
   channels: Channel[];
@@ -215,9 +103,7 @@ function Mixer({
   setMaster: (value: number) => void;
   commit: (index: number, mix: Partial<TrackMix>) => void;
   commitMaster: (value: number) => void;
-  commitTb303: (index: number, settings: Tb303Settings) => void;
   commitFilter: (index: number, filter: TrackFilter) => void;
-  commitDrumLevels: (index: number, levels: DrumLevels) => void;
   commitEffects: (index: number, effects: readonly ChannelEffect[]) => void;
   lanes: Lanes;
   peak: (track: number | 'master') => number;
@@ -227,13 +113,10 @@ function Mixer({
   const effectsId = useId();
   const selectedTrack = tracks.find((track) => track.id === effectTrack);
   if (!tracks.length) return null;
-  const order = tracks
-    .map((track, index) => ({ track, index }))
-    .sort((a, b) => Number(b.track.channel === 9) - Number(a.track.channel === 9));
   return (
     <div className="channel-mixer">
       <div className="mixer-channels" role="region" aria-label="Mixer channels" tabIndex={0}>
-        {order.map(({ track, index }) => {
+        {tracks.map((track, index) => {
           const channel = channels[index];
           return (
             <div
@@ -297,15 +180,6 @@ function Mixer({
                 preview={(filter) => change(index, { filter })}
                 change={(filter) => commitFilter(index, filter)}
               />
-              {track.channel === 9 && (
-                <DrumLevelControls
-                  project={project}
-                  track={track}
-                  levels={channel.drumLevels}
-                  preview={(drumLevels) => change(index, { drumLevels })}
-                  change={(levels) => commitDrumLevels(index, levels)}
-                />
-              )}
               <button
                 type="button"
                 className="mixer-effects"
@@ -315,26 +189,6 @@ function Mixer({
               >
                 Effects{track.effects?.length ? ` (${track.effects.length})` : ''}
               </button>
-              {track.channel !== 9 && (channel.preset === 'acid' || channel.preset === 'arp') && (
-                <details>
-                  <summary>Sound settings</summary>
-                  {channel.preset === 'acid' ? (
-                    <Tb303Controls
-                      track={track}
-                      lanes={lanes}
-                      settings={channel.acid ?? DEFAULT_TB303}
-                      change={(acid) => change(index, { acid })}
-                      commit={(acid) => commitTb303(index, acid)}
-                    />
-                  ) : (
-                    <ArpeggioControls
-                      channel={channel}
-                      locked={track.locked}
-                      change={(patch) => change(index, patch)}
-                    />
-                  )}
-                </details>
-              )}
             </div>
           );
         })}
@@ -359,8 +213,8 @@ function Mixer({
         />
       )}
       <p>
-        Mixer changes are part of the project and support Undo. Bright arp settings and bypassed
-        automation are for this session.
+        Mixer changes are part of the project and support Undo. Bypassed automation is for this
+        session.
       </p>
     </div>
   );
@@ -410,6 +264,17 @@ const NO_POINTS: readonly AutomationPoint[] = [];
 
 const laneKey = (track: ProjectTrack, parameter: AutomationParameter) => `${track.id}:${parameter}`;
 
+/** The bar and the beat that play, such as 3.1. It alone is drawn again on a new beat. */
+function BeatNumber({ clock, ppq }: { clock: BeatClock; ppq: number }) {
+  const tick = useSyncExternalStore(clock.subscribe, clock.get);
+  const beat = Math.floor(tick / ppq);
+  return (
+    <>
+      {Math.floor(beat / 4) + 1}.{(beat % 4) + 1}
+    </>
+  );
+}
+
 function toggled(set: ReadonlySet<string>, key: string, on: boolean) {
   const next = new Set(set);
   if (on) next.add(key);
@@ -420,7 +285,29 @@ function toggled(set: ReadonlySet<string>, key: string, on: boolean) {
 function baseValue(track: ProjectTrack, parameter: AutomationParameter) {
   if (parameter === 'velocity') return 0.5;
   if (track.presetId === 'acid') return (track.tb303 ?? DEFAULT_TB303)[parameter];
+  // Only the TB-303 plays the lanes of its other knobs.
+  if (parameter !== 'cutoff' && parameter !== 'resonance') return DEFAULT_TB303[parameter];
   return track.filter?.[parameter] ?? (parameter === 'cutoff' ? 1 : 0);
+}
+
+const LANE_NAMES: Record<AutomationParameter, string> = {
+  cutoff: 'Filter cutoff',
+  resonance: 'Filter resonance',
+  velocity: 'Velocity scale',
+  envMod: 'Env mod',
+  decay: 'Decay',
+  accent: 'Accent',
+};
+const KNOB_NAMES: Record<AutomationParameter, string> = {
+  ...LANE_NAMES,
+  cutoff: 'Cutoff',
+  resonance: 'Resonance',
+  velocity: 'Velocity',
+};
+
+/** The lane that the automation row of a track shows: the chosen one if its sound plays it */
+function shownParameter(track: ProjectTrack, chosen: AutomationParameter | undefined) {
+  return chosen && automationParameters(track).includes(chosen) ? chosen : 'cutoff';
 }
 
 interface PatternPlace {
@@ -440,8 +327,16 @@ export interface TimelineAudio {
   stop: () => void;
   /** The tick that plays, in the song or in the previewed pattern */
   position: () => number | undefined;
+  /** The tick of the song where the play marker stands, and where the song starts to play */
+  cursor: number;
+  /** Move the play marker. A song that plays goes on from there. */
+  seek: (tick: number) => void;
   audition: (track: ProjectTrack, pitch: number) => void;
   mixer: ReactNode;
+  /** The instruments of the tracks with their own controls */
+  rack: ReactNode;
+  /** The recordings of the audio tracks, their import and their recording */
+  audioTracks: AudioTracks;
   armed: (trackId: string) => boolean;
   toggleRecord: (track: ProjectTrack) => void;
   automation: (track: ProjectTrack) => ReactNode;
@@ -481,6 +376,7 @@ export function Playback({
   children: (audio: TimelineAudio) => ReactNode;
 }) {
   const { tracks } = project;
+  useMidiTracks(project.projectId, tracks);
   // The pattern that plays alone in place of the song
   const [preview, setPreview] = useState<PatternPlace>();
   const patternOnly = useMemo(
@@ -494,7 +390,11 @@ export function Playback({
   const [mode, setMode] = useState<'stopped' | 'playing' | 'paused'>('stopped');
   const [loop, setLoop] = useState(false);
   const [range, setRange] = useState({ start: 0, end: 0 });
-  const [position, setPosition] = useState(0);
+  // The beat that plays. It is not state, so a beat does not render the studio again.
+  const [beat] = useState(() => beatClock());
+  // Where the play marker stands while the song is stopped, and where it starts to play
+  const [cursor, setCursor] = useState(0);
+  const cursorTick = useRef(0);
   const auditionContext = useRef<AudioContext | null>(null);
   const auditionSources = useRef(new Set<{ stop: () => void }>());
   const [error, setError] = useState('');
@@ -514,6 +414,14 @@ export function Playback({
   const [loading, setLoading] = useState(false);
 
   const bar = song.ppq * 4;
+  const audioTracks = useAudioTracks(project, edit, {
+    clock: audio,
+    rate: () => context.current?.sampleRate,
+    tickAt: (time) => transport.current?.tickAt(time),
+    play: () => play(false),
+    // A new clip lands on the bar where the song stands.
+    place: () => Math.floor(beat.get() / bar) * bar,
+  });
   const channels = useMemo(
     () =>
       tracks.map((track) => {
@@ -538,8 +446,9 @@ export function Playback({
         : channels,
       master,
       kits: banks,
+      audio: audioTracks.buffers,
     }),
-    [channels, preview, master, banks],
+    [channels, preview, master, banks, audioTracks.buffers],
   );
 
   function playedRange(repeat: boolean, alone: boolean, played: CompiledArrangement) {
@@ -577,8 +486,20 @@ export function Playback({
     return context.current;
   }
 
-  function stop(tick = 0) {
+  function moveCursor(tick: number) {
+    cursorTick.current = tick;
+    setCursor(tick);
+  }
+
+  useEffect(() => {
+    if (cursorTick.current >= arrangement.duration) moveCursor(0);
+  }, [arrangement.duration]);
+
+  /** Stop, and show the play marker at a tick: where it stood before the song played */
+  function stop(tick = cursorTick.current) {
     generation.current++;
+    // A take ends with the song and becomes a clip.
+    audioTracks.transportStopped();
     if (transport.current) {
       const end = transport.current.place();
       for (const gesture of gestures.current.values()) gesture.end ??= end;
@@ -590,7 +511,7 @@ export function Playback({
     setLoading(false);
     setMode('stopped');
     setPreview(undefined);
-    setPosition(tick);
+    beat.set(tick);
     playhead(Math.floor(tick / bar) + 1);
   }
 
@@ -603,9 +524,13 @@ export function Playback({
       window.removeEventListener('pagehide', leave);
       generation.current++;
       transport.current?.stop();
+      transport.current = null;
       if (context.current) context.current.onstatechange = null;
-      void context.current?.close();
-      void auditionContext.current?.close();
+      // A context is closed once. The next play makes a new one.
+      for (const clock of [context, auditionContext]) {
+        if (clock.current && clock.current.state !== 'closed') void clock.current.close();
+        clock.current = null;
+      }
     };
   }, []);
 
@@ -614,7 +539,10 @@ export function Playback({
     const played = pattern ? patternSong(project, pattern.trackId, pattern.patternId) : arrangement;
     if (!played) return;
     const { start, end } = playedRange(repeat, !!pattern, played);
-    stop(start);
+    // The song plays from its marker. A loop that the marker is outside of plays from its start.
+    const marker = cursorTick.current;
+    const first = !pattern && marker > start && marker < end ? marker : start;
+    stop(first);
     setPreview(pattern);
     setLoop(repeat);
     setRange({ start, end });
@@ -627,10 +555,12 @@ export function Playback({
       await clock.resume();
       if (request !== generation.current) return;
       await loadTb303(clock);
+      // An engine that cannot load leaves its tracks on the simple sound.
+      await Promise.all(engines.map((engine) => engine.load(clock).catch(() => undefined)));
       if (request !== generation.current) return;
       const loaded = new Map(banks);
       if (repeat || song.tracks.some((track) => track.channel === 9)) {
-        const needed = (['TR-808', 'TR-909'] as const).filter((kit) => !loaded.has(kit));
+        const needed = KITS.filter((kit) => !loaded.has(kit));
         await Promise.all(needed.map(async (kit) => loaded.set(kit, await decodeKit(kit, clock))));
       }
       if (request !== generation.current) return;
@@ -647,13 +577,14 @@ export function Playback({
         { start, end, loop: repeat },
         { ...mix, kits: loaded },
         (tick) => {
-          setPosition(Math.floor(tick / song.ppq) * song.ppq);
+          beat.set(Math.floor(tick / song.ppq) * song.ppq);
           if (!pattern) playhead(Math.floor(tick / bar) + 1);
         },
         (message) => {
           stop();
           if (message) setError(message);
         },
+        first,
       );
       transport.current = player;
       player.start();
@@ -661,6 +592,31 @@ export function Playback({
       if (request !== generation.current) return;
       stop();
       setError('Playback unavailable. Check the connection and audio settings, then retry.');
+    }
+  }
+
+  function seek(tick: number) {
+    const next = Math.max(0, Math.min(arrangement.duration - 1, Math.round(tick)));
+    moveCursor(next);
+    const player = transport.current;
+    if (!player || preview || loading) {
+      if (!player) {
+        beat.set(next);
+        playhead(Math.floor(next / bar) + 1);
+      }
+      return;
+    }
+    try {
+      if (next < range.start || next >= range.end) {
+        // The marker left the loop, so the song plays on from there.
+        const whole = { start: 0, end: arrangement.duration };
+        player.changeLoopRange(whole.start, whole.end, false);
+        setLoop(false);
+        setRange(whole);
+      }
+      player.seek(next);
+    } catch {
+      setError('Too many notes in this playback range.');
     }
   }
 
@@ -680,6 +636,38 @@ export function Playback({
   }
 
   useImperativeHandle(controls, () => ({ stop }));
+
+  // The space bar starts the song or the loop, whichever played last, and pauses and resumes it.
+  const root = useRef<HTMLDivElement>(null);
+  const spaceBar = useRef(() => {});
+  useEffect(() => {
+    spaceBar.current = () => {
+      if (loading || !tracks.length) return;
+      if (mode === 'stopped') void play(loop);
+      else void pauseOrResume();
+    };
+  });
+  useEffect(() => {
+    // The press that the transport took must not also press a button on its release.
+    let taken = false;
+    const down = (event: KeyboardEvent) => {
+      // The studio stays in the page while another page of the app is shown.
+      if (!root.current || root.current.closest('[hidden]') || !isTransportSpace(event)) return;
+      event.preventDefault();
+      taken = true;
+      spaceBar.current();
+    };
+    const up = (event: KeyboardEvent) => {
+      if (taken && (event.code === 'Space' || event.key === ' ')) event.preventDefault();
+      taken = false;
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+    };
+  }, []);
 
   async function audition(track: ProjectTrack, pitch: number) {
     playAsMedia();
@@ -711,11 +699,25 @@ export function Playback({
         source.start();
         return;
       }
-      if (channel.preset === 'acid') await loadTb303(clock);
+      if (channel.engine) await channel.engine.engine.load(clock).catch(() => undefined);
+      else if (channel.preset === 'acid') await loadTb303(clock);
       if (request !== generation.current) return;
       const when = clock.currentTime;
+      const sound = channel.engine?.engine.create(clock, channel.engine.values, song.bpm);
+      if (sound) {
+        const level = clock.createGain();
+        level.gain.value = master * 0.6;
+        sound.node.connect(level).connect(clock.destination);
+        auditionSources.current.add(sound);
+        sound.add({ start: when, end: when + 0.28, pitch, velocity: 96 / 127 });
+        sound.finish(() => {
+          auditionSources.current.delete(sound);
+          level.disconnect();
+        });
+        return;
+      }
       const tb303 =
-        channel.preset === 'acid'
+        !channel.engine && channel.preset === 'acid'
           ? Tb303Voice.create(clock, channel.acid ?? DEFAULT_TB303)
           : undefined;
       if (tb303) {
@@ -756,7 +758,8 @@ export function Playback({
   }
 
   function change(index: number, patch: Partial<Channel>) {
-    if (tracks[index].locked && (patch.preset || patch.acid || patch.arp || patch.filter)) return;
+    if (tracks[index].locked && (patch.preset || patch.acid || patch.filter || patch.engine))
+      return;
     const channel = { ...overrides.get(tracks[index].id), ...patch };
     setOverrides(new Map(overrides).set(tracks[index].id, channel));
   }
@@ -781,6 +784,12 @@ export function Playback({
     const track = tracks[index];
     edit({ type: 'set-track-tb303', trackId: track.id, tb303 });
     drop(track, ['acid']);
+  }
+
+  function commitPatch(index: number, patch: InstrumentPatch) {
+    const track = tracks[index];
+    edit({ type: 'set-track-patch', trackId: track.id, patch });
+    drop(track, ['engine']);
   }
 
   function commitFilter(index: number, filter: TrackFilter) {
@@ -882,7 +891,12 @@ export function Playback({
         automation: lanes.state(track, parameter),
         follow: followed
           ? () =>
-              automationValue(points, (!preview && transport.current?.position()) || position, 0)
+              // Before the first point the lane has the value of the knob.
+              automationValue(
+                points,
+                (!preview && transport.current?.position()) || beat.get(),
+                baseValue(track, parameter),
+              )
           : undefined,
         moving: followed && playing,
         change(value) {
@@ -901,41 +915,39 @@ export function Playback({
   };
 
   function automation(track: ProjectTrack) {
-    const parameter = parameters.get(track.id) ?? 'cutoff';
+    const parameter = shownParameter(track, parameters.get(track.id));
     const points = track.automation?.[parameter]?.length ?? 0;
     const on = armed.has(track.id);
     const index = tracks.indexOf(track);
     const acid = channels[index]?.acid ?? DEFAULT_TB303;
     const filter = { ...(channels[index]?.filter ?? DEFAULT_TRACK_FILTER), enabled: true };
-    const settings = track.presetId === 'acid' ? acid : filter;
     const isBypassed = bypassed.has(laneKey(track, parameter));
     return (
       <div className="track-automation" role="group" aria-label={track.name + ' automation'}>
         <label>
           Parameter
-          <select
+          <Dropdown
             disabled={track.locked || touched.size > 0}
             value={parameter}
-            onChange={(event) => {
-              const next = event.target.value as AutomationParameter;
-              setParameters((previous) => new Map(previous).set(track.id, next));
-            }}
-          >
-            {AUTOMATION_PARAMETERS.map((name) => (
-              <option key={name} value={name}>
-                {name === 'cutoff'
-                  ? 'Filter cutoff'
-                  : name === 'resonance'
-                    ? 'Filter resonance'
-                    : 'Velocity scale'}
-              </option>
-            ))}
-          </select>
+            options={automationParameters(track).map((name) => ({
+              value: name,
+              label: LANE_NAMES[name],
+            }))}
+            onChange={(next) => setParameters((previous) => new Map(previous).set(track.id, next))}
+          />
         </label>
         <Knob
           key={parameter}
-          label={parameter[0].toUpperCase() + parameter.slice(1)}
-          value={parameter === 'velocity' ? baseValue(track, parameter) : settings[parameter]}
+          label={KNOB_NAMES[parameter]}
+          value={
+            parameter === 'velocity'
+              ? baseValue(track, parameter)
+              : track.presetId === 'acid'
+                ? acid[parameter]
+                : parameter === 'cutoff' || parameter === 'resonance'
+                  ? filter[parameter]
+                  : baseValue(track, parameter)
+          }
           format={(value) => percent(value) + '%'}
           disabled={track.locked || (parameter === 'velocity' && !(on && playing))}
           {...(parameter === 'velocity'
@@ -994,17 +1006,17 @@ export function Playback({
 
   const active = mode !== 'stopped';
   const looping = mode === 'playing' && loop && !preview;
-  const barNumber = (tick: number) => Math.floor(tick / bar) + 1;
 
   return (
-    <div className="playback" role="group" aria-label="Playback">
+    <div ref={root} className="playback" role="group" aria-label="Playback">
       <div className="transport">
         <div className="button-group" role="group" aria-label="Transport">
           <button
             type="button"
             className="icon-button transport-play"
             aria-label="Play song"
-            title="Play song"
+            aria-keyshortcuts={loop ? undefined : 'Space'}
+            title={loop ? 'Play song' : 'Play song (Space)'}
             data-on={(mode === 'playing' && !loop) || undefined}
             disabled={loading || !tracks.length}
             onClick={() => void play(false)}
@@ -1015,7 +1027,8 @@ export function Playback({
             type="button"
             className="icon-button transport-loop"
             aria-label="Play loop"
-            title="Play loop"
+            aria-keyshortcuts={loop ? 'Space' : undefined}
+            title={loop ? 'Play loop (Space)' : 'Play loop'}
             data-on={looping || undefined}
             disabled={loading || !tracks.length}
             onClick={() => void play(true)}
@@ -1026,7 +1039,8 @@ export function Playback({
             type="button"
             className="icon-button"
             aria-label={mode === 'paused' ? 'Resume' : 'Pause'}
-            title={mode === 'paused' ? 'Resume' : 'Pause'}
+            aria-keyshortcuts={active ? 'Space' : undefined}
+            title={mode === 'paused' ? 'Resume (Space)' : 'Pause (Space)'}
             data-on={mode === 'paused' || undefined}
             disabled={loading || !active}
             onClick={() => void pauseOrResume()}
@@ -1036,19 +1050,19 @@ export function Playback({
           <button
             type="button"
             className="icon-button"
-            aria-label="Stop"
-            title="Stop"
-            disabled={!active}
-            onClick={() => stop()}
+            aria-label={active || !cursor ? 'Stop' : 'Back to the start'}
+            title={active || !cursor ? 'Stop' : 'Back to the start'}
+            disabled={!active && !cursor}
+            onClick={() => (active ? stop() : seek(0))}
           >
             <Icon name="stop" />
           </button>
         </div>
-        <dl className="transport-display">
+        <dl className="transport-display" data-running={mode === 'playing' || undefined}>
           <div>
             <dt>{preview ? 'Pattern' : active && loop ? 'Loop' : 'Bar'}</dt>
             <dd>
-              {barNumber(position)}.{(Math.floor(position / song.ppq) % 4) + 1}
+              <BeatNumber clock={beat} ppq={song.ppq} />
             </dd>
           </div>
           <div>
@@ -1085,9 +1099,27 @@ export function Playback({
         },
         stop: () => stop(),
         position: () => transport.current?.position(),
+        cursor,
+        seek,
+        audioTracks,
+        rack: (
+          <InstrumentRack
+            project={project}
+            channels={channels}
+            lanes={lanes}
+            edit={edit}
+            audioPanel={(track) => <AudioPanel track={track} audio={audioTracks} />}
+            sounds={{
+              preview: (track, patch) => change(tracks.indexOf(track), patch),
+              commitMix: (track, mix) => commit(tracks.indexOf(track), mix),
+              commitTb303: (track, settings) => commitTb303(tracks.indexOf(track), settings),
+              commitPatch: (track, patch) => commitPatch(tracks.indexOf(track), patch),
+              commitDrumLevels: (track, levels) => commitDrumLevels(tracks.indexOf(track), levels),
+            }}
+          />
+        ),
         mixer: (
           <Mixer
-            project={project}
             tracks={tracks}
             colorOf={(track) => trackColor(project, track)}
             channels={channels}
@@ -1096,9 +1128,7 @@ export function Playback({
             setMaster={setMaster}
             commit={commit}
             commitMaster={commitMaster}
-            commitTb303={commitTb303}
             commitFilter={commitFilter}
-            commitDrumLevels={commitDrumLevels}
             commitEffects={commitEffects}
             lanes={lanes}
             peak={(track) => transport.current?.peak(track) ?? 0}
@@ -1110,7 +1140,7 @@ export function Playback({
           setArmed((previous) => toggled(previous, track.id, !previous.has(track.id))),
         automation,
         lane: (track) => {
-          const parameter = parameters.get(track.id) ?? 'cutoff';
+          const parameter = shownParameter(track, parameters.get(track.id));
           return {
             parameter,
             points: track.automation?.[parameter] ?? NO_POINTS,

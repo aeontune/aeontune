@@ -1,9 +1,12 @@
 import { parseMidi } from 'midi-file';
 import type { MidiEvent } from 'midi-file';
 import { describe, expect, it } from 'vitest';
+import { GM_ENGINE_ID, GM_KIT_ID, GM_PROGRAMS, gmProgramId } from '../shared/general-midi.js';
 import { exportMidi } from '../shared/midi.js';
 import { compose, composeProject } from '../shared/music.js';
 import type { Note, Song } from '../shared/music.js';
+import { applyProjectEdit } from '../shared/project-edits.js';
+import type { Project, ProjectTrack } from '../shared/project.js';
 import { REFERENCE_BRIEFS } from './fixtures/reference-briefs.js';
 
 const withTicks = (events: MidiEvent[]) => {
@@ -154,5 +157,158 @@ describe('MIDI export edge cases', () => {
     const [name] = events;
     if (name.type !== 'trackName') throw new Error('Missing track name');
     expect(Buffer.from(name.text, 'latin1').toString('utf8')).toBe('Yö');
+  });
+});
+
+describe('MIDI export of General MIDI programs', () => {
+  const brief = REFERENCE_BRIEFS.trance;
+  const plain = composeProject(brief, 'general-midi');
+  const plainBytes = exportMidi(plain);
+  const withTracks = (change: (track: ProjectTrack) => Partial<ProjectTrack>): Project => ({
+    ...plain,
+    tracks: plain.tracks.map((track) => ({ ...track, ...change(track) })),
+  });
+  const general = (trackId: string, program?: string) =>
+    withTracks((track) =>
+      track.id === trackId
+        ? { presetId: GM_ENGINE_ID, ...(program && { patch: { program, values: {} } }) }
+        : {},
+    );
+  const programChanges = (bytes: Uint8Array) =>
+    parseMidi(bytes).tracks.map((events) =>
+      withTicks(events).flatMap(({ tick, event }) =>
+        event.type === 'programChange' ? [[tick, event.channel, event.programNumber]] : [],
+      ),
+    );
+
+  it('writes no Program Change for a project without the General MIDI instrument', () => {
+    expect(programChanges(plainBytes)).toEqual([[], [], [], [], [], [], []]);
+    // The sounds and patches of other instruments leave the file byte for byte as it was.
+    const sounds: Record<string, Partial<ProjectTrack>> = {
+      lead: { presetId: 'otava', patch: { program: 'gm-074-flute', values: { cutoff: 0.4 } } },
+      bass: { presetId: 'acid' },
+      chords: { presetId: 'ukko', patch: { program: 'thunder-wobble', values: {} } },
+    };
+    const others = withTracks((track) => sounds[track.id] ?? {});
+    expect(exportMidi(others)).toEqual(plainBytes);
+    expect(exportMidi(compose(brief))).toEqual(plainBytes);
+  });
+
+  it('writes the program of a General MIDI track on its channel before the first note', () => {
+    const bytes = exportMidi(general('lead', 'gm-082-lead-2-sawtooth'));
+    // conductor, kick, hats, clap, bass, chords, lead
+    expect(programChanges(bytes)).toEqual([[], [], [], [], [], [], [[0, 2, 81]]]);
+    const lead = parseMidi(bytes).tracks[6];
+    expect(lead[0]).toMatchObject({ type: 'trackName', text: 'Lead / Arpeggio', deltaTime: 0 });
+    expect(lead[1]).toEqual({ deltaTime: 0, type: 'programChange', channel: 2, programNumber: 81 });
+    expect(lead.findIndex(({ type }) => type === 'noteOn')).toBeGreaterThan(1);
+
+    // The file is the old one with three more bytes: a delta of zero, the status and the number.
+    expect(bytes).toHaveLength(plainBytes.length + 3);
+    const at = bytes.findIndex(
+      (byte, index) => byte === 0xc2 && bytes[index - 1] === 0 && bytes[index + 1] === 81,
+    );
+    const without = [...bytes.slice(0, at - 1), ...bytes.slice(at + 2)];
+    const expected = [...plainBytes];
+    // The four bytes before the track name hold the length of the chunk.
+    const chunk = Buffer.from(bytes).lastIndexOf('MTrk') + 4;
+    expected[chunk + 3] += 3;
+    without[chunk + 3] = expected[chunk + 3];
+    expect(expected[chunk + 3]).toBeLessThan(256);
+    expect(without).toEqual(expected);
+
+    // Everything but the Program Change decodes as before.
+    const original = parseMidi(plainBytes);
+    const decoded = parseMidi(bytes);
+    expect(decoded.header).toEqual(original.header);
+    expect(
+      decoded.tracks.map((events) => events.filter(({ type }) => type !== 'programChange')),
+    ).toEqual(original.tracks);
+  });
+
+  it('writes the first program for a General MIDI track without a patch', () => {
+    expect(programChanges(exportMidi(general('bass')))).toEqual([
+      [],
+      [],
+      [],
+      [],
+      [[0, 0, 0]],
+      [],
+      [],
+    ]);
+    const unknown = general('bass', 'plough-pluck');
+    expect(programChanges(exportMidi(unknown))[4]).toEqual([[0, 0, 0]]);
+  });
+
+  it('exports each of the 128 programs as its own number', () => {
+    for (const { id, number } of GM_PROGRAMS) {
+      expect(gmProgramId(number)).toBe(id);
+      expect(programChanges(exportMidi(general('chords', id)))[5]).toEqual([[0, 1, number]]);
+    }
+  });
+
+  it('follows the sound and the program through project edits', () => {
+    const sounded = applyProjectEdit(plain, {
+      type: 'set-track-sound',
+      expectedRevision: plain.revisionId,
+      trackId: 'lead',
+      presetId: GM_ENGINE_ID,
+    });
+    expect(programChanges(exportMidi(sounded))[6]).toEqual([[0, 2, 0]]);
+    const patched = applyProjectEdit(sounded, {
+      type: 'set-track-patch',
+      expectedRevision: sounded.revisionId,
+      trackId: 'lead',
+      patch: { program: 'gm-041-violin', values: { volume: -6, bright: 0.5 } },
+    });
+    expect(programChanges(exportMidi(patched))[6]).toEqual([[0, 2, 40]]);
+    // Another sound drops the patch and the program with it.
+    const back = applyProjectEdit(patched, {
+      type: 'set-track-sound',
+      expectedRevision: patched.revisionId,
+      trackId: 'lead',
+      presetId: 'pluck',
+    });
+    expect(back.tracks.find(({ id }) => id === 'lead')?.patch).toBeUndefined();
+    expect(exportMidi(back)).toEqual(plainBytes);
+  });
+
+  it('keeps drum tracks on channel 10 without a program, with the General MIDI kit too', () => {
+    const drums = withTracks((track) => (track.channel === 9 ? { presetId: GM_KIT_ID } : {}));
+    const bytes = exportMidi(drums);
+    expect(bytes).toEqual(plainBytes);
+    const decoded = parseMidi(bytes)
+      .tracks.slice(1, 4)
+      .map((events) => decodeNotes(events));
+    expect(decoded.flatMap(({ channels }) => channels)).toEqual([9, 9, 9]);
+    // A drum track never names a program, whatever its sound says.
+    const odd = withTracks((track) => (track.id === 'kick' ? { presetId: GM_ENGINE_ID } : {}));
+    expect(exportMidi(odd)).toEqual(plainBytes);
+  });
+
+  it('gives every General MIDI track of a song its own Program Change', () => {
+    const project = withTracks((track) =>
+      track.channel === 9
+        ? {}
+        : {
+            presetId: GM_ENGINE_ID,
+            patch: {
+              program:
+                { bass: 'gm-034-electric-bass-finger', chords: 'gm-049-string-ensemble-1' }[
+                  track.id
+                ] ?? 'gm-081-lead-1-square',
+              values: {},
+            },
+          },
+    );
+    expect(programChanges(exportMidi(project))).toEqual([
+      [],
+      [],
+      [],
+      [],
+      [[0, 0, 33]],
+      [[0, 1, 48]],
+      [[0, 2, 80]],
+    ]);
   });
 });

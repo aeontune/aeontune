@@ -1,14 +1,12 @@
-import type { PlayedNote, Arpeggio } from '../shared/articulation.js';
+import type { PlayedNote } from '../shared/articulation.js';
 import type { Tb303Settings } from '../shared/tb303-settings.js';
 import { isHat } from './drum-kit.js';
 import type { Samples } from './drum-kit.js';
+import type { EngineValues, InstrumentEngine } from './engines/engine.js';
 
+/** The sounds that an oscillator plays: the Glass pluck, and the TB-303 where its voice cannot load */
 export const presets = {
-  sub: { label: 'Sub bass', wave: 'triangle', cutoff: 550, attack: 0.006, level: 0.29 },
-  deep: { label: 'Deep sub', wave: 'sine', cutoff: 900, attack: 0.012, level: 0.23 },
   acid: { label: 'TB-303', wave: 'sawtooth', cutoff: 1200, attack: 0.003, level: 0.24 },
-  arp: { label: 'Bright arp', wave: 'sawtooth', cutoff: 6800, attack: 0.002, level: 0.33 },
-  pad: { label: 'Warm pad', wave: 'sawtooth', cutoff: 1400, attack: 0.08, level: 0.1 },
   pluck: { label: 'Glass pluck', wave: 'triangle', cutoff: 5500, attack: 0.003, level: 0.2 },
 } as const;
 export type Preset = keyof typeof presets;
@@ -16,13 +14,13 @@ export type Preset = keyof typeof presets;
 export interface Instrument {
   preset: Preset;
   acid?: Tb303Settings;
-  arp?: Arpeggio;
+  /** The synth engine that plays the track in place of the preset, with its controls */
+  engine?: { readonly engine: InstrumentEngine; readonly values: EngineValues };
 }
 
-export function defaultPreset(role: string, presetId: string | null): Preset {
-  if (presetId && Object.hasOwn(presets, presetId)) return presetId as Preset;
-  if (role === 'bass') return 'sub';
-  return role === 'chords' ? 'pad' : 'pluck';
+/** The oscillator sound of a track. An engine track has one too, for where the engine cannot load. */
+export function defaultPreset(presetId: string | null): Preset {
+  return presetId && Object.hasOwn(presets, presetId) ? (presetId as Preset) : 'pluck';
 }
 
 export function makeNoise(context: BaseAudioContext) {

@@ -1,0 +1,149 @@
+# Synthesised drum machines
+
+Six drum kits that AeonTune makes from code. They ship no recordings: every sound is rendered into a buffer when the kit loads, from oscillators, filters and seeded noise. The two sampled kits (TR-808, TR-909) are in [`client/samples/`](../samples/README.md) and are not touched by this code.
+
+| Kit | Stored sound (`presetId`) | Character |
+| --- | --- | --- |
+| CR-78 | `cr-78` | Preset rhythm box of 1978: soft tuned drums, noise hats, Latin percussion, metallic beat |
+| TR-606 | `tr-606` | Thin and tight analogue kit, hats and cymbal from six square oscillators |
+| Chip | `chip` | 8-bit console sound chip: triangle, pulse and shift-register noise in 60 Hz frames |
+| SID | `sid` | 6581-style home-computer voice: wave tables in 50 Hz frames through a driven filter |
+| Hex | `hex` | Hexagonal-pad drum synthesiser of the early 1980s: falling pitch and closing filter |
+| GM | `gm` | No machine: a sound for every key of the General MIDI percussion map (35 to 81) |
+
+**No sound here has been verified by ear.** The author of this code cannot listen. Everything below was checked by measurement only (see [What the tests measure](#what-the-tests-measure)). Expect to adjust levels, decays and tunings after listening.
+
+## How it fits into the studio
+
+- [`index.ts`](index.ts) has `SYNTH_KITS` and `renderDrum(kit, voiceId, sampleRate)`, which returns mono samples as a `Float32Array`. It is pure arithmetic and runs in Node. Results are cached per kit, sound and sample rate.
+- `decodeKit` in [`../drum-kit.ts`](../drum-kit.ts) copies each rendered sound into an `AudioBuffer` at the sample rate of the audio context. From there on a synthesised kit is the same as a sampled one: playback, hi-hat choke, drum volumes, audition and the step editor read the same `Samples` map.
+- The `voices` table in `drum-kit.ts` says which sounds a kit has, their General MIDI pitches and their level. A kit has a sound when its row has a level for the kit.
+- Every sound is finished the same way (`finish` in [`dsp.ts`](dsp.ts)): an 18 Hz high-pass, a 0.5 ms fade-in from zero, a raised-cosine fade to zero at the end, and a peak of 0.89 (−1 dBFS). The kit level in the voice table then balances it.
+- All noise comes from a seeded generator (`seeded`, mulberry32) or from the shift registers of the chip models, so a sound is the same on every render.
+
+## Pitch map
+
+MIDI export keeps these pitches. The first pitch is the row of the step editor and the others are aliases that play the same sound.
+
+| Sound | Pitches | CR-78 | TR-606 | Chip | SID | Hex | GM |
+| --- | --- | :-: | :-: | :-: | :-: | :-: | :-: |
+| Kick (BD) | 36, 35 | ● | ● | ● | ● | ● | ● |
+| Snare (SD) | 38, 40 | ● | ● | ● | ● | ● | ● |
+| Clap (CP) | 39 |  |  | ● | ● | ● | ● |
+| Closed hi-hat (CH) | 42, 44 | ● | ● | ● | ● | ● | ● |
+| Open hi-hat (OH) | 46 | ● | ● | ● | ● | ● | ● |
+| Rim (RS) | 37 | ● |  | ● | ● | ● | ● |
+| Low tom (LT) | 41, 43 |  | ● | ● | ● | ● | ● |
+| Mid tom (MT) | 45, 47 |  |  | ● | ● | ● | ● |
+| High tom (HT) | 48, 50 |  | ● | ● | ● | ● | ● |
+| Crash (CY) | 49, 57 | ● | ● | ● | ● | ● | ● |
+| Ride (RD) | 51, 53, 59 |  |  | ● |  |  | ● |
+| Cowbell (CB) | 56 | ● |  | ● | ● |  | ● |
+| High bongo (HB) | 60 | ● |  |  |  |  | ● |
+| Low bongo (LB) | 61 | ● |  |  |  |  | ● |
+| Mute high conga (HC) | 62 |  |  |  |  |  | ● |
+| Open high conga (MC) | 63 |  |  |  |  |  | ● |
+| Low conga (LC) | 64 | ● |  |  |  |  | ● |
+| Maracas (MA) | 70 | ● |  |  |  |  | ● |
+| Claves (CL) | 75 | ● |  | ● |  |  | ● |
+| Tambourine (TB) | 54 | ● |  |  |  |  | ● |
+| Güiro, in GM short güiro (GU) | 73 | ● |  |  |  |  | ● |
+| Metallic beat, in GM open triangle (MB) | 81 | ● |  |  |  |  | ● |
+| Chinese cymbal (CC) | 52 |  |  |  |  |  | ● |
+| Splash cymbal (SC) | 55 |  |  |  |  |  | ● |
+| Vibraslap (VS) | 58 |  |  |  |  |  | ● |
+| High timbale (TH) | 65 |  |  |  |  |  | ● |
+| Low timbale (TL) | 66 |  |  |  |  |  | ● |
+| High agogo (AH) | 67 |  |  |  |  |  | ● |
+| Low agogo (AL) | 68 |  |  |  |  |  | ● |
+| Cabasa (CA) | 69 |  |  |  |  |  | ● |
+| Short whistle (WS) | 71 |  |  |  |  |  | ● |
+| Long whistle (WL) | 72 |  |  |  |  |  | ● |
+| Long güiro (GL) | 74 |  |  |  |  |  | ● |
+| High wood block (WH) | 76 |  |  |  |  |  | ● |
+| Low wood block (WO) | 77 |  |  |  |  |  | ● |
+| Mute cuíca (QM) | 78 |  |  |  |  |  | ● |
+| Open cuíca (QO) | 79 |  |  |  |  |  | ● |
+| Mute triangle (TM) | 80 |  |  |  |  |  | ● |
+
+General MIDI has no metallic beat. It uses 81 (open triangle), the nearest metal percussion. The new sounds (54, 60, 61, 73, 81) have one pitch each, so no pitch that an existing project uses changes its meaning. The hats of every kit are on 42, 44 and 46, which is what makes them choke each other.
+
+The GM kit has all 38 rows, which cover the 47 keys from 35 to 81. Keys that share a row play one sound: both kicks (35, 36), both snares (38, 40), the closed and the pedal hat (42, 44), the pairs of toms (41 and 43, 45 and 47, 48 and 50), both crashes (49, 57) and the two rides with the ride bell (51, 53, 59). The TR-808 has its high and mid conga on 62 and 63, where General MIDI has the mute and the open high conga, so those two rows have another name in the GM kit, as the güiro and the metallic beat do.
+
+## The kits
+
+"Modelled" below means that the code follows documented behaviour of the hardware. "Estimate" means a value chosen from descriptions of the sound and not measured from a machine or a schematic. No audio of any machine was analysed or copied.
+
+### CR-78 ([`cr78.ts`](cr78.ts))
+
+- **Modelled in spirit:** the structure of the analogue voices. Tuned sounds (kick, bongos, conga, claves, rim, the body of the snare) are a two-pole resonator that a short trigger pulse sets ringing (`struck`), as a pulsed tuned circuit does. Hats, cymbal, snare rattle, maracas and tambourine are white noise through band-pass and high-pass filters and a decay envelope. The metallic beat, the shimmer of the cymbal and the jingle of the tambourine come from a cluster of six square oscillators through a band-pass; the cowbell is two squares through a band-pass. The güiro is a stream of ticks that speeds up from 48 to 138 per second, each ringing a band at 2.7 kHz.
+- **Estimates:** every frequency, decay time, filter setting and mix level. Tunings: kick 66 Hz, snare body 215 Hz, low conga 200 Hz, low bongo 350 Hz, high bongo 520 Hz, rim 1750 Hz with 470 Hz, claves 2450 Hz, cowbell 545 and 815 Hz, metal cluster 485 to 2113 Hz.
+- **Not modelled:** component tolerances, the accent circuit, the way the real hats share one noise source and envelope generator, and the filter slopes of the real circuits.
+
+### TR-606 ([`tr606.ts`](tr606.ts))
+
+- **Modelled in spirit:** closed hat, open hat and cymbal are six square oscillators that are not in tune with each other, summed, band-passed and high-passed, with a short, a medium and a long decay. The cymbal mixes a high band (7.1 kHz, long) and a low band (3.4 kHz, shorter). Kick and toms are a sine that falls a little in pitch as it starts; the snare is two short resonators and high-passed noise.
+- **Estimates:** the six oscillator frequencies (245, 306, 365, 415, 437 and 619 Hz), the band centres, all decays, and the tunings (kick 58 Hz, snare 185 and 330 Hz, low tom 125 Hz, high tom 190 Hz).
+- **Not modelled:** the accent, the exact filter topology and the trigger shapes.
+- The squares are band-limited (polyBLEP) and rendered at twice the sample rate, because the filters keep the top of their spectrum where aliases would be heard.
+
+### Chip ([`chip.ts`](chip.ts))
+
+A drum is a table of register values with one row per 60 Hz video frame (`chipFrames`), which is how chip musicians write drums.
+
+- **Modelled:** the published behaviour of the 2A03 sound chip of an 8-bit console. Timers divide a 1.789773 MHz CPU clock, so pitches snap to what an 11-bit timer can play. The triangle channel is a 32-step, 4-bit staircase without volume. The pulse channels have 8-step duty sequences (12.5, 25 and 50 %) and a volume of 0 to 15. The noise channel is a 15-bit linear-feedback shift register with the 16 documented periods, in its long mode (hiss) and its short mode (a 93-step loop that buzzes). Channel levels use the linear approximation of the chip's mixer. A 37 Hz high-pass and a 14 kHz low-pass stand in for the output stage.
+- **How the drums use it:** kick and toms are the triangle falling in pitch frame by frame (the kick with a noise tick), snare is long-mode noise with a volume table and three triangle frames for body, hats and crash are long-mode noise at short periods, the ride is short-mode noise, rim, claves and cowbell are pulse blips. The triangle has no volume, so the kick and toms stop abruptly, as on the hardware.
+- **Departures from the hardware:** the pulse and noise channels swing around zero instead of up from zero, which keeps a low thump out of every hat (the console's own high-pass filters remove most of it, more slowly). The frame tables themselves are new and are not taken from any game or tracker module. The delta-modulation channel, the sweep units and the length counters are not modelled.
+- Each channel is integrated exactly over every output sample at twice the sample rate and then low-passed and halved, so the stair-steps of the chip are kept but folded-back aliases, which the hardware does not have, are reduced.
+
+### SID ([`sid.ts`](sid.ts))
+
+A drum is one voice whose waveform and pitch change on every 50 Hz frame (`sidDrums`), in the manner of the wave tables of home-computer music drivers: one frame of noise for the stick, then pulse or triangle falling fast in pitch.
+
+- **Modelled:** the published behaviour of the 6581 voice. A 24-bit phase accumulator at a 985248 Hz (PAL) clock with a 16-bit frequency register; 12-bit triangle, sawtooth and pulse waveforms; noise from a 23-bit shift register that bit 19 of the accumulator clocks, read from its eight documented output bits; ring modulation of the triangle by a second oscillator; an 8-bit envelope with the 16 documented rates whose decay slows down in steps at levels 93, 54, 26, 14 and 6.
+- **Estimates:** the filter. It is a two-pole state-variable filter with a `tanh` drive in front of it for the grit of that chip, with cutoff and resonance chosen per drum. Real 6581 filters differ from chip to chip and none was measured.
+- **How it differs from Chip:** 50 Hz frames instead of 60 Hz, a pulse wave with a variable width instead of a triangle for the body of the kick and toms, a filter, a ring-modulated cowbell, and an envelope that decays in 256 exponential-like steps instead of 16 linear ones. The tests compare the spectra of every shared sound.
+- **Not modelled:** the combined waveforms, oscillator sync, the DC offset and DAC non-linearity of the 6581, and the three-voice mixer (one voice plays each drum).
+- Rendered at twice the sample rate and halved. Some aliasing of the pulse wave remains and is accepted as part of the roughness.
+
+### Hex ([`hex.ts`](hex.ts))
+
+- **Modelled in spirit:** the voice of the hexagonal-pad analogue drum synthesisers of the early 1980s. A triangle-like oscillator falls in pitch under an envelope while the same gesture closes a resonant low-pass filter over noise. Toms fall from 1.8 times their pitch. Hats and cymbal are band-passed noise with a few square oscillators; the clap is three quick noise bursts and a tail; the rim is two short resonators and a noise tick.
+- **Estimates:** everything numeric: tunings (kick 52 Hz, snare 172 Hz, toms 84, 120 and 166 Hz), bend depths and times, filter ranges and decays.
+- The kit has a neutral name because it does not follow one particular machine.
+
+### GM ([`gm.ts`](gm.ts))
+
+A compatibility kit, not a model of anything: a drum part that was written for a General MIDI player finds a sound on every key. It belongs to the [General MIDI instrument](../engines/general-midi/README.md) in purpose, and works on any drum track.
+
+- **Borrowed:** 18 sounds are the renders of the other kits, sample for sample. Kick, snare, clap, the three toms and the crash come from Hex, the closed and open hat from the TR-606, and rim, cowbell, bongos, low conga, maracas, claves, tambourine and short güiro from the CR-78. Their levels are those of the kit they come from.
+- **New, all estimates:** 20 simple sounds from the same building blocks. Ride, Chinese cymbal and splash are five square oscillators that are not in tune, band-passed, with noise. The triangles are three resonators at 4480, 6120 and 9300 Hz, ringing for about a second or damped. Congas and timbales are a tuned resonator with a short noise slap (mute conga 320 Hz, open conga 300 Hz, timbales 520 and 350 Hz with a ringing shell). Agogos (1180 and 790 Hz) and wood blocks (1100 and 760 Hz) are two resonators each. The cabasa is a short burst of high noise. The whistles are a tone that flutters in pitch and level. The long güiro and the vibraslap are streams of ticks that ring a band near 2.8 kHz, speeding up for the güiro and slowing down for the vibraslap. The cuícas are a tone that glides up in pitch.
+- **Not modelled:** any real instrument. The pedal hat is the closed hat, the ride bell is the ride, and the second kick, snare and crash of General MIDI are the first.
+
+## Levels
+
+Each level in the voice table was computed, not chosen by ear: it brings the loudest 50 ms of the sound (RMS) to about that of the same kind of sound in the TR-808 and TR-909 kits at their levels (kick 0.19, snare 0.10, toms 0.13, hats 0.05, cymbal 0.06, percussion 0.05 to 0.12). Equal RMS is not equal loudness, in particular for the bright chip sounds, so these are a starting point.
+
+## Render time
+
+Measured in Node 22.23.5 on an Apple M5 Max, at 48 kHz, in a fresh process (nothing warmed up): all 56 sounds of the five machines, 19.3 seconds of audio, render in **about 80 ms** (five runs: 78 to 96 ms, while other work was running on the machine). CR-78 25 ms, TR-606 8 ms, Chip 16 ms, SID 21 ms, Hex 9 ms. A second render in the same process takes about 45 to 50 ms. The 38 sounds of the GM kit, 15.3 seconds of audio, take another 75 to 79 ms in a fresh process (three runs); the kit renders its borrowed sounds again and does not share the cache of the kit they come from.
+
+In the browser pane of the desktop app on the same machine, `decodeKit` for the five machines took 58 ms at 44.1 kHz (with the CR-78 already rendered) and 83 ms at 96 kHz. The GM kit was not timed in the browser.
+
+Playback loads every kit before it starts, so this is paid once per page load and sample rate on the main thread; after that `renderDrum` returns the cached samples. A slower machine will take longer; that was not measured.
+
+## What the tests measure
+
+[`drum-synth.test.ts`](drum-synth.test.ts) and [`../drum-kit.test.ts`](../drum-kit.test.ts) stand in for listening, with helpers in [`spectrum.ts`](spectrum.ts):
+
+- every sound at 44.1 and 48 kHz is finite, audible, peaks at 0.89, has no DC offset, starts at zero and ends in silence, and is shorter than 0.5 s for hats and 1.5 s for the rest;
+- rendering is deterministic;
+- kicks, toms and tuned percussion have most of their energy in the expected pitch range, and drums of one family are ordered by pitch;
+- hats are bright (spectral centroid above 5 kHz), the open hat sounds at least three times longer than the closed one, and the cymbal longer still;
+- the Chip kit steps pitch and volume once per 60 Hz frame, plays timer-quantised pitches, and its short noise mode has the pitch of a 93-step loop;
+- the SID kit switches waveform and pitch once per 50 Hz frame, its envelope follows the stepped decay curve, and each of its sounds differs in spectrum from the Chip sound of the same name;
+- the band-limited square and the downsampler suppress aliases;
+- the GM kit has a row for every key from 35 to 81, its borrowed sounds equal those of the kit they come from, and of each pair the long sound is longer than the short one (triangles, whistles, güiros, cuícas, congas);
+- the kit table: stored ids, `trackKit`, `drumRows`, distinct pitches, a renderer and a balanced level for every row, unchanged TR-808 and TR-909 rows, and `decodeKit` building buffers at the rate of the context.
+
+What they cannot tell: whether a sound is pleasant, whether it resembles the machine it is named after, and whether the kits sit well in a mix.

@@ -210,7 +210,10 @@ export function repeatPattern(
   return [...clips];
 }
 
-/** Cut or extend a pattern everywhere it plays. Its placements keep their bars and fill them. */
+/**
+ * Cut or extend a pattern everywhere it plays. Its placements keep their bars and fill them. A
+ * pattern that grows over its bars takes the bars after each placement, as far as they are free.
+ */
 export function resizePattern(
   project: Project,
   pattern: Pattern,
@@ -228,6 +231,8 @@ export function resizePattern(
       durationTicks: Math.min(note.durationTicks, lengthTicks - note.startTick),
     }));
   const next = { ...pattern, lengthTicks, notes };
+  const before = repeatTicks(project, pattern);
+  const after = barsOf(project, lengthTicks);
   return {
     patterns: project.patterns.map((item) => (item.id === pattern.id ? next : item)),
     clips: project.clips.map((clip) => {
@@ -236,10 +241,12 @@ export function resizePattern(
         .filter((item) => item.trackId === clip.trackId && item.startTick > clip.startTick)
         .map(({ startTick }) => startTick);
       const end = Math.min(project.durationTicks, ...following);
-      const durationTicks = Math.max(
-        clip.durationTicks,
-        Math.min(barsOf(project, clip.durationTicks), end - clip.startTick),
-      );
+      // Every repeat of the placement gets the bars of the longer pattern.
+      const wanted =
+        after > before
+          ? Math.ceil(clip.durationTicks / before) * after
+          : barsOf(project, clip.durationTicks);
+      const durationTicks = Math.max(clip.durationTicks, Math.min(wanted, end - clip.startTick));
       return { ...clip, durationTicks, repeat: lengthTicks < durationTicks };
     }),
   };
@@ -258,6 +265,8 @@ export function patternSong(
     ...project,
     durationTicks: Math.max(project.durationTicks, lengthTicks),
     songEndTick: lengthTicks,
+    // A pattern is heard without the recordings of the song.
+    audioClips: [],
     clips: [
       {
         id: 'pattern-preview',

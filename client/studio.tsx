@@ -1,5 +1,6 @@
 import { download } from './download.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { composeProject, DEFAULT_BRIEF, GENRES } from '../shared/music.js';
 import type { Brief, SongPlan } from '../shared/music.js';
 import { AI_SONG_VERSION, parseSongProposal } from '../shared/ai-song.js';
@@ -19,6 +20,8 @@ import type { ProjectHistory } from '../shared/project-edits.js';
 import { AiRefused, askAi } from './ai-request.js';
 import { accountRequest } from './api.js';
 import type { AiEditing } from './ai-panel.js';
+import { EMPTY_HISTORY } from './assistant/chat-history.js';
+import { setWorkspaceSizes, useWorkspaceSize } from './workspace-sizes.js';
 import type { Proposal } from './ai-versions.js';
 import { Icon } from './icons.js';
 import { ProjectCards } from './project-cards.js';
@@ -36,6 +39,7 @@ import {
   readProjectFile,
 } from './project-library.js';
 import type { ProjectScope, SavedProject } from './project-library.js';
+import { Dropdown } from './dropdown.js';
 
 const KEYS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
@@ -73,7 +77,8 @@ function newProject(brief: Brief | SongPlan) {
   return {
     ...project,
     tracks: [
-      { ...drums, name: 'Drum machine', editor: 'drums' as const, presetId: 'tr-808' },
+      // The drum tracks of a generated song share one drum machine.
+      { ...drums, name: 'Drum machine', editor: 'drums' as const },
       ...instruments,
     ],
     clips: [...merged.values()]
@@ -149,6 +154,11 @@ export function Studio({
   };
   const [playhead, setPlayhead] = useState(1);
   const playback = useRef<PlaybackControls>(null);
+  const assistantOpen = useWorkspaceSize('assistantOpen');
+  const assistantWidth = useWorkspaceSize('assistantWidth');
+  const assistantToggle = useRef<HTMLButtonElement>(null);
+  // The chats of this visit. They are kept in memory only.
+  const [chats, setChats] = useState(EMPTY_HISTORY);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -290,7 +300,8 @@ export function Studio({
       const next = newProject(
         blank
           ? { ...DEFAULT_BRIEF, title: blankTitle.trim() || 'Untitled project', bpm: blankBpm }
-          : brief,
+          : // A seed of its own gives each song its own instruments and dynamics.
+            { ...brief, seed: randomSeed() },
       );
       if (!confirmDiscard()) return;
       showProject(
@@ -464,14 +475,11 @@ export function Studio({
         </label>
         <label>
           Genre
-          <select
+          <Dropdown
             value={brief.genre}
-            onChange={(e) => change('genre', e.target.value as Brief['genre'])}
-          >
-            {GENRES.map((g) => (
-              <option key={g}>{g}</option>
-            ))}
-          </select>
+            options={GENRES.map((genre) => ({ value: genre, label: genre }))}
+            onChange={(genre) => change('genre', genre)}
+          />
         </label>
         <label>
           BPM
@@ -485,36 +493,27 @@ export function Studio({
         </label>
         <label>
           Key
-          <select value={brief.root} onChange={(e) => change('root', Number(e.target.value))}>
-            {KEYS.map((k, i) => (
-              <option key={k} value={i}>
-                {k}
-              </option>
-            ))}
-          </select>
+          <Dropdown
+            value={brief.root}
+            options={KEYS.map((key, root) => ({ value: root, label: key }))}
+            onChange={(root) => change('root', root)}
+          />
         </label>
         <label>
           Mode
-          <select
+          <Dropdown
             value={brief.mode}
-            onChange={(e) => change('mode', e.target.value as Brief['mode'])}
-          >
-            <option>minor</option>
-            <option>major</option>
-          </select>
+            options={(['minor', 'major'] as const).map((mode) => ({ value: mode, label: mode }))}
+            onChange={(mode) => change('mode', mode)}
+          />
         </label>
         <label>
           Bars per section
-          <select
+          <Dropdown
             value={brief.barsPerSection}
-            onChange={(e) =>
-              change('barsPerSection', Number(e.target.value) as Brief['barsPerSection'])
-            }
-          >
-            {[8, 16, 32].map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </select>
+            options={([8, 16, 32] as const).map((bars) => ({ value: bars, label: String(bars) }))}
+            onChange={(bars) => change('barsPerSection', bars)}
+          />
         </label>
       </div>
     </>
@@ -689,16 +688,14 @@ export function Studio({
                       </label>
                       <label>
                         Length
-                        <select
+                        <Dropdown
                           value={blankBars}
-                          onChange={(event) => setBlankBars(Number(event.target.value))}
-                        >
-                          {[8, 16, 32, 64, 128].map((bars) => (
-                            <option key={bars} value={bars}>
-                              {bars} bars
-                            </option>
-                          ))}
-                        </select>
+                          options={[8, 16, 32, 64, 128].map((bars) => ({
+                            value: bars,
+                            label: `${bars} bars`,
+                          }))}
+                          onChange={setBlankBars}
+                        />
                       </label>
                     </div>
                   ) : creation === 'acid' ? (
@@ -806,7 +803,12 @@ export function Studio({
           <ProjectCards projects={visibleProjects} busy={busy} open={openSaved} />
         </section>
       )}
-      <div className="studio-layout" hidden={page !== 'studio'}>
+      <div
+        className="studio-layout"
+        hidden={page !== 'studio'}
+        data-assistant={(assistantOpen && !!project) || undefined}
+        style={{ '--assistant-width': assistantWidth + 'px' } as CSSProperties}
+      >
         {project && shown && song ? (
           <section className="studio-arrangement" aria-labelledby="project-heading">
             <Playback
@@ -910,6 +912,18 @@ export function Studio({
                       <Icon name="download" /> MIDI
                     </button>
                   </div>
+                  <button
+                    ref={assistantToggle}
+                    type="button"
+                    className="assistant-toggle"
+                    aria-label="Assistant"
+                    title={assistantOpen ? 'Close the assistant' : 'Open the assistant'}
+                    aria-expanded={assistantOpen}
+                    aria-controls="assistant"
+                    onClick={() => setWorkspaceSizes({ assistantOpen: !assistantOpen })}
+                  >
+                    <Icon name="chat" /> <span>Assistant</span>
+                  </button>
                 </>
               }
             >
@@ -918,6 +932,15 @@ export function Studio({
                   audio={audio}
                   key={`editor-${opened}`}
                   ai={aiEditing}
+                  assistant={{
+                    open: assistantOpen,
+                    close: () => {
+                      setWorkspaceSizes({ assistantOpen: false });
+                      assistantToggle.current?.focus();
+                    },
+                    history: chats,
+                    setHistory: setChats,
+                  }}
                   project={shown}
                   edit={edit}
                   loopBars={loopBars}
