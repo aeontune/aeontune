@@ -43,6 +43,8 @@ import { Knob } from './knob.js';
 import type { Lanes } from './automation-lanes.js';
 import { InstrumentRack } from './rack/instrument-rack.js';
 import { midiSound, useMidiTracks } from './midi-io/track.js';
+import { midiClock, transportSync } from './midi-io/studio.js';
+import { SyncMenu, SyncedTempo } from './midi-io/sync-menu.js';
 import { FilterControls } from './filter-controls.js';
 import { EffectControls } from './effect-controls.js';
 import { formatDecibels, LevelMeter } from './level-meter.js';
@@ -545,7 +547,11 @@ export function Playback({
     };
   }, []);
 
-  async function play(repeat: boolean, pattern?: PatternPlace) {
+  /**
+   * Play the song, its loop or one pattern. `begin` is the place of the MIDI device that asked for
+   * it, in clocks from the beginning of its song, where one did.
+   */
+  async function play(repeat: boolean, pattern?: PatternPlace, begin?: number) {
     if (loading) return;
     const played = pattern ? patternSong(project, pattern.trackId, pattern.patternId) : arrangement;
     if (!played) return;
@@ -596,6 +602,8 @@ export function Playback({
           if (message) setError(message);
         },
         first,
+        undefined,
+        transportSync(clock, begin),
       );
       transport.current = player;
       player.start();
@@ -688,6 +696,40 @@ export function Playback({
   }
 
   useImperativeHandle(controls, () => ({ stop, saveWav }));
+
+  // The device whose clock the studio follows starts and stops the song with its own transport.
+  const device = useRef<{ begin: (pulses: number) => void; stop: () => void }>({
+    begin: () => {},
+    stop: () => {},
+  });
+  useEffect(() => {
+    device.current = {
+      begin: (pulses) => {
+        if (loading || !tracks.length) return;
+        const tick = Math.round((pulses * arrangement.ppq) / 24);
+        // The device is beyond the end of this song.
+        if (tick >= arrangement.duration) return;
+        moveCursor(tick);
+        // The song or the loop, whichever played last, as the space bar starts it
+        void play(loop, undefined, pulses);
+      },
+      stop: () => {
+        if (mode === 'stopped') return;
+        // The marker stays where the device stopped, since it may go on from there.
+        const tick = preview ? undefined : transport.current?.position();
+        if (tick !== undefined) moveCursor(tick);
+        stop();
+      },
+    };
+  });
+  useEffect(
+    () =>
+      midiClock().listen({
+        begin: (pulses) => device.current.begin(pulses),
+        stop: () => device.current.stop(),
+      }),
+    [],
+  );
 
   // The space bar starts the song or the loop, whichever played last, and pauses and resumes it.
   const root = useRef<HTMLDivElement>(null);
@@ -1119,7 +1161,9 @@ export function Playback({
           </div>
           <div>
             <dt>BPM</dt>
-            <dd>{song.bpm}</dd>
+            <dd>
+              <SyncedTempo bpm={song.bpm} />
+            </dd>
           </div>
           <div className="transport-extra">
             <dt>Key</dt>
@@ -1130,6 +1174,7 @@ export function Playback({
             <dd>{Number((song.duration / bar).toFixed(2))}</dd>
           </div>
         </dl>
+        <SyncMenu />
         {title}
         {tools}
         {error && <p role="alert">{error}</p>}

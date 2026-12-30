@@ -16,6 +16,7 @@ An AI-assisted composition workstation for electronic music, not a finished-audi
 - Local project persistence, import/export of native project format, no MIDI file import.
 - WAV export of the stereo mix, of each track and of a pattern ([#126](https://github.com/aeontune/aeontune/issues/126), [WAV export](WAV_EXPORT.md)), built and checked in Chromium only.
 - Live MIDI input and output through Web MIDI as an instrument of a track ([ADR 0006](adr/0006-web-midi-instrument.md)), built in the instrument rack spike and not yet tested with hardware.
+- MIDI sync: the studio follows the clock of a MIDI input or is the master, and sends its clock to chosen outputs ([ADR 0010](adr/0010-midi-sync.md), [issue 122](https://github.com/aeontune/aeontune/issues/122)). Built in the MIDI sync spike and not yet tested with hardware.
 
 ## Mandatory security milestone
 

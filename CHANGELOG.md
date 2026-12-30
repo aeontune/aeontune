@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.79 – 2026-12-30
+
+### Added
+
+- **Sync** in the transport bar, for MIDI sync with hardware. **Clock source** is AeonTune, which then is the master at the tempo of the project, or a MIDI input whose clock the studio follows: Start, Continue and Stop of the device start and stop the song, its song position sets the place, and the tempo in the display is the tempo of the device. **Send clock to** has a box for every MIDI output, and each chosen one gets clock, start, stop and the place of the song, also while the studio follows a device. The choice stays in this browser under `aeontune.midi-sync.v1` and is not part of a project. Audio clips and tempo-synced sounds keep the tempo of the project. It needs a browser with Web MIDI and has not yet been tested with hardware.
+
 ## 0.1.78 – 2026-12-30
 
 ### Added

@@ -502,6 +502,118 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   line-height: 1.2;
   white-space: nowrap;
 }
+/*
+ * MIDI sync: a button in the look of the display that tells where the tempo comes from, and a
+ * panel with the clock source and the outputs that get the clock. `client/midi-io/sync-menu.tsx`
+ * places the panel.
+ */
+.transport .transport-sync {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 0;
+  height: 40px;
+  min-width: 58px;
+  padding: 0 10px;
+  border-color: var(--control);
+  background: #0b0b0b;
+  color: #3fdc6d;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+.transport-sync span {
+  color: #a9a9a3;
+  font-size: 11px;
+  line-height: 1.2;
+}
+.transport-sync strong {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.transport-sync i {
+  font-style: normal;
+  font-weight: 400;
+}
+/* A source is chosen and its clock does not arrive. */
+.transport-sync[data-state='waiting'] strong {
+  color: var(--amber);
+}
+.transport .transport-sync[aria-expanded='true'] {
+  border-color: #3fdc6d;
+}
+.sync-menu {
+  position: fixed;
+  inset: auto;
+  width: min(320px, 100vw - 8px);
+  margin: 0;
+  padding: 10px;
+  border: 2px solid var(--edge);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: 4px 4px 0 rgb(20 20 20 / 0.22);
+}
+.sync-menu:popover-open {
+  display: grid;
+  gap: 10px;
+}
+.sync-menu fieldset {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.sync-menu legend {
+  margin-bottom: 4px;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.sync-menu label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  background: var(--field);
+  font-size: 14px;
+  cursor: pointer;
+}
+.sync-menu label:has(input:checked) {
+  border-color: var(--ink);
+}
+.sync-menu label input {
+  flex: none;
+  width: auto;
+}
+.sync-menu label span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sync-menu small {
+  color: var(--quiet);
+  font-size: 12px;
+}
+.sync-menu p {
+  margin: 0;
+  font-size: 12px;
+}
+.sync-menu [data-problem] {
+  font-weight: 600;
+}
+.sync-menu > button {
+  justify-self: start;
+}
+@media (pointer: coarse) {
+  .sync-menu label {
+    min-height: var(--size);
+  }
+}
 .project-title {
   flex: 1 1 140px;
   min-width: 0;
@@ -559,6 +671,14 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   }
   .transport-display > .transport-extra {
     display: none;
+  }
+  /* A phone has no room for it beside the display, so it takes a row of its own at the end. */
+  .transport .transport-sync {
+    order: 3;
+    height: 44px;
+  }
+  .transport:has(.transport-sync) .transport-display {
+    min-width: 64px;
   }
 }
 @media (max-height: 540px) {
