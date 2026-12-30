@@ -16,8 +16,10 @@ describe('effect knob values', () => {
     }
   });
   it('shows values with their units', () => {
-    const { format, initial } = effectKnob('timeMs');
-    expect(format(initial)).toBe('250 ms');
+    const { format, turn } = effectKnob('timeMs');
+    expect(format(turn(EFFECT_SETTINGS.timeMs.initial))).toBe('250 ms');
+    expect(effectKnob('thresholdDb').format(0.5)).toBe('-30 dB');
+    expect(effectKnob('ratio').format(1)).toBe('20:1');
     expect(effectKnob('driveDb').format(1)).toBe('24 dB');
     expect(effectKnob('mix').format(0.5)).toBe('50%');
   });

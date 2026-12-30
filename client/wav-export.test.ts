@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { newEffect } from '../shared/channel-effects.js';
+import type { ChannelEffect } from '../shared/channel-effects.js';
 import { MIDI_INSTRUMENT_ID } from '../shared/midi-instrument.js';
 import type { CompiledArrangement } from '../shared/project.js';
 import { encodeWav } from './audio-track/wav.js';
@@ -75,6 +77,41 @@ describe('WAV export plans', () => {
     // The heard tracks keep their mixer settings, and the solo is spent.
     expect(plan.channels).toEqual([channel, { ...worn }]);
     expect(plan.channels.some(({ engine }) => engine)).toBe(false);
+  });
+
+  it('plays the source of a sidechain unheard, wherever its compressor is heard', () => {
+    const duck = (sidechainTrackId: string) =>
+      ({ ...newEffect('compressor', 'duck'), sidechainTrackId }) as ChannelEffect;
+    const tracks = [track('kick', [note(36)], true), track('hats', [note(42), note(39)], true)];
+    tracks.push(track('pad'), track('gear'));
+    const pad = { ...channel, effects: [duck('kick')] };
+    const kick = { ...drums, muted: true, effects: worn.effects };
+    const channels = [kick, drums, pad, { ...channel, engine: external }];
+    const ids = (plan: { song: CompiledArrangement }) => plan.song.tracks.map(({ id }) => id);
+
+    const mix = mixPlan(song(tracks), channels);
+    expect(ids(mix)).toEqual(['kick', 'hats', 'pad']);
+    // Neither its fader nor its own inserts reach the sidechain.
+    expect(mix.channels[0]).toEqual({ ...drums, muted: true, effects: [] });
+    expect(mix.channels[2].effects).toEqual(pad.effects);
+
+    const stems = stemPlans(song(tracks), channels, 'mixed');
+    expect(stems.map(({ name }) => name)).toEqual(['hats', 'pad']);
+    expect(ids(stems[1])).toEqual(['kick', 'pad']);
+    expect(stems[1].tap).toEqual({ track: 1, raw: false });
+    // Without its inserts the pad listens to nothing.
+    for (const mode of ['dry', 'raw'] as const)
+      expect(ids(stemPlans(song(tracks), channels, mode)[1])).toEqual(['pad']);
+
+    // External gear makes no sound to listen to, and an export never plays it.
+    const geared = [kick, drums, { ...pad, effects: [duck('gear')] }, channels[3]];
+    expect(ids(mixPlan(song(tracks), geared))).toEqual(['hats', 'pad']);
+
+    // The other hats cut the hats of a source, as they do in playback.
+    const open = [track('open', [note(46)], true), tracks[1], tracks[2]];
+    const cut = stemPlans(song(open), [kick, drums, { ...pad, effects: [duck('open')] }], 'mixed');
+    expect(ids(cut[1])).toEqual(['open', 'hats', 'pad']);
+    expect(cut[1].song.tracks[1].notes).toEqual([note(42)]);
   });
 
   it('renders each heard track alone in one of three ways', () => {

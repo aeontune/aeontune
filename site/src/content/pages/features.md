@@ -64,7 +64,7 @@ The **chord editor** writes whole chords to a clip. Undo and redo cover your cha
 
 ## Mix and automate
 
-Every channel has volume, pan, mute, solo and a level meter. Add a low-pass or high-pass filter, and chain delay and overdrive in the order you like.
+Every channel has volume, pan, mute, solo and a level meter. Add a low-pass or high-pass filter, and chain delay, overdrive, reverb and compressor in the order you like. A compressor can listen to another track, so a pad ducks under the kick.
 
 ![Mixer with channels for drums, bass, lead and master, and volume knobs for the drums](../../assets/studio/mixer.webp)
 

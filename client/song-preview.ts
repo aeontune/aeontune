@@ -1,6 +1,7 @@
 import { compileProject, DEFAULT_MASTER_GAIN } from '../shared/project.js';
 import type { Project } from '../shared/project.js';
 import { playAsMedia } from './audio-session.js';
+import { loadEffects } from './effects/node.js';
 import { decodeKit } from './drum-kit.js';
 import type { Kit, Samples } from './drum-kit.js';
 import { initialChannel } from './playback.js';
@@ -35,6 +36,7 @@ export class SongPreview {
       const engines = new Set(channels.flatMap(({ engine }) => engine?.engine ?? []));
       await Promise.all([
         loadTb303(clock),
+        loadEffects(clock).catch(() => undefined),
         ...[...engines].map((engine) => engine.load(clock).catch(() => undefined)),
         ...[...missing].map(async (kit) => this.kits.set(kit, await decodeKit(kit, clock))),
       ]);

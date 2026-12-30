@@ -2168,6 +2168,16 @@ a {
   background: var(--amber);
   color: #000;
 }
+.channel-effect-sidechain {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.channel-effect-sidechain > :last-child {
+  flex: 1;
+  min-width: 0;
+}
 .channel-effect[data-bypass] .knobs {
   opacity: 0.5;
 }

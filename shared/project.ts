@@ -1,5 +1,10 @@
 import { monophonic } from './articulation.js';
-import { EFFECT_SETTINGS, EFFECT_TYPES, MAX_CHANNEL_EFFECTS } from './channel-effects.js';
+import {
+  EFFECT_SETTINGS,
+  EFFECT_TYPES,
+  MAX_CHANNEL_EFFECTS,
+  sidechainsResolve,
+} from './channel-effects.js';
 import type { ChannelEffect } from './channel-effects.js';
 import { replacedSound } from './replaced-sounds.js';
 import { TB303_WAVES } from './tb303-settings.js';
@@ -375,9 +380,33 @@ function validateEffects(value: unknown, entityId: (value: unknown) => string): 
       bypass: boolean(effect.bypass, 'effect bypass'),
       mix: setting('mix'),
     };
-    return type === 'delay'
-      ? { ...base, type, timeMs: setting('timeMs'), feedback: setting('feedback') }
-      : { ...base, type, driveDb: setting('driveDb') };
+    switch (type) {
+      case 'delay':
+        return { ...base, type, timeMs: setting('timeMs'), feedback: setting('feedback') };
+      case 'overdrive':
+        return { ...base, type, driveDb: setting('driveDb') };
+      case 'reverb':
+        return {
+          ...base,
+          type,
+          decayMs: setting('decayMs'),
+          damping: setting('damping'),
+          preDelayMs: setting('preDelayMs'),
+        };
+      case 'compressor':
+        return {
+          ...base,
+          type,
+          thresholdDb: setting('thresholdDb'),
+          ratio: setting('ratio'),
+          attackMs: setting('attackMs'),
+          releaseMs: setting('releaseMs'),
+          makeupDb: setting('makeupDb'),
+          ...(effect.sidechainTrackId === undefined
+            ? {}
+            : { sidechainTrackId: id(effect.sidechainTrackId) }),
+        };
+    }
   });
 }
 
@@ -558,6 +587,7 @@ export function validateProject(value: unknown): Project {
       }),
     };
   });
+  if (!sidechainsResolve(tracks)) invalid('sidechain track');
   let storedNotes = 0;
   const patterns = list(input.patterns, 'patterns').map((value): Pattern => {
     const pattern = record(value, 'pattern');
