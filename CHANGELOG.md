@@ -4,6 +4,7 @@
 
 ### Added
 
+- Three example songs in `examples/songs` to open with **Import project**: Clockwork Picnic, Pocket Quest and Warehouse Sunrise. They are original pieces that use Otava, Ukko, Kullervo, seven drum machines and the TB-303, and they are built from sources with `npm run examples:songs`.
 - The space bar plays and pauses: it starts the song or the loop, whichever played last, and pauses and resumes it.
 - A play marker on the timeline: a line over the tracks at the place that plays, with a grip in the ruler. Drag the grip or select a place on the ruler to choose where the song starts to play, also while it plays. **Stop** returns the marker to where the song started, and a second **Stop** to the start.
 - New songs use the new instruments. The drums of the local generator and of a described song play one of five drum machines, and the bass, chords and lead each get an Otava or Ukko program that suits the part. Every generated song draws a seed of its own. Random Acid picks TR-909, TR-808 or TR-606 from its seed, and the same seed still gives the same song.
