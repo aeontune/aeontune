@@ -233,6 +233,9 @@ const MAX_STEM_BYTES = 1.5 * 2 ** 30;
 type OfflineClock = Pick<OfflineAudioContext, 'length' | 'sampleRate' | 'startRendering'> &
   Partial<Pick<OfflineAudioContext, 'suspend' | 'resume'>>;
 
+/** Seconds after which an instrument that does not answer is taken to have failed */
+const ANSWER_SECONDS = 10;
+
 export interface RenderOptions {
   /** From 0 to 1 */
   progress?: (done: number) => void;
@@ -247,16 +250,21 @@ const aborted = () => new DOMException('The save was cancelled.', 'AbortError');
  * playback does. A context with everything scheduled at once computes every waiting note in
  * every block, which takes far longer for a long song. Firefox cannot stop an offline context,
  * so there everything is queued before the start.
+ *
+ * The render goes on when `queue` is done. Notes for an audio worklet travel as messages, and the
+ * audio thread takes none while it renders: a note that is still on its way when the render goes
+ * on would wait for the next stop. So `queue` ends when the audio thread has the notes.
  */
 export async function renderInSteps(
   context: OfflineClock,
-  queue: (horizon: number) => void,
+  queue: (horizon: number) => void | Promise<void>,
   { progress, signal }: RenderOptions = {},
   /** Silence the graph, so that a cancelled render ends soon */
   cancel: () => void = () => {},
 ) {
   if (!context.suspend || !context.resume) {
-    queue(Infinity);
+    await queue(Infinity);
+    if (signal?.aborted) throw aborted();
     const buffer = await context.startRendering();
     if (signal?.aborted) throw aborted();
     return buffer;
@@ -264,17 +272,18 @@ export async function renderInSteps(
   const seconds = context.length / context.sampleRate;
   let failure: unknown;
   let stopped = false;
-  queue(2 * STEP_SECONDS);
+  await queue(2 * STEP_SECONDS);
+  if (signal?.aborted) throw aborted();
   for (let time = STEP_SECONDS; time < seconds; time += STEP_SECONDS) {
     void context.suspend(time).then(
-      () => {
+      async () => {
         try {
           if (signal?.aborted && !stopped) {
             stopped = true;
             cancel();
           }
           if (!stopped) {
-            queue(time + 2 * STEP_SECONDS);
+            await queue(time + 2 * STEP_SECONDS);
             progress?.(time / seconds);
           }
         } catch (error) {
@@ -291,6 +300,19 @@ export async function renderInSteps(
   if (failure) throw failure;
   if (signal?.aborted) throw aborted();
   return buffer;
+}
+
+/** Whether a promise resolves in time. A processor that failed never answers. */
+export async function inTime(promise: Promise<void>, seconds = ANSWER_SECONDS) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<false>((resolve) => {
+    timer = setTimeout(() => resolve(false), seconds * 1000);
+  });
+  try {
+    return await Promise.race([promise.then(() => true as const), late]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** The frames up to the last one that is louder than silence */
@@ -402,9 +424,12 @@ async function render(plan: RenderPlan, sounds: Sounds, options: RenderOptions) 
   try {
     const buffer = await renderInSteps(
       context,
-      (horizon) => {
+      async (horizon) => {
         transport.queue(horizon);
         if (failure) throw new WavExportError(failure);
+        // A browser without stops may take messages only once it renders, so there it goes on.
+        if (!(await inTime(transport.synced())) && 'suspend' in context)
+          throw new WavExportError('An instrument did not answer. Reload the page and try again.');
       },
       options,
       () => transport.stop(),

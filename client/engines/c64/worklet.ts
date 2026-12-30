@@ -1,6 +1,8 @@
 /** Runs the C-64 instrument on the audio thread. Loaded as its own module. */
 import { C64 } from './dsp.js';
 import type { C64Note, C64Values } from './dsp.js';
+import { answerSync } from '../../worklet-sync.js';
+import type { SyncMessage } from '../../worklet-sync.js';
 
 export type C64Message =
   | { type: 'set'; values: C64Values }
@@ -9,7 +11,8 @@ export type C64Message =
   | { type: 'clear' }
   | { type: 'silence' }
   /** End the processor when the last note and its echoes have faded. */
-  | { type: 'finish' };
+  | { type: 'finish' }
+  | SyncMessage;
 
 export interface C64Options {
   values: C64Values;
@@ -38,6 +41,7 @@ class C64Processor extends AudioWorkletProcessor {
       else if (data.type === 'notes') this.synth.add(data.notes);
       else if (data.type === 'clear') this.synth.clear();
       else if (data.type === 'silence') this.synth.silence();
+      else if (data.type === 'sync') answerSync(data);
       else this.finishing = true;
     };
   }

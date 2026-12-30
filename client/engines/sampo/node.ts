@@ -2,6 +2,7 @@ import workletUrl from './worklet.ts?worker&url';
 import type { SampoMessage, SampoOptions } from './worklet.js';
 import type { SamplerSlice } from '../../../shared/sampler.js';
 import type { EngineNote, EngineSample, EngineValues, EngineVoice } from '../engine.js';
+import { synced } from '../../worklet-sync.js';
 
 const ready = new WeakSet<BaseAudioContext>();
 const loading = new WeakMap<BaseAudioContext, Promise<void>>();
@@ -98,6 +99,9 @@ export class SampoVoice implements EngineVoice {
   finish(ended?: () => void) {
     if (ended) this.node.port.onmessage = () => ended();
     this.send({ type: 'finish' });
+  }
+  synced() {
+    return synced(this.node.port);
   }
   stop() {
     this.silence();

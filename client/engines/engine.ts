@@ -94,6 +94,11 @@ export interface EngineVoice {
   silence(): void;
   /** Let the notes and their tails end, then free the processor and call back. */
   finish(ended?: () => void): void;
+  /**
+   * Resolves when the audio thread has taken everything that was sent before. An offline render
+   * waits for it, because it computes faster than notes travel.
+   */
+  synced(): Promise<void>;
   /** Silence and free the processor. */
   stop(): void;
 }

@@ -1,6 +1,8 @@
 /** Runs Otava on the audio thread. Loaded as its own module. */
 import { Otava } from './dsp.js';
 import type { OtavaNote, OtavaValues } from './dsp.js';
+import { answerSync } from '../../worklet-sync.js';
+import type { SyncMessage } from '../../worklet-sync.js';
 
 export type OtavaMessage =
   | { type: 'set'; values: OtavaValues }
@@ -9,7 +11,8 @@ export type OtavaMessage =
   | { type: 'clear' }
   | { type: 'silence' }
   /** End the processor when the last note and its echoes have faded. */
-  | { type: 'finish' };
+  | { type: 'finish' }
+  | SyncMessage;
 
 export interface OtavaOptions {
   values: OtavaValues;
@@ -38,6 +41,7 @@ class OtavaProcessor extends AudioWorkletProcessor {
       else if (data.type === 'notes') this.synth.add(data.notes);
       else if (data.type === 'clear') this.synth.clear();
       else if (data.type === 'silence') this.synth.silence();
+      else if (data.type === 'sync') answerSync(data);
       else this.finishing = true;
     };
   }

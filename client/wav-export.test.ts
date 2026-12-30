@@ -11,6 +11,7 @@ import {
   endFrame,
   fileName,
   heardTracks,
+  inTime,
   missingRecordings,
   mixPlan,
   patternPlan,
@@ -306,9 +307,8 @@ describe('offline render in steps', () => {
     const { clock, buffer, now } = context(4.5);
     const queued: [number, number][] = [];
     const progress = vi.fn();
-    const result = await renderInSteps(clock, (horizon) => queued.push([now(), horizon]), {
-      progress,
-    });
+    const queue = (horizon: number) => void queued.push([now(), horizon]);
+    const result = await renderInSteps(clock, queue, { progress });
     expect(result).toBe(buffer);
     expect(queued).toEqual([
       [0, 2],
@@ -318,6 +318,56 @@ describe('offline render in steps', () => {
       [4, 6],
     ]);
     expect(progress.mock.calls.map(([done]) => done)).toEqual([1, 2, 3, 4].map((s) => s / 4.5));
+  });
+
+  it.each([
+    ['stops', true],
+    ['cannot stop', false],
+  ])('renders nothing before the notes have arrived, where a context %s', async (_name, stops) => {
+    const { clock, now } = context(3);
+    const order: string[] = [];
+    const startRendering = () => {
+      order.push('start');
+      return clock.startRendering();
+    };
+    const resume = () => {
+      order.push(`resume ${now()}`);
+      return clock.resume();
+    };
+    const queue = async () => {
+      order.push(`queue ${now()}`);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      order.push(`arrived ${now()}`);
+    };
+    await renderInSteps(
+      { ...clock, startRendering, resume, ...(!stops && { suspend: undefined }) },
+      queue,
+    );
+    expect(order).toEqual([
+      'queue 0',
+      'arrived 0',
+      'start',
+      ...(stops
+        ? [1, 2].flatMap((time) => [`queue ${time}`, `arrived ${time}`, `resume ${time}`])
+        : []),
+    ]);
+  });
+
+  it('starts no render that was cancelled while the notes travelled', async () => {
+    const { clock } = context(3);
+    const startRendering = vi.fn(clock.startRendering);
+    const controller = new AbortController();
+    const queue = async () => controller.abort();
+    await expect(
+      renderInSteps({ ...clock, startRendering }, queue, { signal: controller.signal }),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(startRendering).not.toHaveBeenCalled();
+  });
+
+  it('gives up on an instrument that does not answer', async () => {
+    expect(await inTime(Promise.resolve(), 0.01)).toBe(true);
+    expect(await inTime(new Promise(() => {}), 0.01)).toBe(false);
+    await expect(inTime(Promise.reject(new Error('gone')), 0.01)).rejects.toThrow('gone');
   });
 
   it('queues everything at once where a context cannot stop', async () => {

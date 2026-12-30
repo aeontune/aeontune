@@ -6,7 +6,7 @@ import { composeProject, DEFAULT_BRIEF, GENRES } from '../shared/music.js';
 import { defaultArpeggio } from '../shared/articulation.js';
 import { compileProject } from '../shared/project.js';
 import type { ChannelEffect } from '../shared/channel-effects.js';
-import { defaultPreset } from './instruments.js';
+import { defaultPreset, makeNoise } from './instruments.js';
 import { drumRows, trackKit, voices } from './drum-kit.js';
 import { channelLevel, playbackEvents, Transport, TRANSPORT_LEAD } from './preview.js';
 import type { Tap } from './preview.js';
@@ -299,7 +299,8 @@ describe('Web Audio playback', () => {
         made: made as unknown as { gain: Node[]; pan: { pan: { value?: number } }[] },
       };
     }
-    // The master and four gains of each of the two channels: input, dry, behind the filter, level.
+    // The master, and five gains of each of the two channels: input, dry, behind the filter, level
+    // and the place in the sum.
     const master = heard('master');
     expect(master.limiter).toEqual([true]);
     expect([...master.gains, ...master.pans]).not.toContain(true);
@@ -307,7 +308,7 @@ describe('Web Audio playback', () => {
     // New channels start at their settings and do not fade to them from unity.
     expect(master.made.gain[0].gain.value).toBe(0.7);
     expect(master.made.gain[4].gain.value).toBe(0.6);
-    expect(master.made.gain[8].gain.value).toBe(0);
+    expect(master.made.gain[9].gain.value).toBe(0);
     expect(master.made.pan[1].pan.value).toBe(-0.5);
 
     const mixed = heard({ track: 1 });
@@ -319,7 +320,7 @@ describe('Web Audio playback', () => {
     expect(raw.limiter).toEqual([false]);
     expect(raw.pans).toEqual([false, false]);
     // The input of the second channel
-    expect(raw.gains.indexOf(true)).toBe(5);
+    expect(raw.gains.indexOf(true)).toBe(6);
     expect(raw.gains.filter(Boolean)).toHaveLength(1);
   });
 
@@ -538,6 +539,95 @@ describe('Web Audio playback', () => {
     }
   });
 
+  it('waits in an offline render until every voice has its notes', async () => {
+    const { clock, song, mix } = fixture();
+    let arrive = () => {};
+    const voice = {
+      node: { connect: vi.fn(), disconnect: vi.fn() },
+      ...Object.fromEntries(
+        ['set', 'add', 'clear', 'silence', 'finish', 'stop'].map((name) => [name, vi.fn()]),
+      ),
+      synced: () => new Promise<void>((resolve) => (arrive = resolve)),
+    } as unknown as EngineVoice;
+    const engine = {
+      id: 'slow',
+      params: [],
+      programs: [],
+      create: () => voice,
+    } as unknown as InstrumentEngine;
+    const player = new Transport(
+      clock as unknown as AudioContext,
+      {
+        ...song,
+        tracks: song.tracks.map((track, index) => (index ? track : { ...track, channel: 0 })),
+      },
+      { start: 0, end: song.ppq, loop: false },
+      { ...mix, channels: [{ ...channel, engine: { engine, values: {} } }, channel] },
+      vi.fn(),
+      vi.fn(),
+      0,
+      'master',
+    );
+    player.queue(1);
+    let ready = false;
+    const wait = player.synced().then(() => (ready = true));
+    for (let turn = 0; turn < 10; turn++) await Promise.resolve();
+    expect(ready).toBe(false);
+    arrive();
+    await wait;
+    expect(ready).toBe(true);
+    player.stop();
+  });
+
+  it('adds the channels of an offline render in pairs, and those of playback as they come', () => {
+    const { clock, song, mix } = fixture();
+    const mixers = (tap?: Tap) => {
+      const inputs = new Map<unknown, number>();
+      const pans: { connect: { mock: { calls: unknown[][] } } }[] = [];
+      const player = new Transport(
+        {
+          ...clock,
+          createStereoPanner: () => {
+            const pan = clock.createStereoPanner();
+            pans.push(pan);
+            return pan;
+          },
+        } as unknown as AudioContext,
+        song,
+        { start: 0, end: song.ppq, loop: false },
+        mix,
+        vi.fn(),
+        vi.fn(),
+        0,
+        tap,
+      );
+      for (const pan of pans) {
+        const [to] = pan.connect.mock.calls[0];
+        inputs.set(to, (inputs.get(to) ?? 0) + 1);
+      }
+      player.stop();
+      return [...inputs.values()];
+    };
+    expect(mixers()).toEqual([2]);
+    expect(mixers('master')).toEqual([1, 1]);
+  });
+
+  it('makes the same noise for simple drum sounds every time', () => {
+    const noise = () => {
+      const samples = new Float32Array(1000);
+      makeNoise({
+        sampleRate: 1000,
+        createBuffer: () => ({ getChannelData: () => samples }),
+      } as unknown as BaseAudioContext);
+      return samples;
+    };
+    const first = noise();
+    expect(noise()).toEqual(first);
+    expect(new Set(first).size).toBeGreaterThan(900);
+    expect(Math.max(...first)).toBeLessThanOrEqual(1);
+    expect(Math.min(...first)).toBeLessThan(-0.9);
+  });
+
   it('plays a synth engine track as one voice and turns its controls', () => {
     const { player, song, clock, starts, mix } = fixture();
     const calls: unknown[][] = [];
@@ -553,6 +643,7 @@ describe('Web Audio playback', () => {
       silence: log('silence'),
       finish: log('finish'),
       stop: log('stop'),
+      synced: () => Promise.resolve(),
     };
     const engine: InstrumentEngine = {
       id: 'test-synth',
@@ -637,6 +728,7 @@ describe('Web Audio playback', () => {
       silence: log('silence'),
       finish: log('finish'),
       stop: log('stop'),
+      synced: () => Promise.resolve(),
     };
     const engine: InstrumentEngine = {
       id: 'logged-synth',
@@ -760,6 +852,7 @@ describe('Web Audio playback', () => {
       silence: () => log.push('silence'),
       finish: () => log.push('finish'),
       stop: () => log.push('stop'),
+      synced: () => Promise.resolve(),
     };
     const engine: InstrumentEngine = {
       id: 'test-synth',
