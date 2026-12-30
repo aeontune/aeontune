@@ -22,6 +22,16 @@ Each configured channel sums its voices into a mixer filter before gain and pan.
 
 The channel has up to six serial inserts between the filter output and the fader. Delay uses feedback capped at 70% and Overdrive uses waveshaping. Each insert has a wet mix and bypass. Enabling or bypassing an insert ramps the dry and wet gains. Reordering retains the existing effect nodes, including delay tails. Moving the playback range clears those tails, and removing an insert or stopping playback disconnects its graph. Mute, solo, pan and level apply to the combined output of the inserts.
 
+### Reverb and compressor
+
+`client/effects/` has the two inserts that are computed in an AudioWorklet, which loads before playback starts. Where a browser cannot load it, both pass the sound on as it is. A WAV save stops with an error there.
+
+- **Reverb** is a feedback delay network of 16 lines from 13 to 65 ms with all-pass filters before it. Decay is the time in which the low frequencies fall by 60 dB, from 0.2 to 8 seconds. Damping makes the treble fade sooner, and bass below 120 Hz stays out of the tail. The level of the tail is alike for every decay. There are no recorded rooms, no randomness and no modulation, so the same input gives the same tail.
+- **Compressor** turns its channel down above the threshold by the ratio, with a knee of 6 dB. The detector follows the peaks of both sides together and has no look-ahead. Attack runs from 1 to 200 ms and release from 10 ms to 1 second. Make-up belongs to the wet path, so a wet mix below 100% is parallel compression.
+- **Sidechain**: a compressor can listen to another track. It hears that track behind its channel filter and before its inserts, mute, fader and pan. A muted source still ducks, and two channels that listen to each other make no loop. A source without sound turns nothing down. [ADR 0016](adr/0016-sidechain-before-inserts.md) has the reasons.
+- A jump of the playhead builds both anew. They open when the new place begins to sound, so no tail and no reduction of the old place is left. A loop goes on without a jump, and tails cross its boundary.
+- A mono channel becomes stereo behind a reverb, which the panner of Web Audio would play louder. The inserts correct that by the pan of the channel, also while the reverb is bypassed.
+
 Peak meters tap the signal with analyser nodes that are created when the mixer first reads them. They do not change the audio path.
 
 Playback and note audition request a media audio session, so an iPhone or iPad with iOS 16.4 or newer also plays in silent mode. Starting playback can stop audio from other apps.

@@ -30,6 +30,8 @@ The save uses the project as it is, without what a held knob or a bypassed lane 
 
 A clip or a slice sampler whose recording is not in this browser is silent in the file, as in playback. The dialog says how many recordings are missing.
 
+A track that is not saved still plays unheard in the render if a compressor of a saved track listens to it. So the pad of a multitrack save ducks under the kick as it does in the mix, also when the kick is muted or not in the solo.
+
 ## How it renders
 
 `client/wav-export.ts` renders with an `OfflineAudioContext`, faster than the song plays. It makes the same `Transport` that playback uses and gives it a tap in place of the output: the master, one channel behind its pan, or the input of one channel for a raw save. The engines, the TB-303, the drum machines, the filters, the inserts and the automation are therefore the code of playback, and nothing is written twice.
@@ -38,7 +40,7 @@ A clip or a slice sampler whose recording is not in this browser is silent in th
 - Firefox cannot stop an offline context. There everything is scheduled before the start, which is slower, and a track of a synth engine with more than 4096 notes is refused, because the voice of an engine keeps no more waiting.
 - A render starts 50 ms before the first tick, as playback does, so that the mixer has settled. The file leaves those 50 ms out.
 - The render goes on for 12 seconds behind the end of the song for echoes and releases. The file ends 0.1 seconds behind the last sample above -80 dBFS and never before the end of the song. A sound that still rings after the 12 seconds fades out over 50 ms.
-- Each track of a multitrack save is rendered alone, with only its own instrument in the context. The hi-hats of the other drum machines play along muted where the track has hi-hats, because a hat cuts the hat before it across tracks.
+- Each track of a multitrack save is rendered alone, with only its own instrument and those of its sidechains in the context. The hi-hats of the other drum machines play along muted where the track has hi-hats, because a hat cuts the hat before it across tracks.
 - The floats of all tracks are in memory until the archive is made, so a multitrack save is refused above 1.5 GB of them: about 70 minutes of audio over all tracks, with their tails. The archive stores the files without compression, with a ZIP writer of the project in `shared/zip.ts`.
 - Nothing is uploaded. The files are made in the browser and handed to it as a download.
 

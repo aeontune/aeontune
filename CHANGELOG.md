@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.1.86 – 2026-12-30
+
+### Added
+
+- **Gain and fades for audio clips.** Drag the round handles at the upper corners of a clip, or set the gain and the seconds in the Note editor panel. Fades stay at the edges of a clip when it is moved or cut.
+- **Import of several recordings at once.** Choose or drop the stems of a song, and each gets an audio track with its name, all from the same bar. Files that cannot be imported are named, and the others still come in.
+- **Reverb** as a channel effect, with decay, damping, pre-delay and wet mix.
+- **Compressor** as a channel effect, with threshold, ratio, attack, release and make-up. It can listen to another track as its sidechain, so a pad ducks under the kick, also while the kick is muted.
+- A WAV save of single tracks keeps the ducking of the mix.
+
+### Changed
+
+- A WAV file can be up to 256 MB, in place of 64 MB. An import stops before the sounds of a project exceed 1 GB, or 3 GB of memory.
+- The waveform of a clip has the full width of the clip.
+
+### Fixed
+
+- The first sample of an audio clip no longer plays at full level before its fade.
+
+## 0.1.85 – 2026-12-30
+
+### Added
+
+- **Remove unused sounds** in Projects frees the browser storage of recordings and imported sounds that no saved project uses, in any account of the browser, and that the open project and its Undo do not need. It shows how many sounds go and their size, and asks first. While AeonTune is open in another tab it removes nothing. Recordings from before version 0.1.83, which no project can open any more, go with it.
+
 ## 0.1.84 – 2026-12-30
 
 ### Added

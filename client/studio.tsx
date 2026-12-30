@@ -38,7 +38,13 @@ import {
   ProjectFileError,
 } from '../shared/project-file.js';
 import { browserSounds } from './audio-track/store.js';
-import { createProjectLibrary, keepSounds, ProjectConflict } from './project-library.js';
+import { soundUse } from './audio-track/unused-sounds.js';
+import {
+  createProjectLibrary,
+  keepSounds,
+  ProjectConflict,
+  savedSoundHashes,
+} from './project-library.js';
 import type { ProjectScope, SavedProject } from './project-library.js';
 import { Dropdown } from './dropdown.js';
 
@@ -50,6 +56,9 @@ function soundNames(recordings: readonly AudioAsset[]) {
   const more = names.length - 3;
   return names.slice(0, 3).join(', ') + (more > 0 ? ` and ${more} more` : '');
 }
+
+const megabytes = (bytes: number) =>
+  bytes < 100_000 ? 'less than 0.1 MB' : `${(bytes / 1_000_000).toFixed(1)} MB`;
 
 const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 
@@ -115,6 +124,8 @@ export function Studio({
   const [blankBars, setBlankBars] = useState(8);
   const [history, setHistory] = useState<ProjectHistory | null>(null);
   const project = history?.current;
+  const latestHistory = useRef(history);
+  latestHistory.current = history;
   const [opened, setOpened] = useState(0);
   const [editStatus, setEditStatus] = useState('');
   const [savedJson, setSavedJson] = useState<string | null>(null);
@@ -189,6 +200,8 @@ export function Studio({
   }, [library]);
 
   useEffect(() => () => songQuestion.current?.abort(), []);
+
+  useEffect(() => soundUse.enter(), []);
 
   useEffect(() => onUnsavedChange(dirty), [dirty, onUnsavedChange]);
 
@@ -459,6 +472,37 @@ export function Studio({
       missing.length
         ? `Exported without the sound of ${soundNames(missing)}, which is not in this browser.`
         : 'Project exported.',
+    );
+  }
+
+  async function removeUnusedSounds(signal: AbortSignal) {
+    const sounds = (count: number, bytes: number) =>
+      `${count} unused ${count === 1 ? 'sound' : 'sounds'} (${megabytes(bytes)})`;
+    const done = await soundUse.removeUnused(
+      browserSounds(),
+      {
+        saved: savedSoundHashes,
+        open() {
+          const open = latestHistory.current;
+          return open ? [open.current, ...open.past, ...open.future] : [];
+        },
+      },
+      (count, bytes) =>
+        !signal.aborted &&
+        window.confirm(
+          `Remove ${sounds(count, bytes)} from this browser? No saved or open project uses ` +
+            'them. This cannot be undone. Files that you exported keep their sounds.',
+        ),
+    );
+    if (signal.aborted) return;
+    setFileStatus(
+      done.type === 'removed'
+        ? `Removed ${sounds(done.count, done.bytes)}.`
+        : done.type === 'none'
+          ? 'Every sound in this browser is in use.'
+          : done.type === 'other-tab'
+            ? 'AeonTune is open in another tab, which may use sounds that are not saved. Close it and try again.'
+            : '',
     );
   }
 
@@ -815,6 +859,26 @@ export function Studio({
             <p>No saved projects yet.</p>
           )}
           <ProjectCards projects={visibleProjects} busy={busy} open={openSaved} />
+          {page === 'projects' && (
+            <div className="project-sounds">
+              <p>
+                Recordings and imported sounds stay in this browser after you remove them from a
+                project.
+              </p>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  void fileAction(
+                    removeUnusedSounds,
+                    'Could not remove unused sounds from this browser.',
+                  )
+                }
+              >
+                Remove unused sounds
+              </button>
+            </div>
+          )}
         </section>
       )}
       <div

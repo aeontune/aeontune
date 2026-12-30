@@ -1,25 +1,79 @@
 import { useEffect, useRef } from 'react';
-import { EFFECT_SETTINGS, EFFECT_TYPES, MAX_CHANNEL_EFFECTS } from '../shared/channel-effects.js';
+import {
+  EFFECT_SETTINGS,
+  EFFECT_TYPES,
+  MAX_CHANNEL_EFFECTS,
+  newEffect,
+} from '../shared/channel-effects.js';
 import type { ChannelEffect, EffectType } from '../shared/channel-effects.js';
+import { isMidiTrack } from '../shared/midi-instrument.js';
 import type { ProjectTrack } from '../shared/project.js';
+import { Dropdown } from './dropdown.js';
 import { effectKnob } from './effect-values.js';
 import { Icon } from './icons.js';
 import { Knob } from './knob.js';
 
-const effectNames = { delay: 'Delay', overdrive: 'Overdrive' } satisfies Record<EffectType, string>;
+const effectNames = {
+  delay: 'Delay',
+  overdrive: 'Overdrive',
+  reverb: 'Reverb',
+  compressor: 'Compressor',
+} satisfies Record<EffectType, string>;
 const effectSettings = {
   delay: ['timeMs', 'feedback', 'mix'],
   overdrive: ['driveDb', 'mix'],
+  reverb: ['decayMs', 'damping', 'preDelayMs', 'mix'],
+  compressor: ['thresholdDb', 'ratio', 'attackMs', 'releaseMs', 'makeupDb', 'mix'],
 } as const;
+
+type Settings = Partial<Record<keyof typeof EFFECT_SETTINGS, number>>;
+
+/** The track that a compressor listens to */
+function Sidechain({
+  name,
+  effect,
+  track,
+  tracks,
+  change,
+}: {
+  name: string;
+  effect: Extract<ChannelEffect, { type: 'compressor' }>;
+  track: ProjectTrack;
+  tracks: readonly ProjectTrack[];
+  change: (sidechainTrackId: string | undefined) => void;
+}) {
+  const current = effect.sidechainTrackId;
+  return (
+    <label className="channel-effect-sidechain">
+      <span aria-hidden="true">Sidechain</span>
+      <Dropdown<string>
+        label={`Sidechain of ${name}`}
+        disabled={track.locked}
+        value={current ?? ''}
+        options={[
+          { value: '', label: 'This channel' },
+          // A MIDI track plays external gear, so there is nothing in the browser to listen to.
+          ...tracks
+            .filter((item) => item.id !== track.id && (item.id === current || !isMidiTrack(item)))
+            .map(({ id, name }) => ({ value: id, label: name })),
+        ]}
+        onChange={(id) => change(id || undefined)}
+      />
+    </label>
+  );
+}
 
 export function EffectControls({
   id,
   track,
+  tracks,
   preview,
   change,
 }: {
   id: string;
   track: ProjectTrack;
+  /** All tracks, which a compressor can listen to */
+  tracks: readonly ProjectTrack[];
   /** Lets a turning knob be heard before it is saved */
   preview: (effects: readonly ChannelEffect[]) => void;
   change: (effects: readonly ChannelEffect[]) => void;
@@ -29,19 +83,7 @@ export function EffectControls({
   useEffect(() => {
     panel.current?.focus();
   }, []);
-  function add(type: EffectType) {
-    const base = { id: crypto.randomUUID(), mix: EFFECT_SETTINGS.mix.initial, bypass: false };
-    const effect: ChannelEffect =
-      type === 'delay'
-        ? {
-            ...base,
-            type,
-            timeMs: EFFECT_SETTINGS.timeMs.initial,
-            feedback: EFFECT_SETTINGS.feedback.initial,
-          }
-        : { ...base, type, driveDb: EFFECT_SETTINGS.driveDb.initial };
-    change([...effects, effect]);
-  }
+  const add = (type: EffectType) => change([...effects, newEffect(type, crypto.randomUUID())]);
   const patched = (id: string, patch: Partial<ChannelEffect>) =>
     effects.map((item) => (item.id === id ? ({ ...item, ...patch } as ChannelEffect) : item));
   function move(from: number, to: number) {
@@ -75,7 +117,8 @@ export function EffectControls({
             {effects.map((effect, index) => {
               const title = effectNames[effect.type];
               const name = `${title} ${index + 1}`;
-              const settings: Partial<Record<keyof typeof EFFECT_SETTINGS, number>> = effect;
+              const settings: Settings = effect;
+              const initial: Settings = newEffect(effect.type, effect.id);
               return (
                 <li
                   key={effect.id}
@@ -132,7 +175,7 @@ export function EffectControls({
                   </div>
                   <div className="knobs">
                     {effectSettings[effect.type].map((setting) => {
-                      const { label, step, initial, format, turn, read } = effectKnob(setting);
+                      const { label, step, format, turn, read } = effectKnob(setting);
                       const set = (value: number) => patched(effect.id, { [setting]: read(value) });
                       return (
                         <Knob
@@ -140,7 +183,7 @@ export function EffectControls({
                           label={label}
                           value={turn(settings[setting] ?? 0)}
                           step={step}
-                          initial={initial}
+                          initial={turn(initial[setting] ?? 0)}
                           format={format}
                           brief
                           disabled={track.locked}
@@ -150,6 +193,17 @@ export function EffectControls({
                       );
                     })}
                   </div>
+                  {effect.type === 'compressor' && (
+                    <Sidechain
+                      name={name}
+                      effect={effect}
+                      track={track}
+                      tracks={tracks}
+                      change={(sidechainTrackId) =>
+                        change(patched(effect.id, { sidechainTrackId }))
+                      }
+                    />
+                  )}
                 </li>
               );
             })}

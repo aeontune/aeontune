@@ -71,30 +71,46 @@ function completion(transaction: IDBTransaction): Promise<void> {
   });
 }
 
+async function withProjects<T>(
+  factory: IDBFactory,
+  mode: IDBTransactionMode,
+  operation: (store: IDBObjectStore) => Promise<T>,
+): Promise<T> {
+  const request = factory.open(databaseName, 1);
+  request.onupgradeneeded = () => {
+    const store = request.result.createObjectStore(storeName, {
+      keyPath: ['scope', 'projectId'],
+    });
+    store.createIndex('by-scope', 'scope');
+  };
+  const db = await result(request);
+  try {
+    const tx = db.transaction(storeName, mode);
+    const done = completion(tx);
+    const [value] = await Promise.all([operation(tx.objectStore(storeName)), done]);
+    return value;
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * The hashes of the sounds that the saved projects of every account name. Whatever looks like a
+ * hash counts, so that a project which this version cannot read keeps its sounds too.
+ */
+export function savedSoundHashes(factory = globalThis.indexedDB): Promise<Set<string>> {
+  return withProjects(factory, 'readonly', async (store) => {
+    const saved: StoredProject[] = await result(store.getAll());
+    return new Set(saved.flatMap(({ json }) => json.match(/[0-9a-f]{64}/g) ?? []));
+  });
+}
+
 export function createProjectLibrary(scope: ProjectScope, factory = globalThis.indexedDB) {
   const namespace = JSON.stringify(scope);
-
-  async function withStore<T>(
+  const withStore = <T>(
     mode: IDBTransactionMode,
     operation: (store: IDBObjectStore) => Promise<T>,
-  ): Promise<T> {
-    const request = factory.open(databaseName, 1);
-    request.onupgradeneeded = () => {
-      const store = request.result.createObjectStore(storeName, {
-        keyPath: ['scope', 'projectId'],
-      });
-      store.createIndex('by-scope', 'scope');
-    };
-    const db = await result(request);
-    try {
-      const tx = db.transaction(storeName, mode);
-      const done = completion(tx);
-      const [value] = await Promise.all([operation(tx.objectStore(storeName)), done]);
-      return value;
-    } finally {
-      db.close();
-    }
-  }
+  ) => withProjects(factory, mode, operation);
 
   return {
     list(): Promise<SavedProject[]> {

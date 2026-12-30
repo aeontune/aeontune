@@ -10,6 +10,7 @@ import { withFittingFades } from './clip-level.js';
 import type { AudioClipLevel } from './clip-level.js';
 import { replaceChords, replaceRange } from './range-edits.js';
 import type { BarRange, ChordFields, RangeNoteFields } from './range-edits.js';
+import { sidechainSources, withoutSidechain } from './channel-effects.js';
 import type { ChannelEffect } from './channel-effects.js';
 import type { Tb303Settings } from './tb303-settings.js';
 import type { InstrumentPatch } from './instrument-patch.js';
@@ -76,7 +77,10 @@ export type ProjectChange =
   | { type: 'add-track'; track: ProjectTrack }
   /** Give a track a new place, counted from 0, in the order that every view shows */
   | { type: 'move-track'; trackId: string; index: number }
-  /** Take a track away with its clips and the patterns that no other track plays */
+  /**
+   * Take a track away with its clips and the patterns that no other track plays. A compressor that
+   * listens to it loses its sidechain and is bypassed.
+   */
   | { type: 'delete-track'; trackId: string }
   | { type: 'rename-track'; trackId: string; name: string }
   | { type: 'set-track-editor'; trackId: string; editor: TrackEditor }
@@ -239,13 +243,19 @@ function removeTrack(
     !stillPlayed.has(id) && (owner === trackId || (owner === undefined && played.has(id)));
   if (project.patterns.some((pattern) => leaves(pattern) && pattern.notes.some((n) => n.locked)))
     throw new Error('The track contains locked notes');
+  const listens = ({ effects }: ProjectTrack) => sidechainSources(effects).includes(trackId);
+  if (project.tracks.some((track) => track.locked && track.id !== trackId && listens(track)))
+    throw new Error('A compressor of a locked track listens to this track');
   const audioClips = project.audioClips?.filter((clip) => clip.trackId !== trackId);
   const tracks = project.tracks
     .map((track, index) =>
       // A track without a color of its own takes one from its place, which the others keep.
       track.color === undefined ? { ...track, color: index % TRACK_COLOR_COUNT } : track,
     )
-    .filter(({ id }) => id !== trackId);
+    .filter(({ id }) => id !== trackId)
+    .map((track) =>
+      listens(track) ? { ...track, effects: withoutSidechain(track.effects!, trackId) } : track,
+    );
   return {
     tracks,
     clips,

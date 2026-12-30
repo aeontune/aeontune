@@ -267,7 +267,8 @@ export class Transport {
       pan.pan.value = channel.pan;
       input.connect(dry).connect(postFilter);
       level.connect(pan).connect(this.master);
-      const effects = new ChannelEffects(this.context, postFilter, level);
+      const effects = new ChannelEffects(this.context, postFilter, level, this.sidechainOf);
+      effects.pan(channel.pan);
       this.buses.push({ input, dry, postFilter, level, pan, effects });
     }
     for (const bus of this.buses.splice(song.tracks.length)) {
@@ -284,6 +285,7 @@ export class Transport {
       const old = previous[index];
       bus.level.gain.setTargetAtTime(channelLevel(channel, solo), now, 0.006);
       bus.pan.pan.setTargetAtTime(channel.pan, now, 0.006);
+      bus.effects.pan(channel.pan);
       if (channel.effects !== old?.effects || channel.effects?.length) {
         bus.effects.update(channel.effects ?? []);
       }
@@ -330,6 +332,14 @@ export class Transport {
       this.refill(previous);
     }
   }
+
+  /**
+   * What the sidechain of a compressor hears of a track: its instrument behind the channel filter,
+   * before its inserts and its fader. So a muted or a turned down kick still ducks, and as no
+   * insert is heard here, two channels that listen to each other make no loop.
+   */
+  private readonly sidechainOf = (trackId: string): AudioNode | undefined =>
+    this.buses[this.song.tracks.findIndex(({ id }) => id === trackId)]?.postFilter;
 
   /**
    * Tracks that only changed their order keep their buses, so sounding notes, filters and inserts
@@ -516,7 +526,9 @@ export class Transport {
       engine?.voice.silence();
     }
     this.resetFilters(now);
-    this.buses.forEach((bus, index) => bus.effects.reset(this.mix.channels[index].effects ?? []));
+    this.buses.forEach((bus, index) =>
+      bus.effects.reset(this.mix.channels[index].effects ?? [], now + JUMP_LEAD),
+    );
     this.audioClips.reset(now);
     this.sync?.located(this.timeline(), 'jump');
     this.pump();

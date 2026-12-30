@@ -2168,6 +2168,16 @@ a {
   background: var(--amber);
   color: #000;
 }
+.channel-effect-sidechain {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.channel-effect-sidechain > :last-child {
+  flex: 1;
+  min-width: 0;
+}
 .channel-effect[data-bypass] .knobs {
   opacity: 0.5;
 }
@@ -3193,6 +3203,17 @@ a {
 }
 .project-library-header :is(h2, p) {
   margin-bottom: 2px;
+}
+.project-sounds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 24px;
+}
+.project-sounds p {
+  margin: 0;
 }
 .project-start-options {
   display: flex;
