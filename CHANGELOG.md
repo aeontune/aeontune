@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.77 – 2026-12-30
+## 0.1.78 – 2026-12-30
 
 ### Added
 
@@ -10,6 +10,12 @@
 ### Changed
 
 - A mixer channel that is new to a playing song starts at its level, pan and filter and no longer fades to them from full level.
+
+## 0.1.77 – 2026-12-30
+
+### Changed
+
+- Git ignores a `work/` folder at the root, for source material that stays out of the repository.
 
 ## 0.1.76 – 2026-12-30
 
