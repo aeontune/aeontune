@@ -670,6 +670,54 @@ describe('Web Audio playback', () => {
     expect(starts).toHaveLength(7);
   });
 
+  it('starts at a tick inside its range and plays on from a tick that it is moved to', () => {
+    const { clock, song, mix, starts } = fixture();
+    const finished = vi.fn();
+    const half = song.ppq / 2;
+    // A quarter note is half a second. The hits are at its start and at its middle.
+    const player = new Transport(
+      clock as unknown as AudioContext,
+      song,
+      { start: 0, end: song.ppq, loop: false },
+      mix,
+      vi.fn(),
+      finished,
+      half,
+    );
+    player.start();
+    expect(starts).toEqual([3.05]);
+    // The playhead waits on its tick for the lead before the first sound.
+    expect(player.position()).toBe(half);
+    clock.currentTime = 3.06;
+    expect(player.position()).toBeGreaterThan(half);
+    // The range ends a quarter of a second later, without the hit that was before the start.
+    clock.currentTime = 3.29;
+    vi.advanceTimersByTime(30);
+    expect(finished).not.toHaveBeenCalled();
+    clock.currentTime = 3.31;
+    vi.advanceTimersByTime(30);
+    expect(finished).toHaveBeenCalledOnce();
+    expect(starts).toEqual([3.05]);
+
+    const loop = fixture();
+    loop.player.start();
+    expect(loop.starts).toEqual([3.05]);
+    loop.clock.currentTime = 3.1;
+    loop.player.seek(half);
+    expect(loop.starts[1]).toBeCloseTo(3.125);
+    expect(loop.starts).toHaveLength(2);
+    loop.clock.currentTime = 3.125;
+    expect(loop.player.position()).toBe(half);
+    // The loop goes on from the new place: its start comes a quarter of a second later.
+    loop.clock.currentTime = 3.3;
+    vi.advanceTimersByTime(30);
+    expect(loop.starts[2]).toBeCloseTo(3.375);
+    // A tick outside the range stays inside it.
+    loop.player.seek(song.ppq * 8);
+    expect(loop.player.position()).toBeLessThan(song.ppq);
+    loop.player.stop();
+  });
+
   it('uses the audio clock across loops, chokes open hats across tracks and scales velocity', () => {
     const { player, clock, starts, stops, peaks } = fixture();
     player.start();

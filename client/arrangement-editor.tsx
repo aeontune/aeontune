@@ -29,6 +29,7 @@ import { TimelineOverview } from './timeline-overview.js';
 import { AutomationCurve } from './automation-curve.js';
 import type { TimelineAudio } from './playback.js';
 import { Dropdown } from './dropdown.js';
+import { markerTick, PlayMarker } from './play-marker.js';
 
 /** Width in pixels that is drawn outside each side of the view */
 const OVERSCAN = 256;
@@ -159,11 +160,12 @@ function Timeline({
   const [settingsOpen, setSettingsOpen] = useState<string>();
   const [viewport, setViewport] = useState({ start: 0, end: 24 });
   const region = useRef<HTMLDivElement>(null);
+  const ruler = useRef<HTMLDivElement>(null);
   const { barWidth, zoom, showBars } = useTimelineZoom(region);
   const panning = useDragScroll(
     (target) =>
       !target.closest(
-        '.lane-label, .timeline-marker, .section-marker, .section-resize, .clip-resize, .clip-touch-move, .curve-point',
+        '.lane-label, .timeline-marker, .play-marker-grip, .section-marker, .section-resize, .clip-resize, .clip-touch-move, .curve-point',
       ),
     'x',
   );
@@ -514,6 +516,13 @@ function Timeline({
             } as CSSProperties
           }
         >
+          <PlayMarker
+            audio={audio}
+            ruler={ruler}
+            barWidth={barWidth}
+            ppq={project.ppq}
+            duration={project.durationTicks}
+          />
           <div className="lane-row ruler-row">
             <div className="lane-label track-title">
               <strong>Track</strong>
@@ -549,7 +558,18 @@ function Timeline({
                 </button>
               </div>
             </div>
-            <div className="lane-ruler">
+            <div
+              ref={ruler}
+              className="lane-ruler"
+              // A click on the ruler moves the play marker there. A drag still pans the timeline.
+              onClick={(event) => {
+                if ((event.target as Element).closest('button')) return;
+                const { left } = event.currentTarget.getBoundingClientRect();
+                audio.seek(
+                  markerTick(event.clientX - left, barWidth, project.ppq, project.durationTicks),
+                );
+              }}
+            >
               {columns.map((column) => (
                 <span
                   key={column}

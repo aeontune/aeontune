@@ -26,7 +26,7 @@ Press the green play button to listen from the start.
 
 ## 3. Loop the part you work on
 
-Drag the pins **L** and **R** around a few bars and press the loop button next to play. The loop keeps playing while you edit, so you hear each change in context.
+Drag the green play marker in the ruler, or select a place on the ruler, to choose where the song starts to play. Drag the pins **L** and **R** around a few bars and press the loop button next to play. The loop keeps playing while you edit, so you hear each change in context.
 
 ![Loop pins L and R around bars 1 to 4](../../assets/studio/loop.webp)
 

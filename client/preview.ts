@@ -110,6 +110,8 @@ export class Transport {
   private anchor: number;
   private cursor = 0;
   private cycle = 0;
+  /** The tick that playback begins or goes on from, and the time when it sounds */
+  private entry = { tick: 0, time: 0 };
 
   constructor(
     private readonly context: AudioContext,
@@ -118,6 +120,8 @@ export class Transport {
     private mix: Mix,
     private readonly progress: (tick: number) => void,
     private readonly finished: (error?: string) => void,
+    /** The tick of the range that plays first. The range starts over from its start. */
+    at = range.start,
   ) {
     if (song.tracks.length > 128 || (range.loop && range.end - range.start < song.ppq / 4)) {
       throw new Error('Unsupported playback range');
@@ -138,7 +142,12 @@ export class Transport {
     this.master.connect(limiter).connect(context.destination);
     this.buses = [];
     this.update(mix);
-    this.anchor = context.currentTime + 0.05;
+    const first = Math.max(range.start, Math.min(range.end - 1, at));
+    const begin = context.currentTime + 0.05;
+    this.anchor = begin - (first - range.start) * this.secondsPerTick;
+    this.entry = { tick: first, time: begin };
+    // Notes before the first tick stay silent.
+    if (first > range.start) this.from = begin - this.secondsPerTick / 2;
   }
 
   update(mix: Mix, song = this.song) {
@@ -310,11 +319,27 @@ export class Transport {
     this.length = (end - start) * this.secondsPerTick;
     this.lastCycle = loop ? Infinity : 0;
     // Keep the playhead inside the new range. Fade voices scheduled for the old range.
-    const next = position >= start && position < end ? position : start;
-    this.anchor = now + 0.025 - (next - start) * this.secondsPerTick;
+    this.jump(position >= start && position < end ? position : start, now);
+  }
+
+  /** Play on from another tick of the range. */
+  seek(tick: number) {
+    const { start, end } = this.range;
+    const now = this.context.currentTime;
+    const next = Math.max(start, Math.min(end - 1, tick));
+    // The passes of the range count from the new place.
+    if (this.lastCycle !== Infinity) this.lastCycle = 0;
+    // Notes before the tick stay silent, as when playback starts there.
+    this.jump(next, now, now + 0.025 - this.secondsPerTick / 2);
+  }
+
+  /** Move the playhead and fade what the place before it had scheduled. */
+  private jump(next: number, now: number, from = now) {
+    this.anchor = now + 0.025 - (next - this.range.start) * this.secondsPerTick;
+    this.entry = { tick: next, time: now + 0.025 };
     this.cursor = 0;
     this.cycle = 0;
-    this.from = now;
+    this.from = from;
     this.hat = undefined;
     for (const [source, voice] of this.sources) {
       if (voice.when > now || voice.end <= now) source.stop();
@@ -632,6 +657,8 @@ export class Transport {
   }
 
   position() {
+    // The playhead waits on its tick for the short lead before the first sound.
+    if (this.context.currentTime < this.entry.time) return this.entry.tick;
     const elapsed = Math.max(0, this.context.currentTime - this.anchor);
     const offset = elapsed % this.length;
     return this.range.start + Math.floor(offset / this.secondsPerTick);

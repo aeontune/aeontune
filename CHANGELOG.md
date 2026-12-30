@@ -4,6 +4,7 @@
 
 ### Added
 
+- A play marker on the timeline: a line over the tracks at the place that plays, with a grip in the ruler. Drag the grip or select a place on the ruler to choose where the song starts to play, also while it plays. **Stop** returns the marker to where the song started, and a second **Stop** to the start.
 - New songs use the new instruments. The drums of the local generator and of a described song play one of five drum machines, and the bass, chords and lead each get an Otava or Ukko program that suits the part. Every generated song draws a seed of its own. Random Acid picks TR-909, TR-808 or TR-606 from its seed, and the same seed still gives the same song.
 - A dice button in the note editor writes random notes for a piano-roll or chord track: a bass line, chords or a melody on the key and the chords of the selected clip, or of the loop. In the pattern workflow the dice of a bar does the same. Notes that you wrote or locked stay, and one Undo takes it back.
 - **Instruments** is a new panel with a module for each track: its instrument, its programs and its own controls. Fold a module, drag it by its grip to change the order of the tracks, and resize or collapse the whole rack.
@@ -23,6 +24,7 @@
 
 ### Changed
 
+- A pattern can be longer than its bars: the length menu of the pattern workflow goes on in whole bars up to 8, and a longer pattern takes the free bars after its placements.
 - **+** next to **Track** adds an empty track at once and opens its settings, in place of a form. An empty track can become a drum track or a melodic track from its instrument menu.
 - Tracks keep the order that you give them on the timeline, in the mixer, in the rack and in exported MIDI. Drum tracks no longer move to the top.
 - Below the timeline the instrument modules wrap to rows, so the rack no longer scrolls sideways. A module that is wider than the rack takes a row of its own and wraps its sections.

@@ -302,6 +302,10 @@ export interface TimelineAudio {
   stop: () => void;
   /** The tick that plays, in the song or in the previewed pattern */
   position: () => number | undefined;
+  /** The tick of the song where the play marker stands, and where the song starts to play */
+  cursor: number;
+  /** Move the play marker. A song that plays goes on from there. */
+  seek: (tick: number) => void;
   audition: (track: ProjectTrack, pitch: number) => void;
   mixer: ReactNode;
   /** The instruments of the tracks with their own controls */
@@ -360,6 +364,9 @@ export function Playback({
   const [loop, setLoop] = useState(false);
   const [range, setRange] = useState({ start: 0, end: 0 });
   const [position, setPosition] = useState(0);
+  // Where the play marker stands while the song is stopped, and where it starts to play
+  const [cursor, setCursor] = useState(0);
+  const cursorTick = useRef(0);
   const auditionContext = useRef<AudioContext | null>(null);
   const auditionSources = useRef(new Set<{ stop: () => void }>());
   const [error, setError] = useState('');
@@ -442,7 +449,17 @@ export function Playback({
     return context.current;
   }
 
-  function stop(tick = 0) {
+  function moveCursor(tick: number) {
+    cursorTick.current = tick;
+    setCursor(tick);
+  }
+
+  useEffect(() => {
+    if (cursorTick.current >= arrangement.duration) moveCursor(0);
+  }, [arrangement.duration]);
+
+  /** Stop, and show the play marker at a tick: where it stood before the song played */
+  function stop(tick = cursorTick.current) {
     generation.current++;
     if (transport.current) {
       const end = transport.current.place();
@@ -479,7 +496,10 @@ export function Playback({
     const played = pattern ? patternSong(project, pattern.trackId, pattern.patternId) : arrangement;
     if (!played) return;
     const { start, end } = playedRange(repeat, !!pattern, played);
-    stop(start);
+    // The song plays from its marker. A loop that the marker is outside of plays from its start.
+    const marker = cursorTick.current;
+    const first = !pattern && marker > start && marker < end ? marker : start;
+    stop(first);
     setPreview(pattern);
     setLoop(repeat);
     setRange({ start, end });
@@ -521,6 +541,7 @@ export function Playback({
           stop();
           if (message) setError(message);
         },
+        first,
       );
       transport.current = player;
       player.start();
@@ -528,6 +549,31 @@ export function Playback({
       if (request !== generation.current) return;
       stop();
       setError('Playback unavailable. Check the connection and audio settings, then retry.');
+    }
+  }
+
+  function seek(tick: number) {
+    const next = Math.max(0, Math.min(arrangement.duration - 1, Math.round(tick)));
+    moveCursor(next);
+    const player = transport.current;
+    if (!player || preview || loading) {
+      if (!player) {
+        setPosition(next);
+        playhead(Math.floor(next / bar) + 1);
+      }
+      return;
+    }
+    try {
+      if (next < range.start || next >= range.end) {
+        // The marker left the loop, so the song plays on from there.
+        const whole = { start: 0, end: arrangement.duration };
+        player.changeLoopRange(whole.start, whole.end, false);
+        setLoop(false);
+        setRange(whole);
+      }
+      player.seek(next);
+    } catch {
+      setError('Too many notes in this playback range.');
     }
   }
 
@@ -927,10 +973,10 @@ export function Playback({
           <button
             type="button"
             className="icon-button"
-            aria-label="Stop"
-            title="Stop"
-            disabled={!active}
-            onClick={() => stop()}
+            aria-label={active || !cursor ? 'Stop' : 'Back to the start'}
+            title={active || !cursor ? 'Stop' : 'Back to the start'}
+            disabled={!active && !cursor}
+            onClick={() => (active ? stop() : seek(0))}
           >
             <Icon name="stop" />
           </button>
@@ -976,6 +1022,8 @@ export function Playback({
         },
         stop: () => stop(),
         position: () => transport.current?.position(),
+        cursor,
+        seek,
         rack: (
           <InstrumentRack
             project={project}

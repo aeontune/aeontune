@@ -747,6 +747,8 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
 /* Arrangement */
 .arrangement-lanes {
   --track-heading-width: 332px;
+  --band: 22px;
+  position: relative;
   width: max(100%, calc(var(--track-heading-width) + var(--timeline-width)));
 }
 .lane-row {
@@ -797,16 +799,68 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
 }
 /* One ruler: the sections above, and the bars with the pins for the loop and the end below */
 .lane-ruler {
-  --band: 22px;
   position: relative;
   height: calc(var(--band) * 2 + 4px);
   background: var(--ruler);
   font-variant-numeric: tabular-nums;
 }
 @media (pointer: coarse) {
-  .lane-ruler {
+  .arrangement-lanes {
     --band: 28px;
   }
+}
+/*
+ * Play marker: a line over the lanes at the tick that plays, with a grip in the ruler. It goes
+ * under the names of the tracks when the timeline scrolls. `client/play-marker.tsx` moves it.
+ */
+.play-marker {
+  position: absolute;
+  inset-block: 0;
+  left: calc(var(--track-heading-width) + var(--at, 0px));
+  z-index: 5;
+  width: 0;
+  pointer-events: none;
+}
+.play-marker::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: -1px;
+  width: 2px;
+  background: #0a7a33;
+}
+.play-marker-grip {
+  position: absolute;
+  top: calc(var(--band) + 2px);
+  left: -7px;
+  width: 14px;
+  max-width: none;
+  height: 13px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: ew-resize;
+}
+/* The shape of the grip: a plate with a point on the line */
+.play-marker-grip::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #0a7a33;
+  clip-path: polygon(0 0, 100% 0, 100% 55%, 50% 100%, 0 55%);
+}
+/* A larger target than the grip that is drawn */
+.play-marker-grip::after {
+  content: '';
+  position: absolute;
+  inset: -4px -6px -6px;
+}
+.lane-ruler {
+  cursor: pointer;
 }
 .timeline-bar {
   position: absolute;
