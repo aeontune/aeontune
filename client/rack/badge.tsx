@@ -41,6 +41,17 @@ export const GLYPHS = {
     '.#.#....',
     '#...#...',
   ],
+  /** A chip with its pins, for the C-64 */
+  chip: [
+    '..#..#..',
+    '.######.',
+    '##....##',
+    '.#....#.',
+    '.#....#.',
+    '##....##',
+    '.######.',
+    '..#..#..',
+  ],
   /** A speech bubble, for the words of Vipunen */
   bubble: [
     '.######.',
@@ -118,6 +129,17 @@ export const GLYPHS = {
     '..####..',
     '........',
   ],
+  /** A mill, for Sampo */
+  mill: [
+    '#..##...',
+    '.#.##..#',
+    '..#..##.',
+    '##.##...',
+    '...##.##',
+    '.##..#..',
+    '#..##.#.',
+    '...##..#',
+  ],
   /** The five pins of a MIDI socket */
   socket: [
     '..####..',
@@ -160,6 +182,8 @@ const BADGES: Readonly<Record<string, GlyphName>> = {
   otava: 'plough',
   ukko: 'bolt',
   kullervo: 'sword',
+  c64: 'chip',
+  sampo: 'mill',
   vipunen: 'bubble',
   acid: 'squiggle',
   'tr-808': 'drum',

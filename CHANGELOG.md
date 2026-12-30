@@ -1,12 +1,65 @@
 # Changelog
 
-## 0.1.76 – 2026-12-30
+## 0.1.82 – 2026-12-30
 
 ### Added
 
 - **Vipunen**, a machine voice that speaks and sings through a vocoder. It says words in English or Finnish by rule, without samples or a service, and the notes of its track give it the pitch. It has 16 controls and 9 programs, from Speaking machine to Machine choir and Whisper. This is a spike, and nobody has listened to it yet.
 - A **Words** line above the piano roll of a track that plays Vipunen. Write the words of the pattern there: every note gets a syllable in the order the notes start, and the notes show their words. A hyphen splits a word where you want it, `_` lets a note carry on the vowel before it, `+` keeps words on one note, and the last note takes every word that is left, which is how one long note says a sentence.
 - Projects keep the words in an optional `lyric` of a note. The schema version stays 1, and MIDI export leaves the words out.
+
+## 0.1.81 – 2026-12-30
+
+### Added
+
+- **C-64**, an instrument that models the SID sound chip of the Commodore 64 in its two versions, the 6581 and the 8580: three oscillators with sync and ring modulation, one filter, wave tables, pulse-width sweeps, hard restart and chord arpeggios of one note a frame. It has a panel of 69 controls and 57 programs: leads, basses, chord arpeggios, keys, pads, drums and effects. The chip model is written for AeonTune and plays no samples.
+
+## 0.1.80 – 2026-12-30
+
+### Added
+
+- **Sampo**, a sampler for sliced loops. Every slice of a loop has a key, and a pattern of notes plays them, so the loop follows the tempo of the song, can be transposed without a change of its timing and can have its slices in another order. It has a tail that fills the holes at slower tempos, a filter, envelopes, reverse play, 13 programs, and a pitch, level and pan for each slice.
+- Import of REX loops with their own slices: REX2 (.rx2) in mono and stereo with 16 or 24 bits, and the older .rex and .rcy files. WAV and MP3 loops are cut at their hits, or on every 1/4, 1/8 or 1/16.
+- The piano roll of a sampler track has a row for each slice.
+- Projects save the loop in an optional `sampler` of the track. The schema version stays 1, and the sound stays in the browser as for audio tracks.
+
+## 0.1.79 – 2026-12-30
+
+### Added
+
+- **Sync** in the transport bar, for MIDI sync with hardware. **Clock source** is AeonTune, which then is the master at the tempo of the project, or a MIDI input whose clock the studio follows: Start, Continue and Stop of the device start and stop the song, its song position sets the place, and the tempo in the display is the tempo of the device. **Send clock to** has a box for every MIDI output, and each chosen one gets clock, start, stop and the place of the song, also while the studio follows a device. The choice stays in this browser under `aeontune.midi-sync.v1` and is not part of a project. Audio clips and tempo-synced sounds keep the tempo of the project. It needs a browser with Web MIDI and has not yet been tested with hardware.
+
+## 0.1.78 – 2026-12-30
+
+### Added
+
+- **Save WAV** beside the .aeon and MIDI buttons saves the sound of the song ([#126](https://github.com/aeontune/aeontune/issues/126)). **Stereo mix** is one 24-bit file with the song as it plays. **Multitrack** is a ZIP archive with a 32-bit float file for each track that sounds, all of the same length: as in the mix, without its effects, or raw, which is the instrument alone without automation, filter, effects, fader and pan. The song renders in the browser faster than it plays, with a progress bar and **Cancel**, and nothing is uploaded. Tracks of the MIDI instrument are left out.
+- The note editor has a button that saves the pattern as a raw WAV file.
+
+### Changed
+
+- A mixer channel that is new to a playing song starts at its level, pan and filter and no longer fades to them from full level.
+
+## 0.1.77 – 2026-12-30
+
+### Changed
+
+- Git ignores a `work/` folder at the root, for source material that stays out of the repository.
+
+## 0.1.76 – 2026-12-30
+
+### Security
+
+- The app and the content pages carry a content security policy. Scripts, style sheets, images and fonts come from the site only, with the analytics script as the one exception on the public content pages. Inline scripts, `eval` and style attributes in markup are refused, and pages connect to the site and the API only, and content pages to the analytics collector.
+- The app no longer loads the Umami analytics script, so no script of another party runs where people are signed in. Content pages still count page views, and the privacy page says so.
+- The app does not start inside a frame of another page.
+- Every answer of the API forbids framing, type sniffing and embedding by other sites, and tells browsers to keep to HTTPS.
+- A frontend security review in `docs/SECURITY.md`, with what is fixed and what the owner still decides.
+
+### Changed
+
+- On content pages the analytics script loads at the end of the page in place of the head, after the policy.
+- Updated `minimatch`, which the linter uses, for a moderate security advisory.
 
 ## 0.1.75 – 2026-12-30
 

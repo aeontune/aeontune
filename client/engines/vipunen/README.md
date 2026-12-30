@@ -31,7 +31,7 @@ through one voice object, which renders every note of the track on the audio thr
 ## Words on notes
 
 The words belong to the notes, as in a vocal editor, and not to the instrument
-([ADR 0010](../../../docs/adr/0010-words-on-notes.md)). A note can carry a `lyric`: a syllable,
+([ADR 0013](../../../docs/adr/0013-words-on-notes.md)). A note can carry a `lyric`: a syllable,
 a word or several words. Notes that start together are one onset and say one piece.
 
 - A piece that ends in a hyphen is part of a word that the next note with words carries on. The

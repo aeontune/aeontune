@@ -8,12 +8,14 @@ import {
   repeatTicks,
 } from '../shared/pattern-workflow.js';
 import type { Clip, Pattern, Project, ProjectNote, ProjectTrack } from '../shared/project.js';
+import { isMidiTrack } from '../shared/midi-instrument.js';
 import { randomAcidNotes } from '../shared/random-acid.js';
 import { Icon } from './icons.js';
 import { patternColor, trackEditor } from './track-controls.js';
 import { editorId } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
 import { randomNotesEdit, wholeBars } from './random-notes.js';
+import { SAMPLER_ID } from '../shared/sampler.js';
 import { Dropdown } from './dropdown.js';
 
 function acidPart(track: ProjectTrack) {
@@ -42,6 +44,8 @@ export function PatternBar({
   column,
   previewing,
   preview,
+  saving,
+  save,
   select,
   edit,
 }: {
@@ -50,6 +54,9 @@ export function PatternBar({
   column: number;
   previewing: boolean;
   preview: (on: boolean) => void;
+  saving: boolean;
+  /** Save the pattern of the bar as a raw WAV file */
+  save: () => void;
   select: (trackId: string, column: number) => void;
   edit: EditProject;
 }) {
@@ -181,6 +188,7 @@ export function PatternBar({
   return (
     <div className="pattern-bar" role="group" aria-label={`Bar ${column + 1} of ${track.name}`}>
       <PreviewButton on={previewing} disabled={!pattern} preview={preview} />
+      <SaveWavButton track={track} disabled={!pattern?.notes.length || saving} save={save} />
       <span className="pattern-place">
         <strong>Bar {column + 1}</strong>
         {pattern ? (
@@ -237,7 +245,8 @@ export function PatternBar({
           className="icon-button"
           aria-label="Random pattern for this bar"
           title="Random pattern for this bar"
-          disabled={track.locked}
+          // The keys of a slice sampler are slices, so notes of the key of the song mean nothing.
+          disabled={track.locked || track.presetId === SAMPLER_ID}
           onClick={() => {
             const lengthTicks = pattern?.lengthTicks ?? project.ppq * 4;
             if (track.channel !== 9 && trackEditor(track) !== 'mono') {
@@ -341,6 +350,33 @@ export function PreviewButton({
       onClick={() => preview(!on)}
     >
       <Icon name={on ? 'stop' : 'play'} />
+    </button>
+  );
+}
+
+/** Saves a pattern as a WAV file of its instrument alone, without automation and effects */
+export function SaveWavButton({
+  track,
+  disabled,
+  save,
+}: {
+  track: ProjectTrack;
+  disabled?: boolean;
+  save: () => void;
+}) {
+  // External gear makes no sound in the browser.
+  const silent = isMidiTrack(track);
+  const label = silent ? 'A MIDI track has no sound to save' : 'Save pattern as raw WAV';
+  return (
+    <button
+      type="button"
+      className="icon-button"
+      aria-label={label}
+      title={label}
+      disabled={disabled || silent}
+      onClick={save}
+    >
+      <Icon name="download" />
     </button>
   );
 }

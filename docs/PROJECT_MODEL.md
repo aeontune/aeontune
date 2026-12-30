@@ -11,7 +11,7 @@ Patterns can specify a drum, mono or piano editor. Typed drum patterns belong on
 
 The optional song-end marker bounds playback and MIDI export. The arrangement can extend past that marker, and moving it leaves patterns and clips intact. Section markers use the same section metadata as generated projects. A manually resized section can end before the next marker. Pattern notes can carry an accent that raises playback and MIDI velocity, and a slide flag that glides to the next connected mono note.
 
-A pattern note can carry a `lyric`, the words that a speaking instrument says on it: up to 200 printable characters on one line. It is a syllable, a word or several words, and a piece that ends in a hyphen is part of a word that the next note with words carries on. Notes that start together share their piece. `shared/lyrics.ts` reads the words of a pattern as one line, spreads a line over the onsets of a pattern and groups the pieces of a track into words for playback. An `update` of a note with an empty `lyric` takes its words away. The field is optional, so the schema version stays 1. `compileProject` passes the words on, every instrument that does not speak ignores them, and MIDI export leaves them out ([ADR 0010](adr/0010-words-on-notes.md)).
+A pattern note can carry a `lyric`, the words that a speaking instrument says on it: up to 200 printable characters on one line. It is a syllable, a word or several words, and a piece that ends in a hyphen is part of a word that the next note with words carries on. Notes that start together share their piece. `shared/lyrics.ts` reads the words of a pattern as one line, spreads a line over the onsets of a pattern and groups the pieces of a track into words for playback. An `update` of a note with an empty `lyric` takes its words away. The field is optional, so the schema version stays 1. `compileProject` passes the words on, every instrument that does not speak ignores them, and MIDI export leaves them out ([ADR 0013](adr/0013-words-on-notes.md)).
 
 The optional `drumLevels` of a drum track maps MIDI pitches to gains from 0 to 2. A sound without one plays at 1. MIDI export leaves them out.
 
@@ -41,6 +41,17 @@ Two optional lists of the project describe the recordings. Projects without them
 `compileProject` gives an audio track an `audio` list beside its empty `notes`: each clip with its tick, its duration cut at the end of the song, and its offset in seconds. MIDI export leaves audio tracks out. A pattern that plays alone plays without recordings. Range edits, random notes and AI edit refuse an audio track, which has no notes. `shared/audio-clips.ts` has the arithmetic between frames and ticks at the tempo of the project, and the placing, moving and cutting of clips.
 
 A clip keeps its length in ticks and its place in the recording in frames. The sound itself is not stretched, so a change of tempo changes how many bars a clip covers and not how it sounds.
+
+## Slice samplers
+
+The optional `sampler` of a track is the loop of the slice sampler, a track whose `presetId` is `sampo`. Validation rejects it on every other track. Without one the sampler is silent. Projects without the field open as before, so the schema version stays 1.
+
+- `audioId` names a recording in the `audio` of the project, with the same rules as for audio tracks: the project has its name and outline, and the browser has its sound.
+- `start` and `frames` are the part of the recording that the loop takes, and `lengthTicks` is its musical length at 15,360 ticks per quarter note, up to 64 beats. This resolution belongs to the loop and does not depend on the PPQ of the project.
+- `slices` has 1 to 92 slices. Each has its `start` and `frames` in the recording, its `tick` in the loop, and optionally `pitch` in semitones (±24), `level` (0 to 2) and `pan` (−1 to 1). Slice 1 is played by MIDI note 36, and each later one by the next semitone.
+- `source` and `sensitivity` tell how the slices were cut: `file`, `transients`, `1/4`, `1/8` or `1/16`.
+
+`set-track-sampler` sets the loop. In the same step it can add the recording and place a pattern that plays the loop. A pattern of the track that still plays the old loop exactly as it was written is written again for the new slices and length. A pattern that the user changed, or that has a locked note, stays. `set-track-sound` drops the loop when the instrument changes. A recording leaves the project when no clip and no sampler plays it, and its sound stays in the browser for Undo. AI edit and random notes refuse a sampler track, because its pitches are slices. MIDI export writes its notes.
 
 IDs are stable and unique across entities. The runtime validates schema version, IDs, references, timing, MIDI ranges and transposed pitches. Validation limits both stored and expanded note counts to 200,000. Use `parseProjectJson` to validate project JSON and `serializeProject` to write the current schema. Future schema versions will need explicit migrations.
 

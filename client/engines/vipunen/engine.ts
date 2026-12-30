@@ -12,7 +12,7 @@ import { LANGUAGES, lyricPieces } from './text.js';
 const vipunen: InstrumentEngine = {
   id: 'vipunen',
   label: 'Vipunen',
-  order: 40,
+  order: 45,
   params: VIPUNEN_PARAMS,
   programs: VIPUNEN_PROGRAMS,
   load: loadVipunen,

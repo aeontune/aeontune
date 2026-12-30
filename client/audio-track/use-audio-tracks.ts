@@ -12,6 +12,9 @@ import {
   MAX_AUDIO_SECONDS,
   recordingName,
 } from './import.js';
+import { emptyTrack } from '../../shared/project-edits.js';
+import { loopPattern } from '../../shared/sampler.js';
+import { importLoop as readLoop } from '../sampler/loop-file.js';
 import { blockPeaks, peakColumns } from './peaks.js';
 import {
   inputDevices,
@@ -51,6 +54,11 @@ export interface AudioTracks {
   outline: (asset: AudioAsset, fromFrame: number, toFrame: number, columns: number) => number[];
   /** Add a file as a clip of a track, at a tick or where new clips land */
   importFile: (track: ProjectTrack, file: File, startTick?: number) => Promise<void>;
+  /**
+   * Load a file as the loop of a slice sampler. A track without patterns also gets a pattern that
+   * plays it.
+   */
+  importLoop: (track: ProjectTrack, file: File) => Promise<void>;
   /** The track that an import or the end of a recording works on */
   busy: string | undefined;
   /** What went wrong last, by track */
@@ -179,6 +187,20 @@ export function useAudioTracks(
     return () => media?.removeEventListener?.('devicechange', refreshDevices);
   }, [refreshDevices]);
 
+  /** Keep the sound of a recording in this browser. */
+  const keep = useCallback(
+    async (asset: AudioAsset, buffer: AudioBuffer, file: { bytes: ArrayBuffer; type: string }) => {
+      try {
+        await store.put({ id: asset.id, name: asset.name, ...file });
+      } catch {
+        throw new Error('This browser could not store the recording. Its storage may be full.');
+      }
+      remember(asset.id, buffer);
+      setBuffers((previous) => new Map(previous).set(asset.id, buffer));
+    },
+    [store],
+  );
+
   /** Keep a recording in this browser and put it on a track as one clip. */
   const add = useCallback(
     async (
@@ -197,17 +219,11 @@ export function useAudioTracks(
         { id: editorId('audio-clip'), trackId, startTick },
         offsetFrames,
       );
-      try {
-        await store.put({ id: asset.id, name: asset.name, ...file });
-      } catch {
-        throw new Error('This browser could not store the recording. Its storage may be full.');
-      }
-      remember(asset.id, buffer);
-      setBuffers((previous) => new Map(previous).set(asset.id, buffer));
+      await keep(asset, buffer, file);
       if (!edit({ type: 'add-audio-clip', clip, audio: asset }))
         throw new Error('The clip could not be added to this track.');
     },
-    [store],
+    [keep],
   );
 
   const importFile = useCallback(
@@ -258,6 +274,54 @@ export function useAudioTracks(
       }
     },
     [add, fail],
+  );
+
+  const importLoop = useCallback(
+    async (track: ProjectTrack, file: File) => {
+      if (track.locked) {
+        fail(track.id, 'This track is locked.');
+        return;
+      }
+      setBusy(track.id);
+      fail(track.id, '');
+      try {
+        const { project, controls } = current.current;
+        let rate = DEFAULT_DECODE_RATE;
+        try {
+          rate = controls.clock().sampleRate;
+        } catch {
+          // Decoded at the default rate.
+        }
+        const { asset, buffer, loop, notice, ...sound } = await readLoop(file, editorId('audio'), {
+          rate,
+          bpm: project.tempoMap[0].bpm,
+        });
+        await keep(asset, buffer, sound.file);
+        // The project may have changed while the file was read.
+        const { project: now, edit, controls: at } = current.current;
+        const bar = now.ppq * 4;
+        const place = Math.floor(at.place() / bar) * bar;
+        const added = edit({
+          type: 'set-track-sampler',
+          trackId: track.id,
+          sampler: loop,
+          audio: asset,
+          ...(emptyTrack(now, track) && {
+            place: {
+              pattern: loopPattern(loop, now, track.id, editorId),
+              startTick: place >= 0 && place < now.durationTicks ? place : 0,
+            },
+          }),
+        });
+        if (!added) throw new Error('The loop could not be added to this track.');
+        if (notice) fail(track.id, notice);
+      } catch (error) {
+        fail(track.id, error instanceof Error ? error.message : 'The file could not be imported.');
+      } finally {
+        setBusy(undefined);
+      }
+    },
+    [fail, keep],
   );
 
   const finish = useCallback(() => {
@@ -371,6 +435,7 @@ export function useAudioTracks(
         );
       },
       importFile,
+      importLoop,
       busy,
       problem: (trackId) => problems.get(trackId) ?? '',
       devices,
@@ -390,6 +455,7 @@ export function useAudioTracks(
       buffers,
       missing,
       importFile,
+      importLoop,
       busy,
       problems,
       devices,

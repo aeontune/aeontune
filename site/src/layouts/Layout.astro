@@ -36,9 +36,6 @@ const pageFooter = renderToStaticMarkup(
     <meta property="og:description" content={description} />
     <meta property="og:type" content="website" />
     <link rel="icon" type="image/svg+xml" href={mark} />
-    {analytics.map(({ attrs }) => (
-      <script is:inline {...attrs} />
-    ))}
   </head>
   <body>
     <a class="skip" href="#content">
@@ -52,5 +49,11 @@ const pageFooter = renderToStaticMarkup(
     <script>
       import '../session';
     </script>
+    {
+      // Astro ends the head with the content security policy, so scripts come after the head.
+      analytics.map(({ attrs }) => (
+        <script is:inline {...attrs} />
+      ))
+    }
   </body>
 </html>

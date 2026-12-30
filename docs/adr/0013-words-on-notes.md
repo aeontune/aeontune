@@ -1,4 +1,4 @@
-# ADR 0010: The words of a speaking instrument are on the notes
+# ADR 0013: The words of a speaking instrument are on the notes
 
 Status: accepted for the vocoder speech spike ([#124](https://github.com/aeontune/aeontune/issues/124)), 2026-12-30. Nobody has listened to the instrument yet.
 

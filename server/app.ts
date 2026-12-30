@@ -77,6 +77,19 @@ export const openAIProvider: Provider = async (prompt, config) => {
 export function createApp(config: Config) {
   const app = express();
   app.disable('x-powered-by');
+  // The API answers with JSON and redirects. No page may frame an answer, read it as a script or
+  // an image, or guess another type for it, and browsers keep to HTTPS.
+  app.use((_req, res, next) => {
+    res.set({
+      'X-Content-Type-Options': 'nosniff',
+      'Strict-Transport-Security': 'max-age=31536000',
+      'Cross-Origin-Resource-Policy': 'same-site',
+    });
+    // The local server that also serves the frontend leaves the policy to the pages.
+    if (!config.serveFrontend)
+      res.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+    next();
+  });
   app.use(
     cors((req, callback) => {
       const { origin } = req.headers;

@@ -5,53 +5,8 @@ import midi from '../engines/midi/engine.js';
 import type { InstrumentEngine } from '../engines/engine.js';
 import { Transport } from '../preview.js';
 import type { Channel, Mix } from '../preview.js';
-import { FakeClock, fakeHost, FakeOutput } from './fakes.js';
+import { FakeAudio, fakeHost, FakeOutput } from './fakes.js';
 import { MidiVoice } from './voice.js';
-
-/** The audio nodes that the transport makes around a voice. They do nothing. */
-function node(): unknown {
-  const param = {
-    value: 0,
-    cancelScheduledValues: () => undefined,
-    setTargetAtTime: () => undefined,
-    setValueAtTime: () => undefined,
-    linearRampToValueAtTime: () => undefined,
-    exponentialRampToValueAtTime: () => undefined,
-  };
-  const made = {
-    gain: param,
-    pan: param,
-    frequency: param,
-    Q: param,
-    delayTime: param,
-    threshold: param,
-    knee: param,
-    ratio: param,
-    attack: param,
-    release: param,
-    connect: (destination: unknown) => destination,
-    disconnect: () => undefined,
-    start: () => undefined,
-    stop: () => undefined,
-  };
-  return made;
-}
-
-class FakeAudio extends FakeClock {
-  readonly sampleRate = 48_000;
-  readonly destination = {};
-  /** Sounds of the browser that were started, which a MIDI track must not make */
-  sources = 0;
-  createStereoPanner = node;
-  createDynamicsCompressor = node;
-  createBiquadFilter = node;
-  createDelay = node;
-  createWaveShaper = node;
-  createBuffer = () => ({ getChannelData: () => new Float32Array(8) });
-  createOscillator = () => (this.sources++, node());
-  createBufferSource = () => (this.sources++, node());
-  override createGain = node as FakeClock['createGain'];
-}
 
 const base = { muted: false, solo: false, gain: 0.8, pan: 0, preset: 'pluck' as const };
 
@@ -67,7 +22,7 @@ function setup() {
   const { host, watched } = fakeHost(clock, out);
   const engine: InstrumentEngine = {
     ...midi,
-    create: (context, values) => new MidiVoice(context as unknown as FakeClock, values, host),
+    create: (context, values) => new MidiVoice(context as unknown as FakeAudio, values, host),
   };
   const song = compileProject(composeProject({ ...DEFAULT_BRIEF, bpm: 120 }, 'fixture'));
   const beat = song.ppq;

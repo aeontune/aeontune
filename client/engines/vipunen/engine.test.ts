@@ -12,7 +12,7 @@ const shown = (id: string, value: number) => formatValue(param(id), value);
 
 describe('Vipunen panel', () => {
   it('is an instrument of its own with a panel in short groups', () => {
-    expect(vipunen).toMatchObject({ id: 'vipunen', label: 'Vipunen', order: 40 });
+    expect(vipunen).toMatchObject({ id: 'vipunen', label: 'Vipunen', order: 45 });
     expect(new Set(vipunen.params.map(({ id }) => id)).size).toBe(vipunen.params.length);
     const groups = [...new Set(vipunen.params.map(({ group }) => group))];
     expect(groups).toEqual(['Speech', 'Carrier', 'Vocoder', 'Amp']);

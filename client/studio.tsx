@@ -911,6 +911,16 @@ export function Studio({
                     >
                       <Icon name="download" /> MIDI
                     </button>
+                    <button
+                      type="button"
+                      aria-label="Save WAV"
+                      title="Save WAV"
+                      aria-haspopup="dialog"
+                      disabled={!project.tracks.length}
+                      onClick={() => playback.current?.saveWav()}
+                    >
+                      <Icon name="download" /> WAV
+                    </button>
                   </div>
                   <button
                     ref={assistantToggle}

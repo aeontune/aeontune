@@ -20,6 +20,7 @@ import { EnginePanel, ProgramBar, ProgramList } from './engine-panel.js';
 import { dropPlace } from './reorder.js';
 import { Tb303Panel } from './sound-panels.js';
 import { MIDI_INSTRUMENT_ID } from '../../shared/midi-instrument.js';
+import { SAMPLER_ID } from '../../shared/sampler.js';
 import { MidiPanel } from '../midi-io/midi-panel.js';
 
 /** What the rack needs from playback to preview a control and to save it as one edit */
@@ -120,6 +121,7 @@ export function InstrumentRack({
   edit,
   sounds,
   audioPanel,
+  samplerPanel,
 }: {
   project: Project;
   /** The channel of each track as it sounds now, previews included */
@@ -129,6 +131,8 @@ export function InstrumentRack({
   sounds: RackSounds;
   /** The panel of an audio track, which plays recordings in place of an instrument */
   audioPanel?: (track: ProjectTrack) => ReactNode;
+  /** The loop of a slice sampler, before the controls of its engine */
+  samplerPanel?: (track: ProjectTrack, channel: Channel) => ReactNode;
 }) {
   const { tracks } = project;
   const folded = useWorkspaceSize('folded');
@@ -228,6 +232,7 @@ export function InstrumentRack({
               edit={edit}
               sounds={sounds}
               audioPanel={audioPanel}
+              samplerPanel={samplerPanel}
               folded={folded.includes(foldKey(track))}
               fold={(fold) =>
                 setWorkspaceSizes({ folded: foldInstrument(folded, foldKey(track), fold) })
@@ -259,6 +264,7 @@ function RackModule({
   edit,
   sounds,
   audioPanel,
+  samplerPanel,
   folded,
   fold,
   grip,
@@ -276,6 +282,8 @@ function RackModule({
   edit: EditProject;
   sounds: RackSounds;
   audioPanel?: (track: ProjectTrack) => ReactNode;
+  /** The loop of a slice sampler, before the controls of its engine */
+  samplerPanel?: (track: ProjectTrack, channel: Channel) => ReactNode;
   folded: boolean;
   fold: (fold: boolean) => void;
   grip: object;
@@ -404,6 +412,9 @@ function RackModule({
                     track={track}
                     values={engine.values}
                     hidden={browsing}
+                    lead={
+                      engine.engine.id === SAMPLER_ID ? samplerPanel?.(track, channel) : undefined
+                    }
                     preview={(values) =>
                       sounds.preview(track, { engine: { engine: engine.engine, values } })
                     }

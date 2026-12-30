@@ -26,6 +26,10 @@ Peak meters tap the signal with analyser nodes that are created when the mixer f
 
 Playback and note audition request a media audio session, so an iPhone or iPad with iOS 16.4 or newer also plays in silent mode. Starting playback can stop audio from other apps.
 
+## Offline render
+
+**Save WAV** renders the song with an `OfflineAudioContext` through the same transport, without its timer: the context stops every second and the transport queues the next two. A tap chooses what is heard: the master, one channel or one instrument. See [WAV export](WAV_EXPORT.md).
+
 ## Audio tracks
 
 An audio track plays the clips of its recordings through the same channel as a track of notes: the mixer filter, the inserts, the fader, pan, mute and solo. `client/audio-track/clip-player.ts` schedules them, and the transport calls it from its own pump with the anchor, the length of a pass and the played range. For each pass of the range that reaches into the 180 ms window, a clip that overlaps the range gets one buffer source. The source starts on the audio clock at the place of the clip, from the offset of the clip plus what the range or the time has already passed, so playback can begin in the middle of a clip. A clip that crosses the end of the range is cut there and starts again on the next pass of a loop. Sources fade over 4 ms at both ends, and at most 64 play at once.
@@ -75,11 +79,19 @@ The track saves a patch: the program and the controls that were turned away from
 
 [Kullervo](../client/engines/kullervo/README.md) is an analog-style polysynth for massive pads, brass swells and ladder basses. Each voice has two oscillators that stack in up to four detuned unison layers, a sub and noise, a high-pass and a 24 dB ladder low-pass with drive that whistles at the top of its resonance, and separate envelopes for the filter and the level with attacks of up to ten seconds. Every voice drifts in its own seeded way. An LFO with a fade-in gives the vibrato that arrives late, and a string ensemble, a tempo-synced echo and a plate reverb follow, all computed without samples. It has 50 controls and 84 programs, among them 13 pads, 7 brass swells, 17 string sounds from plain analog strings to a string machine, 9 filter sweeps and 22 arpeggio sounds. It plays eight voices, or one with legato glide.
 
+### C-64
+
+[C-64](../client/engines/c64/README.md) is the SID sound chip of the Commodore 64, in its two versions, with the tricks of the music routines that played it. A chip model takes register writes and runs every clock cycle: three oscillators with the four waveforms and their combinations, sync and ring modulation, the envelope with its late attack, the filter and the uneven converters of the 6581. A player turns notes into register writes on a frame clock of 50 Hz or more, which gives wave tables, pulse-width sweeps, stepped vibrato and filter sweeps, hard restart and chord arpeggios of one note a frame. It has 69 controls and 57 programs: leads, basses, chord arpeggios, keys, pads, drums and effects. It stacks three oscillators on one note, plays three notes in Poly, or runs a chord as an arpeggio. The model is written for this project ([ADR 0012](adr/0012-original-sid-model.md)); its 6581 filter and combined waveforms are estimates.
+
+### Sampo
+
+[Sampo](../client/engines/sampo/README.md) is a sampler for sliced loops ([ADR 0011](adr/0011-slice-sampler.md)). Each slice has a key from note 36 upwards, and the notes of a pattern play them, so a loop follows the tempo and can be transposed without time-stretching. A tail made from the end of a slice fills the hole when its note is longer. It has a filter, two envelopes, reverse play, 16 controls and 13 programs, and every slice has its own pitch, level and pan. It plays up to 24 slices at once. The voice receives its sound through `sample` of the engine contract: the samples go to the audio thread once, and a change of the slices sends only the slices.
+
 ### Vipunen
 
-[Vipunen](../client/engines/vipunen/README.md) is a machine voice that speaks and sings the words of its notes. A formant synthesiser says the words in English or Finnish by rule, and a channel vocoder with 8 to 24 bands plays the notes of the track in its shape. A note holds the vowel of its syllable, a note without words carries the vowel on, and several words on one long note are a spoken sentence. It has 16 controls and 9 programs. It is a spike ([#124](https://github.com/aeontune/aeontune/issues/124), [ADR 0010](adr/0010-words-on-notes.md)).
+[Vipunen](../client/engines/vipunen/README.md) is a machine voice that speaks and sings the words of its notes. A formant synthesiser says the words in English or Finnish by rule, and a channel vocoder with 8 to 24 bands plays the notes of the track in its shape. A note holds the vowel of its syllable, a note without words carries the vowel on, and several words on one long note are a spoken sentence. It has 16 controls and 9 programs. It is a spike ([#124](https://github.com/aeontune/aeontune/issues/124), [ADR 0013](adr/0013-words-on-notes.md)).
 
-No engine models a particular instrument. Their sound has been measured on offline renders for pitch, level, aliasing and timing, and the owner has not yet listened to the programs.
+C-64 models the SID chip, and no other engine models a particular instrument. Their sound has been measured on offline renders for pitch, level, aliasing and timing, and the owner has not yet listened to the programs.
 
 ### General MIDI
 
@@ -102,6 +114,16 @@ The fader, pan, filter, inserts and meters of the channel do nothing on a MIDI t
 The input of a track plays through to its output at once, without a timestamp: notes, controllers, pressure and pitch bend, moved to the channel of the track. System messages do not pass. Held keys and the sustain pedal are lifted when the ports, the channel or the project change, when the keyboard is unplugged and when the page goes away. Input is not recorded, and it does not play the instruments of other tracks.
 
 The scheduling, the note offs and the input were tested with stand-ins for Web MIDI and the audio clock, and in Chromium with a stand-in for `navigator.requestMIDIAccess`. No MIDI device was used, so the timing at the gear is not measured.
+
+### MIDI sync
+
+The transport is the master of the tempo, or it follows the MIDI clock of one input, as [ADR 0010](adr/0010-midi-sync.md) decides. In both cases it sends its own clock to the outputs that the user chooses.
+
+The sent clock has 24 pulses to a quarter note on the grid of the song. Each pulse gets the `performance.now()` time at which the listener hears its place, as a note of a MIDI track does, and is handed over at most 100 ms ahead. An output starts on a sixteenth note, with Start at the beginning of the song and with the song position and Continue elsewhere. A seek, a pause, a new loop range and a stop send Stop at once, and the output joins again at the next sixteenth of the new place. The passes of a loop send no position.
+
+A followed clock steers the tempo of the transport and never a note. The tempo is measured over the last 48 pulses, and the place of the device is counted from Start, Continue, Stop and the song position. Ten times a second the transport takes the tempo of the clock, up to 8 % faster or slower while it is behind or ahead, and it jumps where it is more than 50 ms off. `Transport.setTempo` keeps the place that plays and moves what follows, and the lanes are written again from there. A song that the device started plays the place of the device, and a song that was started in the studio keeps its place and takes the tempo and the beat.
+
+Audio clips are not stretched, and the tempo-synced parts of the synth engines are set when a voice is made, so both keep the tempo of the project while the studio follows another one. Sync was tested with stand-ins for Web MIDI and for a device, and not with hardware.
 
 ## Synthesised drum machines
 

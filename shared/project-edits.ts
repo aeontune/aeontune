@@ -11,6 +11,8 @@ import type { BarRange, ChordFields, RangeNoteFields } from './range-edits.js';
 import type { ChannelEffect } from './channel-effects.js';
 import type { Tb303Settings } from './tb303-settings.js';
 import type { InstrumentPatch } from './instrument-patch.js';
+import { loopPattern, playsLoop } from './sampler.js';
+import type { SamplerLoop } from './sampler.js';
 import type {
   TrackAutomation,
   Workflow,
@@ -96,6 +98,18 @@ export type ProjectChange =
   | { type: 'set-track-effects'; trackId: string; effects: readonly ChannelEffect[] }
   | { type: 'set-track-tb303'; trackId: string; tb303: Tb303Settings }
   | { type: 'set-track-patch'; trackId: string; patch: InstrumentPatch }
+  /**
+   * Give a slice sampler its loop, or change its slices. In the same step, add the recording of a
+   * new loop and place a pattern that plays it at a bar. A pattern that still plays the loop as it
+   * was written follows it to its new slices and length.
+   */
+  | {
+      type: 'set-track-sampler';
+      trackId: string;
+      sampler: SamplerLoop;
+      audio?: AudioAsset;
+      place?: { readonly pattern: Pattern; readonly startTick: number };
+    }
   | { type: 'set-track-mix'; trackId: string; mix: Partial<TrackMix> }
   | { type: 'set-track-workflow'; trackId: string; workflow: Workflow }
   | { type: 'set-track-color'; trackId: string; color: number }
@@ -178,6 +192,22 @@ function requireEditableTrack(project: Project, trackId: string) {
 }
 
 /**
+ * The recordings that a clip or a sampler still plays. The browser keeps the sound of the others,
+ * so undo brings them back.
+ */
+function playedAudio({
+  audio,
+  audioClips,
+  tracks,
+}: Pick<Project, 'audio' | 'audioClips' | 'tracks'>): Project['audio'] {
+  const played = new Set([
+    ...(audioClips ?? []).map(({ audioId }) => audioId),
+    ...tracks.map(({ sampler }) => sampler?.audioId),
+  ]);
+  return audio?.filter(({ id }) => played.has(id));
+}
+
+/**
  * A track leaves with its clips and recordings, and with the patterns that nothing else plays.
  * A pattern of its bank that another track plays stays with that track.
  */
@@ -196,21 +226,21 @@ function removeTrack(
   if (project.patterns.some((pattern) => leaves(pattern) && pattern.notes.some((n) => n.locked)))
     throw new Error('The track contains locked notes');
   const audioClips = project.audioClips?.filter((clip) => clip.trackId !== trackId);
-  const heard = new Set(audioClips?.map(({ audioId }) => audioId));
+  const tracks = project.tracks
+    .map((track, index) =>
+      // A track without a color of its own takes one from its place, which the others keep.
+      track.color === undefined ? { ...track, color: index % TRACK_COLOR_COUNT } : track,
+    )
+    .filter(({ id }) => id !== trackId);
   return {
-    tracks: project.tracks
-      .map((track, index) =>
-        // A track without a color of its own takes one from its place, which the others keep.
-        track.color === undefined ? { ...track, color: index % TRACK_COLOR_COUNT } : track,
-      )
-      .filter(({ id }) => id !== trackId),
+    tracks,
     clips,
     patterns: project.patterns
       .filter((pattern) => !leaves(pattern))
       .map((pattern) =>
         pattern.trackId === trackId ? { ...pattern, trackId: undefined } : pattern,
       ),
-    audio: project.audio?.filter(({ id }) => heard.has(id)),
+    audio: playedAudio({ audio: project.audio, audioClips, tracks }),
     audioClips,
   };
 }
@@ -289,9 +319,8 @@ function editAudioClips(
   requireEditableTrack(project, clip.trackId);
   if (edit.type === 'delete-audio-clip') {
     const audioClips = clips.filter(({ id }) => id !== clip.id);
-    // A recording that no clip plays leaves the project. The browser keeps its sound for undo.
-    const played = new Set(audioClips.map(({ audioId }) => audioId));
-    return { audio: audio.filter(({ id }) => played.has(id)), audioClips };
+    // A recording that nothing plays leaves the project. The browser keeps its sound for undo.
+    return { audio: playedAudio({ audio, audioClips, tracks: project.tracks }), audioClips };
   }
   const { trackId, startTick, durationTicks, offsetFrames } = edit.placement;
   requireEditableTrack(project, trackId);
@@ -301,6 +330,33 @@ function editAudioClips(
       item.id === clip.id ? { ...clip, trackId, startTick, durationTicks, offsetFrames } : item,
     ),
   };
+}
+
+/**
+ * Write the patterns that play a loop as it was again for its new slices. A pattern that the user
+ * changed or locked stays, and so does one that another track plays too.
+ */
+function followLoop(project: Project, trackId: string, before: SamplerLoop, after: SamplerLoop) {
+  const newId = idAllocator(`note-${project.revisionId}`, collectIds(project));
+  let next = project;
+  for (const pattern of patternBank(project, trackId)) {
+    if (
+      pattern.notes.some(({ locked }) => locked) ||
+      patternTracks(project, pattern).size > 1 ||
+      !playsLoop(pattern, before, project)
+    )
+      continue;
+    const { notes, lengthTicks } = loopPattern(after, project, trackId, newId);
+    const resized = resizePattern(next, pattern, lengthTicks);
+    next = {
+      ...next,
+      clips: resized.clips,
+      patterns: resized.patterns.map((item) =>
+        item.id === pattern.id ? { ...item, notes } : item,
+      ),
+    };
+  }
+  return next;
 }
 
 function patternTracks(project: Project, pattern: Pattern) {
@@ -531,6 +587,7 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
                   channel: drums ? 9 : freeChannel,
                   role: drums ? 'drums' : 'instrument',
                   presetId: null,
+                  sampler: undefined,
                 }
               : {}),
           };
@@ -608,10 +665,16 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
     case 'set-track-patch':
     case 'set-track-effects': {
       requireEditableTrack(source, edit.trackId);
+      const track = source.tracks.find(({ id }) => id === edit.trackId)!;
       const patch =
         edit.type === 'set-track-sound'
-          ? // A patch belongs to the sound that it was made on.
-            { presetId: edit.presetId, patch: undefined, ...trackKind(source, edit) }
+          ? // A patch belongs to the sound that it was made on, and a loop to its sampler.
+            {
+              presetId: edit.presetId,
+              patch: undefined,
+              ...(edit.presetId !== track.presetId && { sampler: undefined }),
+              ...trackKind(source, edit),
+            }
           : edit.type === 'set-track-automation'
             ? { automation: edit.automation, ...(edit.filter && { filter: edit.filter }) }
             : edit.type === 'set-track-filter'
@@ -627,12 +690,44 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
                       : edit.type === 'set-track-patch'
                         ? { patch: edit.patch }
                         : { effects: edit.effects };
+      const tracks = source.tracks.map((item) =>
+        item.id === track.id ? { ...item, ...patch } : item,
+      );
       return validateProject({
         ...revised,
-        tracks: source.tracks.map((track) =>
-          track.id === edit.trackId ? { ...track, ...patch } : track,
-        ),
+        tracks,
+        audio: playedAudio({ ...source, tracks }),
       });
+    }
+    case 'set-track-sampler': {
+      requireEditableTrack(source, edit.trackId);
+      if (edit.audio && edit.audio.id !== edit.sampler.audioId)
+        throw new Error('The sampler must play the new recording');
+      const tracks = source.tracks.map((track) =>
+        track.id === edit.trackId ? { ...track, sampler: edit.sampler } : track,
+      );
+      const known = source.audio?.some(({ id }) => id === edit.sampler.audioId);
+      const audio =
+        edit.audio && !known ? [...(source.audio ?? []), edit.audio] : (source.audio ?? []);
+      const before = source.tracks.find(({ id }) => id === edit.trackId)!.sampler;
+      const changed = { ...revised, tracks, audio: playedAudio({ ...source, audio, tracks }) };
+      const next = validateProject(
+        before ? followLoop(changed, edit.trackId, before, edit.sampler) : changed,
+      );
+      if (!edit.place) return next;
+      const { pattern, startTick } = edit.place;
+      // One edit for the user: the loop and the notes that play it.
+      return applyProjectEdit(
+        { ...next, revisionId: source.revisionId },
+        {
+          type: 'place-pattern',
+          expectedRevision: source.revisionId,
+          trackId: edit.trackId,
+          startTick,
+          patternId: pattern.id,
+          pattern,
+        },
+      );
     }
     case 'set-track-mix': {
       const track = source.tracks.find(({ id }) => id === edit.trackId);
