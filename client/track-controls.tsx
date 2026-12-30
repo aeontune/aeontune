@@ -1,9 +1,10 @@
 import { isKitId, kitId, KITS, trackKit } from './drum-kit.js';
 import { engineOf, engines } from './engines/registry.js';
+import { AUDIO_PRESET_ID } from '../shared/project.js';
 import type { Project, ProjectTrack, TrackEditor, Workflow } from '../shared/project.js';
 import { editorId } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
-import { freeChannel } from '../shared/project-edits.js';
+import { emptyTrack, freeChannel, trackKindOf } from '../shared/project-edits.js';
 import { defaultPreset, presets } from './instruments.js';
 import { isMidiTrack, MIDI_INSTRUMENT_ID } from '../shared/midi-instrument.js';
 import { Dropdown } from './dropdown.js';
@@ -114,10 +115,7 @@ const WORKFLOWS: readonly { value: Workflow; label: string }[] = [
   { value: 'timeline', label: 'Timeline' },
 ];
 
-/** Whether a track has no patterns yet, so its sound can still be of either kind */
-export const emptyTrack = (project: Project, track: ProjectTrack) =>
-  !project.clips.some(({ trackId }) => trackId === track.id) &&
-  !project.patterns.some(({ trackId }) => trackId === track.id);
+export { emptyTrack };
 
 /** A track that the user then gives its sound and its other choices */
 export function newTrack(project: Project): ProjectTrack {
@@ -141,6 +139,8 @@ export function newTrack(project: Project): ProjectTrack {
   };
 }
 
+const AUDIO_SOUND = { value: AUDIO_PRESET_ID as string, label: 'Audio' };
+
 export function TrackSound({
   track,
   edit,
@@ -150,10 +150,10 @@ export function TrackSound({
   track: ProjectTrack;
   edit: EditProject;
   label?: string;
-  /** A track without patterns lists the drum machines and the instruments alike */
+  /** A track without patterns or recordings lists every kind of sound alike */
   empty?: boolean;
 }) {
-  const drums = track.channel === 9;
+  const kind = trackKindOf(track);
   const kits = KITS.map((kit) => ({
     value: kitId(kit) as string,
     label: empty ? `${kit} drums` : (kit as string),
@@ -163,20 +163,24 @@ export function TrackSound({
       label={label ?? `${track.name} sound`}
       disabled={track.locked}
       value={
-        isMidiTrack(track)
-          ? MIDI_INSTRUMENT_ID
-          : track.channel === 9
-            ? kitId(trackKit(track))
-            : (engineOf(track.presetId)?.id ?? defaultPreset(track.presetId))
+        kind === 'audio'
+          ? AUDIO_PRESET_ID
+          : isMidiTrack(track)
+            ? MIDI_INSTRUMENT_ID
+            : kind === 'drums'
+              ? kitId(trackKit(track))
+              : (engineOf(track.presetId)?.id ?? defaultPreset(track.presetId))
       }
       options={
         empty
-          ? // MIDI stays on the kind that the track has.
-            [...kits, ...melodicSounds()]
-          : drums
-            ? // External gear in place of a drum machine. Melodic tracks list it as an engine.
-              [...kits, { value: MIDI_INSTRUMENT_ID, label: 'MIDI' }]
-            : melodicSounds()
+          ? // MIDI stays on the kind that the track has. Audio plays recordings in place of notes.
+            [...kits, ...melodicSounds(), AUDIO_SOUND]
+          : kind === 'audio'
+            ? [AUDIO_SOUND]
+            : kind === 'drums'
+              ? // External gear in place of a drum machine. Melodic tracks list it as an engine.
+                [...kits, { value: MIDI_INSTRUMENT_ID, label: 'MIDI' }]
+              : melodicSounds()
       }
       onChange={(presetId) =>
         edit({
@@ -184,7 +188,16 @@ export function TrackSound({
           trackId: track.id,
           presetId,
           ...(empty && {
-            drums: presetId === MIDI_INSTRUMENT_ID ? drums : isKitId(presetId),
+            kind:
+              presetId === AUDIO_PRESET_ID
+                ? 'audio'
+                : presetId === MIDI_INSTRUMENT_ID
+                  ? kind === 'drums'
+                    ? 'drums'
+                    : 'notes'
+                  : isKitId(presetId)
+                    ? 'drums'
+                    : 'notes',
           }),
         })
       }

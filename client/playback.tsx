@@ -37,6 +37,9 @@ import { FilterControls } from './filter-controls.js';
 import { EffectControls } from './effect-controls.js';
 import { formatDecibels, LevelMeter } from './level-meter.js';
 import { Dropdown } from './dropdown.js';
+import { AudioPanel } from './audio-track/audio-panel.js';
+import { useAudioTracks } from './audio-track/use-audio-tracks.js';
+import type { AudioTracks } from './audio-track/use-audio-tracks.js';
 
 export interface PlaybackControls {
   stop: () => void;
@@ -306,6 +309,8 @@ export interface TimelineAudio {
   mixer: ReactNode;
   /** The instruments of the tracks with their own controls */
   rack: ReactNode;
+  /** The recordings of the audio tracks, their import and their recording */
+  audioTracks: AudioTracks;
   armed: (trackId: string) => boolean;
   toggleRecord: (track: ProjectTrack) => void;
   automation: (track: ProjectTrack) => ReactNode;
@@ -379,6 +384,14 @@ export function Playback({
   const [loading, setLoading] = useState(false);
 
   const bar = song.ppq * 4;
+  const audioTracks = useAudioTracks(project, edit, {
+    clock: audio,
+    rate: () => context.current?.sampleRate,
+    tickAt: (time) => transport.current?.tickAt(time),
+    play: () => play(false),
+    // A new clip lands on the bar where the song stands.
+    place: () => Math.floor(position / bar) * bar,
+  });
   const channels = useMemo(
     () =>
       tracks.map((track) => {
@@ -403,8 +416,9 @@ export function Playback({
         : channels,
       master,
       kits: banks,
+      audio: audioTracks.buffers,
     }),
-    [channels, preview, master, banks],
+    [channels, preview, master, banks, audioTracks.buffers],
   );
 
   function playedRange(repeat: boolean, alone: boolean, played: CompiledArrangement) {
@@ -444,6 +458,8 @@ export function Playback({
 
   function stop(tick = 0) {
     generation.current++;
+    // A take ends with the song and becomes a clip.
+    audioTracks.transportStopped();
     if (transport.current) {
       const end = transport.current.place();
       for (const gesture of gestures.current.values()) gesture.end ??= end;
@@ -976,12 +992,14 @@ export function Playback({
         },
         stop: () => stop(),
         position: () => transport.current?.position(),
+        audioTracks,
         rack: (
           <InstrumentRack
             project={project}
             channels={channels}
             lanes={lanes}
             edit={edit}
+            audioPanel={(track) => <AudioPanel track={track} audio={audioTracks} />}
             sounds={{
               preview: (track, patch) => change(tracks.indexOf(track), patch),
               commitMix: (track, mix) => commit(tracks.indexOf(track), mix),

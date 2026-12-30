@@ -59,15 +59,17 @@ export function exportMidi(input: Song | Project): Uint8Array {
     { tick: 0, order: 2, bytes: meta(88, [4, 2, 24, 8]) },
     ...song.sections.map((s) => ({ tick: s.tick, order: 3, bytes: meta(6, ascii(s.name)) })),
   ];
+  // An audio track has no notes, so a MIDI file has no track for it.
+  const tracks = song.tracks.filter((track) => !('audio' in track && track.audio));
   const output = [
     ...ascii('MThd'),
     ...u32(6),
     ...u16(1),
-    ...u16(song.tracks.length + 1),
+    ...u16(tracks.length + 1),
     ...u16(song.ppq),
   ];
   output.push(...chunk(conductor, song.duration));
-  for (const track of song.tracks) {
+  for (const track of tracks) {
     if (!Number.isInteger(track.channel) || track.channel < 0 || track.channel > 15) {
       throw new Error('Invalid MIDI channel');
     }

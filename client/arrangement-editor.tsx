@@ -29,6 +29,7 @@ import { TimelineOverview } from './timeline-overview.js';
 import { AutomationCurve } from './automation-curve.js';
 import type { TimelineAudio } from './playback.js';
 import { Dropdown } from './dropdown.js';
+import { AudioLane } from './audio-track/audio-lane.js';
 
 /** Width in pixels that is drawn outside each side of the view */
 const OVERSCAN = 256;
@@ -61,6 +62,8 @@ function layout<T extends { startTick: number; durationTicks: number }>(
 }
 
 function compatible(project: Project, pattern: Pattern, track: ProjectTrack) {
+  // An audio track plays recordings and has no place for a pattern.
+  if (track.kind === 'audio') return false;
   const sources = project.clips.filter((clip) => clip.patternId === pattern.id);
   return pattern.type
     ? (pattern.type === 'drums') === (track.channel === 9)
@@ -774,25 +777,41 @@ function Timeline({
                     <div className="track-settings" id={`settings-${track.id}`}>
                       <TrackSound track={track} edit={edit} empty={emptyTrack(project, track)} />
                       <TrackName key={track.name} track={track} edit={edit} />
-                      <Dropdown
-                        className="track-editor-select"
-                        label={track.name + ' editor'}
-                        disabled={track.locked}
-                        value={trackEditor(track)}
-                        options={(Object.keys(EDITORS) as TrackEditor[]).map((id) => ({
-                          value: id,
-                          label: EDITORS[id],
-                        }))}
-                        onChange={(editor) => {
-                          if (edit({ type: 'set-track-editor', trackId: track.id, editor }))
-                            select(undefined, track.id);
-                        }}
-                      />
-                      <TrackWorkflow track={track} edit={edit} />
+                      {/* An audio track has no notes, so no editor and no patterns. */}
+                      {track.kind !== 'audio' && (
+                        <>
+                          <Dropdown
+                            className="track-editor-select"
+                            label={track.name + ' editor'}
+                            disabled={track.locked}
+                            value={trackEditor(track)}
+                            options={(Object.keys(EDITORS) as TrackEditor[]).map((id) => ({
+                              value: id,
+                              label: EDITORS[id],
+                            }))}
+                            onChange={(editor) => {
+                              if (edit({ type: 'set-track-editor', trackId: track.id, editor }))
+                                select(undefined, track.id);
+                            }}
+                          />
+                          <TrackWorkflow track={track} edit={edit} />
+                        </>
+                      )}
                       <TrackColor project={project} track={track} edit={edit} />
                     </div>
                   </div>
-                  {track.workflow === 'pattern' ? (
+                  {track.kind === 'audio' ? (
+                    <AudioLane
+                      project={project}
+                      track={track}
+                      columns={columns}
+                      barWidth={barWidth}
+                      view={{ start: viewport.start * bar, end: viewport.end * bar }}
+                      audio={audio.audioTracks}
+                      edit={edit}
+                      open={() => select(undefined, track.id)}
+                    />
+                  ) : track.workflow === 'pattern' ? (
                     <div
                       className="lane-clips pattern-lane"
                       style={{ '--track-color': trackColor(project, track) } as CSSProperties}

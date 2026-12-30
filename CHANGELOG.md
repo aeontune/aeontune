@@ -20,6 +20,8 @@
 - **Env mod**, **Decay** and **Accent** of the TB-303 have automation lanes beside Cutoff and Resonance. Their knobs in the instrument module follow, take over and record the lanes.
 - The curve button of a track is filled and coloured when the track has automation, and its tooltip counts the lanes.
 - A proposal in **Describe a song** plays with the synth engines and the drum machine that the song gets in the studio.
+- **Audio tracks**. An empty track becomes one from **Audio** in its instrument menu. Import MP3 and WAV files up to 64 MB and 10 minutes from the module of the track, from an empty bar or by dropping a file on the track, or choose an input and record a take while the song plays. Clips show their waveforms, move by their grip, also between audio tracks, and are cut at both edges. They play through the mixer channel of the track with its filter, effects, mute and solo. Recordings stay in the browser: a project and an .aeon file have their names and places without their sound, and a clip whose sound is missing is marked and silent. MIDI export and the AI assistant leave audio tracks out.
+- Projects describe audio tracks with `kind: 'audio'` and the optional lists `audio` and `audioClips`. The schema version stays 1.
 
 ### Changed
 

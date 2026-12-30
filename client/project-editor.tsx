@@ -18,6 +18,7 @@ import type { AssistantState } from './assistant/assistant-sidebar.js';
 import { DrumEditor } from './drum-editor.js';
 import type { Pattern, Project, ProjectTrack } from '../shared/project.js';
 import { Dropdown } from './dropdown.js';
+import { AudioEditor } from './audio-track/audio-editor.js';
 
 export function ProjectEditor({
   audio,
@@ -53,7 +54,9 @@ export function ProjectEditor({
     project.tracks.find(({ id }) => id === (selectedClip?.trackId ?? trackId)) ??
     project.tracks.find(({ workflow }) => workflow === 'pattern') ??
     project.tracks[0];
-  const patterns = track?.workflow === 'pattern';
+  // An audio track has recordings in place of notes, so it has none of the note editors.
+  const recordings = track?.kind === 'audio';
+  const patterns = !recordings && track?.workflow === 'pattern';
   const clip = patterns ? undefined : selectedClip;
   const column = patterns ? selectedBar(track.id) : 0;
   // An empty bar shows an empty pattern. Its first note adds the pattern to the song.
@@ -154,7 +157,7 @@ export function ProjectEditor({
   // A bar of the pattern workflow and the step editors have dice of their own.
   const barTicks = project.ppq * 4;
   const randomBars =
-    track && !patterns && (editor === 'piano' || editor === 'chords')
+    track && !patterns && !recordings && (editor === 'piano' || editor === 'chords')
       ? wholeBars(
           project,
           clip ?? {
@@ -241,7 +244,7 @@ export function ProjectEditor({
                       options={project.tracks.map(({ id, name }) => ({ value: id, label: name }))}
                       onChange={choose}
                     />
-                    {patterns ? (
+                    {recordings ? null : patterns ? (
                       <PatternBar
                         project={project}
                         track={track}
@@ -267,17 +270,19 @@ export function ProjectEditor({
                       </button>
                     )}
                     <h3 ref={heading} tabIndex={-1} className="editor-heading">
-                      {editor === 'drums'
-                        ? 'Drum sequencer'
-                        : editor === 'mono'
-                          ? track.presetId === 'acid'
-                            ? 'TB-303 sequencer'
-                            : 'Mono sequencer'
-                          : editor === 'chords'
-                            ? 'Chords'
-                            : 'Piano roll'}
+                      {recordings
+                        ? 'Audio clips'
+                        : editor === 'drums'
+                          ? 'Drum sequencer'
+                          : editor === 'mono'
+                            ? track.presetId === 'acid'
+                              ? 'TB-303 sequencer'
+                              : 'Mono sequencer'
+                            : editor === 'chords'
+                              ? 'Chords'
+                              : 'Piano roll'}
                     </h3>
-                    {(editor === 'drums' || editor === 'mono') && pattern && (
+                    {!recordings && (editor === 'drums' || editor === 'mono') && pattern && (
                       <button
                         type="button"
                         aria-pressed={freeNotes}
@@ -288,7 +293,14 @@ export function ProjectEditor({
                       </button>
                     )}
                   </div>
-                  {editor === 'chords' ? (
+                  {recordings ? (
+                    <AudioEditor
+                      project={project}
+                      track={track}
+                      audio={audio.audioTracks}
+                      edit={edit}
+                    />
+                  ) : editor === 'chords' ? (
                     <ChordEditor
                       project={project}
                       clip={clip}
