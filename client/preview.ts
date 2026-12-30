@@ -3,6 +3,8 @@ import type { AutomationPoint, ControlParameter } from '../shared/project.js';
 import type { Kit } from './drum-kit.js';
 import { arpeggiate, monophonic } from '../shared/articulation.js';
 import type { PlayedNote } from '../shared/articulation.js';
+import { sungLyrics } from '../shared/lyrics.js';
+import type { SungLyric } from '../shared/lyrics.js';
 import type { CompiledArrangement, ProjectTrack } from '../shared/project.js';
 import { drumSound, isHat } from './drum-kit.js';
 import type { Samples } from './drum-kit.js';
@@ -86,7 +88,7 @@ export function channelLevel(channel: Channel, anySolo: boolean) {
   return channel.muted || (anySolo && !channel.solo) ? 0 : channel.gain;
 }
 
-type Event = { track: number; note: PlayedNote; tick: number };
+type Event = { track: number; note: PlayedNote; tick: number; lyric?: SungLyric };
 /** Controls that the lanes of a track move: a channel filter, or the knobs of a TB-303 */
 type Lanes = { params: Partial<Record<ControlParameter, AudioParam>>; nextCycle?: number };
 const laneNames = (lanes: Lanes) => Object.keys(lanes.params) as ControlParameter[];
@@ -133,13 +135,16 @@ export function playbackEvents(song: CompiledArrangement, range: Range, channels
       : (engine ? engine.monophonic?.(values!) : sound?.preset === 'acid')
         ? monophonic(notes, range.end)
         : notes;
+    // An engine that speaks gets the words of every onset with the whole word around them.
+    const sung = engine?.lyrics && notes.some(({ lyric }) => lyric) ? sungLyrics(notes) : undefined;
     for (const note of played) {
       if (note.tick >= range.end) break;
       if (note.tick < range.start && (channel === 9 || note.tick + note.duration <= range.start))
         continue;
       if (events.length >= 200_000)
         throw new RangeError('Too many notes. Select a shorter playback range.');
-      events.push({ track, note, tick: Math.max(range.start, note.tick) });
+      const lyric = sung?.get(note.tick);
+      events.push({ track, note, tick: Math.max(range.start, note.tick), ...(lyric && { lyric }) });
     }
   });
   return events.sort((a, b) => a.tick - b.tick);
@@ -595,7 +600,7 @@ export class Transport {
     this.pump();
   }
 
-  private schedule({ track, tick, note }: Event, when: number) {
+  private schedule({ track, tick, note, lyric }: Event, when: number) {
     const drum = this.song.tracks[track].channel === 9;
     const channel = this.mix.channels[track];
     const { preset, automation } = channel;
@@ -616,6 +621,7 @@ export class Transport {
             ),
           ) / 127,
         ...(tick === note.tick && note.slideFrom !== undefined && { slideFrom: note.slideFrom }),
+        ...(lyric && { lyric }),
       });
       return;
     }

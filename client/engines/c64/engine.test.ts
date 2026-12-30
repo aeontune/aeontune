@@ -212,7 +212,8 @@ describe('C-64 programs', () => {
       expect(synth.finished, program.id).toBe(true);
       expect(peak(left.subarray(29 * RATE)), program.id).toBe(0);
     }
-  });
+    // Half a minute of sound for each of the programs is more than the default five seconds on CI.
+  }, 60_000);
 });
 
 describe('C-64 and the host', () => {

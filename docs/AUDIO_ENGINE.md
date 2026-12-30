@@ -87,6 +87,10 @@ The track saves a patch: the program and the controls that were turned away from
 
 [Sampo](../client/engines/sampo/README.md) is a sampler for sliced loops ([ADR 0011](adr/0011-slice-sampler.md)). Each slice has a key from note 36 upwards, and the notes of a pattern play them, so a loop follows the tempo and can be transposed without time-stretching. A tail made from the end of a slice fills the hole when its note is longer. It has a filter, two envelopes, reverse play, 16 controls and 13 programs, and every slice has its own pitch, level and pan. It plays up to 24 slices at once. The voice receives its sound through `sample` of the engine contract: the samples go to the audio thread once, and a change of the slices sends only the slices.
 
+### Vipunen
+
+[Vipunen](../client/engines/vipunen/README.md) is a machine voice that speaks and sings the words of its notes. A formant synthesiser says the words in English or Finnish by rule, and a channel vocoder with 8 to 24 bands plays the notes of the track in its shape. A note holds the vowel of its syllable, a note without words carries the vowel on, and several words on one long note are a spoken sentence. It has 16 controls and 9 programs. It is a spike ([#124](https://github.com/aeontune/aeontune/issues/124), [ADR 0013](adr/0013-words-on-notes.md)).
+
 C-64 models the SID chip, and no other engine models a particular instrument. Their sound has been measured on offline renders for pitch, level, aliasing and timing, and the owner has not yet listened to the programs.
 
 ### General MIDI

@@ -32,7 +32,7 @@ import type {
 
 export type NoteFields = Pick<
   ProjectNote,
-  'pitch' | 'velocity' | 'startTick' | 'durationTicks' | 'slide' | 'accent'
+  'pitch' | 'velocity' | 'startTick' | 'durationTicks' | 'slide' | 'accent' | 'lyric'
 >;
 
 export type NoteChange =
@@ -937,6 +937,7 @@ function editNotes(source: Project, edit: Extract<ProjectChange, { type: 'edit-n
         durationTicks = note.durationTicks,
         slide = note.slide,
         accent = note.accent,
+        lyric = note.lyric,
       } = change.fields;
       notes.set(note.id, {
         ...note,
@@ -946,6 +947,8 @@ function editNotes(source: Project, edit: Extract<ProjectChange, { type: 'edit-n
         durationTicks,
         ...(slide === undefined ? {} : { slide }),
         ...(accent === undefined ? {} : { accent }),
+        // Empty words take the words of the note away.
+        lyric: lyric || undefined,
         origin: generator ? 'generated' : 'user',
       });
     } else {

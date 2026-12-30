@@ -20,6 +20,8 @@ import type { SamplerLoop, SamplerSlice } from './sampler.js';
 export const PROJECT_SCHEMA_VERSION = 1;
 const MAX_TICK = 0x0fffffff;
 const MAX_EVENTS = 200_000;
+/** Characters in the words of one note */
+export const MAX_LYRIC_LENGTH = 200;
 
 export interface ProjectNote {
   readonly id: string;
@@ -27,6 +29,11 @@ export interface ProjectNote {
   readonly velocity: number;
   readonly slide?: boolean;
   readonly accent?: boolean;
+  /**
+   * What a speaking instrument says on the note: a syllable, a word or several words. A piece
+   * that ends in a hyphen is part of a word that the next note with words carries on.
+   */
+  readonly lyric?: string;
   readonly startTick: number;
   readonly durationTicks: number;
   readonly origin: 'user' | 'generated';
@@ -258,6 +265,8 @@ export interface CompiledArrangement {
       velocity: number;
       slideFrom?: number;
       slide?: boolean;
+      /** The words of the note, for an instrument that speaks */
+      lyric?: string;
     }[];
   }[];
 }
@@ -278,6 +287,18 @@ function list(value: unknown, field: string, maximum = MAX_EVENTS): unknown[] {
 
 function text(value: unknown, field: string): string {
   if (typeof value !== 'string' || value.length > 100 || !value.trim()) invalid(field);
+  return value;
+}
+
+/** The words of a note: printable text on one line */
+function lyric(value: unknown): string {
+  if (
+    typeof value !== 'string' ||
+    value.length > MAX_LYRIC_LENGTH ||
+    !value.trim() ||
+    /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value)
+  )
+    invalid('note lyric');
   return value;
 }
 
@@ -529,6 +550,7 @@ export function validateProject(value: unknown): Project {
           velocity: int(note.velocity, 1, 127, 'note velocity'),
           ...(note.slide === undefined ? {} : { slide: boolean(note.slide, 'note slide') }),
           ...(note.accent === undefined ? {} : { accent: boolean(note.accent, 'note accent') }),
+          ...(note.lyric === undefined ? {} : { lyric: lyric(note.lyric) }),
           origin: option(note.origin, ['user', 'generated'] as const, 'note origin'),
           locked: boolean(note.locked, 'note lock'),
         };
@@ -728,6 +750,7 @@ export function compileProject(project: Project): CompiledArrangement {
           pitch: note.pitch + clip.transpose,
           velocity: note.accent ? Math.max(115, note.velocity) : note.velocity,
           ...(note.slide ? { slide: true } : {}),
+          ...(note.lyric ? { lyric: note.lyric } : {}),
         });
       }
     }

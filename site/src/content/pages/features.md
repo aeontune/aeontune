@@ -56,6 +56,7 @@ The **chord editor** writes whole chords to a clip. Undo and redo cover your cha
 - **Bass:** a modelled TB-303 with tuning, cutoff, resonance, envelope, decay and accent, and Ukko, a wavetable synth with sub basses, wobble basses and build-up effects.
 - **Harmony and melody:** Otava, a seven-saw polysynth with pads, leads and an arpeggiator that follows the tempo, Kullervo, an analog-style polysynth for massive pads and brass, C-64, a model of the SID sound chip of the Commodore 64 with its leads, basses and chord arpeggios, and Glass pluck.
 - **General MIDI:** the 128 standard programs as simple synthesised sounds. MIDI export names the program, so another player picks the same instrument.
+- **Voice:** Vipunen, a machine voice that speaks and sings the words you write on its notes through a vocoder, in English and Finnish. It is made by rule, without recordings of anyone.
 - **Loops:** Sampo, a sampler that cuts a loop into slices and plays them with notes, so the loop follows your tempo and can be transposed. It opens REX files with their own slices, and WAV and MP3 files.
 - **Audio:** a track for your own recordings. Import MP3 and WAV files, or record a take from the input you choose while the song plays. Move and cut the clips by their waveforms on the timeline.
 

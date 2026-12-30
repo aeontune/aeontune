@@ -1,5 +1,6 @@
 import type { Arpeggio } from '../../shared/articulation.js';
 import type { InstrumentPatch } from '../../shared/instrument-patch.js';
+import type { SungLyric } from '../../shared/lyrics.js';
 import type { SamplerSlice } from '../../shared/sampler.js';
 
 /**
@@ -49,6 +50,17 @@ export interface EngineNote {
   readonly velocity: number;
   /** The pitch that a legato note glides from */
   readonly slideFrom?: number;
+  /** What the note says, for an engine that speaks: its piece of the words and their word */
+  readonly lyric?: SungLyric;
+}
+
+/** What an engine that speaks adds to the contract: its notes carry words. */
+export interface EngineLyrics {
+  /**
+   * A line of words as one piece for each note, in the language of these values. A piece that
+   * ends in a hyphen is part of a word that the next piece carries on.
+   */
+  split(text: string, values: EngineValues): readonly string[];
 }
 
 /** The recording that a sampler plays, with its slices in frames at the rate of the project */
@@ -104,6 +116,8 @@ export interface InstrumentEngine {
   arpeggio?(values: EngineValues): Arpeggio | undefined;
   /** True when overlapping notes end the note before them and glide, as on a mono synth */
   monophonic?(values: EngineValues): boolean;
+  /** For an engine that says the words of its notes. The piano roll then takes a line of words. */
+  readonly lyrics?: EngineLyrics;
 }
 
 /** A value for every control: the initial values, then the program, then the turned controls. */

@@ -36,6 +36,8 @@ The slice sampler spike ([#125](https://github.com/aeontune/aeontune/issues/125)
 
 The C-64 spike adds an instrument that models the SID sound chip of the Commodore 64 with an implementation of its own ([ADR 0012](adr/0012-original-sid-model.md), [#123](https://github.com/aeontune/aeontune/issues/123)): a chip model, a player with wave tables, hard restart and chord arpeggios, 69 controls and 57 programs. Its sound is verified by numbers only, and the owner reviews it by ear before it is merged.
 
+The vocoder speech spike ([#124](https://github.com/aeontune/aeontune/issues/124)) adds Vipunen, an engine that speaks and sings the words of its notes through a channel vocoder, in English and Finnish, without samples or a service. Words are a field of a note ([ADR 0013](adr/0013-words-on-notes.md)), and the piano roll takes them as a line for a pattern. Its sound is measured and not yet heard: the owner listens before it is merged.
+
 ## Visual identity
 
 Apply the selected Vector direction across the public site and studio ([#64](https://github.com/aeontune/aeontune/issues/64)). Show a light product photograph with an AeonTune arrangement on the public homepage ([#65](https://github.com/aeontune/aeontune/issues/65)), using the approved Steps mark and wordmark ([#66](https://github.com/aeontune/aeontune/issues/66)).

@@ -408,7 +408,7 @@ function NoteRoll({
                   <button
                     type="button"
                     className="roll-note-body"
-                    aria-label={`${names(note.pitch)}, step ${Math.floor(note.startTick / step) + 1}`}
+                    aria-label={`${names(note.pitch)}, step ${Math.floor(note.startTick / step) + 1}${note.lyric ? `, says ${note.lyric}` : ''}`}
                     aria-description={note.slide ? 'Slide' : undefined}
                     disabled={note.locked || track.locked}
                     onClick={() => clickNote(note)}
@@ -422,6 +422,11 @@ function NoteRoll({
                     {note.slide && <span aria-hidden="true">↗</span>}
                     {note.accent && <span aria-hidden="true">!</span>}
                   </button>
+                  {note.lyric && (
+                    <span className="roll-note-lyric" aria-hidden="true">
+                      {note.lyric}
+                    </span>
+                  )}
                   <button
                     type="button"
                     className="roll-note-resize"
