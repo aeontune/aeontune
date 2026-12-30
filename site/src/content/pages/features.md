@@ -71,6 +71,7 @@ Arm a track and turn a knob while the song plays to record the movement. Turn cu
 ## Save and export
 
 - **MIDI** carries the notes, track names, tempo and section markers to your DAW. Sounds, effects and automation stay in AeonTune.
+- **WAV** carries the sound. Save the whole song as a stereo mix, or every track as its own file in a ZIP archive: as it sounds in the mix, without its effects, or raw. A single pattern can be saved raw from the note editor. The files are made in your browser and nothing is uploaded.
 - **.aeon** files hold the whole project except the sound of audio clips. Use them for backups or to move a project to another browser.
 - **Recordings** of audio tracks stay in the browser where you imported or recorded them. An .aeon file has their names and places, so keep the original files too.
 - **Save project** keeps the project in this browser. Nothing is uploaded.

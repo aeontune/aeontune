@@ -32,6 +32,18 @@ export type Mix = {
 };
 export type Range = { start: number; end: number; loop: boolean };
 
+/** Seconds between the making of a transport and its first tick, in which the mixer settles */
+export const TRANSPORT_LEAD = 0.05;
+
+/**
+ * What an offline render hears: the output behind the master fader and the limiter, or one track
+ * alone. A track is heard behind its fader and pan, or raw, as its instrument gives it.
+ */
+export type Tap = 'master' | { track: number; raw?: boolean };
+
+/** Voices that play or wait at once. The limit guards the audio thread, so a render has none. */
+const MAX_VOICES = 256;
+
 /** How the ticks of the played range lie on the audio clock */
 export interface Timeline {
   /** The time at which the first tick of the range plays in its first pass */
@@ -155,9 +167,10 @@ export class Transport {
   private entry = { tick: 0, time: 0 };
   /** Plays the clips of the audio tracks. It follows the anchor, so `reset` is all a jump needs. */
   private readonly audioClips: AudioClipPlayer;
+  private readonly maxVoices: number;
 
   constructor(
-    private readonly context: AudioContext,
+    private readonly context: BaseAudioContext,
     private song: CompiledArrangement,
     private range: Range,
     private mix: Mix,
@@ -165,6 +178,8 @@ export class Transport {
     private readonly finished: (error?: string) => void,
     /** The tick of the range that plays first. The range starts over from its start. */
     at = range.start,
+    /** Set for an offline render, which calls `queue` in place of `start` */
+    tap?: Tap,
     private readonly sync?: TransportSync,
   ) {
     if (song.tracks.length > 128 || (range.loop && range.end - range.start < song.ppq / 4)) {
@@ -175,7 +190,9 @@ export class Transport {
     this.secondsPerTick = 60 / song.bpm / song.ppq;
     this.length = (range.end - range.start) * this.secondsPerTick;
     this.noise = makeNoise(context);
+    this.maxVoices = tap ? Infinity : MAX_VOICES;
     this.master = context.createGain();
+    this.master.gain.value = mix.master;
     const limiter = context.createDynamicsCompressor();
     this.limiter = limiter;
     limiter.threshold.value = -8;
@@ -183,12 +200,17 @@ export class Transport {
     limiter.ratio.value = 12;
     limiter.attack.value = 0.003;
     limiter.release.value = 0.12;
-    this.master.connect(limiter).connect(context.destination);
+    this.master.connect(limiter);
+    if (!tap || tap === 'master') limiter.connect(context.destination);
     this.buses = [];
     this.audioClips = new AudioClipPlayer(context, (track) => this.buses[track]?.input);
     this.update(mix);
+    if (tap && tap !== 'master') {
+      const bus = this.buses[tap.track];
+      (tap.raw ? bus?.input : bus?.pan)?.connect(context.destination);
+    }
     const first = Math.max(range.start, Math.min(range.end - 1, at));
-    const begin = context.currentTime + 0.05;
+    const begin = context.currentTime + TRANSPORT_LEAD;
     this.anchor = begin - (first - range.start) * this.secondsPerTick;
     this.entry = { tick: first, time: begin };
     // Notes before the first tick stay silent.
@@ -221,13 +243,19 @@ export class Transport {
       });
     this.song = song;
     this.mix = mix;
+    const solo = mix.channels.some((channel) => channel.solo);
+    const created = this.buses.length;
     // The editor appends tracks and undo can remove them from the end.
     while (this.buses.length < song.tracks.length) {
+      const channel = mix.channels[this.buses.length];
       const input = this.context.createGain();
       const dry = this.context.createGain();
       const postFilter = this.context.createGain();
       const level = this.context.createGain();
       const pan = this.context.createStereoPanner();
+      // A new channel starts at its settings and does not fade to them from unity.
+      level.gain.value = channelLevel(channel, solo);
+      pan.pan.value = channel.pan;
       input.connect(dry).connect(postFilter);
       level.connect(pan).connect(this.master);
       const effects = new ChannelEffects(this.context, postFilter, level);
@@ -240,7 +268,6 @@ export class Transport {
       bus.pan.disconnect();
     }
     this.audioClips.update(song, mix.audio);
-    const solo = mix.channels.some((channel) => channel.solo);
     const now = this.context.currentTime;
     this.master.gain.setTargetAtTime(mix.master, now, 0.006);
     this.buses.forEach((bus, index) => {
@@ -262,6 +289,11 @@ export class Transport {
           wet,
           lanes: { params: { cutoff: node.frequency, resonance: node.Q } },
         };
+        // The filter of a new channel is in place before its first note.
+        if (index >= created && channel.filter.enabled) {
+          wet.gain.value = 1;
+          bus.dry.gain.value = 0;
+        }
       }
       if (
         bus.filter &&
@@ -813,7 +845,15 @@ export class Transport {
     // What steers the transport may have found that the song is over.
     if (this.ended) return;
     this.progress(this.position());
-    const horizon = now + (typeof document !== 'undefined' && document.hidden ? 1.5 : 0.18);
+    this.queue(now + (typeof document !== 'undefined' && document.hidden ? 1.5 : 0.18));
+  };
+
+  /**
+   * Schedule what starts before a time of the audio clock. An offline render calls it between
+   * the parts that it renders, with no timer.
+   */
+  queue(horizon: number) {
+    const now = this.context.currentTime;
     this.scheduleFilters(now, horizon);
     this.audioClips.pump(
       {
@@ -826,7 +866,8 @@ export class Transport {
       now,
       horizon,
     );
-    if (!this.events.length) return;
+    // A render goes on behind the last pass for the tails, and nothing starts there.
+    if (!this.events.length || this.currentCycle() > this.lastCycle) return;
     if (this.cycle < this.currentCycle()) {
       this.cycle = this.currentCycle();
       this.cursor = 0;
@@ -849,14 +890,14 @@ export class Transport {
         this.catchUp(event, when, now);
         continue;
       }
-      if (this.sources.size >= 256) {
+      if (this.sources.size >= this.maxVoices) {
         this.stop();
         this.finished('Too many simultaneous notes. Reduce the number of overlapping clips.');
         return;
       }
       this.schedule(event, when);
     }
-  };
+  }
 
   /**
    * The page stalled past the start of a note. A hit that was missed stays out, and so does a
@@ -879,7 +920,7 @@ export class Transport {
   }
 
   stop() {
-    window.clearInterval(this.timer);
+    if (this.timer !== undefined) window.clearInterval(this.timer);
     if (typeof document !== 'undefined')
       document.removeEventListener('visibilitychange', this.pump);
     if (!this.ended) this.sync?.stopped();

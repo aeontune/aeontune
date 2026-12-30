@@ -1,10 +1,21 @@
 # Changelog
 
-## 0.1.78 – 2026-12-30
+## 0.1.79 – 2026-12-30
 
 ### Added
 
 - **Sync** in the transport bar, for MIDI sync with hardware. **Clock source** is AeonTune, which then is the master at the tempo of the project, or a MIDI input whose clock the studio follows: Start, Continue and Stop of the device start and stop the song, its song position sets the place, and the tempo in the display is the tempo of the device. **Send clock to** has a box for every MIDI output, and each chosen one gets clock, start, stop and the place of the song, also while the studio follows a device. The choice stays in this browser under `aeontune.midi-sync.v1` and is not part of a project. Audio clips and tempo-synced sounds keep the tempo of the project. It needs a browser with Web MIDI and has not yet been tested with hardware.
+
+## 0.1.78 – 2026-12-30
+
+### Added
+
+- **Save WAV** beside the .aeon and MIDI buttons saves the sound of the song ([#126](https://github.com/aeontune/aeontune/issues/126)). **Stereo mix** is one 24-bit file with the song as it plays. **Multitrack** is a ZIP archive with a 32-bit float file for each track that sounds, all of the same length: as in the mix, without its effects, or raw, which is the instrument alone without automation, filter, effects, fader and pan. The song renders in the browser faster than it plays, with a progress bar and **Cancel**, and nothing is uploaded. Tracks of the MIDI instrument are left out.
+- The note editor has a button that saves the pattern as a raw WAV file.
+
+### Changed
+
+- A mixer channel that is new to a playing song starts at its level, pan and filter and no longer fades to them from full level.
 
 ## 0.1.77 – 2026-12-30
 

@@ -224,6 +224,7 @@ function stage(range: Partial<Range> = {}) {
       vi.fn(),
       finished,
       at,
+      undefined,
       sync,
     );
   /** Let the audio clock run to a time in seconds, with the timers of the page. */

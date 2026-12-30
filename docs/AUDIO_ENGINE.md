@@ -26,6 +26,10 @@ Peak meters tap the signal with analyser nodes that are created when the mixer f
 
 Playback and note audition request a media audio session, so an iPhone or iPad with iOS 16.4 or newer also plays in silent mode. Starting playback can stop audio from other apps.
 
+## Offline render
+
+**Save WAV** renders the song with an `OfflineAudioContext` through the same transport, without its timer: the context stops every second and the transport queues the next two. A tap chooses what is heard: the master, one channel or one instrument. See [WAV export](WAV_EXPORT.md).
+
 ## Audio tracks
 
 An audio track plays the clips of its recordings through the same channel as a track of notes: the mixer filter, the inserts, the fader, pan, mute and solo. `client/audio-track/clip-player.ts` schedules them, and the transport calls it from its own pump with the anchor, the length of a pass and the played range. For each pass of the range that reaches into the 180 ms window, a clip that overlaps the range gets one buffer source. The source starts on the audio clock at the place of the clip, from the offset of the clip plus what the range or the time has already passed, so playback can begin in the middle of a clip. A clip that crosses the end of the range is cut there and starts again on the next pass of a loop. Sources fade over 4 ms at both ends, and at most 64 play at once.

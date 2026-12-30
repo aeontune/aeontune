@@ -10,7 +10,7 @@ import {
 import type { CSSProperties, ReactNode, Ref } from 'react';
 import type { CompiledArrangement, DrumLevels, Project, ProjectTrack } from '../shared/project.js';
 import type { ChannelEffect } from '../shared/channel-effects.js';
-import { patternSong } from '../shared/pattern-workflow.js';
+import { patternBank, patternNumbers, patternSong } from '../shared/pattern-workflow.js';
 import {
   AUTOMATION_PARAMETERS,
   automationParameters,
@@ -53,9 +53,15 @@ import { AudioPanel } from './audio-track/audio-panel.js';
 import { useAudioTracks } from './audio-track/use-audio-tracks.js';
 import type { AudioTracks } from './audio-track/use-audio-tracks.js';
 import { isTransportSpace } from './space-key.js';
+import { download } from './download.js';
+import { renderWav, WavExportError } from './wav-export.js';
+import type { WavSource } from './wav-export.js';
+import { WavDialog } from './wav-dialog.js';
 
 export interface PlaybackControls {
   stop: () => void;
+  /** Open the dialog that saves the song as WAV */
+  saveWav: () => void;
 }
 
 /** How a track of a project sounds before the mixer changes it */
@@ -321,6 +327,9 @@ export interface TimelineAudio {
   /** Play one pattern alone in a loop, or stop with undefined */
   preview: (pattern: PatternPlace | undefined) => void;
   previewing: boolean;
+  /** Save one pattern as a raw WAV file: its instrument alone */
+  saveWav: (pattern: PatternPlace) => void;
+  savingWav: boolean;
   playing: boolean;
   /** Whether the loop of the arrangement plays, or is about to */
   looping: boolean;
@@ -414,6 +423,8 @@ export function Playback({
 
   const [banks, setBanks] = useState<ReadonlyMap<Kit, Samples>>(new Map());
   const [loading, setLoading] = useState(false);
+  const [wavDialog, setWavDialog] = useState(false);
+  const [savingWav, setSavingWav] = useState(false);
 
   const bar = song.ppq * 4;
   const audioTracks = useAudioTracks(project, edit, {
@@ -591,6 +602,7 @@ export function Playback({
           if (message) setError(message);
         },
         first,
+        undefined,
         transportSync(clock, begin),
       );
       transport.current = player;
@@ -642,7 +654,48 @@ export function Playback({
     }
   }
 
-  useImperativeHandle(controls, () => ({ stop }));
+  /** The song as the project has it, without what the mixer only previews in this session */
+  function wavSource(song: CompiledArrangement): WavSource {
+    return {
+      title: project.title,
+      song,
+      channels: tracks.map(initialChannel),
+      master: masterGain,
+      audio: audioTracks.buffers,
+    };
+  }
+
+  function saveWav() {
+    // A render takes the processor that playback needs.
+    stop();
+    setError('');
+    setWavDialog(true);
+  }
+
+  async function savePatternWav({ trackId, patternId }: PatternPlace) {
+    const index = tracks.findIndex(({ id }) => id === trackId);
+    const pattern = patternSong(project, trackId, patternId);
+    if (savingWav || index < 0 || !pattern) return;
+    stop();
+    setError('');
+    setSavingWav(true);
+    try {
+      const number = patternNumbers(patternBank(project, trackId)).get(patternId);
+      const name = `${tracks[index].name} pattern${number ? ` ${number}` : ''}`;
+      const file = await renderWav({ kind: 'pattern', track: index, name }, wavSource(pattern));
+      download(file.name, file.extension, file.blob);
+    } catch (failure) {
+      setError(
+        failure instanceof WavExportError
+          ? failure.message
+          : 'Could not save the pattern as WAV. Try again.',
+      );
+    } finally {
+      setSavingWav(false);
+    }
+  }
+
+  useImperativeHandle(controls, () => ({ stop, saveWav }));
 
   // The device whose clock the studio follows starts and stops the song with its own transport.
   const device = useRef<{ begin: (pulses: number) => void; stop: () => void }>({
@@ -1126,7 +1179,9 @@ export function Playback({
         {tools}
         {error && <p role="alert">{error}</p>}
         {loading && <p role="status">Loading audio…</p>}
+        {savingWav && <p role="status">Saving WAV…</p>}
       </div>
+      {wavDialog && <WavDialog source={wavSource(arrangement)} close={() => setWavDialog(false)} />}
       {children({
         audition: (track, pitch) => void audition(track, pitch),
         preview: (pattern) => {
@@ -1136,6 +1191,8 @@ export function Playback({
           else void play(true, pattern);
         },
         previewing: !!preview && active,
+        saveWav: (pattern) => void savePatternWav(pattern),
+        savingWav,
         playing: mode === 'playing' && !loading,
         looping,
         playLoop: () => {
