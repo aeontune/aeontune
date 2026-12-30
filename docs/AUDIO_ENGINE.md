@@ -8,7 +8,7 @@ When the document is hidden the queue extends to 1.5 seconds to tolerate throttl
 
 Native Web Audio provides buffer playback, oscillator envelopes, panning and dynamics for this scope. Tone.js offers additional time and instrument abstractions, but the project already compiles tempo and note events to a single tick timeline. Revisit that choice for tempo automation or more complex signal processing. Current safeguards limit playback to 128 tracks and 256 active or scheduled voices.
 
-The owner-approved [compact kits](../client/samples/README.md) contain 16 TR-808 sounds and 11 TR-909 sounds. Five more drum machines are [synthesised in code](#synthesised-drum-machines). The [manifest](../client/drum-kit.ts) maps channel 10 pitches to one-shots. The selected kit loads on demand, with decoded buffers reused within the open project. MIDI note velocity scales amplitude. A new closed, pedal or open hat cuts the previous hat across tracks. Unsupported drum pitches use electronic percussion. The original Sub bass (triangle), Warm pad and Glass pluck presets retain their IDs. Deep sub uses a sine wave with a softer attack.
+The owner-approved [compact kits](../client/samples/README.md) contain 16 TR-808 sounds and 11 TR-909 sounds. Five more drum machines and a General MIDI kit are [synthesised in code](#synthesised-drum-machines). The [manifest](../client/drum-kit.ts) maps channel 10 pitches to one-shots. The selected kit loads on demand, with decoded buffers reused within the open project. MIDI note velocity scales amplitude. A new closed, pedal or open hat cuts the previous hat across tracks. Unsupported drum pitches use electronic percussion. The original Sub bass (triangle), Warm pad and Glass pluck presets retain their IDs. Deep sub uses a sine wave with a softer attack.
 
 The [TB-303 sound](#tb-303) gives the highest simultaneous pitch priority. A new onset ends the previous note, and overlapping notes slide.
 
@@ -59,9 +59,19 @@ The track saves a patch: the program and the controls that were turned away from
 
 Neither engine models a particular instrument. Their sound has been measured on offline renders for pitch, level, aliasing and timing, and the owner has not yet listened to the programs.
 
+### General MIDI
+
+[General MIDI](../client/engines/general-midi/README.md) is a compatibility layer and not a synth to design sounds on: the 128 programs of General MIDI Level 1 under their standard names, in the 16 families. A track that plays it exports its program to the MIDI file, see [MIDI export](MIDI_EXPORT.md#general-midi-programs). [ADR 0007](adr/0007-general-midi-compatibility-layer.md) has the reasons.
+
+One small voice plays every program: two oscillators, phase modulation of a sine, noise, a two-pole low-pass with an envelope, a level envelope, one LFO and a pitch bend at the start of a note. A program is a row of numbers for that voice, built from a base for its family and what the program changes. The engine has no samples. It plays 16 notes in mono, and a new note beyond that takes the place of the quietest tail. Its panel has Volume, Vibrato, Bright, Attack and Release, and the number of the program is a control that the panel does not draw.
+
+One note of every program peaks at −12 dBFS at a typical pitch, by a measured table of gains. The programs are estimates by description, measured for level, pitch, length and silence at the end. Nobody has listened to them, and many will not resemble their name.
+
 ## Synthesised drum machines
 
-The CR-78, TR-606, Chip, SID and Hex kits have no samples. [Their code](../client/drum-synth/README.md) renders each sound once for a sample rate, from resonators, filtered noise, square-wave clusters and models of two sound chips, with seeded noise so that a sound is the same every time. Playback uses the rendered sounds like the sampled ones, with the same hat choke and drum volumes. The levels are computed against the TR-808 and TR-909, and the circuit values are estimates that have not been compared with the machines.
+The CR-78, TR-606, Chip, SID, Hex and GM kits have no samples. [Their code](../client/drum-synth/README.md) renders each sound once for a sample rate, from resonators, filtered noise, square-wave clusters and models of two sound chips, with seeded noise so that a sound is the same every time. Playback uses the rendered sounds like the sampled ones, with the same hat choke and drum volumes. The levels are computed against the TR-808 and TR-909, and the circuit values are estimates that have not been compared with the machines.
+
+The GM kit is no machine. It has a sound for every key of the General MIDI percussion map, 35 to 81: 18 are the sounds of the Hex, TR-606 and CR-78 kits, and 20 are simple new ones, such as timbales, agogos, wood blocks, whistles, cuícas and three more cymbals. A drum part that was written for a General MIDI player has all of its sounds in it. Keys that the other kits treat as one sound, such as the two kicks, stay one sound.
 
 ## Listening checks
 

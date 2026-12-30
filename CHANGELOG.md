@@ -8,6 +8,8 @@
 - **Otava**, a seven-saw polysynth with a filter, chorus, echo and arpeggiator, and 34 programs, 16 of them arpeggio sounds.
 - **Ukko**, a wavetable synth for wobble basses and build-up effects, with tempo-synced LFOs, a Ramp for risers and 46 programs.
 - Five synthesised drum machines without samples: **CR-78**, **TR-606**, **Chip**, **SID** and **Hex**.
+- **General MIDI**, an instrument with the 128 standard programs in their 16 families, from Acoustic Grand Piano to Gunshot. The sounds are simple synthesised approximations without samples. MIDI export writes the program of such a track as a Program Change, so another player picks the same instrument.
+- **GM**, a drum kit with a sound for every key of the General MIDI percussion map, 35 to 81.
 - Bright arp can play in random order and at 1/4, 1/32 and triplet rates.
 - A sidebar for the assistant with the conversation, a prompt and earlier chats of the visit. It holds AI edit where that is available.
 - Projects save the program and controls of a synth engine in an optional `patch` of the track.

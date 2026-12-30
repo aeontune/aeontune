@@ -6,6 +6,17 @@ Exports: full song, separate full-length tracks aligned to tick zero, selected s
 
 Compatibility matrix: Reason, REAPER, GarageBand, Renoise. Test each using the owner's actual versions: imported track names, bar alignment, tempo/meter, drum mapping, overlapping notes, velocities, clip length, markers and silent intro. Do not claim compatibility until tested. Renoise pattern import and DAW-specific profiles are candidates; retain universal MIDI plus separate files as fallback.
 
+## General MIDI programs
+
+A track that plays the General MIDI instrument (`presetId` `general-midi`) gets a Program Change at tick 0 of its MIDI track, after the track name and before the first note: status `0xC0` plus the channel, then the program from 0 to 127. The program is the one of the track's patch, and 0 (Acoustic Grand Piano) when the track has none. `trackGmProgram` in `shared/general-midi.ts` decides it.
+
+- No other track gets a Program Change, so a file from a project without a General MIDI track has the bytes it had before. Regression tests compare them.
+- Tracks on channel 10 (index 9) never get one. Their pitches are the General MIDI percussion map whatever drum machine plays them in the browser.
+- Tracks that share a channel share a program in a MIDI player, and the last Program Change at tick 0 wins. The exporter does not reassign channels.
+- Bank select, controllers and the knobs of the instrument are not exported.
+
+Import in a DAW has not been tested with a Program Change. Add it to the acceptance below when the reference files gain a General MIDI track.
+
 ## DAW acceptance
 
 Create the reference files with `npm run reference:midi -- <directory>` and import each into the DAW. CI decodes the same files with the independent `midi-file` parser and checks every note, name, channel, tempo, meter and marker. Each file has 32 bars in 4/4, a conductor track and six named tracks. Markers are Intro (bar 1), A (bar 9), Breakdown (bar 17) and B / Outro (bar 25).
