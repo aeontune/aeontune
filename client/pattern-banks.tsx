@@ -29,6 +29,8 @@ export function randomBar(project: Project, track: ProjectTrack) {
 }
 
 const STEPS_PER_BAR = 16;
+/** The longest pattern that the length menu offers */
+const MAX_PATTERN_BARS = 8;
 
 // Notes behind the end of a shortened pattern. They come back when it gets longer again.
 const cutNotes = new Map<string, Map<string, ProjectNote>>();
@@ -82,6 +84,25 @@ export function PatternBar({
 
   const stepTicks = project.ppq / 4;
   const steps = pattern ? Math.ceil(pattern.lengthTicks / stepTicks) : 0;
+  // Every step of the bars that the pattern has, then whole bars up to the longest pattern
+  const bars = Math.max(1, Math.ceil(steps / STEPS_PER_BAR));
+  const longest = Math.max(
+    bars,
+    Math.min(MAX_PATTERN_BARS, Math.floor(project.durationTicks / (project.ppq * 4))),
+  );
+  const lengths = [
+    ...Array.from({ length: bars * STEPS_PER_BAR }, (_, index) => ({
+      value: index + 1,
+      label:
+        index + 1 === bars * STEPS_PER_BAR && bars > 1
+          ? `${index + 1} steps · ${bars} bars`
+          : `${index + 1} ${index ? 'steps' : 'step'}`,
+    })),
+    ...Array.from({ length: longest - bars }, (_, index) => ({
+      value: (bars + index + 1) * STEPS_PER_BAR,
+      label: `${(bars + index + 1) * STEPS_PER_BAR} steps · ${bars + index + 1} bars`,
+    })),
+  ];
 
   function setLength(count: number) {
     if (!pattern) return;
@@ -203,13 +224,10 @@ export function PatternBar({
       {pattern && (
         <Dropdown
           label="Length of the pattern"
-          title="Length of the pattern. It starts again after its last step."
+          title="Length of the pattern, up to 8 bars. It starts again after its last step."
           value={steps}
           disabled={track.locked}
-          options={Array.from(
-            { length: Math.max(1, Math.ceil(steps / STEPS_PER_BAR)) * STEPS_PER_BAR },
-            (_, index) => ({ value: index + 1, label: `${index + 1} ${index ? 'steps' : 'step'}` }),
-          )}
+          options={lengths}
           onChange={setLength}
         />
       )}
