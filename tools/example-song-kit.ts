@@ -1,6 +1,7 @@
 import { newEffect } from '../shared/channel-effects.js';
 import type { ChannelEffect, EffectType } from '../shared/channel-effects.js';
 import { audioTicks } from '../shared/clip-level.js';
+import type { DrumShapes } from '../shared/drum-shapes.js';
 import { AUDIO_PRESET_ID, PROJECT_SCHEMA_VERSION, validateProject } from '../shared/project.js';
 import type {
   AudioAsset,
@@ -183,6 +184,8 @@ export interface TrackOptions {
   solo?: boolean;
   /** Gain from 0 to 2 of single drums, by MIDI pitch */
   drumLevels?: DrumLevels;
+  /** Tune, length, body and fall of the kick (36), and tune and length of the snare (38) */
+  drumShapes?: DrumShapes;
   /** The editor of a melodic track. A mono track plays one note at a time and slides. */
   editor?: 'piano' | 'mono';
 }
@@ -326,6 +329,7 @@ export class Song {
       ...(options.filter && { filter: options.filter }),
       ...(options.effects && { effects: inserts(id, options.effects) }),
       ...(options.drumLevels && { drumLevels: options.drumLevels }),
+      ...(options.drumShapes && { drumShapes: options.drumShapes }),
       ...('tb303' in sound && { tb303: sound.tb303 }),
       ...('engine' in sound && {
         patch: { program: sound.program, values: { ...sound.values } },
@@ -337,7 +341,7 @@ export class Song {
   audioTrack(
     id: string,
     name: string,
-    options: Omit<TrackOptions, 'role' | 'drumLevels' | 'editor'>,
+    options: Omit<TrackOptions, 'role' | 'drumLevels' | 'drumShapes' | 'editor'>,
   ) {
     this.tracks.push({
       id,

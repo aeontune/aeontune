@@ -6,7 +6,7 @@ import type { PlayedNote } from '../shared/articulation.js';
 import { sungLyrics } from '../shared/lyrics.js';
 import type { SungLyric } from '../shared/lyrics.js';
 import type { CompiledArrangement, ProjectTrack } from '../shared/project.js';
-import { drumSound, isHat } from './drum-kit.js';
+import { drumSound, isHat, shapeSample } from './drum-kit.js';
 import type { Samples } from './drum-kit.js';
 import { drumVoice, makeNoise, presets, synthVoice } from './instruments.js';
 import type { Instrument } from './instruments.js';
@@ -27,11 +27,9 @@ import type { ClipTiming } from './audio-track/clip-player.js';
 /** A TB-303 step is accented or not. The Accent switch of a note compiles to at least 115. */
 export const ACCENT_VELOCITY = 110;
 
-const NO_SAMPLES: Samples = new Map();
-
 export type Channel = Pick<ProjectTrack, 'muted' | 'solo' | 'gain' | 'pan'> &
   Instrument &
-  Pick<ProjectTrack, 'filter' | 'automation' | 'effects' | 'drumLevels'> & {
+  Pick<ProjectTrack, 'filter' | 'automation' | 'effects' | 'drumLevels' | 'drumShapes'> & {
     kit?: Kit;
     /** What the sampler of the track plays */
     sample?: EngineSample;
@@ -256,6 +254,10 @@ export class Transport {
       const bus = this.buses[tap.track];
       (tap.raw ? bus?.input : bus?.pan)?.connect(context.destination);
     }
+    // Shaped drums are rendered before the clock is read, so that the first hit is not late.
+    for (const channel of mix.channels)
+      for (const pitch of Object.keys(channel.drumShapes ?? {}))
+        this.drumSample(channel, Number(pitch));
     const first = Math.max(range.start, Math.min(range.end - 1, at));
     const begin = context.currentTime + TRANSPORT_LEAD;
     this.anchor = begin - (first - range.start) * this.secondsPerTick;
@@ -704,11 +706,16 @@ export class Transport {
     this.pump();
   }
 
+  /** The sound of a drum as the kit of the channel has it, with the shape of the channel */
+  private drumSample({ kit, drumShapes }: Channel, pitch: number) {
+    const sample = kit && this.mix.kits.get(kit)?.get(pitch);
+    return sample && shapeSample(this.context, kit, pitch, sample, drumShapes?.[drumSound(pitch)]);
+  }
+
   private schedule({ track, tick, note, lyric }: Event, when: number) {
     const drum = this.song.tracks[track].channel === 9;
     const channel = this.mix.channels[track];
     const { preset, automation } = channel;
-    const samples = (channel.kit && this.mix.kits.get(channel.kit)) ?? NO_SAMPLES;
     const remaining = (this.range.end - tick) * this.secondsPerTick;
     const { synth, engine } = this.buses[track];
     if (engine) {
@@ -741,8 +748,9 @@ export class Transport {
       });
       return;
     }
+    const sample = drum ? this.drumSample(channel, note.pitch) : undefined;
     const voice = drum
-      ? drumVoice(this.context, samples, this.noise, note.pitch, when)
+      ? drumVoice(this.context, sample, this.noise, note.pitch, when)
       : synthVoice(
           this.context,
           this.mix.channels[track],
@@ -759,7 +767,7 @@ export class Transport {
     );
     const volume = drum ? (channel.drumLevels?.[drumSound(note.pitch)] ?? 1) : 1;
     const peak = (level * volume * velocity) / 127;
-    const sampled = drum && samples.has(note.pitch);
+    const sampled = !!sample;
     const attack = Math.min(duration / 4, drum ? 0.001 : presets[preset].attack);
     envelope.gain.setValueAtTime(sampled ? peak : 0, when);
     envelope.gain.linearRampToValueAtTime(peak, when + attack);

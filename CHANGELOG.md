@@ -8,6 +8,9 @@
 - **Autotune** goes from hard steps between the notes to free singing with glides and vibrato. **Color** lets held notes swell and change, and **Turns** lets long notes visit a neighbour of the melody. Turns is 0 in the choirs and can be turned off anywhere.
 - A track that plays Ilmatar has the **Words** line above its piano roll, as Vipunen has.
 - Ilmatar has a skin and a badge of its own: a sky at dawn over the sea, and a singing bird.
+- **The kick and the snare of every drum machine have controls** ([#178](https://github.com/aeontune/aeontune/issues/178), [ADR 0023](docs/adr/0023-kick-and-snare-controls.md)). The kick has Tune, Length, Body for the weight under its click and Fall for how long its pitch comes down. The snare has Tune and Length, up to a long tail of noise. One drum track can now do what took several on top of each other. They work on the recorded TR-808 and TR-909 too: the tone is played again under the click as it was recorded. The click itself is not tuned.
+- The settings are part of the project as `drumShapes`, and playback, Save WAV and `npm run render` follow them. A project without them sounds exactly as before.
+- `npm run match` also turns the controls of the kits that come closest to a kick or a snare, and lists the settings.
 
 ### Changed
 

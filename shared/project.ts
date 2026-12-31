@@ -7,6 +7,8 @@ import {
   sidechainsResolve,
 } from './channel-effects.js';
 import type { ChannelEffect } from './channel-effects.js';
+import { DRUM_SETTINGS, SHAPED_DRUMS, turnedShapes } from './drum-shapes.js';
+import type { DrumShape, DrumShapes } from './drum-shapes.js';
 import { replacedSound } from './replaced-sounds.js';
 import { TB303_WAVES } from './tb303-settings.js';
 import type { Tb303Settings } from './tb303-settings.js';
@@ -219,6 +221,8 @@ export interface ProjectTrack {
   readonly automation?: TrackAutomation;
   readonly filter?: TrackFilter;
   readonly drumLevels?: DrumLevels;
+  /** Tune, length, body and fall of the kick and the snare of a drum machine */
+  readonly drumShapes?: DrumShapes;
   readonly effects?: readonly ChannelEffect[];
   /** Knobs of the TB-303 sound */
   readonly tb303?: Tb303Settings;
@@ -482,6 +486,22 @@ function validateDrumLevels(value: unknown): DrumLevels {
   );
 }
 
+function validateDrumShapes(value: unknown): DrumShapes {
+  return turnedShapes(
+    Object.fromEntries(
+      Object.entries(record(value, 'drum shapes')).map(([pitch, entry]) => {
+        if (!Object.hasOwn(SHAPED_DRUMS, pitch)) invalid('drum shape pitch');
+        const shape = Object.entries(record(entry, 'drum shape')).map(([name, amount]) => {
+          const control = option(name, SHAPED_DRUMS[pitch], 'drum control');
+          const { min, max } = DRUM_SETTINGS[control];
+          return [control, number(amount, min, max, `drum ${control}`)];
+        });
+        return [pitch, Object.fromEntries(shape) as DrumShape];
+      }),
+    ),
+  );
+}
+
 function validateTb303(value: unknown): Tb303Settings {
   const panel = record(value, 'TB-303 settings');
   const knob = (name: string) => number(panel[name], 0, 1, `TB-303 ${name}`);
@@ -592,6 +612,7 @@ export function validateProject(value: unknown): Project {
     // A loop belongs to the slice sampler. The sampler may still wait for its loop.
     if (track.sampler !== undefined && (presetId !== SAMPLER_ID || track.channel === 9))
       invalid('sampler track');
+    const drumShapes = track.drumShapes === undefined ? {} : validateDrumShapes(track.drumShapes);
     const automation: TrackAutomation = {};
     const filter = track.filter === undefined ? undefined : record(track.filter, 'channel filter');
     const effects = track.effects === undefined ? [] : validateEffects(track.effects, entityId);
@@ -639,6 +660,7 @@ export function validateProject(value: unknown): Project {
       ...(track.drumLevels === undefined
         ? {}
         : { drumLevels: validateDrumLevels(track.drumLevels) }),
+      ...(Object.keys(drumShapes).length ? { drumShapes } : {}),
       ...(filter && {
         filter: {
           enabled: boolean(filter.enabled, 'filter enabled'),

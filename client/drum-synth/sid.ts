@@ -8,6 +8,8 @@
 // estimates, because no two of those chips filter alike.
 import { downsample, finish } from './dsp.js';
 import type { Render } from './dsp.js';
+import { PLAIN, struckFrames } from './shape.js';
+import type { Strike } from './shape.js';
 
 const CLOCK = 985248;
 export const FRAME_RATE = 50;
@@ -37,6 +39,8 @@ export interface SidDrum {
   /** Hz of the oscillator that ring modulates the triangle */
   ring?: number;
   filter?: { type: 'low' | 'band' | 'high'; cutoff: number; resonance: number };
+  /** How much slower than on the chip the envelope runs, for a kick that is made longer */
+  slow?: number;
   /** Seconds after the last frame for the envelope to finish */
   tail: number;
 }
@@ -46,7 +50,17 @@ const slowdown = (level: number) =>
   level > 93 ? 1 : level > 54 ? 2 : level > 26 ? 4 : level > 14 ? 8 : level > 6 ? 16 : 30;
 
 export function sid(sampleRate: number, drum: SidDrum) {
-  const { frames, attack = 0, decay, sustain = 0, release = decay, ring, filter, tail } = drum;
+  const {
+    frames,
+    attack = 0,
+    decay,
+    sustain = 0,
+    release = decay,
+    ring,
+    filter,
+    slow = 1,
+    tail,
+  } = drum;
   const rate = sampleRate * OVERSAMPLING;
   const cycles = CLOCK / rate;
   const frameLength = rate / FRAME_RATE;
@@ -96,7 +110,7 @@ export function sid(sampleRate: number, drum: SidDrum) {
     const period =
       stage === 'attack'
         ? RATES[attack]
-        : RATES[stage === 'decay' ? decay : release] * slowdown(level);
+        : RATES[stage === 'decay' ? decay : release] * slowdown(level) * slow;
     while (counter >= period) {
       counter -= period;
       if (stage === 'attack') {
@@ -180,28 +194,44 @@ const tom = (from: number): SidDrum => ({
   tail: 0.12,
 });
 
+/** The kick: a frame of noise and a falling pulse, struck in whole frames */
+export const sidKick = (strike: Strike = PLAIN): SidDrum => ({
+  frames: [
+    { wave: 'noise', frequency: 3200 },
+    ...frames('pulse', struckFrames([147, 92, 69, 58, 53, 50, 48, 47, 46, 45, 44], strike), 0.38),
+  ],
+  decay: 8,
+  filter: { type: 'low', cutoff: 2800, resonance: 0.6 },
+  slow: strike.length,
+  tail: 0.1 * strike.length,
+});
+
+/** The snare: a tick, two frames of body and noise that sinks in pitch while it fades */
+export const sidSnare = ({ pitch, length }: Strike = PLAIN): SidDrum => ({
+  frames: [
+    { wave: 'noise', frequency: 2900 },
+    { wave: 'pulse', frequency: 233 * pitch, width: 0.5 },
+    { wave: 'triangle', frequency: 185 * pitch },
+    // The noise has no pitch that a drum would be tuned to, so only its time changes.
+    ...frames(
+      'noise',
+      struckFrames([2300, 2000, 1800, 1600, 1500, 1400, 1300], {
+        pitch: 1,
+        length,
+        fall: length,
+      }),
+    ),
+  ],
+  decay: 7,
+  filter: { type: 'band', cutoff: 2800, resonance: 0.3 },
+  slow: length,
+  tail: 0.1 * length,
+});
+
 /** The wave tables of the kit */
 export const sidDrums: Readonly<Record<string, SidDrum>> = {
-  BD: {
-    frames: [
-      { wave: 'noise', frequency: 3200 },
-      ...frames('pulse', [147, 92, 69, 58, 53, 50, 48, 47, 46, 45, 44], 0.38),
-    ],
-    decay: 8,
-    filter: { type: 'low', cutoff: 2800, resonance: 0.6 },
-    tail: 0.1,
-  },
-  SD: {
-    frames: [
-      { wave: 'noise', frequency: 2900 },
-      { wave: 'pulse', frequency: 233, width: 0.5 },
-      { wave: 'triangle', frequency: 185 },
-      ...frames('noise', [2300, 2000, 1800, 1600, 1500, 1400, 1300]),
-    ],
-    decay: 7,
-    filter: { type: 'band', cutoff: 2800, resonance: 0.3 },
-    tail: 0.1,
-  },
+  BD: sidKick(),
+  SD: sidSnare(),
   CP: {
     frames: [
       { wave: 'noise', frequency: 1500 },
@@ -254,6 +284,13 @@ export const sidDrums: Readonly<Record<string, SidDrum>> = {
   },
 };
 
-export const sidKit: Readonly<Record<string, Render>> = Object.fromEntries(
-  Object.entries(sidDrums).map(([id, drum]) => [id, (sampleRate: number) => sid(sampleRate, drum)]),
-);
+export const sidKit: Readonly<Record<string, Render>> = {
+  ...Object.fromEntries(
+    Object.entries(sidDrums).map(([id, drum]) => [
+      id,
+      (sampleRate: number) => sid(sampleRate, drum),
+    ]),
+  ),
+  BD: (sampleRate, strike) => sid(sampleRate, sidKick(strike)),
+  SD: (sampleRate, strike) => sid(sampleRate, sidSnare(strike)),
+};

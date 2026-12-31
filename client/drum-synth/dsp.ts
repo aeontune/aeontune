@@ -2,8 +2,13 @@
 // arithmetic on Float32Array so that the same code renders in the browser and
 // in Node, and every random value comes from a seed.
 
-/** A drum sound rendered at a sample rate, mono, peak below full scale */
-export type Render = (sampleRate: number) => Float32Array;
+import type { Strike } from './shape.js';
+
+/**
+ * A drum sound rendered at a sample rate, mono, peak below full scale. A drum that has controls
+ * is struck with them. The others ignore the strike.
+ */
+export type Render = (sampleRate: number, strike?: Strike) => Float32Array;
 
 /** Peak of every finished sound. The kit level in the voice table balances them. */
 export const PEAK = 0.89;

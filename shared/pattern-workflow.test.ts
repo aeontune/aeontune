@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { DrumShapes } from './drum-shapes.js';
 import { patternBank, patternCells, patternNumbers, patternSong } from './pattern-workflow.js';
 import { applyProjectEdit } from './project-edits.js';
 import type { ProjectChange } from './project-edits.js';
@@ -256,6 +257,48 @@ describe('pattern workflow', () => {
     expect(parseProjectJson(serializeProject(quiet))).toEqual(quiet);
     const wrong: Record<string, number>[] = [{ 36: 2.1 }, { 36: -1 }, { 128: 1 }, { '036': 1 }];
     for (const levels of wrong) expect(() => set(levels)).toThrow(/drum volume/);
+  });
+
+  it('stores the controls of the kick and the snare', () => {
+    const set = (shapes: unknown) =>
+      edit(song, { type: 'set-drum-shapes', trackId: 'drums', shapes: shapes as DrumShapes });
+    const shapes = {
+      36: { tune: -2.5, length: 2, body: 3.5, fall: 2.75 },
+      38: { tune: 12, length: 0.25 },
+    };
+    const shaped = set(shapes);
+    expect(shaped.tracks[0].drumShapes).toEqual(shapes);
+    expect(shaped.schemaVersion).toBe(song.schemaVersion);
+    expect(parseProjectJson(serializeProject(shaped))).toEqual(shaped);
+    // What changes nothing is not stored, so a project without turned controls is as before.
+    expect(set({ 36: { tune: 0, length: 1.5 }, 38: { length: 1 } }).tracks[0].drumShapes).toEqual({
+      36: { length: 1.5 },
+    });
+    expect(set({ 36: { tune: 0, body: 0, fall: 1 } }).tracks).toEqual(song.tracks);
+    expect(serializeProject(song)).not.toContain('drumShapes');
+    const wrong: unknown[] = [
+      { 36: { tune: 12.1 } },
+      { 36: { tune: -13 } },
+      { 36: { length: 0.2 } },
+      { 36: { length: 4.5 } },
+      { 36: { body: 13 } },
+      { 36: { fall: 5 } },
+      { 36: { length: 'long' } },
+      { 36: { decay: 1 } },
+      { 38: { body: 3 } },
+      { 35: { tune: 1 } },
+      { 42: { tune: 1 } },
+      { toString: { tune: 1 } },
+      { 36: 2 },
+    ];
+    for (const shape of wrong)
+      expect(() => set(shape), JSON.stringify(shape)).toThrow(
+        /drum (shape|control|tune|length|body|fall)/,
+      );
+    const locked = edit(song, { type: 'set-track-lock', trackId: 'drums', locked: true });
+    expect(() => edit(locked, { type: 'set-drum-shapes', trackId: 'drums', shapes })).toThrow(
+      /locked/,
+    );
   });
 
   it('plays one pattern alone from the start', () => {
