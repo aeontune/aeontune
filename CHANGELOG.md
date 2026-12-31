@@ -6,7 +6,7 @@
 
 - **Vipunen has a mixer for its carrier.** Triangle adds a triangle at the pitch of each note, and Pink noise adds noise without turning the notes down.
 - **Compress**, one control in Vipunen that evens out the syllables of the voice, with automatic make-up gain.
-- Three programs for Vipunen: **Clear lead** for a voice in a full mix, **Warm lead** and **Air choir**.
+- Nine programs for Vipunen: soft, feminine machine voices (**Silk voice**, **Velvet voice**, **Breath voice**, **Night voice**), leads for a full mix (**Clear lead**, **Warm lead**, **High lead**) and two choirs (**Air choir**, **Silk choir**).
 
 Songs and programs that do not use the new controls sound exactly as before.
 

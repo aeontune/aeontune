@@ -142,6 +142,7 @@ The guitar reads its playing from ordinary notes.
 - Several words on one long note are spoken as a sentence.
 - `language` in the values is 0 for English and 1 for Finnish. Words that it says wrong can be spelled as they sound.
 - For a voice that has to stand in a full mix, start from the program `clear-lead`. `compress` evens out the syllables, `pink` gives the consonants and vowels more to sound with, and `triangle` adds body more than clarity. It is meant to replace a second track with `whisper`.
+- For a soft, feminine machine voice use the Soft programs, such as `silk-voice`. They sing an octave above their notes, except `night-voice`: set `octave` to 0 for a melody that is written where a woman sings.
 - Chords make the choir. Notes that start together say the same piece.
 - These words are apart from the `lyrics` of the project, which are timed lines for people to read.
 

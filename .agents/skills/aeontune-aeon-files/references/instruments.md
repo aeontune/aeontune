@@ -413,9 +413,10 @@ Controls:
 Programs:
 
 - Robot: `speaking-machine`, `old-computer`, `deep-machine`, `small-machine`, `radio-voice`
-- Choir: `machine-choir`, `glass-choir`, `air-choir`
+- Choir: `machine-choir`, `glass-choir`, `air-choir`, `silk-choir`
 - Effect: `whisper`, `slow-tongue`
-- Lead: `clear-lead`, `warm-lead`
+- Lead: `clear-lead`, `warm-lead`, `high-lead`
+- Soft: `silk-voice`, `velvet-voice`, `breath-voice`, `night-voice`
 
 Controls:
 

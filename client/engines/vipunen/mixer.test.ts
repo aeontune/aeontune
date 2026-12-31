@@ -121,6 +121,23 @@ describe('Vipunen triangle', () => {
     expect(rms(mixed, 0.4, 0.9)).toBeGreaterThan(rms(plain, 0.4, 0.9) * 1.2);
   });
 
+  it('leaves room for the bands that carry the words', () => {
+    const word = [note(0, 0.8, 'ah', 45)];
+    const above = (triangleAt: number) => {
+      const { left } = renderOffline({ ...STEADY, triangle: triangleAt }, word, 0.8);
+      // Five periods of 100 Hz or so: 2400 samples have a bin for every 20 Hz.
+      const part = left.subarray(24_000, 26_400);
+      let low = 0;
+      let speech = 0;
+      for (let bin = 5; bin < 150; bin++) {
+        if (bin * 20 < 350) low += power(part, bin);
+        else speech += power(part, bin);
+      }
+      return 10 * Math.log10(speech / (low + speech));
+    };
+    expect(above(1)).toBeGreaterThan(above(0) - 3);
+  });
+
   it('follows the octave, and is replaced by noise in a whisper as the notes are', () => {
     const long = [note(0, 1, 'ah', 45)];
     const values = { ...STEADY, octave: 1, level: -24 };
@@ -237,7 +254,17 @@ describe('Vipunen with every new control turned up', () => {
   it('stays below full scale with a chord, in the new programs too', () => {
     const chord = [45, 52, 57, 60].map((pitch) => note(0, 1.2, 'silver stars', pitch));
     const added = VIPUNEN_PROGRAMS.filter(({ id }) => !(id in BEFORE));
-    expect(added.map(({ id }) => id)).toEqual(['clear-lead', 'warm-lead', 'air-choir']);
+    expect(added.map(({ id }) => id)).toEqual([
+      'clear-lead',
+      'warm-lead',
+      'high-lead',
+      'silk-voice',
+      'velvet-voice',
+      'breath-voice',
+      'night-voice',
+      'air-choir',
+      'silk-choir',
+    ]);
     for (const values of [{ triangle: 1, pink: 1, compress: 1 }, ...added.map((p) => p.values)]) {
       const { left, right } = renderOffline(values, chord, 1.6);
       expect(peak(left)).toBeLessThan(1);

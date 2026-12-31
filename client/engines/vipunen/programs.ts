@@ -2,8 +2,8 @@ import type { EngineProgram } from '../engine.js';
 
 /*
  * The programs set the machine that speaks, not what it says: the words are on the notes. One
- * note at full velocity peaks between -8 and -17 dBFS in each of them. Only Clear lead trims
- * `level`: its compressor leaves room under the peaks, and the voice takes it.
+ * note at full velocity peaks between -8 and -17 dBFS in each of them. Only Clear lead
+ * and High lead raise `level`: their compressor leaves room under the peaks, and they take it.
  */
 
 const SAW = 0;
@@ -84,24 +84,93 @@ export const VIPUNEN_PROGRAMS: readonly EngineProgram[] = [
     release: 0.6,
   }),
   program('clear-lead', 'Clear lead', 'Lead', {
-    triangle: 0.2,
     pink: 0.35,
     detune: 0.15,
     vibrato: 0.1,
     sibilance: 1,
+    response: 0.15,
+    spread: 0.15,
+    compress: 0.7,
+    level: 3,
+  }),
+  program('warm-lead', 'Warm lead', 'Lead', {
+    triangle: 0.6,
+    pink: 0.25,
+    detune: 0.15,
+    response: 0.3,
+    spread: 0.2,
+    compress: 0.4,
+  }),
+  program('high-lead', 'High lead', 'Lead', {
+    octave: 1,
+    formant: 3,
+    pink: 0.4,
+    detune: 0.1,
+    sibilance: 0.9,
     bands: BANDS[24],
     response: 0.15,
     spread: 0.15,
     compress: 0.7,
-    level: 4,
+    level: 3,
   }),
-  program('warm-lead', 'Warm lead', 'Lead', {
-    triangle: 0.8,
-    pink: 0.1,
-    detune: 0.15,
+  // The soft voices have the formants of a smaller mouth, 2 to 3.5 semitones up, as women have
+  // against men on average. All but Night voice sing an octave above their notes.
+  program('silk-voice', 'Silk voice', 'Soft', {
+    octave: 1,
+    formant: 3,
+    triangle: 0.3,
+    pink: 0.45,
+    detune: 0.12,
+    vibrato: 0.2,
+    sibilance: 0.6,
+    bands: BANDS[24],
     response: 0.3,
     spread: 0.2,
+    attack: 0.4,
+    release: 0.5,
+    compress: 0.45,
+  }),
+  program('velvet-voice', 'Velvet voice', 'Soft', {
+    octave: 1,
+    formant: 2,
+    triangle: 0.7,
+    pink: 0.25,
+    detune: 0.2,
+    vibrato: 0.2,
+    sibilance: 0.5,
+    spread: 0.2,
+    attack: 0.4,
+    release: 0.5,
+    response: 0.4,
+    compress: 0.4,
+  }),
+  program('breath-voice', 'Breath voice', 'Soft', {
+    octave: 1,
+    formant: 3.5,
+    noise: 0.35,
+    pink: 0.6,
+    detune: 0.12,
+    vibrato: 0.2,
+    sibilance: 0.7,
+    bands: BANDS[24],
+    response: 0.28,
+    spread: 0.2,
+    attack: 0.4,
+    release: 0.5,
     compress: 0.5,
+  }),
+  program('night-voice', 'Night voice', 'Soft', {
+    formant: 2.5,
+    triangle: 0.3,
+    pink: 0.35,
+    detune: 0.12,
+    vibrato: 0.2,
+    sibilance: 0.6,
+    response: 0.3,
+    spread: 0.2,
+    attack: 0.4,
+    release: 0.5,
+    compress: 0.4,
   }),
   program('air-choir', 'Air choir', 'Choir', {
     triangle: 0.4,
@@ -114,5 +183,20 @@ export const VIPUNEN_PROGRAMS: readonly EngineProgram[] = [
     attack: 0.45,
     release: 0.65,
     compress: 0.25,
+  }),
+  program('silk-choir', 'Silk choir', 'Choir', {
+    octave: 1,
+    formant: 3,
+    triangle: 0.4,
+    pink: 0.5,
+    detune: 0.5,
+    vibrato: 0.25,
+    sibilance: 0.5,
+    bands: BANDS[24],
+    response: 0.5,
+    spread: 0.9,
+    attack: 0.5,
+    release: 0.7,
+    compress: 0.3,
   }),
 ];

@@ -68,8 +68,12 @@ const WHISPER_GAIN = 1;
 /** How much of the sample before is taken from a sample of the carrier */
 const CARRIER_TILT = 0.85;
 const BUZZ_GAIN = 4;
-/** Bring a triangle and pink noise at full to the loudness of a saw, in a held AA at A3 */
-const TRIANGLE_GAIN = 1.84;
+/**
+ * A triangle at full. It is nearly all fundamental, which fills the lowest bands in every vowel
+ * and covers the rest of the speech, so it stays 8 dB under a saw in a held AA at A3.
+ */
+const TRIANGLE_GAIN = 0.7;
+/** Brings pink noise at full to the loudness of a saw, in a held AA at A3 */
 const PINK_GAIN = 1.19;
 
 class Tone {

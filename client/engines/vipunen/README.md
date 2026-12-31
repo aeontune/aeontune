@@ -6,7 +6,7 @@ to him for the ones he lacks. It is an instrument of its own and models no parti
 Everything is signal code: there are no samples, no recordings and no service.
 
 This is a spike ([#124](https://github.com/aeontune/aeontune/issues/124)). The sound has been
-measured on offline renders and **nobody has listened to it yet**. The formant values and the
+measured on offline renders, and the owner has heard only a few examples. The formant values and the
 letter-to-sound rules are starting values written by hand.
 
 The studio finds it through `client/engines/registry.ts`. A track whose sound is `vipunen` plays
@@ -18,7 +18,7 @@ through one voice object, which renders every note of the track on the audio thr
 | ------------- | --------------------------------------------------------------------------------- |
 | `engine.ts`   | The `InstrumentEngine`: identity, controls, programs and the splitting of words   |
 | `params.ts`   | The controls, their groups and the curves from a knob position to a real value    |
-| `programs.ts` | 12 programs                                                                       |
+| `programs.ts` | 18 programs                                                                       |
 | `english.ts`  | English spelling to sounds: letter-to-sound rules and a list of common words      |
 | `text.ts`     | Finnish spelling to sounds, syllables, and the sounds that a note says            |
 | `phones.ts`   | The sounds as frames of a formant synthesiser, and their timing on a note         |
@@ -116,8 +116,9 @@ replaces the notes with noise altogether, for a whisper.
 
 Both join after the lift of the treble. That lift is nearly flat up to 1 kHz (−4.4 to −2.3 dB at
 48 kHz) and then rises, to +6 dB at 4 kHz and +11 dB at 8 kHz. It would brighten a triangle and
-flatten the slope of pink noise. At full, each is as loud as the Saw in a held "ah" at A3. A
-triangle is weaker than the Saw on lower notes (−6 dB at A2) and stronger on higher ones.
+flatten the slope of pink noise. At full, pink noise is as loud as the Saw in a held "ah" at
+A3, and the triangle is 8 dB weaker. The owner heard a louder triangle and found it muddy: nearly
+all of it is the fundamental, which fills the lowest bands in every vowel.
 
 **The vocoder** has 8, 12, 16 or 24 bands from 140 Hz to 8.6 kHz at equal ratios. Each band is
 two band-pass filters in a row on the inner voice, a follower of their level (2 ms up, Response
@@ -150,14 +151,19 @@ and then renders exact silence.
 
 ## Programs
 
-12 programs. They set the machine that speaks and not what it says. The first, Speaking machine,
+18 programs. They set the machine that speaks and not what it says. The first, Speaking machine,
 is the sound of a new track.
 
 - **Robot** (5): Speaking machine, Old computer, Deep machine, Small machine, Radio voice
-- **Choir** (3): Machine choir, Glass choir, Air choir
+- **Choir** (4): Machine choir, Glass choir, Air choir, Silk choir
 - **Effect** (2): Whisper, Slow tongue
-- **Lead** (2): Clear lead, for a voice that has to stand in a mix, and Warm lead, with a triangle
-  under the saw
+- **Lead** (3): Clear lead, for a voice that has to stand in a mix, Warm lead, with a triangle
+  under the saw, and High lead, a clear voice an octave up
+- **Soft** (4): Silk voice, Velvet voice, Breath voice, Night voice
+
+The Soft programs, High lead and Silk choir aim at a feminine machine: their formants are 2 to 3.5
+semitones up. All but Night voice also sing an octave above their notes. For a melody that is
+written where a woman sings, set Octave to 0.
 
 ## Measured
 
@@ -183,6 +189,8 @@ On offline renders at 48 kHz, with the tests in `dsp.test.ts`:
   14.3 to 10.2 dB and the range of its syllables from 22 to 14 dB. The closure of a T stays 23 dB
   under the vowel (32 dB without it). In Machine choir, with its slow Response, that gap shrinks
   from 16 to 10 dB, which may blur its consonants.
+- In a sung phrase at one loudness, a triangle at full takes 2 dB from the bands above 1.4 kHz of
+  the Speaking machine. At the first, louder setting it took 5 to 6 dB at 80%.
 - Clear lead has 5 dB more RMS level than the Speaking machine at the same peak, in one note at A2.
 - The controls cost little, except for the triangle. On a cloud machine that takes 20 ms where the
   figure above says 8, eight notes with 16 bands take 21 ms for a second of sound with the new
@@ -190,11 +198,12 @@ On offline renders at 48 kHz, with the tests in `dsp.test.ts`:
   all three. With 24 bands the figures are 25 ms before, 26 ms at 0 and 38 ms with all three.
 - In Chrome, a song with a Vipunen track played without errors before the carrier mixer was added.
   With it, the worklet gives exactly the samples of the Node render in an `OfflineAudioContext`,
-  in the Speaking machine and the three programs that use the mixer.
+  in the Speaking machine, Clear lead, Silk voice and Breath voice.
 
 ## Not measured, not done
 
-- **Nobody has listened.** Whether the words are understood, alone or in a mix, is the open
+- **The programs with the mixer are not approved by ear.** The owner has heard first examples of
+  them, and found the triangle alone muddy, which led to its lower level. Whether the words are understood, alone or in a mix, is the open
   question of the spike. That the mixer and Compress make them clearer is an aim and not a
   finding. A vocoded voice of this kind is at best robotic.
 - The rules for English are short. Unusual words, names and abbreviations come out wrong, and
