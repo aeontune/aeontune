@@ -24,7 +24,7 @@ The `volume` and `pan` lanes of a track take the place of its fader and pan ([AD
 
 ### Tone of a channel
 
-Behind its filter a channel has a low cut and an equalizer, and behind its inserts a width ([ADR 0024](adr/0024-tone-of-a-channel.md)). The order is instrument, filter, low cut, equalizer, inserts, width, fader, pan. `client/channel-tone.ts` has the first two, and the width is a stage of `client/channel-effects.ts` that `client/effects/width.ts` computes. What is neutral or bypassed passes the samples on as they are, and nothing is made for a channel that does not use it.
+Behind its filter a channel has a low cut and an equalizer, and behind its inserts a width ([ADR 0024](adr/0024-tone-of-a-channel.md)). The order is instrument, filter, low cut, equalizer, inserts, width, fader, pan. `client/channel-tone.ts` has the first two, and the width is a stage of `client/channel-effects.ts` that `client/effects/width.ts` computes. `client/channel-strip.ts` puts the whole chain together, from the filter to the pan with its lanes, and does not know what plays into it. What is neutral or bypassed passes the samples on as they are, and nothing is made for a channel that does not use it.
 
 - **Low cut**: a Butterworth highpass of 12, 24 or 48 dB per octave from 10 Hz to 10 kHz, open at 0. The `lowCut` lane moves it in octaves. Where the lane is at 0 the channel takes the sound past the filters, with a switch of 5 ms.
 - **Equalizer**: a low shelf, two bells and a high shelf of ±18 dB each, from native filters.
