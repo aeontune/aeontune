@@ -1173,6 +1173,51 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
 .track-settings {
   display: contents;
 }
+/* A group: a dark edge, and its tracks set in below it */
+.group-heading {
+  --track-color: var(--ink);
+}
+.group-heading .track-name {
+  display: flex;
+  grid-column: 1 / 3;
+  align-items: center;
+  gap: 6px;
+}
+.group-heading .track-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.group-heading .track-name small {
+  flex: none;
+  font-size: 12px;
+}
+.group-heading[data-open]::before {
+  background: var(--ruler);
+}
+.group-heading .track-settings > .track-rename {
+  grid-area: auto / 1 / auto / -1;
+  padding-left: 8px;
+}
+.track-heading[data-member] {
+  padding-left: 26px;
+}
+.track-heading[data-member]::after {
+  content: '';
+  position: absolute;
+  inset-block: 0 -1px;
+  left: 12px;
+  width: 4px;
+  background: var(--ink);
+}
+.group-lane {
+  position: relative;
+}
+.group-lane i {
+  position: absolute;
+  box-sizing: border-box;
+  border-block: 1px solid var(--inset);
+}
 .track-settings > :first-child {
   grid-area: 1 / 2;
   padding-left: 8px;
@@ -1686,6 +1731,57 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   padding: 10px;
   border: 0;
   border-top: 1px solid var(--line);
+}
+/* The channel of a group stands before those of its tracks, which a line joins to it. */
+.mixer-fold {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 0;
+  margin-inline: -8px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.mixer-strip > .mixer-fold {
+  padding: 5px 8px;
+  border-top: 5px solid var(--ink);
+  background: var(--ruler);
+  color: var(--ink);
+}
+.mixer-fold strong {
+  flex: 1 1 0;
+  overflow: hidden;
+  font: 500 12px/1.3 var(--body);
+  letter-spacing: 0.06em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mixer-fold small,
+.group-heading .track-name small {
+  color: var(--quiet);
+  font-weight: 400;
+}
+.mixer-fold .icon,
+.group-heading .track-name .icon {
+  flex: none;
+  transition: transform 160ms ease;
+}
+.mixer-fold[aria-expanded='true'] .icon,
+.group-heading .track-name[aria-expanded='true'] .icon {
+  transform: rotate(90deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .mixer-fold .icon,
+  .group-heading .track-name .icon {
+    transition: none;
+  }
+}
+.mixer-strip[data-group='member']::before {
+  content: '';
+  height: 4px;
+  margin: 0 -8px -8px;
+  background: var(--ink);
 }
 @media (max-width: 700px) {
   .mixer-master {

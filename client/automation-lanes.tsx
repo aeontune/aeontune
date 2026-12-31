@@ -1,25 +1,21 @@
 import type { ComponentProps } from 'react';
-import { automationParameters } from '../shared/project.js';
-import type {
-  AutomationParameter,
-  LaneName,
-  MixParameter,
-  ProjectTrack,
-} from '../shared/project.js';
+import { isControlLane } from '../shared/project.js';
+import type { AutomationParameter, LaneName, MixParameter } from '../shared/project.js';
+import type { ChannelOwner } from './channel-owner.js';
 import type { Knob, KnobAutomation } from './knob.js';
-import { controlName } from './lane-values.js';
+import { controlName, trackLanes } from './lane-values.js';
 
-/** Connects the controls of a track to its automation lanes */
+/** Connects the controls of a track or a group to its automation lanes */
 export interface Lanes {
-  state: (track: ProjectTrack, parameter: LaneName) => KnobAutomation | undefined;
+  state: (track: ChannelOwner, parameter: LaneName) => KnobAutomation | undefined;
   /** Knob settings that show, bypass or record a lane. `preview` and `save` set the base value. */
   knob: (
-    track: ProjectTrack,
+    track: ChannelOwner,
     parameter: LaneName,
     preview?: (value: number) => void,
     save?: (value: number) => void,
   ) => Pick<ComponentProps<typeof Knob>, 'automation' | 'follow' | 'moving' | 'change' | 'commit'>;
-  bypass: (track: ProjectTrack, parameter: LaneName, on: boolean) => void;
+  bypass: (track: ChannelOwner, parameter: LaneName, on: boolean) => void;
 }
 
 const LANE_NAMES: Record<AutomationParameter, string> = {
@@ -33,7 +29,7 @@ const LANE_NAMES: Record<AutomationParameter, string> = {
   pan: 'pan',
   lowCut: 'low cut',
 };
-function laneName(track: ProjectTrack, lane: LaneName) {
+function laneName(track: ChannelOwner, lane: LaneName) {
   return controlName(track, lane) ?? LANE_NAMES[lane as AutomationParameter];
 }
 
@@ -41,10 +37,13 @@ function laneName(track: ProjectTrack, lane: LaneName) {
 export const MIX_PARAMETERS: readonly MixParameter[] = ['volume', 'pan'];
 
 /** The knobs of a track that follow lanes: its filter, and the knobs of a sound with lanes of its own */
-function knobParameters(track: ProjectTrack) {
-  return automationParameters(track).filter(
+function knobParameters(track: ChannelOwner) {
+  return trackLanes(track).filter(
     (name) =>
-      name !== 'velocity' && name !== 'lowCut' && !MIX_PARAMETERS.some((mix) => mix === name),
+      !isControlLane(name) &&
+      name !== 'velocity' &&
+      name !== 'lowCut' &&
+      !MIX_PARAMETERS.some((mix) => mix === name),
   );
 }
 
@@ -54,7 +53,7 @@ export function BackToAutomation({
   lanes,
   parameters = knobParameters(track),
 }: {
-  track: ProjectTrack;
+  track: ChannelOwner;
   lanes: Lanes;
   parameters?: readonly LaneName[];
 }) {
@@ -68,7 +67,7 @@ export function BackToAutomation({
 }
 
 export function hasFilterLanes(
-  track: ProjectTrack,
+  track: ChannelOwner,
   lanes: Lanes,
   parameters: readonly LaneName[] = knobParameters(track),
 ) {

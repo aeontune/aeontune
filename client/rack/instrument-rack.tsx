@@ -3,7 +3,7 @@ import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from 'reac
 import type { InstrumentPatch } from '../../shared/instrument-patch.js';
 import type { TrackMix } from '../../shared/project-edits.js';
 import type { DrumShapes } from '../../shared/drum-shapes.js';
-import type { DrumLevels, Project, ProjectTrack } from '../../shared/project.js';
+import type { DrumLevels, Project, ProjectGroup, ProjectTrack } from '../../shared/project.js';
 import { DEFAULT_TB303 } from '../../shared/tb303-settings.js';
 import type { Tb303Settings } from '../../shared/tb303-settings.js';
 import type { Lanes } from '../automation-lanes.js';
@@ -18,11 +18,12 @@ import { foldInstrument } from '../workspace-layout.js';
 import { setWorkspaceSizes, useWorkspaceSize } from '../workspace-sizes.js';
 import { InstrumentBadge } from './badge.js';
 import { EnginePanel, ProgramBar, ProgramList } from './engine-panel.js';
-import { dropPlace } from './reorder.js';
+import { dropPlace, landing } from './reorder.js';
 import { isDark, skinOf, SKINS, skinStyle } from './skins.js';
 import { Tb303Panel } from './sound-panels.js';
 import { MIDI_INSTRUMENT_ID } from '../../shared/midi-instrument.js';
 import { SAMPLER_ID } from '../../shared/sampler.js';
+import { silences } from '../../shared/track-groups.js';
 import { MidiPanel } from '../midi-io/midi-panel.js';
 
 /** What the rack needs from playback to preview a control and to save it as one edit */
@@ -44,12 +45,6 @@ export function moduleKind(track: ProjectTrack, channel: Channel) {
   if (channel.engine) return 'engine';
   return channel.preset === 'acid' ? 'tb303' : 'preset';
 }
-
-/** A track sounds unless it is muted or another track plays solo. */
-export const audible = (
-  channel: Pick<Channel, 'muted' | 'solo'>,
-  channels: readonly Pick<Channel, 'muted' | 'solo'>[],
-) => !channel.muted && (channel.solo || !channels.some(({ solo }) => solo));
 
 /** The ID that picks the badge of a module, and the name on its model plate */
 export function moduleModel(track: ProjectTrack, channel: Channel) {
@@ -120,6 +115,7 @@ const DRAG_START = 5;
 export function InstrumentRack({
   project,
   channels,
+  groups,
   lanes,
   edit,
   sounds,
@@ -129,6 +125,8 @@ export function InstrumentRack({
   project: Project;
   /** The channel of each track as it sounds now, previews included */
   channels: readonly Channel[];
+  /** The groups that they play through, which can be silent too */
+  groups: readonly ProjectGroup[];
   lanes: Lanes;
   edit: EditProject;
   sounds: RackSounds;
@@ -159,9 +157,12 @@ export function InstrumentRack({
   function move(track: ProjectTrack, index: number) {
     const from = tracks.indexOf(track);
     if (index < 0 || index >= tracks.length || index === from) return;
-    if (!edit({ type: 'move-track', trackId: track.id, index })) return;
+    const next = edit({ type: 'move-track', trackId: track.id, index });
+    if (!next) return;
     refocus.current = track.id;
-    setMoved(`${track.name} moved to place ${index + 1} of ${tracks.length}.`);
+    // A track that leaves the place of its group takes the group along.
+    const place = next.tracks.findIndex(({ id }) => id === track.id) + 1;
+    setMoved(`${track.name} moved to place ${place} of ${tracks.length}.`);
   }
 
   function grip(track: ProjectTrack, index: number) {
@@ -207,11 +208,9 @@ export function InstrumentRack({
     };
   }
 
+  const { unheard } = silences(channels, groups);
   // The module that the dragged one would land before, or after for the last place
-  const others = drag ? tracks.filter(({ id }) => id !== drag.id) : [];
-  const unchanged = drag && tracks.findIndex(({ id }) => id === drag.id) === drag.place;
-  const dropBefore = drag && !unchanged ? others[drag.place]?.id : undefined;
-  const dropAfter = drag && !unchanged && !dropBefore ? others.at(-1)?.id : undefined;
+  const { before: dropBefore, after: dropAfter } = drag ? landing(tracks, drag) : {};
 
   return (
     <div className="instrument-rack" data-dragging={drag ? '' : undefined}>
@@ -230,7 +229,7 @@ export function InstrumentRack({
               track={track}
               index={index}
               channel={channel}
-              audible={audible(channel, channels)}
+              audible={!unheard[index]}
               lanes={lanes}
               edit={edit}
               sounds={sounds}

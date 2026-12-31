@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useEffect,
   useId,
   useImperativeHandle,
@@ -7,9 +8,16 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import type { CSSProperties, ReactNode, Ref } from 'react';
+import type { ComponentProps, CSSProperties, ReactNode, Ref } from 'react';
 import type { DrumShapes } from '../shared/drum-shapes.js';
-import type { CompiledArrangement, DrumLevels, Project, ProjectTrack } from '../shared/project.js';
+import type {
+  CompiledArrangement,
+  DrumLevels,
+  Project,
+  ProjectGroup,
+  ProjectTrack,
+} from '../shared/project.js';
+import { groupChannel, groupTracks } from '../shared/track-groups.js';
 import type { ChannelEffect } from '../shared/channel-effects.js';
 import { DEFAULT_LOW_CUT } from '../shared/channel-tone.js';
 import type { ChannelTone } from '../shared/channel-tone.js';
@@ -19,16 +27,12 @@ import {
   patternNumbers,
   patternSong,
 } from '../shared/pattern-workflow.js';
-import {
-  isControlLane,
-  ownLanes,
-  DEFAULT_MASTER_GAIN,
-  DEFAULT_TRACK_FILTER,
-} from '../shared/project.js';
+import { isControlLane, DEFAULT_MASTER_GAIN, DEFAULT_TRACK_FILTER } from '../shared/project.js';
 import type {
   AutomationParameter,
   AutomationPoint,
   LaneName,
+  TrackAutomation,
   TrackFilter,
 } from '../shared/project.js';
 import { laneOfPan, panOfLane, recordAutomation, recordSteps } from '../shared/automation.js';
@@ -52,12 +56,14 @@ import type { Tb303Settings } from '../shared/tb303-settings.js';
 import { Transport } from './preview.js';
 import { beatClock } from './beat-clock.js';
 import type { BeatClock } from './beat-clock.js';
-import type { Channel, Mix } from './preview.js';
+import type { Channel, Metered, Mix } from './preview.js';
 import { playAsMedia } from './audio-session.js';
 import { Icon } from './icons.js';
 import { trackColor } from './track-controls.js';
 import { Knob } from './knob.js';
 import { BackToAutomation, MIX_PARAMETERS } from './automation-lanes.js';
+import { isLocked, isTrack, lanePoints, soundLanes } from './channel-owner.js';
+import type { ChannelOwner } from './channel-owner.js';
 import type { Lanes } from './automation-lanes.js';
 import {
   controlName,
@@ -129,10 +135,9 @@ export function initialChannel(track: ProjectTrack): Channel {
 const percent = (value: number) => String(Math.round(value * 100));
 
 function Mixer({
-  songKey,
-  tracks,
-  colorOf,
+  project,
   channels,
+  groups,
   change,
   master,
   setMaster,
@@ -146,116 +151,161 @@ function Mixer({
   loudness,
   metering,
 }: {
-  songKey: Project['key'];
-  tracks: readonly ProjectTrack[];
-  colorOf: (track: ProjectTrack) => string;
-  channels: Channel[];
-  change: (index: number, patch: Partial<Channel>) => void;
+  project: Project;
+  channels: readonly Channel[];
+  /** The groups of the project as they are heard */
+  groups: readonly ProjectGroup[];
+  change: (owner: ChannelOwner, patch: Partial<Channel>) => void;
   master: number;
   setMaster: (value: number) => void;
-  commit: (index: number, mix: Partial<TrackMix>) => void;
+  commit: (owner: ChannelOwner, mix: Partial<TrackMix>) => void;
   commitMaster: (value: number) => void;
-  commitFilter: (index: number, filter: TrackFilter) => void;
-  commitTone: (index: number, tone: ChannelTone) => void;
-  commitEffects: (index: number, effects: readonly ChannelEffect[]) => void;
+  commitFilter: (owner: ChannelOwner, filter: TrackFilter) => void;
+  commitTone: (owner: ChannelOwner, tone: ChannelTone) => void;
+  commitEffects: (owner: ChannelOwner, effects: readonly ChannelEffect[]) => void;
   lanes: Lanes;
-  peak: (track: number | 'master') => number;
+  peak: (place: Metered) => number;
   loudness: () => MasterReading | undefined;
   metering: boolean;
 }) {
+  const { tracks, groups: projectGroups = NO_GROUPS } = project;
   // The panel below the channels: the tone or the effects of one of them
-  const [open, setOpen] = useState<{ track: string; panel: 'tone' | 'effects' }>();
+  const [open, setOpen] = useState<{ owner: string; panel: 'tone' | 'effects' }>();
+  // Groups whose tracks are out of the way
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const panelId = useId();
-  const selected = tracks.findIndex((track) => track.id === open?.track);
-  const selectedTrack = tracks[selected];
-  const panelButton = (track: ProjectTrack, panel: 'tone' | 'effects') => {
-    const expanded = open?.track === track.id && open.panel === panel;
+  const opened =
+    tracks.find(({ id }) => id === open?.owner) ??
+    projectGroups.find(({ id }) => id === open?.owner);
+  const channelOf = (owner: ChannelOwner) =>
+    (isTrack(owner) ? channels[tracks.indexOf(owner)] : groups.find(({ id }) => id === owner.id)) ??
+    owner;
+  const panelButton = (owner: ChannelOwner, panel: 'tone' | 'effects') => {
+    const expanded = open?.owner === owner.id && open.panel === panel;
     return {
       type: 'button',
       className: 'mixer-effects',
       'aria-expanded': expanded,
       'aria-controls': expanded ? panelId : undefined,
-      onClick: () => setOpen(expanded ? undefined : { track: track.id, panel }),
+      onClick: () => setOpen(expanded ? undefined : { owner: owner.id, panel }),
     } as const;
   };
-  if (!tracks.length) return null;
+  if (!tracks.length && !projectGroups.length) return null;
+
+  /** The channel of a track or a group */
+  function strip(
+    owner: ChannelOwner,
+    place: Metered,
+    heading: ReactNode,
+    look: ComponentProps<'div'> & { 'data-group'?: 'channel' | 'member' },
+  ) {
+    const locked = isLocked(owner);
+    const channel = channelOf(owner);
+    return (
+      <div key={owner.id} className="mixer-strip" role="group" aria-label={owner.name} {...look}>
+        {heading}
+        <div className="mixer-pan">
+          <PanKnob
+            value={channel.pan}
+            disabled={locked}
+            lane={lanes.knob(
+              owner,
+              'pan',
+              (value) => change(owner, { pan: panOfLane(value) }),
+              (value) => commit(owner, { pan: panOfLane(value) }),
+            )}
+          />
+        </div>
+        <Fader
+          label="Volume"
+          value={channel.gain}
+          disabled={locked}
+          {...lanes.knob(
+            owner,
+            'volume',
+            (gain) => change(owner, { gain }),
+            (gain) => commit(owner, { gain }),
+          )}
+          meter={<LevelMeter active={metering} read={() => peak(place)} />}
+        />
+        <div className="mix-switches">
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Mute"
+            title="Mute"
+            data-switch="mute"
+            aria-pressed={channel.muted}
+            onClick={() => commit(owner, { muted: !channel.muted })}
+          >
+            M
+          </button>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Solo"
+            title="Solo"
+            data-switch="solo"
+            aria-pressed={channel.solo}
+            onClick={() => commit(owner, { solo: !channel.solo })}
+          >
+            S
+          </button>
+        </div>
+        <BackToAutomation track={owner} lanes={lanes} parameters={MIX_PARAMETERS} />
+        <FilterControls
+          track={owner}
+          filter={channel.filter}
+          lanes={lanes}
+          preview={(filter) => change(owner, { filter })}
+          change={(filter) => commitFilter(owner, filter)}
+        />
+        <button {...panelButton(owner, 'tone')}>Tone{toneState(owner)}</button>
+        <button {...panelButton(owner, 'effects')}>
+          Effects{owner.effects?.length ? ` (${owner.effects.length})` : ''}
+        </button>
+      </div>
+    );
+  }
+
+  function groupStrip(group: ProjectGroup) {
+    const members = groupTracks(tracks, group.id).length;
+    const shut = folded.has(group.id);
+    const heading = (
+      <button
+        type="button"
+        className="mixer-fold"
+        aria-expanded={!shut}
+        aria-label={`Tracks of ${group.name}`}
+        title={shut ? 'Show the tracks of the group' : 'Hide the tracks of the group'}
+        onClick={() => setFolded((previous) => toggled(previous, group.id, !shut))}
+      >
+        <Icon name="chevron" />
+        <strong>{group.name}</strong>
+        <small>{members}</small>
+      </button>
+    );
+    return strip(group, { group: group.id }, heading, { 'data-group': 'channel' });
+  }
+
   return (
     <div className="channel-mixer">
       <div className="mixer-channels" role="region" aria-label="Mixer channels" tabIndex={0}>
         {tracks.map((track, index) => {
-          const channel = channels[index];
+          const group = projectGroups.find(({ id }) => id === track.groupId);
+          const first = group && tracks[index - 1]?.groupId !== group.id;
           return (
-            <div
-              key={track.id}
-              className="mixer-strip"
-              role="group"
-              aria-label={track.name}
-              style={{ '--track-color': colorOf(track) } as CSSProperties}
-            >
-              <strong>{track.name}</strong>
-              <div className="mixer-pan">
-                <PanKnob
-                  value={channel.pan}
-                  disabled={track.locked}
-                  lane={lanes.knob(
-                    track,
-                    'pan',
-                    (value) => change(index, { pan: panOfLane(value) }),
-                    (value) => commit(index, { pan: panOfLane(value) }),
-                  )}
-                />
-              </div>
-              <Fader
-                label="Volume"
-                value={channel.gain}
-                disabled={track.locked}
-                {...lanes.knob(
-                  track,
-                  'volume',
-                  (gain) => change(index, { gain }),
-                  (gain) => commit(index, { gain }),
-                )}
-                meter={<LevelMeter active={metering} read={() => peak(index)} />}
-              />
-              <div className="mix-switches">
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label="Mute"
-                  title="Mute"
-                  data-switch="mute"
-                  aria-pressed={channel.muted}
-                  onClick={() => commit(index, { muted: !channel.muted })}
-                >
-                  M
-                </button>
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label="Solo"
-                  title="Solo"
-                  data-switch="solo"
-                  aria-pressed={channel.solo}
-                  onClick={() => commit(index, { solo: !channel.solo })}
-                >
-                  S
-                </button>
-              </div>
-              <BackToAutomation track={track} lanes={lanes} parameters={MIX_PARAMETERS} />
-              <FilterControls
-                track={track}
-                filter={channel.filter}
-                lanes={lanes}
-                preview={(filter) => change(index, { filter })}
-                change={(filter) => commitFilter(index, filter)}
-              />
-              <button {...panelButton(track, 'tone')}>Tone{toneState(track)}</button>
-              <button {...panelButton(track, 'effects')}>
-                Effects{track.effects?.length ? ` (${track.effects.length})` : ''}
-              </button>
-            </div>
+            <Fragment key={track.id}>
+              {first && groupStrip(group)}
+              {!(group && folded.has(group.id)) &&
+                strip(track, index, <strong>{track.name}</strong>, {
+                  style: { '--track-color': trackColor(project, track) } as CSSProperties,
+                  'data-group': group && 'member',
+                })}
+            </Fragment>
           );
         })}
+        {projectGroups.filter(({ id }) => !groupTracks(tracks, id).length).map(groupStrip)}
         <div className="mixer-strip mixer-master" role="group" aria-label="Master">
           <strong>Master</strong>
           <MasterReadout active={metering} read={loudness} />
@@ -268,26 +318,25 @@ function Mixer({
           />
         </div>
       </div>
-      {selectedTrack && open?.panel === 'tone' && (
+      {opened && open?.panel === 'tone' && (
         <ToneControls
-          key={selectedTrack.id}
+          key={opened.id}
           id={panelId}
-          track={selectedTrack}
-          tone={channels[selected].tone}
+          track={opened}
+          tone={channelOf(opened).tone}
           lanes={lanes}
-          preview={(tone) => change(selected, { tone })}
-          change={(tone) => commitTone(selected, tone)}
+          preview={(tone) => change(opened, { tone })}
+          change={(tone) => commitTone(opened, tone)}
         />
       )}
-      {selectedTrack && open?.panel === 'effects' && (
+      {opened && open?.panel === 'effects' && (
         <EffectControls
-          key={selectedTrack.id}
+          key={opened.id}
           id={panelId}
-          track={selectedTrack}
-          tracks={tracks}
-          songKey={songKey}
-          preview={(effects) => change(selected, { effects })}
-          change={(effects) => commitEffects(selected, effects)}
+          track={opened}
+          project={project}
+          preview={(effects) => change(opened, { effects })}
+          change={(effects) => commitEffects(opened, effects)}
         />
       )}
       <p>
@@ -307,8 +356,9 @@ interface Gesture {
 }
 
 const NO_POINTS: readonly AutomationPoint[] = [];
+const NO_GROUPS: readonly ProjectGroup[] = [];
 
-const laneKey = (track: ProjectTrack, parameter: LaneName) => `${track.id}:${parameter}`;
+const laneKey = (track: ChannelOwner, parameter: LaneName) => `${track.id}:${parameter}`;
 
 /** The bar and the beat that play, such as 3.1. It alone is drawn again on a new beat. */
 function BeatNumber({ clock, ppq }: { clock: BeatClock; ppq: number }) {
@@ -329,17 +379,17 @@ function toggled(set: ReadonlySet<string>, key: string, on: boolean) {
 }
 
 /** The value of the control of a lane, which applies before the first point, as a position */
-function baseValue(track: ProjectTrack, parameter: LaneName) {
+function baseValue(track: ChannelOwner, parameter: LaneName) {
   if (parameter === 'velocity') return 0.5;
   if (parameter === 'volume') return track.gain;
   if (parameter === 'pan') return laneOfPan(track.pan);
   if (parameter === 'lowCut') return track.tone?.lowCut?.cutoff ?? 0;
   const control = laneControl(track, parameter);
-  if (control)
+  if (control && isTrack(track))
     return knobPosition(control, engineValues(engineOf(track.presetId)!, track.patch)[control.id]);
   if (isControlLane(parameter)) return 0;
-  if (track.presetId === 'acid') return (track.tb303 ?? DEFAULT_TB303)[parameter];
-  const engine = ownLanes(track) && engineOf(track.presetId);
+  if (isTrack(track) && track.presetId === 'acid') return (track.tb303 ?? DEFAULT_TB303)[parameter];
+  const engine = isTrack(track) && soundLanes(track) && engineOf(track.presetId);
   if (engine) return engineValues(engine, track.patch)[parameter];
   // Only sounds with lanes of their own play the lanes of the other knobs.
   if (parameter !== 'cutoff' && parameter !== 'resonance') return DEFAULT_TB303[parameter];
@@ -370,7 +420,7 @@ const LANE_FORMATS: Partial<Record<AutomationParameter, (value: number) => strin
   pan: (value) => formatPan(panOfLane(value)),
   lowCut: formatLowCut,
 };
-function laneFormat(track: ProjectTrack, parameter: LaneName): (value: number) => string {
+function laneFormat(track: ChannelOwner, parameter: LaneName): (value: number) => string {
   const control = laneControl(track, parameter);
   if (control) return (position) => formatPosition(control, position);
   const format = LANE_FORMATS[parameter as AutomationParameter];
@@ -378,14 +428,14 @@ function laneFormat(track: ProjectTrack, parameter: LaneName): (value: number) =
 }
 
 /** The name of a lane, from a table for the lanes of every track and from the panel for others */
-function nameOf(names: Record<AutomationParameter, string>, track: ProjectTrack, lane: LaneName) {
+function nameOf(names: Record<AutomationParameter, string>, track: ChannelOwner, lane: LaneName) {
   return controlName(track, lane) ?? names[lane as AutomationParameter];
 }
 
 /** The lane that the automation row of a track shows: the chosen one if its sound plays it */
-function shownParameter(track: ProjectTrack, chosen: LaneName | undefined) {
+function shownParameter(track: ChannelOwner, chosen: LaneName | undefined) {
   if (chosen && trackLanes(track).includes(chosen)) return chosen;
-  return track.kind === 'audio' ? 'volume' : 'cutoff';
+  return isTrack(track) && track.kind === 'audio' ? 'volume' : 'cutoff';
 }
 
 interface PatternPlace {
@@ -425,11 +475,11 @@ export interface TimelineAudio {
   rack: ReactNode;
   /** The recordings of the audio tracks, their import and their recording */
   audioTracks: AudioTracks;
-  armed: (trackId: string) => boolean;
-  toggleRecord: (track: ProjectTrack) => void;
-  automation: (track: ProjectTrack) => ReactNode;
-  /** The lane that the automation row of a track shows */
-  lane: (track: ProjectTrack) => {
+  armed: (ownerId: string) => boolean;
+  toggleRecord: (owner: ChannelOwner) => void;
+  automation: (owner: ChannelOwner) => ReactNode;
+  /** The lane that the automation row of a track or a group shows */
+  lane: (owner: ChannelOwner) => {
     parameter: LaneName;
     label: string;
     /** With positions from 0 to 1 as values */
@@ -470,7 +520,7 @@ export function Playback({
   playhead: (bar: number) => void;
   children: (audio: TimelineAudio) => ReactNode;
 }) {
-  const { tracks } = project;
+  const { tracks, groups: projectGroups = NO_GROUPS } = project;
   useMidiTracks(project.projectId, tracks);
   // The pattern that plays alone in place of the song
   const [preview, setPreview] = useState<PatternPlace>();
@@ -527,25 +577,39 @@ export function Playback({
       ),
     [tracks, project.audio, audioTracks.buffers],
   );
+  /** The lanes as they are heard, with the knobs that record in place of theirs */
+  function heardLanes(owner: ChannelOwner) {
+    const automation: TrackAutomation = { ...owner.automation };
+    for (const parameter of trackLanes(owner)) {
+      const key = laneKey(owner, parameter);
+      const value = touched.get(key);
+      if (value !== undefined) automation[parameter] = [{ tick: 0, value }];
+      else if (bypassed.has(key)) delete automation[parameter];
+    }
+    return automation;
+  }
   const channels = useMemo(
     () =>
-      tracks.map((track) => {
-        const current = {
-          ...initialChannel(track),
-          loops: samples.get(track.id),
-          ...overrides.get(track.id),
-        };
-        const automation = { ...track.automation };
-        for (const parameter of trackLanes(track)) {
-          const key = laneKey(track, parameter);
-          const value = touched.get(key);
-          if (value !== undefined) automation[parameter] = [{ tick: 0, value }];
-          else if (bypassed.has(key)) delete automation[parameter];
-        }
-        return { ...current, automation };
-      }),
+      tracks.map((track) => ({
+        ...initialChannel(track),
+        loops: samples.get(track.id),
+        ...overrides.get(track.id),
+        automation: heardLanes(track),
+      })),
     [tracks, samples, overrides, touched, bypassed],
   );
+  /** The groups with their channels as they are heard */
+  const groups = useMemo(
+    () =>
+      projectGroups.map((group) => ({
+        ...group,
+        ...(overrides.get(group.id) as Partial<ProjectGroup> | undefined),
+        automation: heardLanes(group),
+      })),
+    [projectGroups, overrides, touched, bypassed],
+  );
+  const channelOf = (owner: ChannelOwner): Partial<Channel> | undefined =>
+    isTrack(owner) ? channels[tracks.indexOf(owner)] : groups.find(({ id }) => id === owner.id);
   const mix: Mix = useMemo(
     () => ({
       // A pattern is heard on its own: without lanes, which belong to places in the song, and
@@ -553,11 +617,15 @@ export function Playback({
       channels: preview
         ? channels.map((channel) => ({ ...channel, muted: false, solo: false, automation: {} }))
         : channels,
+      groups: (preview
+        ? groups.map((group) => ({ ...group, muted: false, solo: false, automation: {} }))
+        : groups
+      ).map(groupChannel),
       master,
       kits: banks,
       audio: audioTracks.buffers,
     }),
-    [channels, preview, master, banks, audioTracks.buffers],
+    [channels, groups, preview, master, banks, audioTracks.buffers],
   );
 
   function playedRange(repeat: boolean, alone: boolean, played: CompiledArrangement) {
@@ -760,6 +828,7 @@ export function Playback({
         ...initialChannel(track),
         loops: samples.get(track.id),
       })),
+      groups: projectGroups.map(groupChannel),
       master: masterGain,
       audio: audioTracks.buffers,
       loops: tracks.map(loopRecordings),
@@ -966,18 +1035,18 @@ export function Playback({
     }
   }
 
-  function change(index: number, patch: Partial<Channel>) {
+  function change(owner: ChannelOwner, patch: Partial<Channel>) {
     if (
-      tracks[index].locked &&
+      isLocked(owner) &&
       (patch.preset || patch.acid || patch.filter || patch.tone || patch.engine)
     )
       return;
-    const channel = { ...overrides.get(tracks[index].id), ...patch };
-    setOverrides(new Map(overrides).set(tracks[index].id, channel));
+    const channel = { ...overrides.get(owner.id), ...patch };
+    setOverrides(new Map(overrides).set(owner.id, channel));
   }
 
   /** Drop previews so that the project controls the channel again. */
-  function drop(track: ProjectTrack, keys: readonly (keyof Channel)[]) {
+  function drop(track: ChannelOwner, keys: readonly (keyof Channel)[]) {
     setOverrides((previous) => {
       const rest = { ...previous.get(track.id) };
       for (const key of keys) delete rest[key];
@@ -986,20 +1055,18 @@ export function Playback({
   }
 
   /** Save a mixer change and drop its preview so that Undo and Redo control the channel. */
-  function commit(index: number, mix: Partial<TrackMix>) {
-    const track = tracks[index];
-    edit({ type: 'set-track-mix', trackId: track.id, mix });
-    drop(track, Object.keys(mix) as (keyof TrackMix)[]);
+  function commit(owner: ChannelOwner, mix: Partial<TrackMix>) {
+    if (isTrack(owner)) edit({ type: 'set-track-mix', trackId: owner.id, mix });
+    else edit({ type: 'set-group', groupId: owner.id, changes: mix });
+    drop(owner, Object.keys(mix) as (keyof TrackMix)[]);
   }
 
-  function commitTb303(index: number, tb303: Tb303Settings) {
-    const track = tracks[index];
+  function commitTb303(track: ProjectTrack, tb303: Tb303Settings) {
     edit({ type: 'set-track-tb303', trackId: track.id, tb303 });
     drop(track, ['acid']);
   }
 
-  function commitPatch(index: number, patch: InstrumentPatch) {
-    const track = tracks[index];
+  function commitPatch(track: ProjectTrack, patch: InstrumentPatch) {
     edit({ type: 'set-track-patch', trackId: track.id, patch });
     drop(track, ['engine']);
   }
@@ -1038,40 +1105,56 @@ export function Playback({
     drop(track, ['loops']);
   }
 
-  function commitFilter(index: number, filter: TrackFilter) {
-    const track = tracks[index];
-    edit({ type: 'set-track-filter', trackId: track.id, filter });
-    drop(track, ['filter']);
+  function commitFilter(owner: ChannelOwner, filter: TrackFilter) {
+    if (isTrack(owner)) edit({ type: 'set-track-filter', trackId: owner.id, filter });
+    else edit({ type: 'set-group', groupId: owner.id, changes: { filter } });
+    drop(owner, ['filter']);
   }
 
-  function commitTone(index: number, tone: ChannelTone) {
-    const track = tracks[index];
-    edit({ type: 'set-track-tone', trackId: track.id, tone });
-    drop(track, ['tone']);
+  function commitTone(owner: ChannelOwner, tone: ChannelTone) {
+    if (isTrack(owner)) edit({ type: 'set-track-tone', trackId: owner.id, tone });
+    else edit({ type: 'set-group', groupId: owner.id, changes: { tone } });
+    drop(owner, ['tone']);
   }
 
-  function commitDrumLevels(index: number, levels: DrumLevels) {
-    const track = tracks[index];
+  function commitDrumLevels(track: ProjectTrack, levels: DrumLevels) {
     edit({ type: 'set-drum-levels', trackId: track.id, levels });
     drop(track, ['drumLevels']);
   }
 
-  function commitDrumShapes(index: number, shapes: DrumShapes) {
-    const track = tracks[index];
+  function commitDrumShapes(track: ProjectTrack, shapes: DrumShapes) {
     edit({ type: 'set-drum-shapes', trackId: track.id, shapes });
     drop(track, ['drumShapes']);
   }
 
-  function commitEffects(index: number, effects: readonly ChannelEffect[]) {
-    const track = tracks[index];
-    edit({ type: 'set-track-effects', trackId: track.id, effects });
-    drop(track, ['effects']);
+  function commitEffects(owner: ChannelOwner, effects: readonly ChannelEffect[]) {
+    if (isTrack(owner)) edit({ type: 'set-track-effects', trackId: owner.id, effects });
+    else edit({ type: 'set-group', groupId: owner.id, changes: { effects } });
+    drop(owner, ['effects']);
+  }
+
+  /** Save one lane, and the filter that has to be on for it to be heard */
+  function commitLane(
+    owner: ChannelOwner,
+    parameter: LaneName,
+    points: readonly AutomationPoint[] | undefined,
+    filter?: TrackFilter,
+  ) {
+    const automation = { ...owner.automation, [parameter]: points };
+    if (isTrack(owner))
+      edit({ type: 'set-track-automation', trackId: owner.id, automation, filter });
+    else
+      edit({
+        type: 'set-group',
+        groupId: owner.id,
+        changes: { automation, ...(filter && { filter }) },
+      });
   }
 
   /** The filter that a recording switches on so that its lane is heard */
-  function recordingFilter(track: ProjectTrack, parameter: LaneName) {
+  function recordingFilter(track: ChannelOwner, parameter: LaneName) {
     const filtered = parameter === 'cutoff' || parameter === 'resonance';
-    if (!filtered || ownLanes(track) || track.filter?.enabled) return undefined;
+    if (!filtered || soundLanes(track) || track.filter?.enabled) return undefined;
     return { ...(track.filter ?? DEFAULT_TRACK_FILTER), enabled: true };
   }
 
@@ -1083,11 +1166,11 @@ export function Playback({
   // Lanes follow the song, so they neither move nor record while a pattern plays alone.
   const playing = mode === 'playing' && !loading && !preview;
 
-  function bypass(track: ProjectTrack, parameter: LaneName, on: boolean) {
+  function bypass(track: ChannelOwner, parameter: LaneName, on: boolean) {
     setBypassed((previous) => toggled(previous, laneKey(track, parameter), on));
   }
 
-  function turn(track: ProjectTrack, parameter: LaneName, value: number) {
+  function turn(track: ChannelOwner, parameter: LaneName, value: number) {
     const key = laneKey(track, parameter);
     let gesture = gestures.current.get(key);
     const player = transport.current;
@@ -1097,7 +1180,7 @@ export function Playback({
       // The row of the track shows what is recorded, also from the mixer or an instrument.
       setParameters((previous) => new Map(previous).set(track.id, parameter));
       const filter = recordingFilter(track, parameter);
-      if (filter) change(tracks.indexOf(track), { filter });
+      if (filter) change(track, { filter });
     }
     if (!gesture) return false;
     if (player && !gesture.end) {
@@ -1110,7 +1193,7 @@ export function Playback({
   }
 
   /** Write a recorded gesture to the lane as one edit. */
-  function record(track: ProjectTrack, parameter: LaneName) {
+  function record(track: ChannelOwner, parameter: LaneName) {
     const key = laneKey(track, parameter);
     const gesture = gestures.current.get(key);
     if (!gesture) return false;
@@ -1122,9 +1205,9 @@ export function Playback({
       return next;
     });
     const end = gesture.end ?? transport.current?.place();
-    if (!end || track.locked) return true;
+    if (!end || isLocked(track)) return true;
     const control = laneControl(track, parameter);
-    const points = lanePositions(control, track.automation?.[parameter] ?? NO_POINTS);
+    const points = lanePositions(control, lanePoints(track, parameter) ?? NO_POINTS);
     const lane = control?.options
       ? recordSteps(points, gesture.samples, { grid: song.ppq / 4, end: gesture.range.end })
       : recordAutomation(points, gesture.samples, end, {
@@ -1133,26 +1216,21 @@ export function Playback({
           base: baseValue(track, parameter),
           ramp: song.ppq / 8,
         });
-    edit({
-      type: 'set-track-automation',
-      trackId: track.id,
-      automation: { ...track.automation, [parameter]: laneValues(control, lane) },
-      filter: recordingFilter(track, parameter),
-    });
+    commitLane(track, parameter, laneValues(control, lane), recordingFilter(track, parameter));
     bypass(track, parameter, false);
     return true;
   }
 
   const lanes: Lanes = {
     state(track, parameter) {
-      if (armed.has(track.id) && !track.locked) return 'armed';
-      if (!track.automation?.[parameter]?.length) return undefined;
+      if (armed.has(track.id) && !isLocked(track)) return 'armed';
+      if (!lanePoints(track, parameter)?.length) return undefined;
       return bypassed.has(laneKey(track, parameter)) ? 'bypassed' : 'automated';
     },
     bypass,
     knob(track, parameter, show, save) {
       const control = laneControl(track, parameter);
-      const points = lanePositions(control, track.automation?.[parameter] ?? NO_POINTS);
+      const points = lanePositions(control, lanePoints(track, parameter) ?? NO_POINTS);
       const followed = points.length > 0 && !bypassed.has(laneKey(track, parameter));
       return {
         automation: lanes.state(track, parameter),
@@ -1183,20 +1261,19 @@ export function Playback({
   };
 
   /** The control that a lane moves: its value, and how it is heard while it turns and saved */
-  function turnedBy(track: ProjectTrack, parameter: LaneName) {
-    const index = tracks.indexOf(track);
-    const channel = channels[index];
+  function turnedBy(owner: ChannelOwner, parameter: LaneName) {
+    const channel = channelOf(owner);
     if (parameter === 'volume')
       return {
-        value: channel?.gain ?? track.gain,
-        show: (gain: number) => change(index, { gain }),
-        save: (gain: number) => commit(index, { gain }),
+        value: channel?.gain ?? owner.gain,
+        show: (gain: number) => change(owner, { gain }),
+        save: (gain: number) => commit(owner, { gain }),
       };
     if (parameter === 'pan')
       return {
-        value: laneOfPan(channel?.pan ?? track.pan),
-        show: (value: number) => change(index, { pan: panOfLane(value) }),
-        save: (value: number) => commit(index, { pan: panOfLane(value) }),
+        value: laneOfPan(channel?.pan ?? owner.pan),
+        show: (value: number) => change(owner, { pan: panOfLane(value) }),
+        save: (value: number) => commit(owner, { pan: panOfLane(value) }),
       };
     if (parameter === 'lowCut') {
       const tone = channel?.tone;
@@ -1206,58 +1283,62 @@ export function Playback({
       });
       return {
         value: tone?.lowCut?.cutoff ?? 0,
-        show: (cutoff: number) => change(index, { tone: turned(cutoff) }),
-        save: (cutoff: number) => commitTone(index, turned(cutoff)),
+        show: (cutoff: number) => change(owner, { tone: turned(cutoff) }),
+        save: (cutoff: number) => commitTone(owner, turned(cutoff)),
       };
     }
-    const sound = channel?.engine;
-    const turned = laneControl(track, parameter);
-    if (sound && turned) {
-      const { engine, values } = sound;
-      const { id } = turned;
-      return {
-        value: knobPosition(turned, values[id]),
-        show: (position: number) =>
-          change(index, {
-            engine: { engine, values: { ...values, [id]: knobValue(turned, position) } },
-          }),
-        save: (position: number) =>
-          commitPatch(index, turnedPatch(engine, track.patch, id, knobValue(turned, position))),
-      };
-    }
-    if (isControlLane(parameter)) return { value: baseValue(track, parameter) };
-    if (parameter !== 'velocity' && sound && ownLanes(track)) {
-      const { engine, values } = sound;
-      return {
-        value: values[parameter],
-        show: (value: number) =>
-          change(index, { engine: { engine, values: { ...values, [parameter]: value } } }),
-        save: (value: number) =>
-          commitPatch(index, turnedPatch(engine, track.patch, parameter, value)),
-      };
-    }
-    if (parameter !== 'velocity' && track.presetId === 'acid') {
-      const acid = channel?.acid ?? DEFAULT_TB303;
-      return {
-        value: acid[parameter],
-        show: (value: number) => change(index, { acid: { ...acid, [parameter]: value } }),
-        save: (value: number) => commitTb303(index, { ...acid, [parameter]: value }),
-      };
+    if (isTrack(owner)) {
+      const track = owner;
+      const sound = channel?.engine;
+      const turned = laneControl(track, parameter);
+      if (sound && turned) {
+        const { engine, values } = sound;
+        const { id } = turned;
+        return {
+          value: knobPosition(turned, values[id]),
+          show: (position: number) =>
+            change(track, {
+              engine: { engine, values: { ...values, [id]: knobValue(turned, position) } },
+            }),
+          save: (position: number) =>
+            commitPatch(track, turnedPatch(engine, track.patch, id, knobValue(turned, position))),
+        };
+      }
+      if (isControlLane(parameter)) return { value: baseValue(track, parameter) };
+      if (parameter !== 'velocity' && sound && soundLanes(track)) {
+        const { engine, values } = sound;
+        return {
+          value: values[parameter],
+          show: (value: number) =>
+            change(track, { engine: { engine, values: { ...values, [parameter]: value } } }),
+          save: (value: number) =>
+            commitPatch(track, turnedPatch(engine, track.patch, parameter, value)),
+        };
+      }
+      if (parameter !== 'velocity' && track.presetId === 'acid') {
+        const acid = channel?.acid ?? DEFAULT_TB303;
+        return {
+          value: acid[parameter],
+          show: (value: number) => change(track, { acid: { ...acid, [parameter]: value } }),
+          save: (value: number) => commitTb303(track, { ...acid, [parameter]: value }),
+        };
+      }
     }
     if (parameter === 'cutoff' || parameter === 'resonance') {
       const filter = { ...(channel?.filter ?? DEFAULT_TRACK_FILTER), enabled: true };
       return {
         value: filter[parameter],
-        show: (value: number) => change(index, { filter: { ...filter, [parameter]: value } }),
-        save: (value: number) => commitFilter(index, { ...filter, [parameter]: value }),
+        show: (value: number) => change(owner, { filter: { ...filter, [parameter]: value } }),
+        save: (value: number) => commitFilter(owner, { ...filter, [parameter]: value }),
       };
     }
-    return { value: baseValue(track, parameter) };
+    return { value: baseValue(owner, parameter) };
   }
 
-  function automation(track: ProjectTrack) {
+  function automation(track: ChannelOwner) {
     const parameter = shownParameter(track, parameters.get(track.id));
-    const points = track.automation?.[parameter]?.length ?? 0;
+    const points = lanePoints(track, parameter)?.length ?? 0;
+    const locked = isLocked(track);
     const on = armed.has(track.id);
     const control = turnedBy(track, parameter);
     const steps = laneSteps(laneControl(track, parameter));
@@ -1267,7 +1348,7 @@ export function Playback({
         <label>
           Parameter
           <Dropdown
-            disabled={track.locked || touched.size > 0}
+            disabled={locked || touched.size > 0}
             value={parameter}
             options={laneChoices(track, (name) => nameOf(LANE_NAMES, track, name))}
             onChange={(next) => setParameters((previous) => new Map(previous).set(track.id, next))}
@@ -1280,7 +1361,7 @@ export function Playback({
           step={steps && 1 / steps}
           format={laneFormat(track, parameter)}
           initial={parameter === 'pan' ? 0.5 : parameter === 'lowCut' ? 0 : undefined}
-          disabled={track.locked || (parameter === 'velocity' && !(on && playing))}
+          disabled={locked || (parameter === 'velocity' && !(on && playing))}
           {...lanes.knob(track, parameter, control.show, control.save)}
         />
         <div className="editor-actions">
@@ -1294,14 +1375,8 @@ export function Playback({
           </button>
           <button
             type="button"
-            disabled={track.locked || !points}
-            onClick={() =>
-              edit({
-                type: 'set-track-automation',
-                trackId: track.id,
-                automation: { ...track.automation, [parameter]: undefined },
-              })
-            }
+            disabled={locked || !points}
+            onClick={() => commitLane(track, parameter, undefined)}
           >
             Clear lane
           </button>
@@ -1313,7 +1388,7 @@ export function Playback({
               : 'Start playback to record.'
             : `${points} ${points === 1 ? 'point' : 'points'} · Turn on Rec to record`}
           {(parameter === 'cutoff' || parameter === 'resonance') &&
-            !ownLanes(track) &&
+            !soundLanes(track) &&
             track.filter?.enabled === false &&
             ' · Filter bypassed'}
           {parameter === 'lowCut' && track.tone?.bypass && ' · Tone bypassed'}
@@ -1440,6 +1515,7 @@ export function Playback({
           <InstrumentRack
             project={project}
             channels={channels}
+            groups={groups}
             lanes={lanes}
             edit={edit}
             audioPanel={(track) => <AudioPanel track={track} audio={audioTracks} />}
@@ -1451,7 +1527,7 @@ export function Playback({
                 preview={(loopId, slices) => {
                   const sample = loops?.get(loopId);
                   if (!sample) return;
-                  change(tracks.indexOf(track), {
+                  change(track, {
                     loops: new Map(loops).set(loopId, { ...sample, slices }),
                   });
                 }}
@@ -1462,21 +1538,20 @@ export function Playback({
               />
             )}
             sounds={{
-              preview: (track, patch) => change(tracks.indexOf(track), patch),
-              commitMix: (track, mix) => commit(tracks.indexOf(track), mix),
-              commitTb303: (track, settings) => commitTb303(tracks.indexOf(track), settings),
-              commitPatch: (track, patch) => commitPatch(tracks.indexOf(track), patch),
-              commitDrumLevels: (track, levels) => commitDrumLevels(tracks.indexOf(track), levels),
-              commitDrumShapes: (track, shapes) => commitDrumShapes(tracks.indexOf(track), shapes),
+              preview: change,
+              commitMix: commit,
+              commitTb303,
+              commitPatch,
+              commitDrumLevels,
+              commitDrumShapes,
             }}
           />
         ),
         mixer: (
           <Mixer
-            songKey={project.key}
-            tracks={tracks}
-            colorOf={(track) => trackColor(project, track)}
+            project={project}
             channels={channels}
+            groups={groups}
             change={change}
             master={master}
             setMaster={setMaster}
@@ -1486,7 +1561,7 @@ export function Playback({
             commitTone={commitTone}
             commitEffects={commitEffects}
             lanes={lanes}
-            peak={(track) => transport.current?.peak(track) ?? 0}
+            peak={(place) => transport.current?.peak(place) ?? 0}
             loudness={() => transport.current?.loudness()}
             metering={mode === 'playing' && !loading}
           />
@@ -1501,7 +1576,7 @@ export function Playback({
           return {
             parameter,
             label: controlName(track, parameter) ?? parameter,
-            points: lanePositions(control, track.automation?.[parameter] ?? NO_POINTS),
+            points: lanePositions(control, lanePoints(track, parameter) ?? NO_POINTS),
             base: baseValue(track, parameter),
             bypassed: bypassed.has(laneKey(track, parameter)),
             steps: laneSteps(control),

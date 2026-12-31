@@ -5,9 +5,13 @@ import type {
   Pattern,
   PatternType,
   Project,
+  ProjectGroup,
   ProjectTrack,
   TrackEditor,
 } from '../shared/project.js';
+import { groupTracks } from '../shared/track-groups.js';
+import { isLocked, isTrack, lanePoints } from './channel-owner.js';
+import type { ChannelOwner } from './channel-owner.js';
 import { barPosition, editorId } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
 import { Icon } from './icons.js';
@@ -16,7 +20,8 @@ import {
   TrackWorkflow,
   emptyTrack,
   newTrack,
-  TrackName,
+  NameField,
+  TrackGroup,
   TrackSound,
   TrackColor,
   trackColor,
@@ -175,6 +180,8 @@ function Timeline({
   const [lengthPreview, setLengthPreview] = useState<{ id: string; length: number }>();
   const [endPreview, setEndPreview] = useState<number>();
   const [expanded, setExpanded] = useState(new Set<string>());
+  // Groups whose tracks are out of the way
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   // Narrow screens keep the track menus closed. Wide screens always show them.
   const [settingsOpen, setSettingsOpen] = useState<string>();
   const [viewport, setViewport] = useState({ start: 0, end: 24 });
@@ -258,7 +265,7 @@ function Timeline({
     (_, index) => index + viewport.start,
   );
   // Every view shows the tracks in the order of the project, which the instrument rack arranges.
-  const { tracks } = project;
+  const { tracks, groups = [] } = project;
   const lanes = useMemo(() => {
     const clips = new Map(project.tracks.map(({ id }) => [id, [] as Clip[]]));
     for (const clip of project.clips) clips.get(clip.trackId)?.push(clip);
@@ -272,10 +279,10 @@ function Timeline({
    * How many lanes that the sound of a track plays have points. Its curve button shows that it has
    * automation.
    */
-  const lanesOf = (track: ProjectTrack) =>
-    trackLanes(track).filter((lane) => track.automation?.[lane]?.length).length;
+  const lanesOf = (track: ChannelOwner) =>
+    trackLanes(track).filter((lane) => lanePoints(track, lane)?.length).length;
   const laneCount = (lanes: number) => (lanes === 1 ? '1 lane' : `${lanes} lanes`);
-  function curve(track: ProjectTrack) {
+  function curve(track: ChannelOwner) {
     const { parameter, label, points, base, bypassed, steps, format, store } = audio.lane(track);
     return (
       <AutomationCurve
@@ -284,20 +291,22 @@ function Timeline({
         points={points}
         base={base}
         bypassed={bypassed}
-        locked={track.locked}
+        locked={isLocked(track)}
         ppq={project.ppq}
         duration={project.durationTicks}
         ticksPerPixel={bar / barWidth}
         view={{ start: viewport.start * bar, end: viewport.end * bar }}
         steps={steps}
         format={format}
-        commit={(next) =>
-          edit({
-            type: 'set-track-automation',
-            trackId: track.id,
-            automation: { ...track.automation, [parameter]: next.length ? store(next) : undefined },
-          })
-        }
+        commit={(next) => {
+          const automation = {
+            ...track.automation,
+            [parameter]: next.length ? store(next) : undefined,
+          };
+          if (isTrack(track))
+            return edit({ type: 'set-track-automation', trackId: track.id, automation });
+          return edit({ type: 'set-group', groupId: track.id, changes: { automation } });
+        }}
       />
     );
   }
@@ -311,6 +320,162 @@ function Timeline({
       else next.add(id);
       return next;
     });
+  }
+
+  /** The buttons that arm the lanes of a track or a group and show them */
+  function actions(track: ChannelOwner) {
+    const locked = isLocked(track);
+    const count = lanesOf(track);
+    return (
+      <div className="track-actions">
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={`Arm automation recording for ${track.name}`}
+          title="Arm recording"
+          aria-pressed={audio.armed(track.id) && !locked}
+          disabled={locked}
+          onClick={() => {
+            openAutomation(track.id);
+            audio.toggleRecord(track);
+          }}
+        >
+          <span className="record-dot" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className="icon-button"
+          aria-expanded={expanded.has(track.id)}
+          aria-label={
+            count
+              ? `Automation for ${track.name}, ${laneCount(count)}`
+              : `Add automation for ${track.name}`
+          }
+          title={count ? `Show track automation · ${laneCount(count)}` : 'Show track automation'}
+          onClick={() => toggleAutomation(track.id)}
+        >
+          <svg
+            className="curve-icon"
+            viewBox="0 0 24 18"
+            aria-hidden="true"
+            data-writing={audio.armed(track.id) && !locked}
+            data-lanes={count || undefined}
+          >
+            <path d="M5 12.8L10 6.2M13.8 5.6L18.4 10.4" />
+            <circle cx="3.5" cy="14.5" r="2.2" />
+            <circle cx="12" cy="4" r="2.2" />
+            <circle cx="20" cy="12" r="2.2" />
+          </svg>
+        </button>
+      </div>
+    );
+  }
+  function settingsToggle(track: ChannelOwner, title: string) {
+    return (
+      <button
+        type="button"
+        className="icon-button track-settings-toggle"
+        aria-expanded={settingsOpen === track.id}
+        aria-controls={`settings-${track.id}`}
+        aria-label={`Settings for ${track.name}`}
+        title={title}
+        onClick={() => setSettingsOpen(settingsOpen === track.id ? undefined : track.id)}
+      >
+        <Icon name="chevron" />
+      </button>
+    );
+  }
+  /** The curve of a track or a group below its row */
+  const automationRow = (track: ChannelOwner) =>
+    expanded.has(track.id) && (
+      <div className="lane-row automation-lane">
+        <div className="lane-label">{audio.automation(track)}</div>
+        <div className="lane-clips">{curve(track)}</div>
+      </div>
+    );
+
+  /** The channel of a group, above its tracks. Its lane shows where they play. */
+  function groupRow(group: ProjectGroup) {
+    const members = groupTracks(tracks, group.id);
+    const shut = folded.has(group.id);
+    const locked = members.some((track) => track.locked);
+    const count = members.length === 1 ? '1 track' : `${members.length} tracks`;
+    return (
+      <Fragment key={group.id}>
+        <div className="lane-row">
+          <div
+            className="lane-label track-heading group-heading"
+            data-open={settingsOpen === group.id || undefined}
+            data-armed={audio.armed(group.id) || undefined}
+          >
+            <button
+              type="button"
+              className="track-name"
+              aria-expanded={!shut}
+              title={shut ? 'Show the tracks of the group' : 'Hide the tracks of the group'}
+              onClick={() =>
+                setFolded((previous) => {
+                  const next = new Set(previous);
+                  if (!next.delete(group.id)) next.add(group.id);
+                  return next;
+                })
+              }
+            >
+              <Icon name="chevron" />
+              <span>{group.name}</span>
+              <small>{count}</small>
+            </button>
+            {settingsToggle(group, 'Group settings')}
+            {actions(group)}
+            <div className="track-settings" id={`settings-${group.id}`}>
+              <NameField
+                key={group.name}
+                name={group.name}
+                save={(name) => edit({ type: 'set-group', groupId: group.id, changes: { name } })}
+              />
+              <button
+                type="button"
+                className="track-delete"
+                disabled={locked}
+                title={
+                  locked
+                    ? 'Unlock the tracks of the group to delete it'
+                    : 'Delete the group. Its tracks stay and play without it. Undo brings it back.'
+                }
+                onClick={() => {
+                  if (edit({ type: 'delete-group', groupId: group.id })) setSettingsOpen(undefined);
+                }}
+              >
+                <Icon name="remove" />
+                Delete group
+              </button>
+            </div>
+          </div>
+          <div className="lane-clips group-lane" aria-hidden="true">
+            {members.flatMap((track, row) =>
+              [
+                ...(lanes.get(track.id) ?? []),
+                ...(project.audioClips ?? []).filter(({ trackId }) => trackId === track.id),
+              ]
+                .filter(inView)
+                .map(({ id, startTick, durationTicks }) => (
+                  <i
+                    key={id}
+                    style={{
+                      left: (startTick / bar) * barWidth,
+                      width: (durationTicks / bar) * barWidth,
+                      top: `${(row / members.length) * 100}%`,
+                      height: `${100 / members.length}%`,
+                      background: trackColor(project, track),
+                    }}
+                  />
+                )),
+            )}
+          </div>
+        </div>
+        {automationRow(group)}
+      </Fragment>
+    );
   }
 
   function setBoundary(edge: 'start' | 'end' | 'song', value: number) {
@@ -754,16 +919,22 @@ function Timeline({
             barWidth={barWidth}
             view={{ start: viewport.start * bar, end: viewport.end * bar }}
           />
-          {tracks.map((track) => {
+          {tracks.map((track, index) => {
+            const group = groups.find(({ id }) => id === track.groupId);
+            const header =
+              group && tracks[index - 1]?.groupId !== group.id ? groupRow(group) : undefined;
+            if (group && folded.has(group.id)) return header;
             const clips = lanes.get(track.id) ?? [];
             const visible = clips.filter(inView);
             return (
               <Fragment key={track.id}>
+                {header}
                 <div className="lane-row">
                   <div
                     className="lane-label track-heading"
                     style={{ '--track-color': trackColor(project, track) } as CSSProperties}
                     data-active={activeTrack === track.id || undefined}
+                    data-member={group ? '' : undefined}
                     data-open={settingsOpen === track.id || undefined}
                     data-armed={(audio.armed(track.id) && !track.locked) || undefined}
                   >
@@ -777,67 +948,16 @@ function Timeline({
                       {track.name}
                       {track.locked && ' · Locked'}
                     </button>
-                    <button
-                      type="button"
-                      className="icon-button track-settings-toggle"
-                      aria-expanded={settingsOpen === track.id}
-                      aria-controls={`settings-${track.id}`}
-                      aria-label={`Settings for ${track.name}`}
-                      title="Track settings"
-                      onClick={() =>
-                        setSettingsOpen(settingsOpen === track.id ? undefined : track.id)
-                      }
-                    >
-                      <Icon name="chevron" />
-                    </button>
-                    <div className="track-actions">
-                      <button
-                        type="button"
-                        className="icon-button"
-                        aria-label={`Arm automation recording for ${track.name}`}
-                        title="Arm recording"
-                        aria-pressed={audio.armed(track.id) && !track.locked}
-                        disabled={track.locked}
-                        onClick={() => {
-                          openAutomation(track.id);
-                          audio.toggleRecord(track);
-                        }}
-                      >
-                        <span className="record-dot" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-button"
-                        aria-expanded={expanded.has(track.id)}
-                        aria-label={
-                          lanesOf(track)
-                            ? `Automation for ${track.name}, ${laneCount(lanesOf(track))}`
-                            : `Add automation for ${track.name}`
-                        }
-                        title={
-                          lanesOf(track)
-                            ? `Show track automation · ${laneCount(lanesOf(track))}`
-                            : 'Show track automation'
-                        }
-                        onClick={() => toggleAutomation(track.id)}
-                      >
-                        <svg
-                          className="curve-icon"
-                          viewBox="0 0 24 18"
-                          aria-hidden="true"
-                          data-writing={audio.armed(track.id) && !track.locked}
-                          data-lanes={lanesOf(track) || undefined}
-                        >
-                          <path d="M5 12.8L10 6.2M13.8 5.6L18.4 10.4" />
-                          <circle cx="3.5" cy="14.5" r="2.2" />
-                          <circle cx="12" cy="4" r="2.2" />
-                          <circle cx="20" cy="12" r="2.2" />
-                        </svg>
-                      </button>
-                    </div>
+                    {settingsToggle(track, 'Track settings')}
+                    {actions(track)}
                     <div className="track-settings" id={`settings-${track.id}`}>
                       <TrackSound track={track} edit={edit} empty={emptyTrack(project, track)} />
-                      <TrackName key={track.name} track={track} edit={edit} />
+                      <NameField
+                        key={track.name}
+                        name={track.name}
+                        disabled={track.locked}
+                        save={(name) => edit({ type: 'rename-track', trackId: track.id, name })}
+                      />
                       {/* An audio track has no notes, so no editor and no patterns. */}
                       {track.kind !== 'audio' && (
                         <>
@@ -858,6 +978,7 @@ function Timeline({
                           <TrackWorkflow track={track} edit={edit} />
                         </>
                       )}
+                      <TrackGroup project={project} track={track} edit={edit} />
                       <TrackColor project={project} track={track} edit={edit} />
                       <button
                         type="button"
@@ -1176,15 +1297,11 @@ function Timeline({
                     </div>
                   )}
                 </div>
-                {expanded.has(track.id) && (
-                  <div className="lane-row automation-lane">
-                    <div className="lane-label">{audio.automation(track)}</div>
-                    <div className="lane-clips">{curve(track)}</div>
-                  </div>
-                )}
+                {automationRow(track)}
               </Fragment>
             );
           })}
+          {groups.filter(({ id }) => !groupTracks(tracks, id).length).map(groupRow)}
         </div>
       </div>
       {menu && picked && pickedTrack && (

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { ProjectTrack } from '../../shared/project.js';
 import type { Channel } from '../preview.js';
 import { badgeOf } from './badge.js';
-import { audible, moduleKind, moduleModel } from './instrument-rack.js';
+import { moduleKind, moduleModel } from './instrument-rack.js';
+import { landing } from './reorder.js';
 
 const track = (channel: number, presetId: string | null) => ({ channel, presetId }) as ProjectTrack;
 const channel = (preset: string, engine?: { id: string; label: string }) =>
@@ -39,19 +40,25 @@ describe('module of an audio track', () => {
   });
 });
 
-describe('lamp of a rack module', () => {
-  const plain = { muted: false, solo: false };
-  const muted = { muted: true, solo: false };
-  const solo = { muted: false, solo: true };
+describe('place of a dragged module', () => {
+  const tracks = [
+    { id: 'kick', groupId: 'drums' },
+    { id: 'hats', groupId: 'drums' },
+    { id: 'bass' },
+    { id: 'lead' },
+  ] as ProjectTrack[];
+  const lands = (id: string, place: number) => landing(tracks, { id, place });
 
-  it('is lit for a track that sounds', () => {
-    expect(audible(plain, [plain, muted])).toBe(true);
-    expect(audible(muted, [plain, muted])).toBe(false);
+  it('is before the next module, or after the last one', () => {
+    expect(lands('bass', 2)).toEqual({});
+    expect(lands('lead', 2)).toEqual({ before: 'bass' });
+    expect(lands('bass', 3)).toEqual({ after: 'lead' });
   });
 
-  it('is lit for the solo tracks alone while a track plays solo', () => {
-    expect(audible(plain, [plain, solo])).toBe(false);
-    expect(audible(solo, [plain, solo])).toBe(true);
-    expect(audible({ muted: true, solo: true }, [plain, solo])).toBe(false);
+  it('is beside a group and not in it, and a track takes its group along', () => {
+    expect(lands('lead', 1)).toEqual({ before: 'kick' });
+    expect(lands('hats', 0)).toEqual({ before: 'kick' });
+    expect(lands('kick', 2)).toEqual({ before: 'lead' });
+    expect(lands('hats', 3)).toEqual({ after: 'lead' });
   });
 });
