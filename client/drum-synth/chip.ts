@@ -9,6 +9,8 @@
 // keeps a thump out of every hat.
 import { Biquad, downsample, finish } from './dsp.js';
 import type { Render } from './dsp.js';
+import { PLAIN, struckFrames } from './shape.js';
+import type { Strike } from './shape.js';
 
 const CPU = 1789773;
 export const FRAME_RATE = 60;
@@ -163,16 +165,32 @@ const tom = (from: number): readonly ChipFrame[] =>
     ...(frame === 0 && { noise: { period: 6, volume: 6 } }),
   }));
 
+/** The kick: a falling triangle with a tick of noise, struck in whole frames */
+export const chipKick = (strike: Strike = PLAIN) =>
+  struckFrames([220, 147, 104, 82, 69, 61, 55, 55, 55], strike).map(
+    (triangle, frame): ChipFrame => ({
+      triangle,
+      ...(frame < 2 && { noise: { period: frame ? 12 : 9, volume: frame ? 4 : 9 } }),
+    }),
+  );
+
+/** The snare: noise that fades over a table of volumes, on three frames of triangle */
+export const chipSnare = ({ pitch, length }: Strike = PLAIN) => {
+  const volumes = [15, 12, 10, 8, 6, 5, 4, 3, 2, 1];
+  const struck = Array.from(
+    { length: Math.max(1, Math.round(volumes.length * length)) },
+    (_, frame) => volumes[Math.min(volumes.length - 1, Math.round(frame / length))],
+  );
+  return noiseFrames([6, 8, 9, 9, 10], struck).map((frame, index) => ({
+    ...frame,
+    ...(index < 3 && { triangle: [330, 247, 196][index] * pitch }),
+  }));
+};
+
 /** The register tables of the kit */
 export const chipFrames: Readonly<Record<string, readonly ChipFrame[]>> = {
-  BD: [220, 147, 104, 82, 69, 61, 55, 55, 55].map((triangle, frame) => ({
-    triangle,
-    ...(frame < 2 && { noise: { period: frame ? 12 : 9, volume: frame ? 4 : 9 } }),
-  })),
-  SD: noiseFrames([6, 8, 9, 9, 10], [15, 12, 10, 8, 6, 5, 4, 3, 2, 1]).map((frame, index) => ({
-    ...frame,
-    ...(index < 3 && { triangle: [330, 247, 196][index] }),
-  })),
+  BD: chipKick(),
+  SD: chipSnare(),
   CP: noiseFrames(7, [14, 3, 12, 3, 11, 8, 6, 4, 3, 2, 1]),
   CH: noiseFrames(2, [10, 5, 2]),
   OH: noiseFrames(3, [11, 10, 9, 8, 7, 6, 6, 5, 5, 4, 4, 3, 3, 2, 2, 1, 1]),
@@ -196,9 +214,13 @@ export const chipFrames: Readonly<Record<string, readonly ChipFrame[]>> = {
   CL: [13, 7, 3, 1].map((volume) => ({ pulse: { frequency: 2489, duty: 2, volume } })),
 };
 
-export const chipKit: Readonly<Record<string, Render>> = Object.fromEntries(
-  Object.entries(chipFrames).map(([id, frames]) => [
-    id,
-    (sampleRate: number) => chip(sampleRate, frames),
-  ]),
-);
+export const chipKit: Readonly<Record<string, Render>> = {
+  ...Object.fromEntries(
+    Object.entries(chipFrames).map(([id, frames]) => [
+      id,
+      (sampleRate: number) => chip(sampleRate, frames),
+    ]),
+  ),
+  BD: (sampleRate, strike) => chip(sampleRate, chipKick(strike)),
+  SD: (sampleRate, strike) => chip(sampleRate, chipSnare(strike)),
+};

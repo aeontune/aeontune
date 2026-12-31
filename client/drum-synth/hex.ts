@@ -4,6 +4,7 @@
 import { bandpass, bent, burst, closing, highpass, metal, mix, struck } from './analog.js';
 import { decay, finish, seconds, whiteNoise } from './dsp.js';
 import type { Render } from './dsp.js';
+import { PLAIN } from './shape.js';
 
 const noise = (sampleRate: number, time: number, seed: number, t60: number, from: number) =>
   closing(sampleRate, burst(sampleRate, time, seed, { t60 }), {
@@ -76,20 +77,38 @@ function clap(sampleRate: number) {
 }
 
 export const hex: Readonly<Record<string, Render>> = {
-  BD: (sampleRate) =>
+  BD: (sampleRate, { pitch, length, fall } = PLAIN) =>
     finish(
       mix(
-        [bent(sampleRate, 0.45, { from: 230, to: 52, bend: 0.022, t60: 0.42, shape: 0.35 }), 1],
+        [
+          bent(sampleRate, 0.45 * length, {
+            from: 230 * pitch,
+            to: 52 * pitch,
+            bend: 0.022 * fall,
+            t60: 0.42 * length,
+            shape: 0.35,
+          }),
+          1,
+        ],
         [noise(sampleRate, 0.05, 5001, 0.03, 5000), 0.25],
       ),
       sampleRate,
       0.02,
     ),
-  SD: (sampleRate) =>
+  SD: (sampleRate, { pitch, length } = PLAIN) =>
     finish(
       mix(
-        [bent(sampleRate, 0.26, { from: 340, to: 172, bend: 0.03, t60: 0.22, shape: 0.6 }), 0.7],
-        [noise(sampleRate, 0.34, 5002, 0.3, 11000), 0.8],
+        [
+          bent(sampleRate, 0.26 * length, {
+            from: 340 * pitch,
+            to: 172 * pitch,
+            bend: 0.03,
+            t60: 0.22 * length,
+            shape: 0.6,
+          }),
+          0.7,
+        ],
+        [noise(sampleRate, 0.34 * length, 5002, 0.3 * length, 11000), 0.8],
       ),
       sampleRate,
       0.02,

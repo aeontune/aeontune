@@ -4,6 +4,7 @@
 import { bandpass, bent, burst, highpass, lowpass, metal, mix, struck } from './analog.js';
 import { finish } from './dsp.js';
 import type { Render } from './dsp.js';
+import { PLAIN } from './shape.js';
 
 // Six oscillators that are not in tune with each other, so their sum has no pitch
 const OSCILLATORS = [245, 306, 365, 415, 437, 619];
@@ -37,22 +38,30 @@ const tom = (seed: number, time: number, frequency: number, t60: number): Render
 };
 
 export const tr606: Readonly<Record<string, Render>> = {
-  BD: (sampleRate) =>
+  BD: (sampleRate, { pitch, length, fall } = PLAIN) =>
     finish(
       mix(
-        [bent(sampleRate, 0.36, { from: 130, to: 58, bend: 0.012, t60: 0.3 }), 1],
+        [
+          bent(sampleRate, 0.36 * length, {
+            from: 130 * pitch,
+            to: 58 * pitch,
+            bend: 0.012 * fall,
+            t60: 0.3 * length,
+          }),
+          1,
+        ],
         [struck(sampleRate, 0.02, 1200, 0.005, 0.0003), 0.18],
       ),
       sampleRate,
     ),
-  SD: (sampleRate) =>
+  SD: (sampleRate, { pitch, length } = PLAIN) =>
     finish(
       mix(
-        [struck(sampleRate, 0.12, 185, 0.09), 0.65],
-        [struck(sampleRate, 0.08, 330, 0.05), 0.3],
+        [struck(sampleRate, 0.12 * length, 185 * pitch, 0.09 * length), 0.65],
+        [struck(sampleRate, 0.08 * length, 330 * pitch, 0.05 * length), 0.3],
         [
-          burst(sampleRate, 0.2, 6062, {
-            t60: 0.17,
+          burst(sampleRate, 0.2 * length, 6062, {
+            t60: 0.17 * length,
             filters: [highpass(sampleRate, 3200), lowpass(sampleRate, 11000)],
           }),
           0.7,

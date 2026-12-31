@@ -5,6 +5,7 @@
 import { bandpass, burst, highpass, lowpass, metal, mix, struck } from './analog.js';
 import { Biquad, decay, finish, seconds, whiteNoise } from './dsp.js';
 import type { Render } from './dsp.js';
+import { PLAIN } from './shape.js';
 
 // The square oscillators behind the metallic beat, the cymbal shimmer and the tambourine jingle
 const METAL = [485, 720, 941, 1193, 1522, 2113];
@@ -51,21 +52,21 @@ function guiro(sampleRate: number) {
 }
 
 export const cr78: Readonly<Record<string, Render>> = {
-  BD: (sampleRate) =>
+  BD: (sampleRate, { pitch, length } = PLAIN) =>
     finish(
       mix(
-        [struck(sampleRate, 0.42, 66, 0.34, 0.003), 1],
+        [struck(sampleRate, 0.42 * length, 66 * pitch, 0.34 * length, 0.003), 1],
         [struck(sampleRate, 0.03, 900, 0.006), 0.08],
       ),
       sampleRate,
     ),
-  SD: (sampleRate) =>
+  SD: (sampleRate, { pitch, length } = PLAIN) =>
     finish(
       mix(
-        [struck(sampleRate, 0.14, 215, 0.11), 0.75],
+        [struck(sampleRate, 0.14 * length, 215 * pitch, 0.11 * length), 0.75],
         [
-          burst(sampleRate, 0.28, 7801, {
-            t60: 0.24,
+          burst(sampleRate, 0.28 * length, 7801, {
+            t60: 0.24 * length,
             filters: [bandpass(sampleRate, 4600, 0.8), highpass(sampleRate, 1300)],
           }),
           0.6,
