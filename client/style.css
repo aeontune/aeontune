@@ -2333,7 +2333,7 @@ a {
   left: calc(50% - 2px);
   width: 4px;
   height: 44%;
-  background: #111;
+  background: var(--knob-pointer, #111);
   transform: rotate(calc(var(--turn) * 270deg - 135deg));
   transform-origin: 50% 100%;
 }
@@ -4390,12 +4390,17 @@ a {
 .knob-dial {
   background:
     radial-gradient(circle at 37% 30%, rgb(255 255 255 / 0.95) 0, rgb(255 255 255 / 0) 30%),
-    radial-gradient(circle, #dcdcd5 0 53%, #45453f 54% 59%, transparent 60%),
+    radial-gradient(
+      circle,
+      var(--knob-cap, #dcdcd5) 0 53%,
+      var(--knob-ring, #45453f) 54% 59%,
+      transparent 60%
+    ),
     repeating-conic-gradient(rgb(20 20 20 / 0.2) 0 5deg, transparent 5deg 10deg),
-    linear-gradient(135deg, #f8f8f2, #85857e);
+    linear-gradient(135deg, var(--knob-skirt-hi, #f8f8f2), var(--knob-skirt-lo, #85857e));
   box-shadow:
-    inset 0 0 0 2px #2c2c29,
-    0 2px 0 var(--ink),
+    inset 0 0 0 2px var(--knob-rim, #2c2c29),
+    0 2px 0 var(--knob-shadow, var(--ink)),
     2px 4px 0 rgb(20 20 20 / 0.14);
 }
 
@@ -4451,9 +4456,11 @@ a {
     linear-gradient(135deg, #fff 50%, #77776f 50%) center bottom 7px / 5px 5px no-repeat,
     linear-gradient(var(--control), var(--control)) center top 6px / 7px 7px no-repeat,
     linear-gradient(var(--control), var(--control)) center bottom 6px / 7px 7px no-repeat,
-    var(--ruler);
+    var(--plate-ground, var(--ruler));
   box-shadow: inset 1px 0 0 var(--hi);
-  color: var(--ink);
+  color: var(--plate-ink, var(--ink));
+  /* The way that the plate runs, for the marks that a skin draws along it */
+  --plate-run: to bottom;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -4481,8 +4488,12 @@ a {
   flex: 1 1 0;
   width: 12px;
   min-height: 0;
-  background: linear-gradient(to bottom, rgb(20 20 20 / 0.55) 0 2px, #fff 2px 3px, transparent 3px)
-    0 0 / 100% 6px;
+  background: repeating-linear-gradient(
+    var(--plate-run),
+    rgb(20 20 20 / 0.55) 0 2px,
+    var(--vent-light, #fff) 2px 3px,
+    transparent 3px 6px
+  );
 }
 .rack-module-stage[data-browsing] .rack-plate {
   display: none;
@@ -4504,8 +4515,9 @@ a {
       linear-gradient(135deg, #fff 50%, #77776f 50%) right 7px center / 5px 5px no-repeat,
       linear-gradient(var(--control), var(--control)) left 6px center / 7px 7px no-repeat,
       linear-gradient(var(--control), var(--control)) right 6px center / 7px 7px no-repeat,
-      var(--ruler);
+      var(--plate-ground, var(--ruler));
     box-shadow: inset 0 1px 0 var(--hi);
+    --plate-run: to right;
   }
   :is(.workspace-panel[data-dock='side'], .rack-module[data-wide]) .rack-plate > span {
     writing-mode: horizontal-tb;
@@ -4513,8 +4525,6 @@ a {
   :is(.workspace-panel[data-dock='side'], .rack-module[data-wide]) .rack-plate::after {
     width: auto;
     height: 12px;
-    background: linear-gradient(to right, rgb(20 20 20 / 0.55) 0 2px, #fff 2px 3px, transparent 3px)
-      0 0 / 6px 100%;
   }
 }
 /* A phone keeps the controls and drops the plate. */
@@ -5044,4 +5054,457 @@ a {
 }
 .lyrics-tap:disabled {
   background: var(--inset);
+}
+
+/*
+ * Skins of the rack. An instrument wears a look of its own on the faceplate of its module: the
+ * strip of its program, its panel and its model plate. The title strip keeps the color of the
+ * track. `client/rack/skins.ts` has the colors of each skin and hands them over as `--skin-`
+ * properties, and a test there measures their contrast. Here the colors take the place of the
+ * colors of the studio inside the module, and each skin draws its marks. A skin is glossy: a
+ * streak of light runs across the plate, and strips, displays and knobs catch it. All of it is
+ * gradients with hard stops, without images, and nothing moves.
+ *
+ * A reader who asks for more contrast, or for the colors of the system, gets the plain studio.
+ */
+@media not ((prefers-contrast: more) or (forced-colors: active)) {
+  .rack-module[data-skin] .rack-module-content {
+    --ink: var(--skin-ink);
+    --quiet: var(--skin-quiet);
+    --surface: var(--skin-plate);
+    --field: var(--skin-field);
+    --ruler: var(--skin-ruler);
+    --inset: var(--skin-ruler);
+    --line: var(--skin-line);
+    --grid: var(--skin-line);
+    --control: var(--skin-control);
+    --focus: var(--skin-focus);
+    --knob-cap: var(--skin-cap);
+    --knob-ring: var(--skin-ring);
+    --knob-skirt-hi: color-mix(in srgb, var(--skin-skirt), #fff 45%);
+    --knob-skirt-lo: color-mix(in srgb, var(--skin-skirt), #000 45%);
+    --knob-rim: color-mix(in srgb, var(--skin-skirt), #000 70%);
+    --knob-pointer: var(--skin-pointer);
+    --knob-shadow: #0b0b0b;
+    --vent-light: var(--hi);
+    /* The bevels are worked out again here, from the light of this plate. */
+    --raised: inset 1px 1px 0 var(--hi), inset -1px -1px 0 var(--lo);
+    --sunk: inset 1px 1px 0 rgb(20 20 20 / 0.2), inset -1px -1px 0 var(--hi);
+    color: var(--ink);
+  }
+  .rack-module[data-tone='dark'] .rack-module-content {
+    --hi: rgb(255 255 255 / 0.16);
+    --lo: rgb(0 0 0 / 0.5);
+    --engraved: 0 -1px 0 rgb(0 0 0 / 0.6);
+    /* Scroll bars of the panel in the dark of the plate */
+    color-scheme: dark;
+  }
+  /*
+   * The faceplate: the marks of the skin, a streak of light, and a sheen from the top. The test
+   * of the skins counts on these shares: at most 0.16 of white and 0.1 of black over the plate.
+   */
+  .rack-module[data-skin] .rack-module-stage {
+    background:
+      var(--skin-marks, none),
+      linear-gradient(
+        115deg,
+        transparent 0 56px,
+        rgb(255 255 255 / 0.08) 56px 120px,
+        transparent 120px 138px,
+        rgb(255 255 255 / 0.05) 138px 156px,
+        transparent 156px
+      ),
+      linear-gradient(to bottom, rgb(255 255 255 / 0.06), transparent 40%, rgb(0 0 0 / 0.05)),
+      var(--skin-plate);
+  }
+  /* The strip of the instrument and its program */
+  .rack-module[data-skin] .rack-module-sound {
+    border-bottom-color: #0b0b0b;
+    background:
+      var(--skin-strip-marks, none),
+      linear-gradient(to bottom, rgb(255 255 255 / 0.16) 0 50%, rgb(0 0 0 / 0.08) 50%),
+      var(--skin-strip);
+  }
+  /* A module that fills a row keeps the end of its strip free for the marks of the skin. */
+  .rack-module[data-wide][data-skin] .rack-module-sound {
+    padding-right: calc(var(--gap) + var(--skin-strip-room, 0px));
+  }
+  /* A section is a frame on the plate, under a glossy name strip. */
+  .rack-module[data-skin] .rack-group {
+    background: none;
+  }
+  .rack-module[data-skin] .rack-group-label {
+    border-bottom-color: color-mix(in srgb, var(--skin-label), #000 45%);
+    background:
+      linear-gradient(to bottom, rgb(255 255 255 / 0.12) 0 50%, transparent 50%), var(--skin-label);
+    color: var(--skin-label-ink);
+    text-shadow: none;
+  }
+  /* The program display, with scan lines */
+  .rack-module[data-skin] .program-current {
+    border-color: #0b0b0b;
+    background:
+      repeating-linear-gradient(to bottom, rgb(0 0 0 / 0.1) 0 1px, transparent 1px 3px),
+      var(--skin-display);
+    color: var(--skin-display-ink);
+    box-shadow:
+      inset 1px 1px 0 rgb(0 0 0 / 0.45),
+      inset -1px -1px 0 var(--hi);
+  }
+  .rack-module[data-skin] .program-current[aria-expanded='true'] {
+    border-color: #0b0b0b;
+    box-shadow:
+      inset 1px 1px 0 rgb(0 0 0 / 0.45),
+      inset 0 -3px var(--skin-display-ink);
+  }
+  .rack-module[data-skin] .program-category-name {
+    color: var(--skin-display-quiet);
+  }
+  .rack-module[data-skin] .program-edited {
+    color: #000;
+  }
+  /* A control that is off for now is the ink of the plate, thinned. */
+  .rack-module[data-skin] .rack-module-content button:disabled {
+    color: color-mix(in srgb, var(--skin-ink) 60%, var(--skin-plate));
+  }
+  /* A switch that is on shines in the color of the skin. */
+  .rack-module[data-skin] .rack-switch [aria-checked='true'] .rack-switch-lamp {
+    background: var(--skin-accent);
+  }
+  .rack-module[data-skin] .rack-plate {
+    border-color: #0b0b0b;
+  }
+
+  /* Otava: stars on the plate, and the Plough at the end of the strip */
+  .rack-module[data-skin='otava'] {
+    --skin-marks:
+      radial-gradient(circle, rgb(255 255 255 / 0.7) 0 0.7px, transparent 1.2px) 12px 20px / 190px
+        150px,
+      radial-gradient(circle, rgb(255 255 255 / 0.45) 0 0.7px, transparent 1.2px) 96px 64px / 190px
+        150px,
+      radial-gradient(circle, rgb(255 226 122 / 0.7) 0 1px, transparent 1.6px) 150px 118px / 190px
+        150px,
+      radial-gradient(circle, rgb(255 255 255 / 0.35) 0 0.7px, transparent 1.2px) 54px 132px / 190px
+        150px,
+      radial-gradient(circle, rgb(143 233 255 / 0.5) 0 0.7px, transparent 1.2px) 170px 34px / 190px
+        150px;
+    --plough: radial-gradient(
+      circle,
+      #ffe27a 0 1.5px,
+      rgb(255 226 122 / 0.35) 1.5px 2.5px,
+      transparent 3px
+    );
+    --skin-strip-marks:
+      var(--plough) right 118px top 5px / 7px 7px no-repeat,
+      var(--plough) right 98px top 12px / 7px 7px no-repeat,
+      var(--plough) right 80px top 16px / 7px 7px no-repeat,
+      var(--plough) right 60px top 22px / 7px 7px no-repeat,
+      var(--plough) right 56px bottom 5px / 7px 7px no-repeat,
+      var(--plough) right 28px bottom 8px / 7px 7px no-repeat,
+      var(--plough) right 24px top 18px / 7px 7px no-repeat;
+    --skin-strip-room: 132px;
+  }
+
+  /* Ukko: rain on the plate, and warning stripes at the end of the strip */
+  .rack-module[data-skin='ukko'] {
+    --skin-marks: repeating-linear-gradient(
+      105deg,
+      rgb(255 255 255 / 0.035) 0 1px,
+      transparent 1px 9px
+    );
+    --skin-strip-marks: repeating-linear-gradient(-45deg, #ffd81f 0 9px, #15161a 9px 18px) right /
+      88px 100% no-repeat;
+    --skin-strip-room: 88px;
+  }
+  .rack-module[data-skin='ukko'] .rack-plate::after {
+    width: 14px;
+    background: repeating-linear-gradient(-45deg, #ffd81f 0 5px, #15161a 5px 10px);
+  }
+
+  /* Kullervo and the CR-78: wood on the strip and on the cheek at the end of the plate */
+  .rack-module:is([data-skin='kullervo'], [data-skin='cr-78']) {
+    --wood:
+      repeating-linear-gradient(
+        to right,
+        rgb(0 0 0 / 0.2) 0 1px,
+        transparent 1px 7px,
+        rgb(255 255 255 / 0.07) 7px 8px,
+        transparent 8px 13px,
+        rgb(0 0 0 / 0.12) 13px 14px,
+        transparent 14px 23px
+      ),
+      linear-gradient(to bottom, #8a5a30, #5a3819);
+    --skin-strip-marks: var(--wood);
+  }
+  .rack-module:is([data-skin='kullervo'], [data-skin='cr-78']) .rack-plate {
+    --plate-ground:
+      repeating-linear-gradient(
+        to right,
+        rgb(0 0 0 / 0.2) 0 1px,
+        transparent 1px 7px,
+        rgb(255 255 255 / 0.07) 7px 8px,
+        transparent 8px 13px,
+        rgb(0 0 0 / 0.12) 13px 14px,
+        transparent 14px 23px
+      ),
+      linear-gradient(to right, #8a5a30, #5a3819);
+    --plate-ink: #f6e7cf;
+    text-shadow: 0 1px 0 rgb(0 0 0 / 0.6);
+  }
+  .rack-module:is([data-skin='kullervo'], [data-skin='cr-78']) .rack-plate::after {
+    background: none;
+  }
+  /* A red line under the name strips of Kullervo */
+  .rack-module[data-skin='kullervo'] .rack-group-label {
+    box-shadow: 0 2px 0 var(--skin-accent);
+  }
+
+  /* Ilmarinen: brushed iron over embers, and the grille of an amplifier on the plate */
+  .rack-module[data-skin='ilmarinen'] {
+    --skin-marks:
+      linear-gradient(to top, rgb(255 122 26 / 0.12), transparent 38%),
+      repeating-linear-gradient(to bottom, rgb(255 255 255 / 0.03) 0 1px, transparent 1px 3px);
+    --skin-strip-marks: linear-gradient(to top, #c9773c 0 3px, transparent 3px);
+  }
+  .rack-module[data-skin='ilmarinen'] .rack-plate::after,
+  .rack-module[data-skin='vipunen'] .rack-plate::after {
+    width: 16px;
+    border: 1px solid var(--skin-cap);
+    background:
+      radial-gradient(circle, #050505 0 1.1px, transparent 1.5px) 0 0 / 4px 4px,
+      radial-gradient(circle, #050505 0 1.1px, transparent 1.5px) 2px 2px / 4px 4px,
+      var(--skin-ruler);
+  }
+
+  /* The C-64: the screen is blue inside a lighter frame, and the lamp of the case is red. */
+  .rack-module[data-skin='c64'] .program-current,
+  .rack-module[data-skin='c64'] .program-current[aria-expanded='true'] {
+    border: 3px solid var(--skin-accent);
+  }
+  .rack-module[data-skin='c64'][data-audible] .rack-plate::before {
+    background: #e0332a;
+  }
+  .rack-module[data-skin='c64'] {
+    --skin-strip-marks: linear-gradient(to top, #5c4a37 0 4px, transparent 4px);
+  }
+
+  /* Sampo: a floppy drive at the end of the plate, with its slot and its eject button */
+  .rack-module[data-skin='sampo'] .rack-plate::after {
+    flex: none;
+    width: 18px;
+    height: 92px;
+    margin-top: auto;
+    background:
+      linear-gradient(#0b0b0b, #0b0b0b) center top 8px / 4px 58px no-repeat,
+      linear-gradient(#0b0b0b, #0b0b0b) center top 28px / 10px 18px no-repeat,
+      linear-gradient(var(--skin-accent), var(--skin-accent)) center bottom 8px / 8px 8px no-repeat,
+      linear-gradient(#0b0b0b, #0b0b0b) center bottom 7px / 10px 10px no-repeat,
+      linear-gradient(to right, #5b5e62, #3a3d42);
+    box-shadow:
+      inset 1px 1px 0 rgb(255 255 255 / 0.3),
+      0 0 0 1px #0b0b0b;
+  }
+  /* And a larger drive at the end of the strip. Its lamp is lit while the track sounds. */
+  .rack-module[data-skin='sampo'] {
+    --drive-lamp: #5c6b4a;
+    --skin-strip-marks:
+      linear-gradient(var(--drive-lamp), var(--drive-lamp)) right 142px top calc(50% + 8px) / 8px
+        4px no-repeat,
+      linear-gradient(to bottom, #f2f0e6, #b9b4a3) right 22px top calc(50% + 8px) / 16px 7px
+        no-repeat,
+      linear-gradient(#050505, #050505) right 21px top calc(50% + 8px) / 18px 9px no-repeat,
+      linear-gradient(#050505, #050505) right 70px top calc(50% - 4px) / 36px 10px no-repeat,
+      linear-gradient(#050505, #050505) right 22px top calc(50% - 4px) / 132px 5px no-repeat,
+      linear-gradient(to bottom, #55585d, #303337) right 12px center / 152px 32px no-repeat,
+      linear-gradient(#050505, #050505) right 11px center / 154px 34px no-repeat;
+    --skin-strip-room: 172px;
+  }
+  .rack-module[data-skin='sampo'][data-audible] {
+    --drive-lamp: #3fdc6d;
+  }
+
+  /* Vipunen: a line of gold under the strip. The grille is with Ilmarinen above. */
+  .rack-module[data-skin='vipunen'] {
+    --skin-strip-marks: linear-gradient(to top, #b8923a 0 3px, transparent 3px);
+    --skin-marks: repeating-linear-gradient(
+      to right,
+      rgb(255 255 255 / 0.02) 0 2px,
+      transparent 2px 11px
+    );
+  }
+
+  /* General MIDI: the shapes of the 1990s along the plate, and a line of teal under the strip */
+  .rack-module[data-skin='general-midi'] {
+    --skin-strip-marks: linear-gradient(to top, #1f7a7a 0 4px, transparent 4px);
+  }
+  .rack-module[data-skin='general-midi'] .rack-plate::after {
+    width: 14px;
+    background:
+      linear-gradient(to bottom, #1f7a7a 0 10px, transparent 10px) 0 0 / 14px 48px,
+      radial-gradient(circle at 7px 23px, #7a3fb0 0 5px, transparent 5.5px) 0 0 / 14px 48px,
+      linear-gradient(
+          to bottom,
+          transparent 0 34px,
+          #f2c230 34px 37px,
+          transparent 37px 39px,
+          #f2c230 39px 42px,
+          transparent 42px
+        )
+        0 0 / 14px 48px;
+  }
+
+  /* MIDI: a signal line under the strip */
+  .rack-module[data-skin='midi'] {
+    --skin-strip-marks: linear-gradient(
+      to top,
+      #f1f7f6 0 2px,
+      transparent 2px 5px,
+      #f1f7f6 5px 6px,
+      transparent 6px
+    );
+  }
+
+  /* The silver boxes and the TR-909: brushed metal, and a line of their color under the strip */
+  .rack-module:is([data-skin='acid'], [data-skin='tr-606'], [data-skin='tr-909']) {
+    --skin-marks: repeating-linear-gradient(
+      to bottom,
+      rgb(255 255 255 / 0.05) 0 1px,
+      rgb(0 0 0 / 0.04) 1px 2px,
+      transparent 2px 4px
+    );
+    --skin-strip-marks: linear-gradient(to top, var(--skin-accent) 0 4px, transparent 4px);
+  }
+
+  /* The TR-808: a run of warm colors at the end of the strip and over the caps of the knobs */
+  .rack-module[data-skin='tr-808'] {
+    --skin-strip-marks: linear-gradient(
+        to right,
+        #d9352a 0 25%,
+        #ef7d1a 25% 50%,
+        #f2c230 50% 75%,
+        #f1ead2 75%
+      )
+      right 12px center / 96px 12px no-repeat;
+    --skin-strip-room: 116px;
+  }
+  .rack-module[data-skin='tr-808'] .knob:nth-child(4n + 1) {
+    --knob-cap: #d9352a;
+  }
+  .rack-module[data-skin='tr-808'] .knob:nth-child(4n + 3) {
+    --knob-cap: #f2c230;
+  }
+  .rack-module[data-skin='tr-808'] .knob:nth-child(4n) {
+    --knob-cap: #f1ead2;
+  }
+
+  /* Chip: two red lines along the strip */
+  .rack-module[data-skin='chip'] {
+    --skin-strip-marks: linear-gradient(
+      to top,
+      transparent 0 5px,
+      #c8202c 5px 8px,
+      transparent 8px 11px,
+      #c8202c 11px 14px,
+      transparent 14px
+    );
+  }
+
+  /* Hex: a honeycomb on the plate, and a line of neon under the strip */
+  .rack-module[data-skin='hex'] {
+    --comb: rgb(255 255 255 / 0.04);
+    --skin-marks:
+      linear-gradient(30deg, var(--comb) 12%, transparent 12.5% 87%, var(--comb) 87.5%) 0 0 / 28px
+        49px,
+      linear-gradient(150deg, var(--comb) 12%, transparent 12.5% 87%, var(--comb) 87.5%) 0 0 / 28px
+        49px,
+      linear-gradient(30deg, var(--comb) 12%, transparent 12.5% 87%, var(--comb) 87.5%) 14px
+        24.5px / 28px 49px,
+      linear-gradient(150deg, var(--comb) 12%, transparent 12.5% 87%, var(--comb) 87.5%) 14px
+        24.5px / 28px 49px,
+      linear-gradient(
+          60deg,
+          rgb(255 46 99 / 0.07) 25%,
+          transparent 25.5% 75%,
+          rgb(255 46 99 / 0.07) 75%
+        )
+        0 0 / 28px 49px,
+      linear-gradient(
+          60deg,
+          rgb(255 46 99 / 0.07) 25%,
+          transparent 25.5% 75%,
+          rgb(255 46 99 / 0.07) 75%
+        )
+        14px 24.5px / 28px 49px;
+    --skin-strip-marks: linear-gradient(to top, #ff2e63 0 3px, transparent 3px);
+  }
+  .rack-module[data-skin='hex'] .rack-plate::after {
+    --vent-light: #ff2e63;
+  }
+}
+@media not ((prefers-contrast: more) or (forced-colors: active)) {
+  @media (min-width: 901px) {
+    /* Beside the timeline the plate lies down, and so does the floppy drive of Sampo. */
+    :is(.workspace-panel[data-dock='side'] .rack-module, .rack-module[data-wide])[data-skin='sampo']
+      .rack-plate::after {
+      width: 92px;
+      height: 18px;
+      margin: 0 0 0 auto;
+      background:
+        linear-gradient(#0b0b0b, #0b0b0b) left 8px center / 58px 4px no-repeat,
+        linear-gradient(#0b0b0b, #0b0b0b) left 28px center / 18px 10px no-repeat,
+        linear-gradient(var(--skin-accent), var(--skin-accent)) right 8px center / 8px 8px no-repeat,
+        linear-gradient(#0b0b0b, #0b0b0b) right 7px center / 10px 10px no-repeat,
+        linear-gradient(to bottom, #5b5e62, #3a3d42);
+    }
+    :is(.workspace-panel[data-dock='side'] .rack-module, .rack-module[data-wide]):is(
+        [data-skin='ilmarinen'],
+        [data-skin='vipunen']
+      )
+      .rack-plate::after {
+      width: auto;
+      height: 16px;
+    }
+    :is(
+        .workspace-panel[data-dock='side'] .rack-module,
+        .rack-module[data-wide]
+      )[data-skin='general-midi']
+      .rack-plate::after {
+      width: auto;
+      height: 14px;
+      background:
+        linear-gradient(to right, #1f7a7a 0 10px, transparent 10px) 0 0 / 48px 14px,
+        radial-gradient(circle at 23px 7px, #7a3fb0 0 5px, transparent 5.5px) 0 0 / 48px 14px,
+        linear-gradient(
+            to right,
+            transparent 0 34px,
+            #f2c230 34px 37px,
+            transparent 37px 39px,
+            #f2c230 39px 42px,
+            transparent 42px
+          )
+          0 0 / 48px 14px;
+    }
+    :is(.workspace-panel[data-dock='side'] .rack-module, .rack-module[data-wide])[data-skin='ukko']
+      .rack-plate::after {
+      width: auto;
+      height: 14px;
+    }
+    :is(.workspace-panel[data-dock='side'] .rack-module, .rack-module[data-wide]):is(
+        [data-skin='kullervo'],
+        [data-skin='cr-78']
+      )
+      .rack-plate {
+      --plate-ground:
+        repeating-linear-gradient(
+          to bottom,
+          rgb(0 0 0 / 0.2) 0 1px,
+          transparent 1px 7px,
+          rgb(255 255 255 / 0.07) 7px 8px,
+          transparent 8px 13px,
+          rgb(0 0 0 / 0.12) 13px 14px,
+          transparent 14px 23px
+        ),
+        linear-gradient(to bottom, #8a5a30, #5a3819);
+    }
+  }
 }
