@@ -1,0 +1,142 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { KITS, kitId, voices } from '../client/drum-kit.js';
+import { engines } from '../client/engines/registry.js';
+import { MIDI_INSTRUMENT_ID } from '../shared/midi-instrument.js';
+import { compileProject, parseProjectJson } from '../shared/project.js';
+import type { Project, ProjectTrack } from '../shared/project.js';
+import { checkSounds, describeProject, instrumentCatalogue } from '../tools/aeon-file.js';
+import { hits, line, Song, words } from '../tools/example-song-kit.js';
+import { EXAMPLE_SONGS } from '../tools/example-songs.js';
+
+const skill = (file: string) =>
+  readFileSync(new URL(`../.agents/skills/${file}`, import.meta.url), 'utf8');
+const sounds = { engines, kits: KITS, voices };
+
+describe('skill for .aeon files', () => {
+  it('lists the sounds that the studio has', () => {
+    // Run `npm run aeon -- --instruments` after a change of an instrument.
+    expect(skill('aeontune-aeon-files/references/instruments.md')).toBe(
+      instrumentCatalogue(sounds),
+    );
+  });
+
+  it('says how to use every instrument, and so does the song conversion skill', () => {
+    const ids = [...KITS.map(kitId), ...engines.map(({ id }) => id)];
+    const writing = skill('aeontune-aeon-files/SKILL.md');
+    const conversion = skill('aeontune-song-conversion/SKILL.md');
+    for (const id of ids) {
+      expect(writing, id).toContain(`\`${id}\``);
+      // External gear is no sound to convert a song to.
+      if (id !== MIDI_INSTRUMENT_ID) expect(conversion, id).toContain(`\`${id}\``);
+    }
+  });
+
+  it('has an example of the format that opens and plays', () => {
+    const [, json] = /```json\n(\{\n {2}"schemaVersion"[^]*?)```/.exec(
+      skill('aeontune-aeon-files/references/format.md'),
+    )!;
+    const project = parseProjectJson(json);
+    expect(checkSounds(project, sounds)).toEqual({ problems: [], warnings: [] });
+    expect(compileProject(project).tracks.map(({ notes }) => notes.length)).toEqual([8, 2]);
+  });
+});
+
+/** A song of one bar with a guitar, a voice and drums */
+function song() {
+  const song = new Song({ id: 'test', title: 'Test', bpm: 120, key: 'Em', bars: 1 });
+  song.track('drums', 'Drums', { kit: 'gm' }, { gain: 0.8 });
+  song.track(
+    'guitar',
+    'Guitar',
+    { engine: 'ilmarinen', program: 'tight-riff', values: { drive: 0.7 } },
+    {
+      gain: 0.7,
+      effects: [{ type: 'reverb', mix: 12, decayMs: 1200, damping: 50, preDelayMs: 10 }],
+    },
+  );
+  song.track('voice', 'Voice', { engine: 'vipunen', program: 'speaking-machine' }, { gain: 0.8 });
+  song.place(song.pattern('drums', 'a', 1, hits(1, { 67: 'x...x...x...x...' })), 1, 1);
+  song.place(song.pattern('guitar', 'a', 1, line(1, 'E2:8 G2:8')), 1, 1);
+  song.place(
+    song.pattern('voice', 'a', 1, words(line(1, 'E3+B3:4 G3:4 A3:4 B3:4'), 'Ma- chine _ I+am')),
+    1,
+    1,
+  );
+  song.lyric('Machine, I am', 1, 0.5);
+  return song.project();
+}
+
+const changed = (id: string, fields: Partial<ProjectTrack>): Project => {
+  const project = song();
+  return {
+    ...project,
+    tracks: project.tracks.map((track) => (track.id === id ? { ...track, ...fields } : track)),
+  };
+};
+const problems = (project: Project) => checkSounds(project, sounds).problems;
+const warnings = (project: Project) => checkSounds(project, sounds).warnings;
+
+describe('song kit', () => {
+  it('writes for every engine, with words, controls and effects', () => {
+    const project = song();
+    expect(checkSounds(project, sounds)).toEqual({ problems: [], warnings: [] });
+    expect(project.tracks[1].patch).toEqual({ program: 'tight-riff', values: { drive: 0.7 } });
+    expect(project.tracks[1].effects).toMatchObject([{ id: 'guitar-fx-1', type: 'reverb' }]);
+    const voice = compileProject(project).tracks[2];
+    expect(voice.notes.map(({ lyric }) => lyric)).toEqual([
+      'Ma-',
+      'Ma-',
+      'chine',
+      undefined,
+      'I am',
+    ]);
+    expect(project.lyrics).toMatchObject([{ startTick: 0, durationTicks: 960 }]);
+  });
+
+  it('refuses words that do not fit the notes', () => {
+    expect(() => words(line(1, 'E3:8 G3:8'), 'one')).toThrow('1 pieces of words for 2 onsets');
+  });
+});
+
+describe('check of an .aeon file', () => {
+  it('finds nothing wrong with the example songs', () => {
+    for (const { build } of EXAMPLE_SONGS) expect(problems(build())).toEqual([]);
+  });
+
+  it('names sounds and controls that the studio does not have', () => {
+    const patch = (program: string, values = {}) =>
+      problems(changed('guitar', { patch: { program, values } }));
+    expect(patch('loud')).toEqual(['guitar: ilmarinen has no program loud']);
+    expect(patch('tight-riff', { fuzz: 1 })).toEqual(['guitar: ilmarinen has no control fuzz']);
+    expect(patch('tight-riff', { drive: 2 })).toEqual(['guitar: drive is 2, outside 0 to 1']);
+    expect(patch('tight-riff', { chord: 0.5 })).toEqual([
+      'guitar: chord is a switch and needs a whole number',
+    ]);
+    expect(problems(changed('guitar', { presetId: 'lute' }))).toEqual([
+      'guitar: no instrument lute',
+    ]);
+    expect(problems(changed('drums', { presetId: 'tr-707' }))).toEqual([
+      'drums: no drum machine tr-707',
+    ]);
+  });
+
+  it('warns of what is valid and most often a mistake', () => {
+    expect(warnings(changed('drums', { presetId: 'tr-606' }))).toEqual([
+      'drums: TR-606 has no sound for 67',
+    ]);
+    expect(warnings(changed('voice', { presetId: 'pluck', patch: undefined }))).toEqual([
+      'voice: its instrument does not say the words',
+    ]);
+    expect(warnings({ ...song(), clips: [] })).toContain('guitar: plays nothing');
+    expect(warnings(changed('guitar', { automation: { decay: [{ tick: 0, value: 0 }] } }))).toEqual(
+      ['guitar: its sound does not play the lane decay'],
+    );
+  });
+
+  it('describes a song by its tracks', () => {
+    const rows = describeProject(song());
+    expect(rows[0]).toBe('Test: 1 bars at 120 BPM, 2 s, 3 tracks');
+    expect(rows[2]).toMatch(/Guitar +ilmarinen tight-riff +2 notes +E2 to G2 +bars 1$/);
+  });
+});

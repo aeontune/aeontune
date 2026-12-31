@@ -46,6 +46,8 @@ Lyrics ([#143](https://github.com/aeontune/aeontune/issues/143), [ADR 0015](adr/
 
 Song conversion ([#137](https://github.com/aeontune/aeontune/issues/137)) tests the studio with finished songs: a [skill](../.agents/skills/aeontune-song-conversion/SKILL.md) describes how stems become notes, instruments and recordings, and `npm run analyze:stems` reads the structure of a song. The songs themselves stay out of the repository. What the conversion shows to be missing becomes issues. Clips of recordings have a gain and fades, and several stems come in at once ([#142](https://github.com/aeontune/aeontune/issues/142), [ADR 0017](adr/0017-gain-and-fades-of-audio-clips.md)); the owner has not listened to them yet.
 
+A [skill for .aeon files](../.agents/skills/aeontune-aeon-files/SKILL.md) lets coding agents write songs for the studio. `npm run aeon` checks the sounds and packs the file, and a test keeps the skill's list of instruments up to date.
+
 ## Visual identity
 
 Apply the selected Vector direction across the public site and studio ([#64](https://github.com/aeontune/aeontune/issues/64)). Show a light product photograph with an AeonTune arrangement on the public homepage ([#65](https://github.com/aeontune/aeontune/issues/65)), using the approved Steps mark and wordmark ([#66](https://github.com/aeontune/aeontune/issues/66)).
