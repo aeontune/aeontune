@@ -174,6 +174,93 @@ h3 {
   vertical-align: top;
 }
 
+.instruments {
+  margin-block: 32px;
+  padding-inline: clamp(0px, 3vw, 40px);
+}
+.instruments h1 {
+  margin: 0 0 12px;
+  font-size: clamp(31px, 4vw, 48px);
+}
+.instruments h2 {
+  margin: 48px 0 8px;
+  font-size: 28px;
+}
+.instruments h3 {
+  margin: 0 0 6px;
+  font-size: 21px;
+}
+.instruments :is(h2, h3) {
+  scroll-margin-block-start: 16px;
+}
+.instruments p {
+  max-width: 72ch;
+  margin: 0 0 12px;
+}
+.instruments .lead {
+  color: var(--quiet);
+  font-size: 18px;
+}
+.instrument-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
+.instrument-categories a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.instrument-list {
+  display: grid;
+  gap: 40px;
+  margin-block-start: 20px;
+}
+/* A picture that is small enough stands beside its text, and a wide one takes a row of its own. */
+.instrument {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px 32px;
+}
+.instrument > div {
+  flex: 1 1 300px;
+  padding-inline-start: 14px;
+  border-inline-start: 3px solid var(--teal);
+}
+.instrument img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.instrument ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.instrument li {
+  padding: 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  font-size: 14px;
+}
+/* The drum machines are alike in size, so they stand side by side with the text below. */
+[data-category='drums'] .instrument-list {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 32px 24px;
+}
+[data-category='drums'] .instrument {
+  flex-flow: column-reverse;
+  justify-content: flex-end;
+}
+[data-category='drums'] .instrument > div {
+  flex: none;
+}
+
 @media (max-width: 750px) {
   .hero {
     grid-template-columns: minmax(0, 1fr);

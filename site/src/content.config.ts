@@ -23,4 +23,32 @@ const home = defineCollection({
   }),
 });
 
-export const collections = { home, pages };
+const instruments = defineCollection({
+  loader: glob({ pattern: 'instruments.md', base: './src/content' }),
+  schema: z.object({
+    title: z.string(),
+    description: z.string(),
+    lead: z.string(),
+    categories: z.array(
+      z.object({
+        anchor: z.string(),
+        title: z.string(),
+        text: z.string(),
+        instruments: z.array(
+          z.object({
+            // The ID of the sound in the studio. The picture has the same name.
+            id: z.string(),
+            name: z.string(),
+            text: z.string(),
+            programs: z.number().optional(),
+            tags: z.array(z.string()).default([]),
+            // An instrument without a panel has no picture.
+            alt: z.string().optional(),
+          }),
+        ),
+      }),
+    ),
+  }),
+});
+
+export const collections = { home, instruments, pages };

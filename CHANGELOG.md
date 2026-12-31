@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.99 – 2026-12-31
+
+### Added
+
+- **The site has an Instruments page** ([#168](https://github.com/aeontune/aeontune/issues/168)). It presents every instrument of the studio by category, from the drum machines to external MIDI gear, with a picture of its module in the rack, what it is for and its number of programs. The header, the front page and the features page link to it. A test fails when an instrument is missing from the page or a number of programs is old.
+
 ## 0.1.98 – 2026-12-31
 
 ### Added
