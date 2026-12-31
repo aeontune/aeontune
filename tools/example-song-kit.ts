@@ -11,10 +11,11 @@ import type {
   ProjectTrack,
   TrackFilter,
 } from '../shared/project.js';
+import type { LyricLine } from '../shared/song-lyrics.js';
 import type { Tb303Settings } from '../shared/tb303-settings.js';
 
 /*
- * A small notation for writing the example songs by hand. A song is a list of tracks, patterns
+ * A small notation for writing songs by hand, such as the example songs. A song is a list of tracks, patterns
  * of whole bars and the bars where the patterns play. Everything is in integer ticks, and
  * nothing is random, so a song builds to the same project every time.
  */
@@ -44,6 +45,7 @@ export interface Draft {
   velocity: number;
   slide?: boolean;
   accent?: boolean;
+  lyric?: string;
 }
 
 export interface LineOptions {
@@ -93,6 +95,22 @@ export function line(bars: number, text: string, options: LineOptions = {}): Dra
   return notes;
 }
 
+/**
+ * Put words on a line for an instrument that speaks. A space starts the piece of the next onset,
+ * a piece that ends in a hyphen goes on in the next one, `_` leaves an onset without words and
+ * `+` joins words on one onset: `Hel- lo _ my+friend`. Every onset needs a piece.
+ */
+export function words(notes: readonly Draft[], text: string): Draft[] {
+  const pieces = text.split(/\s+/).filter(Boolean);
+  const onsets = [...new Set(notes.map(({ step }) => step))].sort((a, b) => a - b);
+  if (pieces.length !== onsets.length)
+    throw new Error(`${pieces.length} pieces of words for ${onsets.length} onsets: ${text}`);
+  return notes.map((note) => {
+    const piece = pieces[onsets.indexOf(note.step)];
+    return piece === '_' ? note : { ...note, lyric: piece.replaceAll('+', ' ') };
+  });
+}
+
 const HITS: Readonly<Record<string, number>> = { g: 46, o: 72, x: 100, X: 122 };
 
 /**
@@ -119,9 +137,12 @@ export const times = (count: number, row: string) =>
   Array.from({ length: count }, () => row).join('|');
 
 export type Sound =
-  | { kit: 'tr-808' | 'tr-909' | 'cr-78' | 'tr-606' | 'chip' | 'sid' | 'hex' }
-  | { engine: 'otava' | 'ukko' | 'kullervo'; program: string }
+  | { kit: 'tr-808' | 'tr-909' | 'cr-78' | 'tr-606' | 'chip' | 'sid' | 'hex' | 'gm' }
+  /** Any engine of `client/engines`, with the controls that are turned away from the program */
+  | { engine: string; program: string; values?: Readonly<Record<string, number>> }
   | { tb303: Tb303Settings };
+
+type Insert<T> = T extends ChannelEffect ? Omit<T, 'id' | 'bypass'> : never;
 
 export interface TrackOptions {
   gain: number;
@@ -129,10 +150,7 @@ export interface TrackOptions {
   role?: string;
   filter?: TrackFilter;
   /** Inserts without their IDs */
-  effects?: readonly (
-    | { type: 'delay'; mix: number; timeMs: number; feedback: number }
-    | { type: 'overdrive'; mix: number; driveDb: number }
-  )[];
+  effects?: readonly Insert<ChannelEffect>[];
 }
 
 const QUALITIES: Readonly<Record<string, string>> = {
@@ -167,6 +185,7 @@ export class Song {
   private readonly clips: Clip[] = [];
   private readonly sections: Omit<ProjectSection, 'chordIds'>[] = [];
   private readonly harmony: HarmonyEvent[] = [];
+  private readonly lines: LyricLine[] = [];
 
   constructor(private readonly options: SongOptions) {}
 
@@ -198,7 +217,7 @@ export class Song {
         })),
       }),
       ...('tb303' in sound && { tb303: sound.tb303 }),
-      ...('engine' in sound && { patch: { program: sound.program, values: {} } }),
+      ...('engine' in sound && { patch: { program: sound.program, values: sound.values ?? {} } }),
     });
   }
 
@@ -281,6 +300,16 @@ export class Song {
     }
   }
 
+  /** A line of the lyrics that people read, from a bar on. Both can have a fraction. */
+  lyric(text: string, bar: number, bars: number) {
+    this.lines.push({
+      id: `lyric-${this.lines.length + 1}`,
+      text,
+      startTick: Math.round((bar - 1) * BAR),
+      durationTicks: Math.round(bars * BAR),
+    });
+  }
+
   /** Points of an automation lane as a bar, which can have a fraction, and a value from 0 to 1 */
   automate(
     trackId: string,
@@ -326,6 +355,7 @@ export class Song {
           .map(({ id }) => id),
       })),
       harmony: this.harmony,
+      ...(this.lines.length && { lyrics: this.lines }),
     });
   }
 

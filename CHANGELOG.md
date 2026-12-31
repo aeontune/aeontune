@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.90 – 2026-12-31
+
+### Added
+
+- **A skill for coding agents to write .aeon files**, with the project format, how to write for each instrument and a generated list of every drum machine, program and control.
+- `npm run aeon` checks a song and writes, packs or describes an .aeon file, recordings included. It names programs and controls that the studio does not have, which an import accepts in silence.
+- The song kit in `tools/` writes for every instrument of the studio, with turned controls, words on notes, lyrics and all channel effects.
+
 ## 0.1.89 – 2026-12-30
 
 ### Added

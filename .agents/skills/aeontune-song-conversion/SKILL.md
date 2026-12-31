@@ -7,7 +7,7 @@ description: Convert a finished song from multitrack stems into an AeonTune proj
 
 Turn the stems of a song into an `.aeon` project: notes that can be edited, AeonTune instruments that sound close to the original, and recordings only where notes cannot carry the part. Work on one song at a time, and stop for the owner to listen where a step says so.
 
-Read [the project model](../../../docs/PROJECT_MODEL.md) before you build a project. This skill is growing: the table says which steps have a tool. Do the other steps by hand or with a script in the workspace, and move what proves itself on more than one song into `tools/` with tests.
+Read the [skill for .aeon files](../aeontune-aeon-files/SKILL.md) before you build a project: it has the format, how to write for each instrument and the list of all programs and controls. This skill is growing: the table says which steps have a tool. Do the other steps by hand or with a script in the workspace, and move what proves itself on more than one song into `tools/` with tests.
 
 | Step | State |
 | --- | --- |
@@ -18,7 +18,7 @@ Read [the project model](../../../docs/PROJECT_MODEL.md) before you build a proj
 | 5. Instruments and sounds | Table below. No tool to compare sounds yet |
 | 6. Vocals | Recording: by hand. Machine voice: no tool yet |
 | 7. Lyrics in time | By hand |
-| 8. Build the `.aeon` file | `tools/example-song-kit.ts` for notes. No recordings yet |
+| 8. Build the `.aeon` file | Tool: `npm run aeon`, with `tools/example-song-kit.ts` for the notes |
 | 9. Compare and listen | WAV export and the owner's ears |
 
 ## Keep the songs out of the repository
@@ -105,7 +105,7 @@ Write the plan in `notes.md` and let the owner confirm it before transcription. 
 | Loops | `sampo` |
 | Machine voice | `vipunen` |
 
-The programs are in `client/engines/<id>/programs.ts` with their categories. Choose by what the ear notices first: register, attack, length, brightness and its movement, width, and then the waveform. Start from the closest program and turn few controls. Compare on the same notes and at the same loudness. Most engines have an `offline.ts` that renders notes in Node, so candidates can be measured without a browser. A measurement narrows the choice, and the owner makes it by ear.
+The programs and controls are in the [list of sounds](../aeontune-aeon-files/references/instruments.md), with their categories. Choose by what the ear notices first: register, attack, length, brightness and its movement, width, and then the waveform. Start from the closest program and turn few controls. Compare on the same notes and at the same loudness. Most engines have an `offline.ts` that renders notes in Node, so candidates can be measured without a browser. A measurement narrows the choice, and the owner makes it by ear.
 
 ## 6. Vocals
 
@@ -132,7 +132,7 @@ Lines do not overlap. Where two singers sing at once, write both on one line or 
 
 Write the song as `song.ts` with `tools/example-song-kit.ts`, as the songs in `tools/example-song-*.ts` do, so that a correction is a change of the source and not of the file. Validate with `validateProject`. Give every version a new number and never write over one that the owner has edited in the studio: import that one and continue from it.
 
-An `.aeon` file is a ZIP archive with `project.json` and the recordings in `audio/` ([ADR 0014](../../../docs/adr/0014-aeon-file-as-zip-archive.md)). Write it with `packProject` of `shared/project-file.ts`, as `tools/write-example-songs.ts` does, and hand it the bytes of each recording. A recording names its file by SHA-256, size and format. The song kit has no audio tracks yet: add the track, the recordings (`audio`) and the clips (`audioClips`) to the project before validation. Check that `packProject` reports no `missing` recordings.
+An `.aeon` file is a ZIP archive with `project.json` and the recordings in `audio/` ([ADR 0014](../../../docs/adr/0014-aeon-file-as-zip-archive.md)). Write it with `npm run aeon -- song.ts --audio audio --out <song>-v001.aeon`, which checks the sounds and refuses a song with a missing recording. A recording names its file by SHA-256, size and format. The song kit has no audio tracks: add the track, the recordings (`audio`) and the clips (`audioClips`) to the project that the source exports, as the [format](../aeontune-aeon-files/references/format.md#recordings) says.
 
 ## 9. Compare and listen
 
