@@ -1,5 +1,7 @@
 import { EFFECT_SETTINGS } from '../shared/channel-effects.js';
 import type { ChannelEffect } from '../shared/channel-effects.js';
+import { activeWidth, DEFAULT_WIDTH } from '../shared/channel-tone.js';
+import type { ChannelTone } from '../shared/channel-tone.js';
 import { effectNode, setting } from './effects/node.js';
 
 const driveCurve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * 2));
@@ -7,6 +9,18 @@ const level = (decibels: number) => 10 ** (decibels / 20);
 
 /** Finds the signal of the track that a sidechain names, or nothing where it does not play */
 export type SidechainOf = (trackId: string) => AudioNode | undefined;
+
+/** The width of the channel, which stands behind the inserts and works as one more of them */
+interface WidthStage {
+  /** No insert can have this ID, because the IDs of a project start with a letter or a digit. */
+  readonly id: ':width';
+  readonly type: 'width';
+  readonly bypass: boolean;
+  readonly mix: 100;
+  readonly width: number;
+  readonly spread: number;
+}
+type StageSettings = ChannelEffect | WidthStage;
 
 /** The controls of an effect as the values that its nodes take */
 type Controls = Map<AudioParam, number>;
@@ -17,10 +31,10 @@ type Controls = Map<AudioParam, number>;
  */
 interface Processor {
   readonly nodes: readonly AudioNode[];
-  controls(effect: ChannelEffect): Controls;
-  makeup?(effect: ChannelEffect): number;
+  controls(effect: StageSettings): Controls;
+  makeup?(effect: StageSettings): number;
   /** Listen to another signal in place of the input. Undefined is silence. */
-  listen?(effect: ChannelEffect, sidechainOf: SidechainOf): void;
+  listen?(effect: StageSettings, sidechainOf: SidechainOf): void;
   /** Carries 1 while a mono sound goes in that comes out in stereo */
   readonly widened?: { readonly node: AudioNode; readonly output: number };
   dispose?(): void;
@@ -148,16 +162,41 @@ function createCompressor(
   };
 }
 
+function createWidth(
+  context: BaseAudioContext,
+  input: AudioNode,
+  wet: AudioNode,
+): Processor | undefined {
+  const node = effectNode(context, 'width');
+  if (!node) return undefined;
+  input.connect(node).connect(wet, 0);
+  return {
+    nodes: [node],
+    widened: { node, output: 1 },
+    controls: (effect) =>
+      new Map(
+        effect.type === 'width'
+          ? [
+              [setting(node, 'width'), effect.width / 100],
+              [setting(node, 'spread'), effect.spread / 100],
+            ]
+          : [],
+      ),
+    dispose: () => node.port.postMessage('finish'),
+  };
+}
+
 const processors = {
   delay: createDelay,
   overdrive: createOverdrive,
   reverb: createReverb,
   compressor: createCompressor,
+  width: createWidth,
 };
 
 function createStage(
   context: BaseAudioContext,
-  effect: ChannelEffect,
+  effect: StageSettings,
   sidechainOf: SidechainOf,
   opens?: number,
 ) {
@@ -171,7 +210,7 @@ function createStage(
   const processor = processors[effect.type](context, input, wet, opens);
 
   let settings: Controls | undefined;
-  function update(next: ChannelEffect, sidechainOf: SidechainOf) {
+  function update(next: StageSettings, sidechainOf: SidechainOf) {
     const now = context.currentTime;
     const mix = next.bypass || !processor ? 0 : next.mix / 100;
     const controls: Controls = new Map([
@@ -211,13 +250,13 @@ type Stage = ReturnType<typeof createStage>;
  */
 export const monoTrim = (pan: number) => 1 / (2 * Math.cos((Math.PI / 4) * (1 - Math.abs(pan))));
 
-/** Serial inserts between the channel filter and the fader. */
+/** Serial inserts and the width of the channel, between its equalizer and its fader. */
 export class ChannelEffects {
   private stages: Stage[] = [];
   /** What the input plays into: the first insert, or the output */
   private head?: AudioNode;
   private panned = 0;
-  /** Keeps the level of a mono channel whose reverb is stereo */
+  /** Keeps the level of a mono channel that a reverb or the width makes stereo */
   private trim?: { readonly output: GainNode; readonly amount: GainNode };
 
   constructor(
@@ -237,7 +276,7 @@ export class ChannelEffects {
   }
 
   /**
-   * What follows the pan of the channel where its reverb makes a mono sound stereo. A pan lane
+   * What follows the pan of the channel where a reverb or the width makes a mono sound stereo. A pan lane
    * moves it together with the panner. Another list of inserts can have another one.
    */
   get panTrim(): AudioParam | undefined {
@@ -251,7 +290,25 @@ export class ChannelEffects {
     this.trim?.amount.gain.setTargetAtTime(monoTrim(value) - 1, this.context.currentTime, 0.006);
   }
 
-  update(settings: readonly ChannelEffect[], opens?: number) {
+  /**
+   * The inserts and the width that play. A width that is back at neutral keeps its place until the
+   * next jump, so that turning its knob over the middle does not build the chain anew.
+   */
+  private listed(effects: readonly ChannelEffect[], tone: ChannelTone | undefined) {
+    const active = activeWidth(tone);
+    if (!active && !this.stages.some(({ type }) => type === 'width')) return effects;
+    const width: WidthStage = {
+      id: ':width',
+      type: 'width',
+      bypass: !!tone?.bypass,
+      mix: 100,
+      ...(active ?? { width: tone?.width ?? DEFAULT_WIDTH, spread: tone?.spread ?? 0 }),
+    };
+    return [...effects, width];
+  }
+
+  update(effects: readonly ChannelEffect[], opens?: number, tone?: ChannelTone) {
+    const settings = this.listed(effects, tone);
     if (
       settings.length === this.stages.length &&
       settings.every((effect, index) => {
@@ -301,7 +358,7 @@ export class ChannelEffects {
       output.connect(this.output);
       this.trim = { output, amount };
     }
-    // Only the first reverb of a mono channel gets a mono sound.
+    // Only the first of them, a reverb or the width, gets the mono sound of a mono channel.
     for (const { node, output } of widened) node.connect(this.trim.amount, output);
     return this.trim.output;
   }
@@ -313,11 +370,11 @@ export class ChannelEffects {
   }
 
   /** Start anew for a place of the song that begins to sound at a time of the audio clock. */
-  reset(settings: readonly ChannelEffect[], opens?: number) {
-    if (!settings.length) return;
+  reset(effects: readonly ChannelEffect[], opens?: number, tone?: ChannelTone) {
+    if (!effects.length && !this.stages.length) return;
     this.dispose();
     // Rebuilding the inserts clears the tails and the gains from before the seek.
-    this.update(settings, opens);
+    this.update(effects, opens, tone);
   }
 
   dispose() {

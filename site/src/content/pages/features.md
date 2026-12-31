@@ -78,7 +78,7 @@ SRT subtitle files can be imported and exported, with an offset for recordings t
 
 ## Mix and automate
 
-Every channel has volume, pan, mute, solo and a level meter. Add a low-pass or high-pass filter, and chain delay, overdrive, reverb and compressor in the order you like. A compressor can listen to another track, so a pad ducks under the kick.
+Every channel has volume, pan, mute, solo and a level meter. Add a low-pass or high-pass filter, correct the sound with a low cut and a four-band equalizer, set its stereo width, and chain delay, overdrive, reverb and compressor in the order you like. A compressor can listen to another track, so a pad ducks under the kick.
 
 ![Mixer with channels for drums, bass, chords, lead and master](../../assets/studio/mixer.webp)
 

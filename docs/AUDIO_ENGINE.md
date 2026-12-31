@@ -22,7 +22,19 @@ Each configured channel sums its voices into a mixer filter before gain and pan.
 
 The `volume` and `pan` lanes of a track take the place of its fader and pan ([ADR 0018](adr/0018-volume-and-pan-lanes-replace-the-fader.md)). `client/mix-lane.ts` writes them as straight lines on the audio clock, for each pass of a loop from the value of its first tick, and an offline render writes the same lines. The fader or the pan applies before the first point. Mute and solo stand above the volume lane, the gain and fades of clips multiply with it, and a sidechain does not hear it. An edit, a take-over, bypass and mute glide over 10 ms, and a jump holds the old value until the new place sounds. After the end of the song a render keeps the last level for the tails.
 
-The channel has up to six serial inserts between the filter output and the fader. Delay uses feedback capped at 70% and Overdrive uses waveshaping. Each insert has a wet mix and bypass. Enabling or bypassing an insert ramps the dry and wet gains. Reordering retains the existing effect nodes, including delay tails. Moving the playback range clears those tails, and removing an insert or stopping playback disconnects its graph. Mute, solo, pan and level apply to the combined output of the inserts.
+### Tone of a channel
+
+Behind its filter a channel has a low cut and an equalizer, and behind its inserts a width ([ADR 0024](adr/0024-tone-of-a-channel.md)). The order is instrument, filter, low cut, equalizer, inserts, width, fader, pan. `client/channel-tone.ts` has the first two, and the width is a stage of `client/channel-effects.ts` that `client/effects/width.ts` computes. What is neutral or bypassed passes the samples on as they are, and nothing is made for a channel that does not use it.
+
+- **Low cut**: a Butterworth highpass of 12, 24 or 48 dB per octave from 10 Hz to 10 kHz, open at 0. The `lowCut` lane moves it in octaves. Where the lane is at 0 the channel takes the sound past the filters, with a switch of 5 ms.
+- **Equalizer**: a low shelf, two bells and a high shelf of ±18 dB each, from native filters.
+- **Width and spread** add a sound to the left and take the same from the right, so the sum of the sides never changes. Width scales the difference of a stereo sound. Spread makes one from the middle above 200 Hz, with all-pass filters and without a delay.
+
+Measured on offline renders at 48 kHz with an impulse: the low cut is 3.0 dB down at its frequency for each slope and falls by 12, 24 and 48 dB per octave below it. A bell of −6 dB at 300 Hz beside one of +4 dB at 3 kHz gives −5.98 and +3.98 dB there. The drawn curve and the render agree within 0.001 dB down to −70 dB. Neutral and bypassed settings and a lane at 0 give the same samples as a channel without tone. After a lane that falls from 1.3 kHz to 0 in one step the difference to the plain sound is 52 dB below full scale after 10 ms, and after 60 ms there is none. The sum of the sides stays the same to −147 dBFS for every width and spread, and a mono sound at any pan keeps its level. A spread of 60 % takes the correlation of a mono noise from 1 to 0.47 and makes it 1.3 dB louder in stereo.
+
+### Inserts
+
+The channel has up to six serial inserts between the equalizer and the width. Delay uses feedback capped at 70% and Overdrive uses waveshaping. Each insert has a wet mix and bypass. Enabling or bypassing an insert ramps the dry and wet gains. Reordering retains the existing effect nodes, including delay tails. Moving the playback range clears those tails, and removing an insert or stopping playback disconnects its graph. Mute, solo, pan and level apply to the combined output of the inserts.
 
 ### Reverb and compressor
 
@@ -30,9 +42,9 @@ The channel has up to six serial inserts between the filter output and the fader
 
 - **Reverb** is a feedback delay network of 16 lines from 13 to 65 ms with all-pass filters before it. Decay is the time in which the low frequencies fall by 60 dB, from 0.2 to 8 seconds. Damping makes the treble fade sooner, and bass below 120 Hz stays out of the tail. The level of the tail is alike for every decay. There are no recorded rooms, no randomness and no modulation, so the same input gives the same tail.
 - **Compressor** turns its channel down above the threshold by the ratio, with a knee of 6 dB. The detector follows the peaks of both sides together and has no look-ahead. Attack runs from 1 to 200 ms and release from 10 ms to 1 second. Make-up belongs to the wet path, so a wet mix below 100% is parallel compression.
-- **Sidechain**: a compressor can listen to another track. It hears that track behind its channel filter and before its inserts, mute, fader and pan. A muted source still ducks, and two channels that listen to each other make no loop. A source without sound turns nothing down. [ADR 0016](adr/0016-sidechain-before-inserts.md) has the reasons.
+- **Sidechain**: a compressor can listen to another track. It hears that track behind its channel filter, low cut and equalizer and before its inserts, mute, fader and pan. A muted source still ducks, and two channels that listen to each other make no loop. A source without sound turns nothing down. [ADR 0016](adr/0016-sidechain-before-inserts.md) has the reasons.
 - A jump of the playhead builds both anew. They open when the new place begins to sound, so no tail and no reduction of the old place is left. A loop goes on without a jump, and tails cross its boundary.
-- A mono channel becomes stereo behind a reverb, which the panner of Web Audio would play louder. The inserts correct that by the pan of the channel, also while the reverb is bypassed. A pan lane moves the correction with it.
+- A mono channel becomes stereo behind a reverb, which the panner of Web Audio would play louder. The inserts correct that by the pan of the channel, also while the reverb is bypassed, and so does the width. A pan lane moves the correction with it.
 
 ### Master bus
 
@@ -56,7 +68,7 @@ Playback and note audition request a media audio session, so an iPhone or iPad w
 
 ## Audio tracks
 
-An audio track plays the clips of its recordings through the same channel as a track of notes: the mixer filter, the inserts, the fader, pan, mute and solo. `client/audio-track/clip-player.ts` schedules them, and the transport calls it from its own pump with the anchor, the length of a pass and the played range. For each pass of the range that reaches into the 180 ms window, a clip that overlaps the range gets one buffer source. The source starts on the audio clock at the place of the clip, from the offset of the clip plus what the range or the time has already passed, so playback can begin in the middle of a clip. A clip that crosses the end of the range is cut there and starts again on the next pass of a loop. Sources fade over 4 ms at both ends, and at most 64 play at once.
+An audio track plays the clips of its recordings through the same channel as a track of notes: the mixer filter, the tone, the inserts, the fader, pan, mute and solo. `client/audio-track/clip-player.ts` schedules them, and the transport calls it from its own pump with the anchor, the length of a pass and the played range. For each pass of the range that reaches into the 180 ms window, a clip that overlaps the range gets one buffer source. The source starts on the audio clock at the place of the clip, from the offset of the clip plus what the range or the time has already passed, so playback can begin in the middle of a clip. A clip that crosses the end of the range is cut there and starts again on the next pass of a loop. Sources fade over 4 ms at both ends, and at most 64 play at once.
 
 The gain and the fades of a clip are straight lines on the gain node of its source. `clipLevels` works them out from the place in the clip where the source starts, so a seek, a pass of a loop and an offline render give the same level at the same place of the song. The 4 ms lie on top of them. A source that ends inside a fade first holds the level that it has, because the level would otherwise jump back to where the fade began. A new gain or new fades reach a source that plays within 10 ms and do not start it again.
 
@@ -147,7 +159,7 @@ Playback queues notes on the audio clock, and the voice keeps each until 100 ms 
 
 A message that is sent cannot be taken back. A stop, a seek or an edit can therefore be heard up to 100 ms late on the gear, and a note whose note on is already out gets its note off at the same time. Nothing is left hanging: a note off goes to the port and channel of its note on, a sounding pitch ends before it is struck again, and stop, a removed track or another sound end every note and send All Notes Off. A seek and a moved loop end every note. Pause stops the audio clock, so sounding notes end and waiting ones play after resume. Mute, and solo on another track, end the notes and drop those that come. Leaving the page stops playback as before.
 
-The fader, pan, filter, inserts and meters of the channel, and the lanes that move them, do nothing on a MIDI track, since no audio returns from the gear. Note audition in the editors plays through the output as well.
+The fader, pan, filter, tone, inserts and meters of the channel, and the lanes that move them, do nothing on a MIDI track, since no audio returns from the gear. Note audition in the editors plays through the output as well.
 
 The input of a track plays through to its output at once, without a timestamp: notes, controllers, pressure and pitch bend, moved to the channel of the track. System messages do not pass. Held keys and the sustain pedal are lifted when the ports, the channel or the project change, when the keyboard is unplugged and when the page goes away. Input is not recorded, and it does not play the instruments of other tracks.
 

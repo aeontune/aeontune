@@ -12,6 +12,7 @@ import { drumVoice, makeNoise, presets, synthVoice } from './instruments.js';
 import type { Instrument } from './instruments.js';
 import { filterFrequency, MAX_RESONANCE_DB } from './filter-values.js';
 import { ChannelEffects } from './channel-effects.js';
+import { ChannelTone } from './channel-tone.js';
 import { MasterBus } from './master-bus.js';
 import type { MasterReading } from './master-bus.js';
 import { stretches, writeLane } from './lane-schedule.js';
@@ -29,7 +30,7 @@ export const ACCENT_VELOCITY = 110;
 
 export type Channel = Pick<ProjectTrack, 'muted' | 'solo' | 'gain' | 'pan'> &
   Instrument &
-  Pick<ProjectTrack, 'filter' | 'automation' | 'effects' | 'drumLevels' | 'drumShapes'> & {
+  Pick<ProjectTrack, 'filter' | 'automation' | 'tone' | 'effects' | 'drumLevels' | 'drumShapes'> & {
     kit?: Kit;
     /** What the sampler of the track plays */
     sample?: EngineSample;
@@ -124,6 +125,10 @@ type ChannelBus = {
   filteredSounds: SumInput;
   dry: GainNode;
   postFilter: GainNode;
+  /** The low cut and the equalizer, between `postFilter` and `toned` */
+  tone: ChannelTone;
+  /** What the inserts of the channel and the sidechains of others hear */
+  toned: GainNode;
   level: GainNode;
   pan: StereoPannerNode;
   /** The automation of `level` and of `pan` */
@@ -305,13 +310,14 @@ export class Transport {
       const dry = this.context.createGain();
       const postFilter = this.context.createGain();
       const level = this.context.createGain();
+      const toned = this.context.createGain();
       const pan = this.context.createStereoPanner();
       // A new channel starts at its settings and does not fade to them from unity.
       level.gain.value = channelLevel(channel, solo);
       pan.pan.value = channel.pan;
       input.connect(dry).connect(postFilter);
       level.connect(pan).connect(this.channelSum());
-      const effects = new ChannelEffects(this.context, postFilter, level, this.sidechainOf);
+      const effects = new ChannelEffects(this.context, toned, level, this.sidechainOf);
       effects.pan(channel.pan);
       const fader = [volumeTarget(level.gain)];
       this.buses.push({
@@ -320,6 +326,8 @@ export class Transport {
         filteredSounds: this.sum(postFilter),
         dry,
         postFilter,
+        tone: new ChannelTone(this.context, postFilter, toned),
+        toned,
         level,
         pan,
         effects,
@@ -338,6 +346,7 @@ export class Transport {
     for (const bus of this.buses.splice(song.tracks.length)) {
       bus.synth?.voice.stop();
       bus.engine?.voice.stop();
+      bus.tone.dispose();
       bus.effects.dispose();
       bus.pan.disconnect();
     }
@@ -352,8 +361,16 @@ export class Transport {
         lane.follow(points, base, this.passes(), now, now + this.ahead());
       if (!automated(bus.volumeLane, volumeLane(channel, solo), level))
         bus.level.gain.setTargetAtTime(level, now, FADER_SMOOTHING);
-      if (channel.effects !== old?.effects || channel.effects?.length) {
-        bus.effects.update(channel.effects ?? []);
+      bus.tone.update(channel.tone, channel.automation?.lowCut ?? NO_POINTS, now);
+      // A channel that plays already hears the change now, and a new one from its first note on.
+      if (index < created) bus.tone.schedule(this.passes(), now, now + this.ahead());
+      if (
+        channel.effects !== old?.effects ||
+        channel.effects?.length ||
+        channel.tone ||
+        old?.tone
+      ) {
+        bus.effects.update(channel.effects ?? [], undefined, channel.tone);
       }
       // After the inserts, because the pan also moves what they correct by it.
       if (!automated(bus.panLane, panLane(channel), laneOfPan(channel.pan))) {
@@ -406,11 +423,11 @@ export class Transport {
 
   /**
    * What the sidechain of a compressor hears of a track: its instrument behind the channel filter,
-   * before its inserts and its fader. So a muted or a turned down kick still ducks, and as no
+   * the low cut and the equalizer, before its inserts and its fader. So a muted or a turned down kick still ducks, and as no
    * insert is heard here, two channels that listen to each other make no loop.
    */
   private readonly sidechainOf = (trackId: string): AudioNode | undefined =>
-    this.buses[this.song.tracks.findIndex(({ id }) => id === trackId)]?.postFilter;
+    this.buses[this.song.tracks.findIndex(({ id }) => id === trackId)]?.toned;
 
   /**
    * Tracks that only changed their order keep their buses, so sounding notes, filters and inserts
@@ -613,7 +630,8 @@ export class Transport {
     }
     this.resetFilters(now);
     this.buses.forEach((bus, index) => {
-      bus.effects.reset(this.mix.channels[index].effects ?? [], now + JUMP_LEAD);
+      const { effects, tone } = this.mix.channels[index];
+      bus.effects.reset(effects ?? [], now + JUMP_LEAD, tone);
       bus.volumeLane.jump(now, this.entry.time);
       bus.panLane.jump(now, this.entry.time);
     });
@@ -654,7 +672,8 @@ export class Transport {
 
   /** The lanes of the filters and of the sounds are written again from here. */
   private resetFilters(now: number) {
-    for (const { filter, synth, engine } of this.buses) {
+    for (const { filter, tone, synth, engine } of this.buses) {
+      tone.reset(now);
       if (filter) this.resetLanes(filter.lanes, now);
       if (synth) this.resetLanes(synth.lanes, now);
       if (engine?.lanes) this.resetLanes(engine.lanes, now);
@@ -842,7 +861,8 @@ export class Transport {
     Math.min(this.context.sampleRate * 0.45, 80 * 250 ** value);
 
   private scheduleFilters(now: number, horizon: number) {
-    this.buses.forEach(({ filter, synth, engine }, index) => {
+    this.buses.forEach(({ filter, tone, synth, engine }, index) => {
+      tone.schedule(this.passes(), now, horizon);
       const channel = this.mix.channels[index];
       const { filter: setting, automation, acid = DEFAULT_TB303 } = channel;
       // The lanes of a TB-303, and of an engine that lists them, turn the knobs of the sound and
@@ -1045,6 +1065,7 @@ export class Transport {
     for (const bus of this.buses) {
       bus.synth?.voice.stop();
       bus.engine?.voice.stop();
+      bus.tone.dispose();
       bus.effects.dispose();
     }
     for (const source of this.sources.keys()) source.stop();
