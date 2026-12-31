@@ -248,6 +248,62 @@ h3 {
   background: var(--surface);
   font-size: 14px;
 }
+.samples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-end: 12px;
+}
+.samples button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 16px;
+  border: 1px solid var(--control);
+  border-radius: 22px;
+  background: var(--field);
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+.samples button:hover {
+  border-color: currentColor;
+}
+.samples button[aria-pressed='true'] {
+  border-color: var(--teal);
+  box-shadow: inset 0 0 0 1px var(--teal);
+}
+.samples svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+}
+.samples [aria-pressed='false'] .stop,
+.samples [aria-pressed='true'] .play {
+  display: none;
+}
+@media (scripting: none) {
+  .samples {
+    display: none;
+  }
+}
+/* In view wherever the button is that failed */
+.sample-notice {
+  position: sticky;
+  inset-block-end: 12px;
+  width: fit-content;
+  margin: 0 auto;
+  padding: 10px 14px;
+  border: 1px solid var(--control);
+  border-radius: 10px;
+  background: var(--field);
+}
+.sample-notice:empty {
+  visibility: hidden;
+}
 /* The drum machines are alike in size, so they stand side by side with the text below. */
 [data-category='drums'] .instrument-list {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));

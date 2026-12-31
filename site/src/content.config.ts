@@ -42,6 +42,8 @@ const instruments = defineCollection({
             text: z.string(),
             programs: z.number().optional(),
             tags: z.array(z.string()).default([]),
+            // Files of src/assets/samples, and what their buttons say
+            samples: z.array(z.object({ file: z.string(), name: z.string() })).default([]),
             // An instrument without a panel has no picture.
             alt: z.string().optional(),
           }),

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.100 – 2026-12-31
+
+### Added
+
+- **The Instruments page can be heard** ([#171](https://github.com/aeontune/aeontune/issues/171)). Every instrument that makes a sound of its own has samples to play, 39 in all: a beat for each drum machine, and lines, chords and words for the others, named by their programs. The music is original, and each sample is the instrument alone. Nothing is loaded before the first press, and one sample plays at a time.
+- `npm run site:samples` renders the samples with the sound of the studio from the notes in `tools/instrument-samples.ts`. Run it for an instrument whose sound changes. A test fails when an instrument has no sample or a file is missing.
+
+The app does not change.
+
 ## 0.1.99 – 2026-12-31
 
 ### Added
