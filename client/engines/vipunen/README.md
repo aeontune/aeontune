@@ -218,10 +218,10 @@ On offline renders at 48 kHz, with the tests in `dsp.test.ts`:
 
 ## Not measured, not done
 
-- **Nobody has listened to French.** Its formants are written by hand after published averages.
-- The owner approved the programs with the mixer from short examples, Silk voice above all. Whether the words are understood, alone or in a mix, is the open
-  question of the spike. That the mixer and Compress make them clearer is an aim and not a
-  finding. A vocoded voice of this kind is at best robotic.
+- The owner approved French from four short examples. No French speaker is known to have judged its
+  pronunciation. Its formants are written by hand after published averages.
+- The owner approved the programs with the mixer from short examples, Silk voice above all.
+  How well the words are understood in full songs is still open. A vocoded voice of this kind is at best robotic.
 - The rules for English are short. Unusual words, names and abbreviations come out wrong, and
   the remedy is to write them as they sound or to split them with hyphens.
 - **French leaves out liaison**, the consonant that wakes up before a vowel, as in "les amis". It
