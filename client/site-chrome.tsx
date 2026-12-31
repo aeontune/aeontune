@@ -4,6 +4,7 @@ import lockup from './brand/aeontune.svg?url&no-inline';
 
 const navigation = [
   { path: 'features/', label: 'Features' },
+  { path: 'instruments/', label: 'Instruments' },
   { path: 'guide/', label: 'Guide' },
   { path: 'about/', label: 'About' },
   { path: 'app/', label: 'App' },

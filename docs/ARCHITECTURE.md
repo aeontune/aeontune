@@ -26,6 +26,8 @@ React + TypeScript + Vite builds a static frontend; Astro builds the public page
 
 To add a page, create `site/src/content/pages/<name>.md` with `title` and `description`. It is published at `/<name>/`. Add it to the navigation or footer in `client/site-chrome.tsx`. Astro renders those components to static HTML. Put pictures in `site/src/assets/` and link them with a relative path. Astro checks and copies them. The front page text is in `site/src/content/home.md`.
 
+The instruments page is `site/src/content/instruments.md`, a list of categories that `site/src/pages/instruments.astro` lays out. An instrument has the ID of its sound in the studio, and its picture is `site/src/assets/instruments/<id>.webp`: its module in the rack, captured at two pixels for each CSS pixel. A new instrument, or a change in the number of programs, has to reach that page; `test/instruments-page.test.ts` fails until it does.
+
 ## Boundaries
 
 Browser owns the editable project, transport, playback, local persistence and MIDI export. Shared core owns deterministic transforms, command validation, tick math, harmony and compilation. Server owns AI keys, provider calls, quotas, authorization and request validation. AI returns typed proposals rather than arbitrary executable code. Project snapshots are sent only as needed and not persisted by default on the server.
