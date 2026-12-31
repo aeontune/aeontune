@@ -188,6 +188,7 @@ export class Vipunen {
   /** Where the controls of the carrier mixer, the low cut and the compressor are on their way */
   private triangle = 0;
   private pink = 0;
+  private noise = 0;
   private lowCut = 0;
   private compress = 0;
   private readonly pinkNoise: PinkNoise;
@@ -215,8 +216,7 @@ export class Vipunen {
     this.compressor = new Compressor(rate);
     this.set(values);
     this.level = decibelGain(this.values.level);
-    this.triangle = this.approach(0, 'triangle', 1);
-    this.pink = this.approach(0, 'pink', 1);
+    this.settle();
     this.lowCut = this.approach(0, 'lowcut', 1);
     this.compress = this.approach(0, 'compress', 1);
   }
@@ -229,6 +229,18 @@ export class Vipunen {
     }
     // A word sounds different in another language.
     if (this.values.language !== language) this.units.clear();
+  }
+
+  /** Turn one knob. A lane of the track does it for every block. */
+  turn(id: string, value: number) {
+    if (id in VIPUNEN_INITIAL && Number.isFinite(value)) this.values[id] = value;
+  }
+
+  /** Put the levels of the carrier mixer where they are turned to, while nothing sounds. */
+  private settle() {
+    this.triangle = this.approach(0, 'triangle', 1);
+    this.pink = this.approach(0, 'pink', 1);
+    this.noise = this.approach(0, 'noise', 1);
   }
 
   /** Add notes. A note that already sounds only takes its new end. */
@@ -354,6 +366,7 @@ export class Vipunen {
     if (this.asleep) {
       this.asleep = false;
       this.quiet = 0;
+      this.settle();
     }
     if (Math.abs(note.start - this.onset) > ONSET_SECONDS) {
       this.onset = note.start;
@@ -501,6 +514,7 @@ export class Vipunen {
     const glide = 1 - Math.exp(-length / (0.005 * rate));
     this.triangle = this.approach(this.triangle, 'triangle', glide);
     this.pink = this.approach(this.pink, 'pink', glide);
+    this.noise = this.approach(this.noise, 'noise', glide);
     // A filter that is turned on starts from rest and not from where it was left.
     if (this.lowCut === 0) this.lowCutFilter.reset();
     this.lowCut = this.approach(this.lowCut, 'lowcut', glide);
@@ -559,7 +573,7 @@ export class Vipunen {
     // The inner voice, which the vocoder listens to: a buzz and breath through the formants,
     // and hiss through a band of its own.
     const unvoiced = Math.min(1, 1.2 * (this.breath + this.hiss));
-    const noise = Math.min(1, Math.max(0, values.noise));
+    const { noise } = this;
     const sibilance = Math.min(1, Math.max(0, values.sibilance)) * unvoiced;
     const tone = (1 - noise) * (1 - 0.85 * sibilance);
     const air = noise * WHISPER_GAIN + sibilance * (1 - noise) * NOISE_GAIN;

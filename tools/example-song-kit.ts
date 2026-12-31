@@ -6,10 +6,10 @@ import { AUDIO_PRESET_ID, PROJECT_SCHEMA_VERSION, validateProject } from '../sha
 import type {
   AudioAsset,
   AudioClip,
-  AutomationParameter,
   Clip,
   DrumLevels,
   HarmonyEvent,
+  LaneName,
   Pattern,
   Project,
   ProjectNote,
@@ -613,10 +613,14 @@ export class Song {
     }
   }
 
-  /** Points of an automation lane as a bar, which can have a fraction, and a value from 0 to 1 */
+  /**
+   * Points of an automation lane as a bar, which can have a fraction, and a value from 0 to 1. A
+   * lane that turns a control of the instrument, such as `turso.wobbleRate`, has the values of
+   * the control.
+   */
   automate(
     trackId: string,
-    parameter: AutomationParameter,
+    parameter: LaneName,
     ...points: (readonly [bar: number, value: number])[]
   ) {
     const index = this.tracks.indexOf(this.find(trackId));

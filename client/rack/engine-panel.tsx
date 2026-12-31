@@ -8,6 +8,7 @@ import { engineProgram, formatValue } from '../engines/engine.js';
 import type { EngineParam, EngineValues, InstrumentEngine } from '../engines/engine.js';
 import { Icon } from '../icons.js';
 import { Knob } from '../knob.js';
+import { controlLanes, laneOfControl } from '../lane-values.js';
 import {
   groupColumns,
   isEdited,
@@ -64,7 +65,7 @@ export function EnginePanel({
       locked={track.locked}
       values={values}
       hidden={hidden}
-      automation={engine.lanes && { track, lanes }}
+      automation={(engine.lanes || engine.automated) && { track, lanes }}
       lead={lead}
       preview={calls.preview}
       commit={calls.commit}
@@ -117,11 +118,12 @@ const EngineKnobs = memo(
       const change = (position: number) =>
         preview({ ...values, [param.id]: knobValue(param, position) });
       const keep = (position: number) => save(param.id, knobValue(param, position));
-      const lane = engine.lanes?.find((name) => name === param.id);
+      const lane = laneOfControl(engine, param.id);
       return automation && lane
         ? automation.lanes.knob(automation.track, lane, change, keep)
         : { change, commit: keep };
     };
+    const parameters = [...(engine.lanes ?? []), ...controlLanes(engine)];
     return (
       <div className="rack-panel engine-panel" inert={hidden}>
         {lead}
@@ -135,7 +137,9 @@ const EngineKnobs = memo(
                   options={param.options}
                   value={Math.round(values[param.id] - param.min)}
                   disabled={locked}
-                  change={(position) => save(param.id, param.min + position)}
+                  {...(automation && laneOfControl(engine, param.id)
+                    ? { lane: turns(param) }
+                    : { change: (position) => save(param.id, param.min + position) })}
                 />
               ) : (
                 <Knob
@@ -152,9 +156,9 @@ const EngineKnobs = memo(
             )}
           </RackGroup>
         ))}
-        {automation && hasFilterLanes(automation.track, automation.lanes) && (
+        {automation && hasFilterLanes(automation.track, automation.lanes, parameters) && (
           <div className="rack-notes">
-            <BackToAutomation {...automation} />
+            <BackToAutomation {...automation} parameters={parameters} />
             <p>{TAKE_OVER_HINT}</p>
           </div>
         )}

@@ -1,6 +1,8 @@
 import { useId } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
+import type { ComponentProps, CSSProperties, ReactNode } from 'react';
 import { Dropdown } from '../dropdown.js';
+import { useFollowed } from '../knob.js';
+import type { Knob } from '../knob.js';
 
 /** A labelled section of an instrument panel, with its controls in a grid of equal cells */
 export function RackGroup({
@@ -33,20 +35,36 @@ export function RackGroup({
 export function RackOption({
   label,
   options,
-  value,
+  value: own,
   disabled,
-  change,
+  lane,
+  change: save,
 }: {
   label: string;
   options: readonly string[];
   /** The position, from 0 */
   value: number;
   disabled?: boolean;
-  change: (value: number) => void;
+  /** For a control that follows a lane: how it is turned, with positions from 0 to 1 as a knob */
+  lane?: Pick<
+    ComponentProps<typeof Knob>,
+    'automation' | 'follow' | 'moving' | 'change' | 'commit'
+  >;
+  /** Without a lane */
+  change?: (value: number) => void;
 }) {
+  const steps = options.length - 1;
+  const followed = useFollowed(lane?.follow, lane?.moving);
+  const value = followed === undefined ? own : Math.round(followed * steps);
+  function change(next: number) {
+    // One press is a whole turn of a knob.
+    lane?.change(next / steps);
+    lane?.commit?.(next / steps);
+    save?.(next);
+  }
   if (options.length === 2)
     return (
-      <div className="rack-option rack-switch">
+      <div className="rack-option rack-switch" data-automation={lane?.automation}>
         <button
           type="button"
           role="switch"
@@ -63,7 +81,7 @@ export function RackOption({
       </div>
     );
   return (
-    <label className="rack-option rack-select">
+    <label className="rack-option rack-select" data-automation={lane?.automation}>
       <Dropdown
         value={value}
         disabled={disabled}

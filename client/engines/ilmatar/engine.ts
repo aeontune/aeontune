@@ -1,7 +1,7 @@
 import type { InstrumentEngine } from '../engine.js';
 import { LANGUAGES, lyricPieces } from '../vipunen/text.js';
 import { IlmatarVoice, loadIlmatar } from './node.js';
-import { ILMATAR_PARAMS } from './params.js';
+import { ILMATAR_AUTOMATED, ILMATAR_PARAMS } from './params.js';
 import { ILMATAR_PROGRAMS } from './programs.js';
 
 /**
@@ -20,6 +20,7 @@ const ilmatar: InstrumentEngine = {
   lyrics: {
     split: (text, values) => lyricPieces(text, LANGUAGES[Math.round(values.language)] ?? 'en'),
   },
+  automated: ILMATAR_AUTOMATED,
 };
 
 export default ilmatar;

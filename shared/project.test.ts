@@ -13,7 +13,7 @@ import {
   serializeProject,
   validateProject,
 } from './project.js';
-import type { Project, ProjectTrack } from './project.js';
+import type { Project, ProjectTrack, TrackAutomation } from './project.js';
 import {
   applyProjectEdit,
   commitProjectEdit,
@@ -769,6 +769,49 @@ describe('project transactions', () => {
       'resonance',
       'velocity',
     ]);
+  });
+
+  it('saves lanes with the values of the controls of an engine', () => {
+    const project = projectFixture();
+    const trackId = project.tracks[0].id;
+    const edit = (automation: unknown) =>
+      applyProjectEdit(project, {
+        type: 'set-track-automation',
+        expectedRevision: 0,
+        trackId,
+        automation: automation as TrackAutomation,
+      });
+    const automation = {
+      cutoff: [{ tick: 0, value: 0.5 }],
+      'turso.wobbleRate': [
+        { tick: 0, value: 6 },
+        { tick: 480, value: 0 },
+      ],
+      // The shared code does not know the engines, so a lane of another sound stays in the file.
+      'general-midi.shift': [{ tick: 0, value: -12.5 }],
+    };
+    const saved = (project: Project) =>
+      parseProjectJson(serializeProject(project)).tracks[0].automation;
+    expect(saved(edit(automation))).toEqual(automation);
+    for (const name of [
+      'wobble',
+      'turso.',
+      '.wobble',
+      'Turso.wobble',
+      'turso.wobble.rate',
+      'a b.c',
+    ])
+      expect(saved(edit({ [name]: [{ tick: 0, value: 0 }] })), name).toBeUndefined();
+    const point = (value: unknown, tick = 0) => ({ 'turso.wobble': [{ tick, value }] });
+    expect(() => edit(point(1e7))).toThrow(/automation value/);
+    expect(() => edit(point('1'))).toThrow(/automation value/);
+    expect(() => edit(point(1, 0.5))).toThrow(/automation tick/);
+    const many = (count: number) =>
+      Object.fromEntries(
+        Array.from({ length: count }, (_, i) => [`turso.knob${i}`, [{ tick: 0, value: 0 }]]),
+      );
+    expect(Object.keys(saved(edit(many(64)))!)).toHaveLength(64);
+    expect(() => edit(many(65))).toThrow(/automation lanes/);
   });
 
   it('saves and validates channel filters without changing existing automation or other tracks', () => {

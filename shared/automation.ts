@@ -31,6 +31,11 @@ export function automationValue(
     : from.value;
 }
 
+/** The value of a switch, which holds from one point to the next */
+export function steppedValue(points: readonly AutomationPoint[], tick: number, fallback: number) {
+  return points[nextAutomationPoint(points, tick) - 1]?.value ?? fallback;
+}
+
 /** Add a point, or replace the one at the same tick. */
 export function putAutomationPoint(points: readonly AutomationPoint[], point: AutomationPoint) {
   const next = nextAutomationPoint(points, point.tick);
@@ -153,5 +158,30 @@ export function recordAutomation(
   }
   advance(end);
   replace(points[0].tick, end.tick, points);
+  return result;
+}
+
+/**
+ * Write the positions that a switch was turned to while its track recorded. Each lands on the
+ * nearest line of the grid before the end of the range, and holds until the next point of the
+ * lane. The points between two turns of one gesture are replaced.
+ */
+export function recordSteps(
+  lane: readonly AutomationPoint[],
+  samples: readonly (LoopPlace & { value: number })[],
+  { grid, end }: { grid: number; end: number },
+): AutomationPoint[] {
+  let result = [...lane];
+  let previous: LoopPlace | undefined;
+  for (const { cycle, tick, value } of samples) {
+    const near = Math.round(tick / grid) * grid;
+    const place = { cycle, tick: near < end ? near : Math.floor(tick / grid) * grid };
+    const from = previous?.cycle === cycle ? previous.tick : Infinity;
+    result = putAutomationPoint(
+      result.filter((point) => point.tick <= from || point.tick >= place.tick),
+      { tick: place.tick, value },
+    );
+    previous = place;
+  }
   return result;
 }

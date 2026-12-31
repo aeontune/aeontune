@@ -1,6 +1,6 @@
 import type { EngineValues, InstrumentEngine } from '../engine.js';
 import { IlmarinenVoice, loadIlmarinen } from './node.js';
-import { ILMARINEN_PARAMS } from './params.js';
+import { ILMARINEN_AUTOMATED, ILMARINEN_PARAMS } from './params.js';
 import { ILMARINEN_PROGRAMS } from './programs.js';
 
 /**
@@ -22,6 +22,7 @@ const ilmarinen: InstrumentEngine = {
   load: loadIlmarinen,
   create: (context, values, bpm) => IlmarinenVoice.create(context, values, bpm),
   monophonic: ilmarinenMonophonic,
+  automated: ILMARINEN_AUTOMATED,
 };
 
 export default ilmarinen;

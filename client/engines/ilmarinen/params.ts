@@ -162,3 +162,6 @@ export const ILMARINEN_PARAMS: readonly EngineParam[] = [
 export const ILMARINEN_INITIAL: Readonly<Record<string, number>> = Object.fromEntries(
   ILMARINEN_PARAMS.map(({ id, initial }) => [id, initial]),
 );
+
+/** The controls with a lane of their own, whose names have the engine in front (ADR 0025) */
+export const ILMARINEN_AUTOMATED = ['tone'] as const;

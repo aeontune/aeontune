@@ -1,9 +1,10 @@
 import { drumControls } from '../client/drum-sounds.js';
 import type { Kit, Voice } from '../client/drum-sounds.js';
+import { controlLane } from '../client/engines/engine.js';
 import type { EngineParam, InstrumentEngine } from '../client/engines/engine.js';
 import { MIDI_INSTRUMENT_ID } from '../shared/midi-instrument.js';
 import { AUDIO_PRESET_ID, automationParameters, compileProject } from '../shared/project.js';
-import type { Project, ProjectTrack } from '../shared/project.js';
+import type { LaneName, Project, ProjectTrack } from '../shared/project.js';
 import { SAMPLER_ID } from '../shared/sampler.js';
 
 /*
@@ -41,11 +42,20 @@ export function checkSounds(project: Project, sounds: StudioSounds): Findings {
     const { notes, audio } = compiled.get(track.id)!;
     const say = (list: string[], text: string) => list.push(`${track.id}: ${text}`);
     if (!notes.length && !audio?.length) say(warnings, 'plays nothing');
-    for (const lane of Object.keys(track.automation ?? {}))
-      if (!automationParameters(track).some((parameter) => parameter === lane))
-        say(warnings, `its sound does not play the lane ${lane}`);
-    if (track.presetId === AUDIO_PRESET_ID) continue;
     const engine = sounds.engines.find(({ id }) => id === track.presetId);
+    const melodic = track.channel === DRUM_CHANNEL ? undefined : engine;
+    for (const lane of Object.keys(track.automation ?? {}) as LaneName[]) {
+      if (automationParameters(track).some((parameter) => parameter === lane)) continue;
+      const id = melodic?.automated?.find((id) => controlLane(melodic, id) === lane);
+      const param = melodic?.params.find((param) => param.id === id);
+      if (!param) say(warnings, `its sound does not play the lane ${lane}`);
+      else {
+        const wrong = track.automation![lane]!.find(({ value }) => valueProblem(param, value));
+        if (wrong)
+          say(problems, `${lane} at tick ${wrong.tick}: ${valueProblem(param, wrong.value)}`);
+      }
+    }
+    if (track.presetId === AUDIO_PRESET_ID) continue;
     if (track.channel === DRUM_CHANNEL && track.presetId !== MIDI_INSTRUMENT_ID) {
       const kit = sounds.kits.find((name) => kitId(name) === track.presetId);
       if (!kit) {
@@ -70,10 +80,10 @@ export function checkSounds(project: Project, sounds: StudioSounds): Findings {
       for (const [id, value] of Object.entries(values)) {
         const param = engine.params.find((param) => param.id === id);
         if (!param) say(problems, `${engine.id} has no control ${id}`);
-        else if (value < param.min || value > param.max)
-          say(problems, `${id} is ${value}, outside ${param.min} to ${param.max}`);
-        else if (param.options && !Number.isInteger(value))
-          say(problems, `${id} is a switch and needs a whole number`);
+        else {
+          const problem = valueProblem(param, value);
+          if (problem) say(problems, problem);
+        }
       }
     }
     if (track.presetId === SAMPLER_ID && !track.sampler)
@@ -86,6 +96,13 @@ export function checkSounds(project: Project, sounds: StudioSounds): Findings {
       say(warnings, 'no words, so it sings "ah"');
   }
   return { problems, warnings };
+}
+
+/** What is wrong with a value of a control, in a patch or in a lane */
+function valueProblem({ id, min, max, options }: EngineParam, value: number) {
+  if (value < min || value > max) return `${id} is ${value}, outside ${min} to ${max}`;
+  if (options && !Number.isInteger(value)) return `${id} is a switch and needs a whole number`;
+  return undefined;
 }
 
 const kitVoices = ({ voices }: StudioSounds, kit: string) =>
@@ -183,6 +200,10 @@ export function instrumentCatalogue(sounds: StudioSounds): string {
     }
     rows.push('', 'Controls:', '');
     rows.push(...engine.params.filter(({ hidden }) => !hidden).map(control));
+    if (engine.automated) {
+      const lanes = engine.automated.map((id) => `\`${controlLane(engine, id)}\``);
+      rows.push('', `Lanes with the values of these controls: ${lanes.join(', ')}.`);
+    }
   }
   return rows.join('\n') + '\n';
 }

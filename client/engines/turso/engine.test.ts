@@ -7,7 +7,7 @@ import type { EngineParam } from '../engine.js';
 import { engines } from '../registry.js';
 import turso from './engine.js';
 import { renderOffline } from './offline.js';
-import { TURSO_LANES } from './params.js';
+import { TURSO_AUTOMATED, TURSO_LANES } from './params.js';
 import { level, note, peak, RATE } from './test-helpers.js';
 
 const param = (id: string) => turso.params.find((candidate) => candidate.id === id) as EngineParam;
@@ -261,7 +261,10 @@ describe('Turso and the host', () => {
     await import('./worklet.js');
 
     const settings = engineValues(turso);
-    expect(Processor.parameterDescriptors.map(({ name }) => name)).toEqual(TURSO_LANES);
+    expect(Processor.parameterDescriptors.map(({ name }) => name)).toEqual([
+      ...TURSO_LANES,
+      ...TURSO_AUTOMATED,
+    ]);
     const lanes = Object.fromEntries(
       TURSO_LANES.map((name) => [name, Float32Array.of(settings[name])]),
     );

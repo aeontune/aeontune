@@ -1,4 +1,4 @@
-import { automationValue, nextAutomationPoint } from '../shared/automation.js';
+import { automationValue, nextAutomationPoint, steppedValue } from '../shared/automation.js';
 import type { AutomationPoint } from '../shared/project.js';
 import type { ClipTiming } from './audio-track/clip-player.js';
 
@@ -57,4 +57,21 @@ export function writeLane(
     ramp(point.tick, point.value);
   }
   if (index > 0 && index < points.length) ramp(last, automationValue(points, last, fallback));
+}
+
+/** Write a stretch of the lane of a switch, which keeps the value of a point until the next one. */
+export function writeSteps(
+  param: AudioParam,
+  points: readonly AutomationPoint[],
+  { when, first, last }: Pick<Stretch, 'when' | 'first' | 'last'>,
+  secondsPerTick: number,
+  fallback: number,
+  scale: (value: number) => number,
+) {
+  param.setValueAtTime(scale(steppedValue(points, first, fallback)), when);
+  let index = nextAutomationPoint(points, first);
+  for (; index < points.length && points[index].tick <= last; index++) {
+    const { tick, value } = points[index];
+    param.setValueAtTime(scale(value), when + (tick - first) * secondsPerTick);
+  }
 }

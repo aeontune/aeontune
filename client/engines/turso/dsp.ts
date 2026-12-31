@@ -73,6 +73,7 @@ const CUT_SECONDS = 0.004;
 const RESIDUE_SECONDS = 0.0025;
 const SUB_ATTACK_SECONDS = 0.002;
 const SUB_RELEASE_SECONDS = 0.018;
+const SUB_GAIN = 0.42;
 /** How much an accent warms the next ones, and how fast that cools */
 const HEAT_SHARE = 0.45;
 const HEAT_SECONDS = 0.35;
@@ -211,6 +212,8 @@ export class Turso {
   private bodyGain = 1;
   private subGain = 1;
   private subLevel = 0;
+  /** The gain of the Level knob at the end of the last block */
+  private subVolume = 0;
   private subDamp = 1;
   private residue = 0;
   private subLast = 0;
@@ -400,6 +403,7 @@ export class Turso {
       if (feel.accented) this.lift = Math.min(1, this.lift);
       this.rested = false;
       this.smooth.set(target);
+      this.subVolume = SUB_GAIN * target[P.sub];
     }
     // Every note starts at the same place of the waves, so that all of them hit alike and the
     // body stands in step with the sub.
@@ -547,7 +551,10 @@ export class Turso {
 
     const clickFall = clickSeconds(smooth[P.clickLength]);
     const volume = 0.6 * smooth[P.volume] ** 2;
-    const subVolume = 0.42 * smooth[P.sub];
+    // A pure tone lets every step of its level be heard, so this one moves with each sample.
+    let subVolume = this.subVolume;
+    this.subVolume = SUB_GAIN * smooth[P.sub];
+    const subStep = (this.subVolume - subVolume) / length;
     const bodyVolume = 1.7 * smooth[P.body];
     const clickVolume = 0.8 * smooth[P.click] ** 1.5;
     const width = 0.7 * smooth[P.width];
@@ -662,6 +669,7 @@ export class Turso {
 
       const click = this.clickAge < Infinity ? this.nextClick(clickFall) * clickVolume : 0;
 
+      subVolume += subStep;
       const middle = subVolume * sub + body + click;
       let side = 0;
       if (width > 0) {

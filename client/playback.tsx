@@ -13,14 +13,18 @@ import type { CompiledArrangement, DrumLevels, Project, ProjectTrack } from '../
 import type { ChannelEffect } from '../shared/channel-effects.js';
 import { patternBank, patternNumbers, patternSong } from '../shared/pattern-workflow.js';
 import {
-  AUTOMATION_PARAMETERS,
-  automationParameters,
+  isControlLane,
   ownLanes,
   DEFAULT_MASTER_GAIN,
   DEFAULT_TRACK_FILTER,
 } from '../shared/project.js';
-import type { AutomationParameter, AutomationPoint, TrackFilter } from '../shared/project.js';
-import { automationValue, laneOfPan, panOfLane, recordAutomation } from '../shared/automation.js';
+import type {
+  AutomationParameter,
+  AutomationPoint,
+  LaneName,
+  TrackFilter,
+} from '../shared/project.js';
+import { laneOfPan, panOfLane, recordAutomation, recordSteps } from '../shared/automation.js';
 import type { LoopPlace } from '../shared/automation.js';
 import type { TrackMix } from '../shared/project-edits.js';
 import { editorId } from './editor-controls.js';
@@ -48,9 +52,20 @@ import { trackColor } from './track-controls.js';
 import { Knob } from './knob.js';
 import { BackToAutomation, MIX_PARAMETERS } from './automation-lanes.js';
 import type { Lanes } from './automation-lanes.js';
+import {
+  controlName,
+  formatPosition,
+  laneAt,
+  laneChoices,
+  laneControl,
+  lanePositions,
+  laneSteps,
+  laneValues,
+  trackLanes,
+} from './lane-values.js';
 import { Fader, formatPan, PanKnob } from './mix-controls.js';
 import { InstrumentRack } from './rack/instrument-rack.js';
-import { turnedPatch } from './rack/patch.js';
+import { knobPosition, knobValue, turnedPatch } from './rack/patch.js';
 import { midiSound, useMidiTracks } from './midi-io/track.js';
 import { midiClock, transportSync } from './midi-io/studio.js';
 import { SyncMenu, SyncedTempo } from './midi-io/sync-menu.js';
@@ -259,7 +274,7 @@ interface Gesture {
 
 const NO_POINTS: readonly AutomationPoint[] = [];
 
-const laneKey = (track: ProjectTrack, parameter: AutomationParameter) => `${track.id}:${parameter}`;
+const laneKey = (track: ProjectTrack, parameter: LaneName) => `${track.id}:${parameter}`;
 
 /** The bar and the beat that play, such as 3.1. It alone is drawn again on a new beat. */
 function BeatNumber({ clock, ppq }: { clock: BeatClock; ppq: number }) {
@@ -279,10 +294,15 @@ function toggled(set: ReadonlySet<string>, key: string, on: boolean) {
   return next;
 }
 
-function baseValue(track: ProjectTrack, parameter: AutomationParameter) {
+/** The value of the control of a lane, which applies before the first point, as a position */
+function baseValue(track: ProjectTrack, parameter: LaneName) {
   if (parameter === 'velocity') return 0.5;
   if (parameter === 'volume') return track.gain;
   if (parameter === 'pan') return laneOfPan(track.pan);
+  const control = laneControl(track, parameter);
+  if (control)
+    return knobPosition(control, engineValues(engineOf(track.presetId)!, track.patch)[control.id]);
+  if (isControlLane(parameter)) return 0;
   if (track.presetId === 'acid') return (track.tb303 ?? DEFAULT_TB303)[parameter];
   const engine = ownLanes(track) && engineOf(track.presetId);
   if (engine) return engineValues(engine, track.patch)[parameter];
@@ -313,12 +333,22 @@ const LANE_FORMATS: Partial<Record<AutomationParameter, (value: number) => strin
   volume: formatDecibels,
   pan: (value) => formatPan(panOfLane(value)),
 };
-const laneFormat = (parameter: AutomationParameter) =>
-  LANE_FORMATS[parameter] ?? ((value: number) => percent(value) + '%');
+function laneFormat(track: ProjectTrack, parameter: LaneName): (value: number) => string {
+  const control = laneControl(track, parameter);
+  if (control) return (position) => formatPosition(control, position);
+  const format = LANE_FORMATS[parameter as AutomationParameter];
+  return format ?? ((value) => percent(value) + '%');
+}
+
+/** The name of a lane, from a table for the lanes of every track and from the panel for others */
+function nameOf(names: Record<AutomationParameter, string>, track: ProjectTrack, lane: LaneName) {
+  const control = laneControl(track, lane);
+  return control ? controlName(control) : names[lane as AutomationParameter];
+}
 
 /** The lane that the automation row of a track shows: the chosen one if its sound plays it */
-function shownParameter(track: ProjectTrack, chosen: AutomationParameter | undefined) {
-  if (chosen && automationParameters(track).includes(chosen)) return chosen;
+function shownParameter(track: ProjectTrack, chosen: LaneName | undefined) {
+  if (chosen && trackLanes(track).includes(chosen)) return chosen;
   return track.kind === 'audio' ? 'volume' : 'cutoff';
 }
 
@@ -364,11 +394,17 @@ export interface TimelineAudio {
   automation: (track: ProjectTrack) => ReactNode;
   /** The lane that the automation row of a track shows */
   lane: (track: ProjectTrack) => {
-    parameter: AutomationParameter;
+    parameter: LaneName;
+    label: string;
+    /** With positions from 0 to 1 as values */
     points: readonly AutomationPoint[];
     base: number;
     bypassed: boolean;
+    /** For a switch: the steps between its first and its last position */
+    steps?: number;
     format: (value: number) => string;
+    /** Points of the curve as the project holds them */
+    store: (points: readonly AutomationPoint[]) => readonly AutomationPoint[];
   };
 }
 
@@ -422,7 +458,7 @@ export function Playback({
   const auditionSources = useRef(new Set<{ stop: () => void }>());
   const [error, setError] = useState('');
   const [overrides, setOverrides] = useState(new Map<string, Partial<Channel>>());
-  const [parameters, setParameters] = useState(new Map<string, AutomationParameter>());
+  const [parameters, setParameters] = useState(new Map<string, LaneName>());
   const [armed, setArmed] = useState<ReadonlySet<string>>(new Set());
   // Lanes that a knob has taken over in this session
   const [bypassed, setBypassed] = useState<ReadonlySet<string>>(new Set());
@@ -470,7 +506,7 @@ export function Playback({
           ...overrides.get(track.id),
         };
         const automation = { ...track.automation };
-        for (const parameter of AUTOMATION_PARAMETERS) {
+        for (const parameter of trackLanes(track)) {
           const key = laneKey(track, parameter);
           const value = touched.get(key);
           if (value !== undefined) automation[parameter] = [{ tick: 0, value }];
@@ -969,7 +1005,7 @@ export function Playback({
   }
 
   /** The filter that a recording switches on so that its lane is heard */
-  function recordingFilter(track: ProjectTrack, parameter: AutomationParameter) {
+  function recordingFilter(track: ProjectTrack, parameter: LaneName) {
     const filtered = parameter === 'cutoff' || parameter === 'resonance';
     if (!filtered || ownLanes(track) || track.filter?.enabled) return undefined;
     return { ...(track.filter ?? DEFAULT_TRACK_FILTER), enabled: true };
@@ -983,11 +1019,11 @@ export function Playback({
   // Lanes follow the song, so they neither move nor record while a pattern plays alone.
   const playing = mode === 'playing' && !loading && !preview;
 
-  function bypass(track: ProjectTrack, parameter: AutomationParameter, on: boolean) {
+  function bypass(track: ProjectTrack, parameter: LaneName, on: boolean) {
     setBypassed((previous) => toggled(previous, laneKey(track, parameter), on));
   }
 
-  function turn(track: ProjectTrack, parameter: AutomationParameter, value: number) {
+  function turn(track: ProjectTrack, parameter: LaneName, value: number) {
     const key = laneKey(track, parameter);
     let gesture = gestures.current.get(key);
     const player = transport.current;
@@ -1002,13 +1038,15 @@ export function Playback({
     if (!gesture) return false;
     if (player && !gesture.end) {
       gesture.samples.push({ ...player.place(), value });
-      setTouched((previous) => new Map(previous).set(key, value));
+      const control = laneControl(track, parameter);
+      const heard = control ? knobValue(control, value) : value;
+      setTouched((previous) => new Map(previous).set(key, heard));
     }
     return true;
   }
 
   /** Write a recorded gesture to the lane as one edit. */
-  function record(track: ProjectTrack, parameter: AutomationParameter) {
+  function record(track: ProjectTrack, parameter: LaneName) {
     const key = laneKey(track, parameter);
     const gesture = gestures.current.get(key);
     if (!gesture) return false;
@@ -1021,16 +1059,20 @@ export function Playback({
     });
     const end = gesture.end ?? transport.current?.place();
     if (!end || track.locked) return true;
-    const lane = recordAutomation(track.automation?.[parameter] ?? [], gesture.samples, end, {
-      range: gesture.range,
-      duration: song.duration,
-      base: baseValue(track, parameter),
-      ramp: song.ppq / 8,
-    });
+    const control = laneControl(track, parameter);
+    const points = lanePositions(control, track.automation?.[parameter] ?? NO_POINTS);
+    const lane = control?.options
+      ? recordSteps(points, gesture.samples, { grid: song.ppq / 4, end: gesture.range.end })
+      : recordAutomation(points, gesture.samples, end, {
+          range: gesture.range,
+          duration: song.duration,
+          base: baseValue(track, parameter),
+          ramp: song.ppq / 8,
+        });
     edit({
       type: 'set-track-automation',
       trackId: track.id,
-      automation: { ...track.automation, [parameter]: lane },
+      automation: { ...track.automation, [parameter]: laneValues(control, lane) },
       filter: recordingFilter(track, parameter),
     });
     bypass(track, parameter, false);
@@ -1045,14 +1087,16 @@ export function Playback({
     },
     bypass,
     knob(track, parameter, show, save) {
-      const points = track.automation?.[parameter] ?? [];
+      const control = laneControl(track, parameter);
+      const points = lanePositions(control, track.automation?.[parameter] ?? NO_POINTS);
       const followed = points.length > 0 && !bypassed.has(laneKey(track, parameter));
       return {
         automation: lanes.state(track, parameter),
         follow: followed
           ? () =>
               // Before the first point the lane has the value of the knob.
-              automationValue(
+              laneAt(
+                control,
                 points,
                 (!preview && transport.current?.position()) || beat.get(),
                 baseValue(track, parameter),
@@ -1075,7 +1119,7 @@ export function Playback({
   };
 
   /** The control that a lane moves: its value, and how it is heard while it turns and saved */
-  function laneControl(track: ProjectTrack, parameter: AutomationParameter) {
+  function turnedBy(track: ProjectTrack, parameter: LaneName) {
     const index = tracks.indexOf(track);
     const channel = channels[index];
     if (parameter === 'volume')
@@ -1091,6 +1135,21 @@ export function Playback({
         save: (value: number) => commit(index, { pan: panOfLane(value) }),
       };
     const sound = channel?.engine;
+    const turned = laneControl(track, parameter);
+    if (sound && turned) {
+      const { engine, values } = sound;
+      const { id } = turned;
+      return {
+        value: knobPosition(turned, values[id]),
+        show: (position: number) =>
+          change(index, {
+            engine: { engine, values: { ...values, [id]: knobValue(turned, position) } },
+          }),
+        save: (position: number) =>
+          commitPatch(index, turnedPatch(engine, track.patch, id, knobValue(turned, position))),
+      };
+    }
+    if (isControlLane(parameter)) return { value: baseValue(track, parameter) };
     if (parameter !== 'velocity' && sound && ownLanes(track)) {
       const { engine, values } = sound;
       return {
@@ -1124,7 +1183,8 @@ export function Playback({
     const parameter = shownParameter(track, parameters.get(track.id));
     const points = track.automation?.[parameter]?.length ?? 0;
     const on = armed.has(track.id);
-    const control = laneControl(track, parameter);
+    const control = turnedBy(track, parameter);
+    const steps = laneSteps(laneControl(track, parameter));
     const isBypassed = bypassed.has(laneKey(track, parameter));
     return (
       <div className="track-automation" role="group" aria-label={track.name + ' automation'}>
@@ -1133,18 +1193,16 @@ export function Playback({
           <Dropdown
             disabled={track.locked || touched.size > 0}
             value={parameter}
-            options={automationParameters(track).map((name) => ({
-              value: name,
-              label: LANE_NAMES[name],
-            }))}
+            options={laneChoices(track, (name) => nameOf(LANE_NAMES, track, name))}
             onChange={(next) => setParameters((previous) => new Map(previous).set(track.id, next))}
           />
         </label>
         <Knob
           key={parameter}
-          label={KNOB_NAMES[parameter]}
+          label={nameOf(KNOB_NAMES, track, parameter)}
           value={control.value}
-          format={laneFormat(parameter)}
+          step={steps && 1 / steps}
+          format={laneFormat(track, parameter)}
           initial={parameter === 'pan' ? 0.5 : undefined}
           disabled={track.locked || (parameter === 'velocity' && !(on && playing))}
           {...lanes.knob(track, parameter, control.show, control.save)}
@@ -1355,12 +1413,16 @@ export function Playback({
         automation,
         lane: (track) => {
           const parameter = shownParameter(track, parameters.get(track.id));
+          const control = laneControl(track, parameter);
           return {
             parameter,
-            points: track.automation?.[parameter] ?? NO_POINTS,
+            label: control ? controlName(control) : parameter,
+            points: lanePositions(control, track.automation?.[parameter] ?? NO_POINTS),
             base: baseValue(track, parameter),
             bypassed: bypassed.has(laneKey(track, parameter)),
-            format: laneFormat(parameter),
+            steps: laneSteps(control),
+            format: laneFormat(track, parameter),
+            store: (points) => laneValues(control, points),
           };
         },
       })}

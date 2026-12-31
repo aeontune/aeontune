@@ -253,6 +253,8 @@ Controls:
 - `width`: 0 to 1 (0% to 100%)
 - `volume`: 0 to 1 (0% to 100%)
 
+Lanes with the values of these controls: `turso.sub`, `turso.wobble`, `turso.wobbleRate`.
+
 ### `kullervo` (Kullervo)
 
 Programs:
@@ -366,6 +368,8 @@ Controls:
 - `accent`: 0 to 1 (+0.0 dB to +12.0 dB)
 - `velocity`: 0 to 1 (0% to 100%)
 - `volume`: 0 to 1 (0% to 100%)
+
+Lanes with the values of these controls: `ilmarinen.tone`.
 
 ### `c64` (C-64)
 
@@ -512,6 +516,8 @@ Controls:
 - `compress`: 0 to 1 (0% to 100%)
 - `level`: -24 to 6 (-24.0 dB to +6.0 dB)
 
+Lanes with the values of these controls: `vipunen.formant`, `vipunen.noise`, `vipunen.pink`, `vipunen.triangle`.
+
 ### `ilmatar` (Ilmatar)
 
 Programs:
@@ -546,6 +552,8 @@ Controls:
 - `release`: 0 to 1 (30 ms to 1.20 s)
 - `compress`: 0 to 1 (0% to 100%)
 - `level`: -24 to 6 (-24.0 dB to +6.0 dB)
+
+Lanes with the values of these controls: `ilmatar.size`, `ilmatar.tension`, `ilmatar.breath`, `ilmatar.bright`.
 
 ### `general-midi` (General MIDI)
 

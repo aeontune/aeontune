@@ -344,7 +344,11 @@ describe('Ilmarinen and the host', () => {
         onmessage: (event: { data: unknown }) => void;
         postMessage: ReturnType<typeof vi.fn>;
       };
-      process(inputs: unknown, outputs: Float32Array[][]): boolean;
+      process(
+        inputs: unknown,
+        outputs: Float32Array[][],
+        parameters: Record<string, Float32Array>,
+      ): boolean;
     };
     vi.stubGlobal(
       'AudioWorkletProcessor',
@@ -368,7 +372,7 @@ describe('Ilmarinen and the host', () => {
       const output = [new Float32Array(128), new Float32Array(128)];
       vi.stubGlobal('currentTime', frame / RATE);
       frame += 128;
-      return { alive: processor.process([], [output]), output };
+      return { alive: processor.process([], [output], {}), output };
     };
     expect(peak(block().output[0])).toBe(0);
     send({ type: 'notes', notes: [{ start: 0.01, end: 0.3, pitch: 45, velocity: 1 }] });
@@ -401,15 +405,15 @@ describe('Ilmarinen and the host', () => {
     const mono = [new Float32Array(128)];
     let heard = 0;
     for (let i = 0; i < 8; i++) {
-      expect(cut.process([], [mono])).toBe(true);
+      expect(cut.process([], [mono], {})).toBe(true);
       heard = Math.max(heard, peak(mono[0]));
     }
     expect(heard).toBeGreaterThan(0);
     cut.port.onmessage({ data: { type: 'silence' } });
     cut.port.onmessage({ data: { type: 'finish' } });
-    for (let i = 0; i < 4; i++) cut.process([], [mono]);
+    for (let i = 0; i < 4; i++) cut.process([], [mono], {});
     expect(peak(mono[0])).toBe(0);
-    expect(cut.process([], [mono])).toBe(false);
+    expect(cut.process([], [mono], {})).toBe(false);
     cut.port.onmessage({ data: { type: 'clear' } });
   });
 });
