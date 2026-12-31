@@ -2,7 +2,7 @@ import type { PlayedNote } from '../shared/articulation.js';
 import { seededRandom } from '../shared/seeded-random.js';
 import type { Tb303Settings } from '../shared/tb303-settings.js';
 import { isHat } from './drum-kit.js';
-import type { Samples } from './drum-kit.js';
+import type { DrumSample } from './drum-kit.js';
 import type { EngineValues, InstrumentEngine } from './engines/engine.js';
 
 /** The sounds that an oscillator plays: the Glass pluck, and the TB-303 where its voice cannot load */
@@ -37,12 +37,11 @@ export function makeNoise(context: BaseAudioContext) {
 
 export function drumVoice(
   context: BaseAudioContext,
-  samples: Samples,
+  sample: DrumSample | undefined,
   noise: AudioBuffer,
   pitch: number,
   when: number,
 ) {
-  const sample = samples.get(pitch);
   if (sample) {
     const source = context.createBufferSource();
     source.buffer = sample.buffer;

@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { CSSProperties, ReactNode, Ref } from 'react';
+import type { DrumShapes } from '../shared/drum-shapes.js';
 import type { CompiledArrangement, DrumLevels, Project, ProjectTrack } from '../shared/project.js';
 import type { ChannelEffect } from '../shared/channel-effects.js';
 import { patternBank, patternNumbers, patternSong } from '../shared/pattern-workflow.js';
@@ -24,7 +25,7 @@ import type { TrackMix } from '../shared/project-edits.js';
 import { editorId } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
 import { SamplerPanel } from './sampler/sampler-panel.js';
-import { decodeKit, drumSound, KITS, trackKit } from './drum-kit.js';
+import { decodeKit, drumSound, KITS, shapeSample, trackKit } from './drum-kit.js';
 import type { Kit, Samples } from './drum-kit.js';
 import { defaultPreset, synthVoice } from './instruments.js';
 import { loadTb303, Tb303Voice } from './tb303-node.js';
@@ -89,6 +90,7 @@ export function initialChannel(track: ProjectTrack): Channel {
     automation: track.automation,
     filter: track.filter,
     drumLevels: track.drumLevels,
+    drumShapes: track.drumShapes,
     effects: track.effects,
     acid: track.tb303,
     // A MIDI track plays external gear, also on a drum track, in place of a kit.
@@ -806,8 +808,10 @@ export function Playback({
         const samples = banks.get(channel.kit) ?? (await decodeKit(channel.kit, clock));
         if (!banks.has(channel.kit))
           setBanks((previous) => new Map(previous).set(channel.kit!, samples));
-        const sample = samples.get(pitch);
-        if (request !== generation.current || !sample) return;
+        const plain = samples.get(pitch);
+        if (request !== generation.current || !plain) return;
+        const shape = channel.drumShapes?.[drumSound(pitch)];
+        const sample = shapeSample(clock, channel.kit, pitch, plain, shape);
         const source = clock.createBufferSource();
         const level = clock.createGain();
         source.buffer = sample.buffer;
@@ -946,6 +950,12 @@ export function Playback({
     const track = tracks[index];
     edit({ type: 'set-drum-levels', trackId: track.id, levels });
     drop(track, ['drumLevels']);
+  }
+
+  function commitDrumShapes(index: number, shapes: DrumShapes) {
+    const track = tracks[index];
+    edit({ type: 'set-drum-shapes', trackId: track.id, shapes });
+    drop(track, ['drumShapes']);
   }
 
   function commitEffects(index: number, effects: readonly ChannelEffect[]) {
@@ -1302,6 +1312,7 @@ export function Playback({
               commitTb303: (track, settings) => commitTb303(tracks.indexOf(track), settings),
               commitPatch: (track, patch) => commitPatch(tracks.indexOf(track), patch),
               commitDrumLevels: (track, levels) => commitDrumLevels(tracks.indexOf(track), levels),
+              commitDrumShapes: (track, shapes) => commitDrumShapes(tracks.indexOf(track), shapes),
             }}
           />
         ),

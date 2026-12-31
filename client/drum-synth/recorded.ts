@@ -108,6 +108,11 @@ export interface Parts {
   rest: Float32Array;
 }
 
+/**
+ * Splits a recording into its tone and the rest. The fit is held back from levels that the sound
+ * does not need, and more so for a snare: in its noise the overtones would grow large against each
+ * other, which adds up at the recorded pitch and makes the stroke up to 7 dB louder at any other.
+ */
 export function takeApart(samples: Float32Array, sampleRate: number, track: Recording): Parts {
   const curve = new Curve(track.span);
   const tone = new Float64Array(PARTS);
@@ -129,7 +134,8 @@ export function takeApart(samples: Float32Array, sampleRate: number, track: Reco
       for (let b = 0; b <= a; b++) matrix[line + b] += weight * row[a] * row[b];
     }
   }
-  for (let i = 0; i < size; i++) matrix[i * size + i] += 1e-2;
+  const hold = track.noisy ? 3 : 1e-2;
+  for (let i = 0; i < size; i++) matrix[i * size + i] += hold;
   solve(matrix, levels);
   const apart = { track, sampleRate, levels, rest: Float32Array.from(samples) };
   for (let i = 0; i < end; i++) {
@@ -207,7 +213,9 @@ export function strikeAgain(apart: Parts, { pitch, length, fall }: Strike) {
     track.noisy && length !== 1 ? stretchNoise(apart.rest, sampleRate, length) : apart.rest;
   const curve = new Curve(track.span);
   const tone = new Float64Array(PARTS);
-  const sounding = Math.ceil(track.span * length * sampleRate);
+  // The click is not shortened with the rest, so a shorter tone ends that much later.
+  const late = Math.max(0, 1 - length) * CLICK_LENGTH;
+  const sounding = Math.ceil((track.span * length + late) * sampleRate);
   const samples = new Float32Array(
     length < 1 && !track.noisy ? sounding : Math.max(sounding, rest.length),
   );

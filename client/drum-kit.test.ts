@@ -8,6 +8,7 @@ import {
   isKitId,
   kitId,
   KITS,
+  shapeSample,
   trackKit,
   voices,
 } from './drum-kit.js';
@@ -269,5 +270,29 @@ describe('drum machines', () => {
       expect(samples.get(44)!.buffer).toBe(samples.get(42)!.buffer);
       expect(samples.get(46)!.buffer.length).toBeGreaterThan(samples.get(42)!.buffer.length);
     }
+  });
+
+  it('shapes a sound for one track and leaves the kit as it is', async () => {
+    const { context, created } = fakeContext(48000);
+    const kit = await decodeKit('Hex', context);
+    const kick = kit.get(36)!;
+    const before = kick.buffer.getChannelData(0).slice();
+    // Without a turned control it is the very sound of the kit.
+    expect(shapeSample(context, 'Hex', 36, kick, undefined)).toBe(kick);
+    expect(shapeSample(context, 'Hex', 36, kick, {})).toBe(kick);
+    expect(shapeSample(context, 'Hex', 36, kick, { tune: 0, length: 1 })).toBe(kick);
+    const count = created.length;
+    const long = shapeSample(context, 'Hex', 36, kick, { length: 2 });
+    expect(long.level).toBe(kick.level);
+    expect(long.buffer.length).toBeGreaterThan(kick.buffer.length * 1.5);
+    expect(long.buffer.sampleRate).toBe(48000);
+    // The next hit, also on the other key of the kick, takes the buffer that is there.
+    expect(shapeSample(context, 'Hex', 35, kit.get(35)!, { length: 2 }).buffer).toBe(long.buffer);
+    expect(created).toHaveLength(count + 1);
+    // A knob that turns for long does not fill the memory.
+    for (let step = 0; step < 40; step++)
+      shapeSample(context, 'Hex', 36, kick, { tune: step / 10 + 0.1 });
+    expect(shapeSample(context, 'Hex', 36, kick, { length: 2 }).buffer).not.toBe(long.buffer);
+    expect(kick.buffer.getChannelData(0)).toEqual(before);
   });
 });
