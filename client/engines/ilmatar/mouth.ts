@@ -18,27 +18,27 @@ export interface Posture {
   /** The frequency that the closed mouth takes out of the sound of the nose */
   readonly hollow: number;
   readonly voice: number;
-  /** Air through an open throat, which the mouth colours as it does the voice */
+  /** Air through an open throat, which the mouth colors as it does the voice */
   readonly breath: number;
-  /** Air through a narrow place, at a level against a sung vowel, with a colour of its own */
+  /** Air through a narrow place, at a level against a sung vowel, with a color of its own */
   readonly hiss: number;
-  readonly colour: Colour;
+  readonly color: Color;
   /** Milliseconds that the mouth takes to arrive */
   readonly move: number;
 }
 
 /** Two bands of noise: centre and width in hertz, and the share of the second */
-type Colour = readonly [number, number, number, number, number];
+type Color = readonly [number, number, number, number, number];
 
-const SHARP: Colour = [6600, 2200, 9400, 3500, 0.7];
-const HUSHED: Colour = [2900, 900, 5200, 2600, 0.5];
-const FLAT: Colour = [1900, 2400, 7600, 6000, 0.9];
-const SOFT: Colour = [3500, 900, 5600, 2600, 0.4];
-const DENTAL: Colour = [4200, 2200, 7400, 3600, 0.6];
-const LABIAL: Colour = [900, 1200, 3200, 4000, 0.35];
+const SHARP: Color = [6600, 2200, 9400, 3500, 0.7];
+const HUSHED: Color = [2900, 900, 5200, 2600, 0.5];
+const FLAT: Color = [1900, 2400, 7600, 6000, 0.9];
+const SOFT: Color = [3500, 900, 5600, 2600, 0.4];
+const DENTAL: Color = [4200, 2200, 7400, 3600, 0.6];
+const LABIAL: Color = [900, 1200, 3200, 4000, 0.35];
 
-/** The noise of a sound, at a level against the vowels, and its colour */
-const NOISE: Readonly<Record<string, readonly [number, Colour]>> = {
+/** The noise of a sound, at a level against the vowels, and its color */
+const NOISE: Readonly<Record<string, readonly [number, Color]>> = {
   S: [0.26, SHARP],
   Z: [0.11, SHARP],
   TS: [0.26, SHARP],
@@ -77,7 +77,7 @@ export const REST: Posture = {
   voice: 0,
   breath: 0,
   hiss: 0,
-  colour: SHARP,
+  color: SHARP,
   move: 60,
 };
 
@@ -128,7 +128,7 @@ export function postures({ frames }: Unit, language: Language): Posture[] {
       }
     }
     const mouth = { ...own, ...place, move: 50 };
-    const [hiss, colour] = NOISE[phone] ?? [0, SHARP];
+    const [hiss, color] = NOISE[phone] ?? [0, SHARP];
     const voiced = isVoiced(phone);
 
     switch (kind) {
@@ -148,7 +148,7 @@ export function postures({ frames }: Unit, language: Language): Posture[] {
       case 'velar':
         return { ...own, breath: 0.65, move: 50 };
       case 'fricative':
-        return { ...mouth, voice: voiced ? 0.75 : 0, lips: voiced ? 0.65 : 1, hiss, colour };
+        return { ...mouth, voice: voiced ? 0.75 : 0, lips: voiced ? 0.65 : 1, hiss, color };
       default: {
         if (step === 0) {
           // A closed mouth. Voice goes on behind it in B, D and G, as a low murmur.
@@ -156,16 +156,16 @@ export function postures({ frames }: Unit, language: Language): Posture[] {
         }
         const breathes = language === 'en' || language === 'de';
         if (step === 2) return { ...mouth, breath: breathes ? 0.4 : 0.15, move: 45 };
-        const burst: Colour = VELARS.includes(phone)
+        const burst: Color = VELARS.includes(phone)
           ? [Math.max(1200, place.f2), 700, 5000, 3000, 0.25]
-          : colour;
+          : color;
         return {
           ...mouth,
           voice: voiced ? 0.6 : 0,
           lips: voiced ? 0.5 : 1,
           breath: voiced || kind === 'affricate' ? 0 : 0.2,
           hiss,
-          colour: burst,
+          color: burst,
           move: 35,
         };
       }

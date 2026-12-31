@@ -62,10 +62,10 @@ export const ILMATAR_PARAMS: readonly EngineParam[] = [
   choice('Pitch', 'octave', 'Octave', ['-2', '-1', '0', '+1', '+2'], 0, -2),
 
   knob('Voice', 'size', 'Size', 0, (value) => `${signed(value, 1)} st`, -6, 8),
-  knob('Voice', 'colour', 'Colour', 0.7),
+  knob('Voice', 'color', 'Color', 0.7),
   knob('Voice', 'tension', 'Tension', 0.55),
   knob('Voice', 'breath', 'Breath', 0.2),
-  knob('Voice', 'inhale', 'Inhale', 0.15),
+  knob('Voice', 'inhale', 'Inhale', 0.1),
   knob('Voice', 'nose', 'Nose', 0.1),
   knob('Voice', 'bright', 'Bright', 0.5),
 

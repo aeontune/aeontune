@@ -5,7 +5,7 @@
  */
 
 const MOUTH = 8;
-/** The formants above the three that the sounds move: they give a voice its own colour. */
+/** The formants above the three that the sounds move: they give a voice its own color. */
 const UPPER = [3450, 4500, 5500, 6600, 7700];
 const MOUTH_WIDTHS = [0, 0, 0, 150, 190, 240, 300, 380];
 const NOSE_FORMANTS = [265, 640, 1150, 2150, 3050, 4200];

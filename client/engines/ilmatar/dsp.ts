@@ -61,6 +61,8 @@ const VIBRATO_HZ = 5.3;
 const VIBRATO_WAIT = 0.28;
 /** The level of one voice, before the controls of the channel */
 const VOICE_GAIN = 0.07;
+/** The level of the instrument beside the others of the rack, after its compressor */
+const OUTPUT_GAIN = 0.6;
 /** The level of a sung "ah" as the vocal folds and the mouth give it. Others are led towards it. */
 const USUAL_LEVEL = 0.35;
 const EVENNESS = 0.8;
@@ -73,9 +75,12 @@ const LIFT_HZ = 2600;
 /** The upper lift gives back what the mouth of eight formants loses above them. */
 const UPPER_HZ = 5000;
 const UPPER_LIFT = 38;
-/** The hiss of the air at the edges of the folds, which is most of a voice above 7 kHz */
+/**
+ * The air at the edges of the folds. Nothing of the voice itself is above 8 kHz to cover it, so
+ * more than a trace of it is heard as hiss.
+ */
 const AIR_HZ = 6500;
-const AIR_GAIN = 0.5;
+const AIR_GAIN = 0.25;
 /** How much the treble is raised for a position of the Bright control, as a factor */
 const lift = (bright: number) => 10 ** ((6 + 26 * clamp(bright, 0, 1)) / 20);
 
@@ -198,6 +203,7 @@ class Singer {
   private readonly source = new Float64Array(CHUNK);
   private readonly sound = new Float64Array(CHUNK);
   private readonly edge = new Float64Array(CHUNK);
+  private readonly rush = new Float64Array(CHUNK);
   private readonly hissCoefficients = new Float64Array(8);
   private readonly hissState = new Float64Array(4);
   private noiseLast = 0;
@@ -423,12 +429,12 @@ class Singer {
       along < this.crest
         ? this.start + (0.8 - this.start) * ease(along / this.crest)
         : 0.8 + (this.finish - 0.8) * ease((along - this.crest) / (1 - this.crest));
-    const colour = clamp(values.colour, 0, 1);
+    const color = clamp(values.color, 0, 1);
     this.mood += (strength + this.accent + 0.22 * this.jaw - this.mood) * quick(0.05);
-    const mood = this.mood * colour * 1.25;
+    const mood = this.mood * color * 1.25;
     // The way to the note, and the visit to its neighbour. What is free bends, and Autotune turns
     // it into steps of whole notes.
-    const bend = -this.scoop * colour * 1.3 * Math.exp(-Math.max(0, age) / this.scoopSeconds);
+    const bend = -this.scoop * color * 1.3 * Math.exp(-Math.max(0, age) / this.scoopSeconds);
     const turning = age > this.turnAt && age < this.turnAt + 0.13 ? this.turnBy : 0;
     const wish = (age < -0.15 ? 0 : bend * free + Math.round(bend) * (1 - free)) + turning;
     this.bent += (wish - this.bent) * quick(clamp(glide / 3, 0.002, 0.022));
@@ -450,7 +456,7 @@ class Singer {
       vibratoCents(values.vibrato, values.tune) *
         this.vibrato *
         // The vibrato widens as the note goes on.
-        (0.7 + 0.6 * colour * along + 0.12 * this.wander) *
+        (0.7 + 0.6 * color * along + 0.12 * this.wander) *
         Math.sin(2 * Math.PI * this.vibratoPhase) +
       // A closed mouth holds the air back, and the pitch gives way.
       -25 * free * (1 - levels[7]) * (1 - levels[9]) * levels[1];
@@ -467,31 +473,31 @@ class Singer {
     this.tract.shape(
       {
         f1: place[1] * (1 + 0.028 * this.jaw + 0.07 * mood),
-        f2: place[3] * (1 + (0.014 + 0.02 * colour) * this.tongue),
+        f2: place[3] * (1 + (0.014 + 0.02 * color) * this.tongue),
         f3: place[5] * (1 + 0.01 * this.wander),
         lips: levels[7],
         nose: levels[9],
-        hollow: (place[7] || 800) * (1 + 0.2 * mood + 0.08 * colour * this.tongue),
+        hollow: (place[7] || 800) * (1 + 0.2 * mood + 0.08 * color * this.tongue),
       },
       size,
       slack,
       hz,
     );
-    if (heard.hiss > 0) this.colour(heard, size ** 0.6);
+    if (heard.hiss > 0) this.color(heard, size ** 0.6);
     return { hz, rd, mood };
   }
 
   /** The two bands of the noise of a consonant */
-  private colour({ colour }: Posture, size: number) {
+  private color({ color }: Posture, size: number) {
     const { rate, hissCoefficients: to } = this;
     for (let band = 0; band < 2; band++) {
-      const wide = colour[band * 2 + 1] * size;
-      const hz = Math.min(colour[band * 2] * size, rate * 0.42);
+      const wide = color[band * 2 + 1] * size;
+      const hz = Math.min(color[band * 2] * size, rate * 0.42);
       const w = (2 * Math.PI * hz) / rate;
       const alpha = (Math.sin(w) * Math.min(wide, hz * 1.8)) / (2 * hz);
       // White noise loses all but the band, so what is left is raised to the level it had.
       const level = 1 / (0.577 * Math.sqrt((1.57 * wide) / (rate / 2)));
-      to[band * 4] = (alpha / (1 + alpha)) * level * (band ? colour[4] : 1);
+      to[band * 4] = (alpha / (1 + alpha)) * level * (band ? color[4] : 1);
       to[band * 4 + 1] = (-2 * Math.cos(w)) / (1 + alpha);
       to[band * 4 + 2] = (1 - alpha) / (1 + alpha);
     }
@@ -524,7 +530,7 @@ class Singer {
     const loud = this.level * this.dip * lean * (1 + 0.05 * this.wander + 0.04 * this.roughness);
     const voice = levels[1] * this.env;
     const rise = (voice - lastVoice) / CHUNK;
-    const breathy = values.breath ** 1.5 * (0.5 + 0.5 * (1 - this.env)) * 2.2;
+    const breathy = 1.1 * values.breath ** 1.5;
     const throat = levels[3] * BREATH_GAIN;
     const hiss = levels[5] * (0.6 + 2.8 * values.sibilance);
     // The noise of V and Z comes in puffs, as the folds let the air through.
@@ -534,9 +540,8 @@ class Singer {
     const pole = 1 - Math.exp((-2 * Math.PI * LIFT_HZ) / rate);
     const upperPole = 1 - Math.exp((-2 * Math.PI * UPPER_HZ) / rate);
     const airPole = 1 - Math.exp((-2 * Math.PI * AIR_HZ) / rate);
-    const airy = AIR_GAIN * levels[7] * values.breath ** 2 * 1.6;
-    const { edge } = this;
-    const rush = new Float64Array(CHUNK);
+    const airy = AIR_GAIN * levels[7] * values.breath ** 2.5;
+    const { edge, rush } = this;
     for (let i = 0; i < CHUNK; i++) {
       this.step += bend;
       this.phase += this.step * this.period;
@@ -680,7 +685,7 @@ export class Ilmatar {
     this.cutSamples = Math.max(1, Math.round(rate * 0.005));
     this.compressor = new Compressor(rate);
     this.set(values);
-    this.level = decibelGain(this.values.level);
+    this.level = OUTPUT_GAIN * decibelGain(this.values.level);
   }
 
   /** Turn the controls. Knobs move smoothly, and a switch takes effect at the next note. */
@@ -958,11 +963,11 @@ export class Ilmatar {
     this.finish(left, right);
   }
 
-  /** The colour, the compressor and the level that all singers share */
+  /** The color, the compressor and the level that all singers share */
   private finish(left: Float64Array, right: Float64Array) {
     const { rate, values } = this;
     const count = VOICE_COUNTS[Math.round(values.voices)] ?? 1;
-    const aim = decibelGain(clamp(values.level, -24, 6)) / count ** 0.4;
+    const aim = (OUTPUT_GAIN * decibelGain(clamp(values.level, -24, 6))) / count ** 0.4;
     const move = (aim - this.level) * (1 - Math.exp(-1 / (0.01 * rate)));
     const compress = clamp(values.compress, 0, 1);
     for (let i = 0; i < CHUNK; i++) {
