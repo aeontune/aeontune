@@ -16,6 +16,8 @@
 - **Steady filter in Ukko** ([#191](https://github.com/aeontune/aeontune/issues/191), [ADR 0027](docs/adr/0027-steady-filter-and-wobble-patterns.md)), a Behavior switch of its filter. The cutoff can be turned over its whole range under a wobble: the sub goes around the filter and the distortion, and the resonance is limited, so the level stays even. The switch is at Classic by default.
 - **Wobble patterns** for LFO 1 of Ukko: seven patterns of one or two bars whose rate, depth and opening change from step to step. They stay on the bars after a seek. Velocity can open the filter, so each written note has an opening of its own.
 - **An arpeggiator in Ukko**, as in Otava and Kullervo, and **eleven programs**: six wobble basses and five wobble arpeggios. Older programs and saved patches sound exactly as before.
+- **Lanes for the controls of an instrument** ([#189](https://github.com/aeontune/aeontune/issues/189), [ADR 0025](docs/adr/0025-lanes-for-controls-of-an-instrument.md)). A wobble can change its rate and depth from note to note, and a voice its size, breath or brightness within a phrase, on one track. Turso has lanes for the level of the sub and for Depth and Rate of the wobble, Ilmatar for Size, Tension, Breath and Bright, Vipunen for Formant, Noise, Pink noise and Triangle, and Ilmarinen for Tone.
+- The menu of lanes has a group for the channel and one for the instrument, and a dot marks the lanes that have points. A switch is drawn and recorded in steps.
 
 ### Changed
 
@@ -24,7 +26,7 @@
 - A change of the pitch, level or pan of a slice no longer writes the pattern of the loop again, so velocities that you changed stay.
 - The song conversion skill treats Sampo and drum machine patterns as equal choices for a breakbeat, and the closer one wins. Other drums are still patterns first.
 
-All of this is measured, and nobody has judged it by ear yet. An app from before this version drops the tone, its lane and the further loops when it opens such a project.
+All of this is measured, and nobody has judged it by ear yet. An app from before this version drops the tone, the new lanes and the further loops when it opens such a project.
 
 ## 0.1.102 – 2026-12-31
 

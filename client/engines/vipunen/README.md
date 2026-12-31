@@ -193,6 +193,10 @@ and then renders exact silence.
 | Vocoder | Bands (8, 12, 16, 24), Formant (±12 semitones), Response (6 to 300 ms), Spread |
 | Amp     | Attack (1 ms to 1 s), Release (10 ms to 3 s), Low cut (off, 50 to 800 Hz), Compress, Level (dB) |
 
+Formant, Noise, Pink noise and Triangle have lanes: `vipunen.formant`, `vipunen.noise`, `vipunen.pink`
+and `vipunen.triangle`, with the values of the controls
+([ADR 0025](../../../docs/adr/0025-lanes-for-controls-of-an-instrument.md)).
+
 ## Programs
 
 19 programs. They set the machine that speaks and not what it says. The first, Speaking machine,

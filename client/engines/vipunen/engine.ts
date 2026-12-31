@@ -1,6 +1,6 @@
 import type { InstrumentEngine } from '../engine.js';
 import { loadVipunen, VipunenVoice } from './node.js';
-import { VIPUNEN_PARAMS } from './params.js';
+import { VIPUNEN_AUTOMATED, VIPUNEN_PARAMS } from './params.js';
 import { VIPUNEN_PROGRAMS } from './programs.js';
 import { LANGUAGES, lyricPieces } from './text.js';
 
@@ -20,6 +20,7 @@ const vipunen: InstrumentEngine = {
   lyrics: {
     split: (text, values) => lyricPieces(text, LANGUAGES[Math.round(values.language)] ?? 'en'),
   },
+  automated: VIPUNEN_AUTOMATED,
 };
 
 export default vipunen;

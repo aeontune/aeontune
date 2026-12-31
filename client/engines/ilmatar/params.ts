@@ -82,3 +82,6 @@ export const ILMATAR_PARAMS: readonly EngineParam[] = [
 export const ILMATAR_INITIAL: Readonly<Record<string, number>> = Object.fromEntries(
   ILMATAR_PARAMS.map(({ id, initial }) => [id, initial]),
 );
+
+/** The controls with a lane of their own, whose names have the engine in front (ADR 0025) */
+export const ILMATAR_AUTOMATED = ['size', 'tension', 'breath', 'bright'] as const;

@@ -95,3 +95,6 @@ export const VIPUNEN_PARAMS: readonly EngineParam[] = [
 export const VIPUNEN_INITIAL: Readonly<Record<string, number>> = Object.fromEntries(
   VIPUNEN_PARAMS.map(({ id, initial }) => [id, initial]),
 );
+
+/** The controls with a lane of their own, whose names have the engine in front (ADR 0025) */
+export const VIPUNEN_AUTOMATED = ['formant', 'noise', 'pink', 'triangle'] as const;

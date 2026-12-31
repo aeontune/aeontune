@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, Ref } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -7,6 +7,10 @@ export interface DropdownOption<T extends string | number> {
   readonly value: T;
   readonly label: string;
   readonly disabled?: boolean;
+  /** Choices of the same group follow each other under its name */
+  readonly group?: string;
+  /** Shows a dot, for a choice that has something in it */
+  readonly marked?: boolean;
 }
 
 interface Box {
@@ -261,25 +265,30 @@ export function Dropdown<T extends string | number>({
             onChange={(event) => event.stopPropagation()}
             onPointerDown={(event) => event.stopPropagation()}
           >
-            {options.map((option) => (
-              <label
-                key={option.value}
-                className="dropdown-option"
-                data-disabled={option.disabled || undefined}
-              >
-                <input
-                  type="radio"
-                  name={id}
-                  value={option.value}
-                  checked={option.value === pending}
-                  disabled={option.disabled}
-                  onChange={() => setPending(option.value)}
-                  onClick={() => {
-                    if (!byKey.current) choose(option.value);
-                  }}
-                />
-                <span>{option.label}</span>
-              </label>
+            {options.map((option, index) => (
+              <Fragment key={option.value}>
+                {option.group && option.group !== options[index - 1]?.group && (
+                  <div className="dropdown-group">{option.group}</div>
+                )}
+                <label
+                  className="dropdown-option"
+                  data-disabled={option.disabled || undefined}
+                  data-marked={option.marked || undefined}
+                >
+                  <input
+                    type="radio"
+                    name={id}
+                    value={option.value}
+                    checked={option.value === pending}
+                    disabled={option.disabled}
+                    onChange={() => setPending(option.value)}
+                    onClick={() => {
+                      if (!byKey.current) choose(option.value);
+                    }}
+                  />
+                  <span>{option.label}</span>
+                </label>
+              </Fragment>
             ))}
           </div>,
           host,

@@ -236,6 +236,23 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   white-space: nowrap;
   cursor: pointer;
 }
+.dropdown-group {
+  padding: 8px 12px 2px 8px;
+  color: var(--quiet);
+  font-size: 12px;
+}
+.dropdown-option[data-marked]::after {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--focus);
+}
+.dropdown-option[data-marked]:has(input:checked)::after {
+  background: currentColor;
+}
 /* The radio button is the choice for the keyboard and for a screen reader. The row shows it. */
 .dropdown-option input {
   position: absolute;
@@ -3757,6 +3774,23 @@ a {
   z-index: 1;
   padding-inline: 3px;
   background: var(--surface);
+}
+/* A switch with a lane shows the dot of an automated knob. */
+.rack-option[data-automation]::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: 1px solid transparent;
+  border-radius: 50%;
+}
+.rack-option[data-automation='automated']::before {
+  background: var(--focus);
+}
+.rack-option[data-automation='bypassed']::before {
+  border-color: var(--quiet);
+}
+.rack-option[data-automation='armed']::before {
+  background: var(--red);
 }
 /* A control with positions, in the cell of a knob */
 .rack-option {

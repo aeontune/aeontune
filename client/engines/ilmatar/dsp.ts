@@ -14,6 +14,7 @@ import type { Glottis } from './glottis.js';
 import { inhale, postures, REST } from './mouth.js';
 import type { Posture } from './mouth.js';
 import {
+  ILMATAR_AUTOMATED,
   ILMATAR_INITIAL,
   attackSeconds,
   decibelGain,
@@ -56,6 +57,10 @@ const LEGATO_GAP = 0.08;
 const OVERLAP = 0.06;
 /** How far ahead of the sound the mouth starts to move, because it arrives late */
 const AHEAD = 0.02;
+/** The time constant of a knob that a lane can turn */
+const SMOOTHING_SECONDS = 0.008;
+/** Chunks between two looks at the level that a moving voice needs */
+const BALANCE_CHUNKS = 4;
 const VIBRATO_HZ = 5.3;
 /** Seconds of a held note before its vibrato starts */
 const VIBRATO_WAIT = 0.28;
@@ -107,6 +112,16 @@ interface Onset {
   readonly piece: Piece;
   /** Seconds of a breath in before the phrase, or 0 */
   readonly breath: number;
+}
+
+/** The sound that the level of a note was worked out for, and the knobs that it depends on */
+interface Balance {
+  readonly posture: Posture;
+  readonly pitch: number;
+  readonly gain: number;
+  readonly size: number;
+  readonly tension: number;
+  readonly bright: number;
 }
 
 interface Step {
@@ -198,6 +213,14 @@ class Singer {
   private readonly place = new Float64Array(8);
   private readonly levels = new Float64Array(10);
   private gain = 1;
+  /** How far lanes have moved the level that the sounds need since the note was worked out */
+  private balance: Balance | undefined;
+  private even = 1;
+  private evenRise = 0;
+  private evenAt?: Pick<Balance, 'size' | 'tension' | 'bright'>;
+  private evenWait = 0;
+  /** The brightness of the chunk before */
+  private lifted?: number;
   private posture: Posture = REST;
   private readonly tract: Tract;
   private readonly source = new Float64Array(CHUNK);
@@ -246,6 +269,7 @@ class Singer {
     connected: boolean,
     values: IlmatarValues,
     neighbour: number,
+    balance: Balance,
   ) {
     const { late } = this;
     const free = freedom(values.tune);
@@ -254,6 +278,14 @@ class Singer {
     const voiced = steps.find(({ posture }) => posture.voice > 0)?.at ?? steps[0].at;
     if (connected) this.close(first, now);
     this.steps = this.steps.filter((step) => step.at < first);
+    // What still sounds of the note before keeps its level, and the new note starts even.
+    if (this.even !== 1) {
+      this.steps = this.steps.map((step) => ({ ...step, gain: step.gain * this.even }));
+      this.gain *= this.even;
+    }
+    this.even = 1;
+    this.evenRise = this.evenWait = 0;
+    this.balance = this.evenAt = balance;
     if (!this.steps.length) this.heard = this.aimed = 0;
     for (const step of steps) this.steps.push({ ...step, at: step.at + late });
     this.heard = Math.min(this.heard, this.steps.length - 1);
@@ -487,6 +519,28 @@ class Singer {
     return { hz, rd, mood };
   }
 
+  /**
+   * The level of a note is worked out when it starts, so that every vowel and color is about as
+   * loud. A lane that moves the voice after that takes the level along.
+   */
+  private follow(values: IlmatarValues, size: number) {
+    const { balance, evenAt } = this;
+    if (!balance || !evenAt) return;
+    if (this.evenWait > 0) {
+      this.evenWait--;
+      this.even += this.evenRise;
+      return;
+    }
+    const { tension, bright } = values;
+    this.evenRise = 0;
+    if (size === evenAt.size && tension === evenAt.tension && bright === evenAt.bright) return;
+    const { posture, pitch, gain } = balance;
+    const aim = this.loudness(posture, pitch, values, size) / gain;
+    this.evenAt = { size, tension, bright };
+    this.evenRise = (aim - this.even) / BALANCE_CHUNKS;
+    this.evenWait = BALANCE_CHUNKS;
+  }
+
   /** The two bands of the noise of a consonant */
   private color({ color }: Posture, size: number) {
     const { rate, hissCoefficients: to } = this;
@@ -528,6 +582,10 @@ class Singer {
     const age = Math.max(0, now - this.begun);
     const lean = (0.94 + 0.2 * Math.exp(-age / 0.16)) * 10 ** ((3.4 * mood) / 20);
     const loud = this.level * this.dip * lean * (1 + 0.05 * this.wander + 0.04 * this.roughness);
+    // A lane moves these two far in a short time, so they have no steps between the chunks.
+    const { even } = this;
+    this.follow(values, size);
+    const evenRise = (this.even - even) / CHUNK;
     const voice = levels[1] * this.env;
     const rise = (voice - lastVoice) / CHUNK;
     const breathy = 1.1 * values.breath ** 1.5;
@@ -537,6 +595,9 @@ class Singer {
     const puffs = levels[1] > 0.2 ? 0.7 : 0;
     sound.fill(0);
     const treble = lift(values.bright + 0.25 * mood) - 1;
+    const before = lift((this.lifted ?? values.bright) + 0.25 * mood) - 1;
+    const trebleLeft = (before - treble) / CHUNK;
+    this.lifted = values.bright;
     const pole = 1 - Math.exp((-2 * Math.PI * LIFT_HZ) / rate);
     const upperPole = 1 - Math.exp((-2 * Math.PI * UPPER_HZ) / rate);
     const airPole = 1 - Math.exp((-2 * Math.PI * AIR_HZ) / rate);
@@ -561,7 +622,7 @@ class Singer {
       const puff = 0.25 + 1.1 * near * near;
       const sung = lastVoice + rise * i;
       const raw = this.gain * (flow * this.strength * sung + air * throat * 0.35);
-      const bright = raw - this.lifts[0].next(raw, pole) * treble;
+      const bright = raw - this.lifts[0].next(raw, pole) * (treble + trebleLeft * (CHUNK - i));
       // The breath in the voice is not lifted with it, or it would be heard as hiss.
       source[i] =
         bright -
@@ -587,6 +648,7 @@ class Singer {
           out += y * hiss;
         }
       }
+      out *= even + evenRise * i;
       left[i] += out * gainLeft;
       right[i] += out * gainRight;
     }
@@ -659,7 +721,9 @@ const same = (a: IlmatarNote | undefined, b: IlmatarNote) =>
   a !== undefined && a.pitch === b.pitch && Math.abs(a.start - b.start) < 1e-4;
 
 export class Ilmatar {
+  /** What the singers hear. The knobs with lanes are on their way to `target`. */
   private values: Record<string, number>;
+  private readonly target: Record<string, number> = { ...ILMATAR_INITIAL };
   private queue: IlmatarNote[] = [];
   private onset: Onset | undefined;
   private readonly lines: Line[] = [];
@@ -685,17 +749,33 @@ export class Ilmatar {
     this.cutSamples = Math.max(1, Math.round(rate * 0.005));
     this.compressor = new Compressor(rate);
     this.set(values);
+    this.move(1);
     this.level = OUTPUT_GAIN * decibelGain(this.values.level);
   }
 
   /** Turn the controls. Knobs move smoothly, and a switch takes effect at the next note. */
   set(values: IlmatarValues) {
     const { language, sound } = this.values;
-    for (const [id, value] of Object.entries(values)) {
-      if (id in ILMATAR_INITIAL && Number.isFinite(value)) this.values[id] = value;
-    }
+    for (const [id, value] of Object.entries(values)) this.turn(id, value);
     if (this.values.language !== language) this.pieces.clear();
     if (this.values.language !== language || this.values.sound !== sound) this.onset = undefined;
+  }
+
+  /** Turn one knob. A lane of the track does it for every block. */
+  turn(id: string, value: number) {
+    if (!(id in ILMATAR_INITIAL) || !Number.isFinite(value)) return;
+    this.target[id] = value;
+    if (!ILMATAR_AUTOMATED.some((name) => name === id)) this.values[id] = value;
+  }
+
+  /** Take the knobs with lanes a share of the way to where they are turned. They arrive. */
+  private move(share: number) {
+    for (const id of ILMATAR_AUTOMATED) {
+      const aim = this.target[id];
+      const from = this.values[id];
+      const near = share >= 1 || Math.abs(aim - from) < 1e-4;
+      this.values[id] = near ? aim : from + (aim - from) * share;
+    }
   }
 
   /** Add notes. A note that already sounds only takes its new end. */
@@ -863,7 +943,10 @@ export class Ilmatar {
       const pitch = note.pitch + octave;
       const [singer] = line.singers;
       const heldAt = mouth[unit.hold] ?? mouth.find(({ voice }) => voice > 0.8) ?? REST;
-      const usual = singer.loudness(heldAt.voice > 0.5 ? heldAt : VOWEL, pitch, values, size);
+      const sounding = heldAt.voice > 0.5 ? heldAt : VOWEL;
+      const usual = singer.loudness(sounding, pitch, values, size);
+      const { tension, bright } = values;
+      const balance = { posture: sounding, pitch, gain: usual, size, tension, bright };
       const gainOf = (posture: Posture) =>
         posture.voice > 0.8 && posture !== heldAt
           ? Math.min(1.6 * usual, singer.loudness(posture, pitch, values, size))
@@ -925,6 +1008,7 @@ export class Ilmatar {
             connected && each.active,
             values,
             neighbour,
+            balance,
           );
         } else if (each.active) each.release();
       });
@@ -935,6 +1019,7 @@ export class Ilmatar {
     const { values, left, right } = this;
     left.fill(0);
     right.fill(0);
+    this.move(this.quiet ? 1 : 1 - Math.exp(-CHUNK / (SMOOTHING_SECONDS * this.rate)));
     for (;;) {
       const onset = this.upcoming();
       if (!onset) break;

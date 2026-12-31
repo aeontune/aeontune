@@ -15,6 +15,7 @@ import { ChannelEffects } from './channel-effects.js';
 import { ChannelTone } from './channel-tone.js';
 import { MasterBus } from './master-bus.js';
 import type { MasterReading } from './master-bus.js';
+import { ControlLanes } from './control-lanes.js';
 import { stretches, writeLane } from './lane-schedule.js';
 import { FADER_SMOOTHING, MixLane, NO_POINTS, panTargets, volumeTarget } from './mix-lane.js';
 import { anyOrder, inOrder } from './ordered-sum.js';
@@ -138,7 +139,7 @@ type ChannelBus = {
   /** Plays every note of a TB-303 track as one voice */
   synth?: { voice: Tb303Voice; lanes: Lanes };
   /** Plays every note of a track whose sound is a synth engine */
-  engine?: { id: string; voice: EngineVoice; lanes?: Lanes };
+  engine?: { id: string; voice: EngineVoice; lanes?: Lanes; controls: ControlLanes };
   effects: ChannelEffects;
   meter?: AnalyserNode;
 };
@@ -470,6 +471,7 @@ export class Transport {
         bus.engine = {
           id: sound.engine.id,
           voice,
+          controls: new ControlLanes(sound.engine, voice, this.context.sampleRate),
           ...(names && {
             lanes: { params: Object.fromEntries(names.map((name) => [name, voice.lane!(name)])) },
           }),
@@ -486,6 +488,14 @@ export class Transport {
           laneNames(lanes).some((name) => channel.automation?.[name] !== old?.automation?.[name]))
       )
         this.resetLanes(lanes, now);
+      const { controls } = bus.engine;
+      if (
+        sound.values !== old?.engine?.values ||
+        controls.differ(channel.automation, old?.automation)
+      ) {
+        controls.reset(channel.automation, now);
+        this.scheduleControls(bus, channel, now, now + this.ahead());
+      }
     }
     if (sound || channel.preset !== 'acid' || drum) {
       bus.synth?.voice.stop();
@@ -672,12 +682,13 @@ export class Transport {
 
   /** The lanes of the filters and of the sounds are written again from here. */
   private resetFilters(now: number) {
-    for (const { filter, tone, synth, engine } of this.buses) {
+    this.buses.forEach(({ filter, tone, synth, engine }, index) => {
       tone.reset(now);
       if (filter) this.resetLanes(filter.lanes, now);
       if (synth) this.resetLanes(synth.lanes, now);
       if (engine?.lanes) this.resetLanes(engine.lanes, now);
-    }
+      engine?.controls.reset(this.mix.channels[index].automation, now);
+    });
   }
 
   private currentCycle() {
@@ -862,10 +873,17 @@ export class Transport {
   private cutoffFrequency = (value: number) =>
     Math.min(this.context.sampleRate * 0.45, 80 * 250 ** value);
 
+  private scheduleControls({ engine }: ChannelBus, channel: Channel, now: number, horizon: number) {
+    const values = channel.engine?.values ?? {};
+    engine?.controls.schedule(channel.automation, values, this.passes(), now, horizon);
+  }
+
   private scheduleFilters(now: number, horizon: number) {
-    this.buses.forEach(({ filter, tone, synth, engine }, index) => {
+    this.buses.forEach((bus, index) => {
+      const { filter, tone, synth, engine } = bus;
       tone.schedule(this.passes(), now, horizon);
       const channel = this.mix.channels[index];
+      this.scheduleControls(bus, channel, now, horizon);
       const { filter: setting, automation, acid = DEFAULT_TB303 } = channel;
       // The lanes of a TB-303, and of an engine that lists them, turn the knobs of the sound and
       // leave the channel filter alone.

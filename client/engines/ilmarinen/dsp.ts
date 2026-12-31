@@ -1137,9 +1137,12 @@ export class Ilmarinen {
 
   /** Turn the controls. Knobs move smoothly, and the switches count from the next note. */
   set(values: IlmarinenValues) {
-    for (const [id, value] of Object.entries(values)) {
-      if (Object.hasOwn(P, id) && Number.isFinite(value)) this.target[P[id]] = value;
-    }
+    for (const [id, value] of Object.entries(values)) this.turn(id, value);
+  }
+
+  /** Turn one control. A lane of the track does it for every block. */
+  turn(id: string, value: number) {
+    if (Object.hasOwn(P, id) && Number.isFinite(value)) this.target[P[id]] = value;
   }
 
   /** Add notes. Notes that start together are picked from the lowest up, as a strum. */

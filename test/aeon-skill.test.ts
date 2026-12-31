@@ -145,6 +145,30 @@ describe('check of an .aeon file', () => {
     );
   });
 
+  it('checks the lanes that turn controls of an instrument', () => {
+    const lane = (name: string, value: number) =>
+      changed('guitar', { automation: { [name]: [{ tick: 0, value }] } });
+    expect(problems(lane('ilmarinen.tone', 0.8))).toEqual([]);
+    expect(warnings(lane('ilmarinen.tone', 0.8))).toEqual([]);
+    expect(problems(lane('ilmarinen.tone', 3))).toEqual([
+      'guitar: ilmarinen.tone at tick 0: tone is 3, outside 0 to 1',
+    ]);
+    const bass = (value: number) => ({
+      ...changed('guitar', {
+        presetId: 'turso',
+        patch: undefined,
+        automation: { 'turso.wobbleRate': [{ tick: 0, value }] },
+      }),
+    });
+    expect(problems(bass(2))).toEqual([]);
+    expect(problems(bass(2.5))).toEqual([
+      'guitar: turso.wobbleRate at tick 0: wobbleRate is a switch and needs a whole number',
+    ]);
+    // A control without a lane, and a lane of another instrument
+    for (const name of ['ilmarinen.drive', 'turso.wobble'])
+      expect(warnings(lane(name, 1))).toEqual([`guitar: its sound does not play the lane ${name}`]);
+  });
+
   it('describes a song by its tracks', () => {
     const rows = describeProject(song());
     expect(rows[0]).toBe('Test: 1 bars at 120 BPM, 2 s, 3 tracks');

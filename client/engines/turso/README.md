@@ -84,6 +84,12 @@ names in the instrument, as they do on the TB-303
 parameter for each. A knob without points keeps the value of the panel, and the filter of the channel
 keeps its own settings.
 
+The level of the sub, and the depth and the rate of the wobble, have the lanes `turso.sub`,
+`turso.wobble` and `turso.wobbleRate`
+([ADR 0025](../../../docs/adr/0025-lanes-for-controls-of-an-instrument.md)), with the values of the
+controls. The rate moves in steps. In a held note the phase of the wobble goes on when the rate
+changes, and a note that starts on the change has the new rate from its first sample.
+
 ## Programs
 
 | Category  | Programs                                            |
@@ -109,7 +115,6 @@ in Node.
   that the instrument knows of it.
 - After a seek into a row of accents the build-up starts from the beginning.
 - The tempo of the Mute switch and of the wobble is the tempo at which the voice was made.
-- There are lanes for the filter and the accent alone. The levels of the layers, the drive and the
-  wobble have none.
+- The levels of the body and the attack, the drive and the other controls have no lanes.
 - The owner has approved the sound from renders of the prototype. The programs have since been
   levelled against each other and have not been heard one by one in the studio.

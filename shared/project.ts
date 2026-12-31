@@ -75,6 +75,17 @@ export type AutomationParameter = (typeof AUTOMATION_PARAMETERS)[number];
 export type MixParameter = 'volume' | 'pan';
 /** Lanes that move a control of the sound. The velocity lane scales the notes instead. */
 export type ControlParameter = Exclude<AutomationParameter, 'velocity' | 'lowCut' | MixParameter>;
+/**
+ * A lane that turns a control of a synth engine: the ID of the engine and of the control, such as
+ * `turso.wobble`. Its values are those of the control, as in the patch of the track. The engines
+ * say which controls have one, so the shared code knows only the form of the name.
+ */
+export type ControlLane = `${string}.${string}`;
+export type LaneName = AutomationParameter | ControlLane;
+const CONTROL_LANE = /^[a-z0-9]+(-[a-z0-9]+)*\.[A-Za-z][A-Za-z0-9]{0,31}$/;
+export const isControlLane = (name: string): name is ControlLane => CONTROL_LANE.test(name);
+/** Lanes of engine controls that a track can keep, those of its earlier sounds included */
+const MAX_CONTROL_LANES = 64;
 /** Lanes of every track: the fader, the pan, the low cut, the filter and the velocity of the notes */
 const TRACK_PARAMETERS: readonly AutomationParameter[] = [
   'volume',
@@ -111,10 +122,13 @@ export const playsInSteps = (presetId: string | null | undefined) =>
 
 export interface AutomationPoint {
   readonly tick: number;
-  /** From 0 to 1. A volume is the gain of the fader, and a pan goes from left at 0 to right at 1. */
+  /**
+   * From 0 to 1. A volume is the gain of the fader, and a pan goes from left at 0 to right at 1.
+   * In a `ControlLane` it is a value of the control.
+   */
   readonly value: number;
 }
-export type TrackAutomation = Partial<Record<AutomationParameter, readonly AutomationPoint[]>>;
+export type TrackAutomation = Partial<Record<LaneName, readonly AutomationPoint[]>>;
 
 const FILTER_MODES = ['lowpass', 'highpass'] as const;
 export interface TrackFilter {
@@ -684,14 +698,17 @@ export function validateProject(value: unknown): Project {
     const effects = track.effects === undefined ? [] : validateEffects(track.effects, entityId);
     if (track.automation !== undefined) {
       const lanes = record(track.automation, 'track automation');
-      for (const parameter of AUTOMATION_PARAMETERS) {
+      const controls = Object.keys(lanes).filter(isControlLane);
+      if (controls.length > MAX_CONTROL_LANES) invalid('automation lanes');
+      for (const parameter of [...AUTOMATION_PARAMETERS, ...controls]) {
         if (lanes[parameter] === undefined) continue;
+        const [least, most] = isControlLane(parameter) ? [-1e6, 1e6] : [0, 1];
         let last = -1;
         automation[parameter] = list(lanes[parameter], parameter, 4096).map((value) => {
           const point = record(value, 'automation point');
           const tick = int(point.tick, last + 1, durationTicks - 1, 'automation tick');
           last = tick;
-          return { tick, value: number(point.value, 0, 1, 'automation value') };
+          return { tick, value: number(point.value, least, most, 'automation value') };
         });
       }
     }

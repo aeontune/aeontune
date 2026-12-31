@@ -40,6 +40,13 @@ export class IlmatarVoice implements EngineVoice {
     });
   }
 
+  /** The parameter of a control with a lane. It keeps the value of `set` while no lane moves it. */
+  lane(name: string) {
+    const param = this.node.parameters.get(name);
+    if (!param) throw new Error('Unknown lane of Ilmatar');
+    return param;
+  }
+
   private send(message: IlmatarMessage) {
     this.node.port.postMessage(message);
   }

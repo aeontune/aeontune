@@ -27,6 +27,7 @@ import { useDragScroll } from './drag-scroll.js';
 import { useTimelineZoom } from './timeline-zoom.js';
 import { TimelineOverview } from './timeline-overview.js';
 import { AutomationCurve } from './automation-curve.js';
+import { trackLanes } from './lane-values.js';
 import type { TimelineAudio } from './playback.js';
 import { Dropdown } from './dropdown.js';
 import { markerTick, PlayMarker } from './play-marker.js';
@@ -267,16 +268,19 @@ function Timeline({
   const inView = ({ startTick, durationTicks }: { startTick: number; durationTicks: number }) =>
     startTick < viewport.end * bar && startTick + durationTicks > viewport.start * bar;
   const widthTicks = canvasBars * bar;
-  /** How many lanes of a track have points. Its curve button shows that it has automation. */
+  /**
+   * How many lanes that the sound of a track plays have points. Its curve button shows that it has
+   * automation.
+   */
   const lanesOf = (track: ProjectTrack) =>
-    Object.values(track.automation ?? {}).filter((points) => points?.length).length;
+    trackLanes(track).filter((lane) => track.automation?.[lane]?.length).length;
   const laneCount = (lanes: number) => (lanes === 1 ? '1 lane' : `${lanes} lanes`);
   function curve(track: ProjectTrack) {
-    const { parameter, points, base, bypassed, format } = audio.lane(track);
+    const { parameter, label, points, base, bypassed, steps, format, store } = audio.lane(track);
     return (
       <AutomationCurve
         key={parameter}
-        label={`${track.name} ${parameter}`}
+        label={`${track.name} ${label}`}
         points={points}
         base={base}
         bypassed={bypassed}
@@ -285,12 +289,13 @@ function Timeline({
         duration={project.durationTicks}
         ticksPerPixel={bar / barWidth}
         view={{ start: viewport.start * bar, end: viewport.end * bar }}
+        steps={steps}
         format={format}
         commit={(next) =>
           edit({
             type: 'set-track-automation',
             trackId: track.id,
-            automation: { ...track.automation, [parameter]: next.length ? next : undefined },
+            automation: { ...track.automation, [parameter]: next.length ? store(next) : undefined },
           })
         }
       />

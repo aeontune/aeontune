@@ -1,6 +1,6 @@
 import type { InstrumentEngine } from '../engine.js';
 import { loadTurso, TursoVoice } from './node.js';
-import { TURSO_LANES, TURSO_PARAMS } from './params.js';
+import { TURSO_AUTOMATED, TURSO_LANES, TURSO_PARAMS } from './params.js';
 import { TURSO_PROGRAMS } from './programs.js';
 
 /**
@@ -19,6 +19,7 @@ const turso: InstrumentEngine = {
   create: (context, values, bpm) => TursoVoice.create(context, values, bpm),
   monophonic: () => true,
   lanes: TURSO_LANES,
+  automated: TURSO_AUTOMATED,
 };
 
 export default turso;

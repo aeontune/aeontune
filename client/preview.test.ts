@@ -12,6 +12,7 @@ import { channelLevel, playbackEvents, Transport, TRANSPORT_LEAD } from './previ
 import type { Tap } from './preview.js';
 import { engineValues, formatValue } from './engines/engine.js';
 import type { EngineNote, EngineVoice, InstrumentEngine } from './engines/engine.js';
+import { NO_LANE } from './engines/lane-controls.js';
 
 describe('compact drum kits', () => {
   it('shows the sounds of the drum machine first and keeps other notes', () => {
@@ -649,6 +650,85 @@ describe('Web Audio playback', () => {
     player.seek(0);
     vi.advanceTimersByTime(30);
     expect(written('cutoff').mock.calls.length).toBeGreaterThan(before);
+    player.stop();
+  });
+
+  it('turns controls of an engine with lanes in their own values', () => {
+    const { player, clock, song, mix } = fixture();
+    const params = new Map(
+      ['depth', 'rate'].map((name) => [
+        name,
+        {
+          setValueAtTime: vi.fn(),
+          cancelScheduledValues: vi.fn(),
+          linearRampToValueAtTime: vi.fn(),
+        },
+      ]),
+    );
+    const voice = {
+      node: { connect: vi.fn(), disconnect: vi.fn() },
+      lane: (name: string) => params.get(name),
+      ...Object.fromEntries(
+        ['set', 'add', 'clear', 'silence', 'finish', 'stop'].map((name) => [name, vi.fn()]),
+      ),
+    } as unknown as EngineVoice;
+    const engine = {
+      id: 'own',
+      params: [
+        { id: 'depth', label: 'Depth', group: 'Wobble', min: 0, max: 1, initial: 0 },
+        {
+          id: 'rate',
+          label: 'Rate',
+          group: 'Wobble',
+          min: 0,
+          max: 3,
+          initial: 0,
+          options: ['1/2', '1/4', '1/8', '1/16'],
+        },
+      ],
+      programs: [],
+      automated: ['depth', 'rate'],
+      create: () => voice,
+    } as unknown as InstrumentEngine;
+    const values = { depth: 0.4, rate: 1 };
+    const sound = { ...channel, engine: { engine, values } };
+    const written = (name: string) => params.get(name)!.setValueAtTime;
+    // The voice reads a parameter once in 128 samples, so a lane is that much ahead of the notes.
+    const early = (seconds: number) => expect.closeTo(seconds - 128 / 48_000, 6) as number;
+
+    // Without a lane nothing is written, and the voice keeps the values of the panel.
+    player.start();
+    player.update({ ...mix, channels: [sound, channel] }, song);
+    clock.currentTime = 3.1;
+    vi.advanceTimersByTime(30);
+    for (const name of params.keys()) expect(written(name)).not.toHaveBeenCalled();
+
+    const automation = {
+      'own.rate': [
+        { tick: 0, value: 2 },
+        { tick: song.ppq / 2, value: 3 },
+      ],
+      'own.gone': [{ tick: 0, value: 1 }],
+    };
+    player.update({ ...mix, channels: [{ ...sound, automation }, channel] }, song);
+    expect(written('rate').mock.calls).toEqual([
+      [2, 3.1],
+      [3, early(3.3)],
+    ]);
+    expect(params.get('rate')!.linearRampToValueAtTime).not.toHaveBeenCalled();
+    expect(written('depth')).not.toHaveBeenCalled();
+    // The next pass starts over.
+    clock.currentTime = 3.5;
+    vi.advanceTimersByTime(30);
+    expect(written('rate')).toHaveBeenCalledWith(2, early(3.55));
+
+    // Without its lane the control goes back to the panel.
+    written('rate').mockClear();
+    player.update({ ...mix, channels: [sound, channel] }, song);
+    expect(params.get('rate')!.cancelScheduledValues).toHaveBeenLastCalledWith(3.5);
+    expect(written('rate').mock.calls).toEqual([[NO_LANE, 3.5]]);
+    vi.advanceTimersByTime(30);
+    expect(written('rate')).toHaveBeenCalledTimes(1);
     player.stop();
   });
 
