@@ -1,6 +1,6 @@
 # ADR 0011: The slice sampler keeps its slices in the project and reads REX files
 
-Status: accepted for the slice sampler spike, 2026-12-30 ([#125](https://github.com/aeontune/aeontune/issues/125)). The owner has not yet listened to it, and the questions under Open have to be settled before a release.
+Status: accepted for the slice sampler spike, 2026-12-30 ([#125](https://github.com/aeontune/aeontune/issues/125)). The owner has not yet listened to it, and the questions under Open have to be settled before a release. [ADR 0026](0026-several-loops-in-one-sampler.md) lets a track hold several loops.
 
 Changed by [ADR 0014](0014-aeon-file-as-zip-archive.md): an `.aeon` file carries the loop, and a REX file is kept as it was imported in place of a WAV copy.
 

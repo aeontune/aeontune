@@ -1,6 +1,7 @@
 import { sidechainSources } from '../shared/channel-effects.js';
 import { MIDI_INSTRUMENT_ID } from '../shared/midi-instrument.js';
 import type { CompiledArrangement } from '../shared/project.js';
+import { FIRST_LOOP } from '../shared/sampler.js';
 import { encodeWav } from './audio-track/wav.js';
 import type { WavFormat } from './audio-track/wav.js';
 import { limiterLatency } from './effects/limiter.js';
@@ -42,8 +43,8 @@ export interface WavSource {
   master: number;
   /** The recordings of the audio clips that are at hand, by their ID */
   audio?: ReadonlyMap<string, AudioBuffer>;
-  /** The recording that the slice sampler of each track plays */
-  loops?: readonly (string | undefined)[];
+  /** The recordings of the loops of each track with a slice sampler, by the ID of the loop */
+  loops?: readonly ReadonlyMap<string, string>[];
 }
 
 /** How loud a saved stereo mix is, by ITU-R BS.1770-4 */
@@ -221,11 +222,13 @@ export function patternPlan(
 export function missingRecordings(source: WavSource) {
   const heard = heardTracks(source.song, source.channels);
   const listened = sidechains(source.song, source.channels, heard);
-  const ids = source.song.tracks.flatMap(({ audio }, index) =>
-    heard[index] || listened[index]
-      ? [...(audio ?? []).map(({ audioId }) => audioId), source.loops?.[index] ?? []].flat()
-      : [],
-  );
+  const ids = source.song.tracks.flatMap(({ audio, notes }, index) => {
+    if (!heard[index] && !listened[index]) return [];
+    // A loop that no note plays is not missed.
+    const played = new Set(notes.map(({ loop = FIRST_LOOP }) => loop));
+    const loops = [...(source.loops?.[index] ?? [])].filter(([loop]) => played.has(loop));
+    return [...(audio ?? []).map(({ audioId }) => audioId), ...loops.map(([, id]) => id)];
+  });
   return new Set(ids.filter((id) => !source.audio?.has(id))).size;
 }
 

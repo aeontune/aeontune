@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { renderDrum } from '../client/drum-synth/index.js';
 import type { DrumShape } from '../shared/drum-shapes.js';
-import { validateProject } from '../shared/project.js';
+import { compileProject, validateProject } from '../shared/project.js';
 import { cutWav, decodeWav, wavBytes } from '../tools/audio-file.js';
 import { engineCatalog } from '../tools/engine-catalog.js';
 import { hits, line, Song } from '../tools/example-song-kit.js';
@@ -304,6 +304,55 @@ describe('building', () => {
     const written = await writeSong(project, path);
     expect(written.bytes).toBeGreaterThan(1000);
     await expect(writeSong(project, path)).rejects.toThrow('exists');
+  });
+
+  it('writes a sampler track with several loops from one recording', async () => {
+    const wav = join(folder, 'break.wav');
+    const drums = beat({ BD: 'x...x...x...x...', SD: '....x.......x...' }, 3);
+    writeFileSync(wav, wavBytes({ rate: RATE, channels: [drums] }));
+    const recording = await readRecording('break-sound', wav);
+    const draft = song();
+    draft.track('break', 'Break', { engine: 'sampo', program: 'loop' }, { gain: 0.8 });
+    const bar = 240 / BPM;
+    const groove = draft.loop('break', recording, { start: BAR1, bars: 1, slices: 16 });
+    const fill = draft.loop('break', recording, {
+      start: BAR1 + bar,
+      bars: 1,
+      slices: 8,
+      name: 'Fill',
+    });
+    draft.place(groove, 1, 3);
+    draft.place(fill, 4, 1);
+    const turned = draft.slices(fill, 'turned', 1, [
+      { step: 0, ticks: 240, pitch: 38, velocity: 100 },
+      { step: 8, ticks: 240, pitch: 36, velocity: 100 },
+    ]);
+    draft.place(turned, 5, 1);
+    const project = draft.project();
+    const [track] = project.tracks;
+    expect(track.sampler!.slices).toHaveLength(16);
+    expect(track.moreLoops).toMatchObject([{ id: 'break-slices2', name: 'Fill' }]);
+    expect(project.audio).toHaveLength(1);
+    const { notes } = compileProject(project).tracks[0];
+    expect(notes.filter(({ loop }) => loop === 'break-slices2')).toHaveLength(10);
+    const path = join(folder, 'break-v001.aeon');
+    const written = await writeSong(project, path);
+    expect(written.warnings).toEqual([]);
+    // A loop that nothing plays, and notes on keys that the played loop has no slice for
+    const patterns = project.patterns.map((pattern) =>
+      pattern.loopId ? { ...pattern, loopId: undefined } : pattern,
+    );
+    const lost = await writeSong({ ...project, patterns }, join(folder, 'break-v002.aeon'));
+    expect(lost.warnings).toEqual(['break: no note plays Fill']);
+    const swapped = project.patterns.map((pattern) => ({ ...pattern, loopId: 'break-slices2' }));
+    const high = await writeSong(
+      { ...project, patterns: swapped },
+      join(folder, 'break-v003.aeon'),
+    );
+    expect(high.warnings).toEqual([
+      'break: no note plays the first loop',
+      'break: Fill has no slice for 44, 45, 46, 47, 48, 49, 50, 51',
+    ]);
   });
 
   it('does not write a song with sounds that the studio does not know', async () => {

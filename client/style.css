@@ -4814,6 +4814,20 @@ a {
   width: 100%;
   min-width: 0;
 }
+.sampler-loops,
+.sampler-name {
+  grid-column: span 2;
+}
+.sampler-loops .dropdown,
+.sampler-name input {
+  width: 100%;
+  min-width: 0;
+}
+.sampler-name input {
+  min-height: 34px;
+  padding: 4px 6px;
+  font-size: 13px;
+}
 .audio-clip-list {
   display: grid;
   gap: 6px;

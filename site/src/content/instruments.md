@@ -220,7 +220,7 @@ categories:
     instruments:
       - id: sampo
         name: Sampo
-        text: A sampler that cuts a loop into slices and plays them with notes, so the loop follows your tempo and can be put in a new order. It opens REX files with their own slices, and WAV and MP3 files. It is named after the magic mill of the Kalevala.
+        text: A sampler that cuts a loop into slices and plays them with notes, so the loop follows your tempo and can be put in a new order. One track can hold several loops, and each pattern chooses its own. It opens REX files with their own slices, and WAV and MP3 files. It is named after the magic mill of the Kalevala.
         samples:
           - file: sampo-loop
             name: Loop

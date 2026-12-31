@@ -28,7 +28,7 @@ A track is saved when it sounds in the mix: it is not muted, it is in the solo i
 
 The save uses the project as it is, without what a held knob or a bypassed lane changes for the session.
 
-A clip or a slice sampler whose recording is not in this browser is silent in the file, as in playback. The dialog says how many recordings are missing.
+A clip or a slice sampler whose recording is not in this browser is silent in the file, as in playback. The dialog says how many recordings are missing. A loop that no note plays does not count.
 
 A track that is not saved still plays unheard in the render if a compressor of a saved track listens to it. So the pad of a multitrack save ducks under the kick as it does in the mix, also when the kick is muted or not in the solo.
 

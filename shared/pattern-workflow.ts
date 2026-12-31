@@ -1,5 +1,6 @@
 import { compileProject } from './project.js';
-import type { Clip, CompiledArrangement, Pattern, Project } from './project.js';
+import type { Clip, CompiledArrangement, Pattern, Project, ProjectTrack } from './project.js';
+import { patternLoop } from './sampler.js';
 
 /** The patterns that a track can use, in the order that gives them their numbers */
 export function patternBank(project: Project, trackId: string): Pattern[] {
@@ -10,6 +11,12 @@ export function patternBank(project: Project, trackId: string): Pattern[] {
     (pattern) => pattern.trackId === trackId || placed.has(pattern.id),
   );
 }
+
+/** The patterns with notes that play a loop of a slice sampler */
+export const loopPatterns = (project: Project, track: ProjectTrack, loopId: string) =>
+  patternBank(project, track.id).filter(
+    (pattern) => pattern.notes.length > 0 && patternLoop(track, pattern) === loopId,
+  );
 
 /** The number of each pattern of a bank. A new pattern takes the lowest free one. */
 export function patternNumbers(bank: readonly Pattern[]): Map<string, number> {

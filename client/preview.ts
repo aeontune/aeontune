@@ -19,7 +19,7 @@ import { FADER_SMOOTHING, MixLane, NO_POINTS, panTargets, volumeTarget } from '.
 import { anyOrder, inOrder } from './ordered-sum.js';
 import type { SumInput } from './ordered-sum.js';
 import { Tb303Voice } from './tb303-node.js';
-import type { EngineSample, EngineVoice } from './engines/engine.js';
+import type { EngineLoops, EngineVoice } from './engines/engine.js';
 import { DEFAULT_TB303, TB303_KNOBS } from '../shared/tb303-settings.js';
 import { AudioClipPlayer } from './audio-track/clip-player.js';
 import type { ClipTiming } from './audio-track/clip-player.js';
@@ -31,8 +31,8 @@ export type Channel = Pick<ProjectTrack, 'muted' | 'solo' | 'gain' | 'pan'> &
   Instrument &
   Pick<ProjectTrack, 'filter' | 'automation' | 'effects' | 'drumLevels' | 'drumShapes'> & {
     kit?: Kit;
-    /** What the sampler of the track plays */
-    sample?: EngineSample;
+    /** The loops that the sampler of the track plays */
+    loops?: EngineLoops;
   };
 export type Mix = {
   channels: Channel[];
@@ -457,11 +457,11 @@ export class Transport {
             lanes: { params: Object.fromEntries(names.map((name) => [name, voice.lane!(name)])) },
           }),
         };
-        voice.sample?.(channel.sample);
+        voice.sample?.(channel.loops);
       }
     } else if (sound && bus.engine) {
       if (sound.values !== old?.engine?.values) bus.engine.voice.set(sound.values);
-      if (channel.sample !== old?.sample) bus.engine.voice.sample?.(channel.sample);
+      if (channel.loops !== old?.loops) bus.engine.voice.sample?.(channel.loops);
       const { lanes } = bus.engine;
       if (
         lanes &&
@@ -748,6 +748,7 @@ export class Transport {
           ) / 127,
         ...(tick === note.tick && note.slideFrom !== undefined && { slideFrom: note.slideFrom }),
         ...(lyric && { lyric }),
+        ...(note.loop && { loop: note.loop }),
       });
       return;
     }

@@ -242,23 +242,34 @@ describe('WAV export plans', () => {
       master: 1,
       song: song([track('a'), track('b'), track('c')]),
       channels: [channel, channel, { ...channel, muted: true }],
-      loops: ['one', undefined, 'two'],
+      loops: [
+        new Map([
+          ['', 'one'],
+          ['fill', 'three'],
+        ]),
+        new Map(),
+        new Map([['', 'two']]),
+      ],
     };
     expect(missingRecordings(source)).toBe(1);
     const audio = new Map([['one', {} as AudioBuffer]]);
     expect(missingRecordings({ ...source, audio })).toBe(0);
+    // A loop beside the first one counts once a note plays it.
+    const one = track('a');
+    const filled = { ...one, notes: [...one.notes, { ...one.notes[0], loop: 'fill' }] };
+    expect(missingRecordings({ ...source, song: song([filled, track('b'), track('c')]) })).toBe(2);
   });
 
   it('keeps the sound of a slice sampler in every kind of render', () => {
-    const sample = { buffer: {} as AudioBuffer, sampleRate: 44_100, slices: [] };
-    const channels = [{ ...channel, sample }];
+    const loops = new Map([['', { buffer: {} as AudioBuffer, sampleRate: 44_100, slices: [] }]]);
+    const channels = [{ ...channel, loops }];
     const one = song([track('a')]);
     const plans = [
       mixPlan(one, channels),
       ...(['mixed', 'dry', 'raw'] as const).flatMap((mode) => stemPlans(one, channels, mode)),
       patternPlan(one, channels, 0, 'Pattern'),
     ];
-    for (const plan of plans) expect(plan.channels[0].sample).toBe(sample);
+    for (const plan of plans) expect(plan.channels[0].loops).toBe(loops);
   });
 
   it('refuses a song that makes no sound before it renders', async () => {

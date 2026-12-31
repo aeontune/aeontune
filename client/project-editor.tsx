@@ -24,7 +24,7 @@ import { AssistantSidebar } from './assistant/assistant-sidebar.js';
 import type { AssistantState } from './assistant/assistant-sidebar.js';
 import { DrumEditor } from './drum-editor.js';
 import type { Pattern, Project, ProjectTrack } from '../shared/project.js';
-import { SAMPLER_ID } from '../shared/sampler.js';
+import { loopName, patternLoop, SAMPLER_ID, trackLoops } from '../shared/sampler.js';
 import { Dropdown } from './dropdown.js';
 import { AudioEditor } from './audio-track/audio-editor.js';
 import { LyricsPanel } from './song-lyrics/lyrics-panel.js';
@@ -210,7 +210,7 @@ export function ProjectEditor({
     pattern,
     ppq: project.ppq,
     edit: editNotes,
-    audition: (pitch: number) => audio.audition(track, pitch),
+    audition: (pitch: number) => audio.audition(track, pitch, patternLoop(track, pattern)),
   });
   const stepProps = (pattern: Pattern) => ({
     ...noteProps(pattern),
@@ -287,6 +287,25 @@ export function ProjectEditor({
                           />
                         </>
                       )
+                    )}
+                    {pattern && pattern.id !== 'draft' && !!track.moreLoops?.length && (
+                      <Dropdown<string>
+                        label="Loop of the pattern"
+                        title="The loop that this pattern plays. A pattern that you have not changed takes the notes of the new one."
+                        value={patternLoop(track, pattern)}
+                        disabled={track.locked || pattern.notes.some(({ locked }) => locked)}
+                        options={[...trackLoops(track)].map(([id, loop], place) => ({
+                          value: id,
+                          label: `${place + 1}. ${loopName(loop, project.audio)}`,
+                        }))}
+                        onChange={(loopId) =>
+                          edit({
+                            type: 'set-pattern-loop',
+                            ...(clip ? { clipId: clip.id } : { patternId: pattern.id }),
+                            ...(loopId && { loopId }),
+                          })
+                        }
+                      />
                     )}
                     {randomLabel && (
                       <button

@@ -88,7 +88,7 @@ Two bars: a kick on every beat, and one bass note that is played twice.
 | `presetId` | The sound, from [instruments.md](instruments.md). Also `acid`, `pluck`, or `audio` for an audio track |
 | `patch` | For an instrument with programs: `program` and `values` with the controls that differ from the program, at most 128 |
 | `tb303` | For `acid`: `wave` (`saw` or `square`), `tuning` from -1 to 1, and `cutoff`, `resonance`, `envMod`, `decay` and `accent` from 0 to 1, all required |
-| `sampler` | For `sampo`, below |
+| `sampler`, `moreLoops` | For `sampo`, below |
 | `channel` | 9 for a drum machine. 0 to 8 or 10 to 15 for everything else, one for each track while they last |
 | `editor` | Optional: `drums`, `piano`, `mono` or `chords`. `mono` plays one note at a time |
 | `workflow` | Optional: `timeline` (as without it) or `pattern` |
@@ -137,7 +137,7 @@ A dotted eighth is 45000 / BPM milliseconds. For ducking, put a compressor on th
 
 ## Patterns, notes and clips
 
-A **pattern** has `lengthTicks`, `notes`, and optionally `type` (`drums`, `mono` or `piano`), `trackId` (its owner) and `number`. A `drums` pattern belongs on channel 9 and the others do not.
+A **pattern** has `lengthTicks`, `notes`, and optionally `type` (`drums`, `mono` or `piano`), `trackId` (its owner), `number` and `loopId` (the loop of a `sampo` track that it plays, below). A `drums` pattern belongs on channel 9 and the others do not.
 
 A **note** has `pitch` 0 to 127, `velocity` 1 to 127, `startTick` from the start of its pattern, `durationTicks` that ends inside the pattern, `origin` (`user` or `generated`) and `locked`. Optional are `accent`, `slide` (glide to the next connected note of a mono sound) and `lyric` (words for `vipunen`, up to 200 characters on one line).
 
@@ -172,6 +172,13 @@ An entry of `audioClips` has `id`, `trackId` (a track of `kind: "audio"`), `audi
 
 An **audio track** has `kind` and `presetId` `"audio"`, a channel that is not 9, and no `editor`, no `workflow: "pattern"`, no patterns and no clips.
 
-The **`sampler`** of a `sampo` track has `audioId`, `start` and `frames` (the part of the recording), `lengthTicks` at **15,360 ticks per quarter note**, up to 64 beats, `source` (`file`, `transients`, `1/4`, `1/8` or `1/16`), `sensitivity` from 0 to 1 (0.7 is common) and 1 to 92 `slices`. A slice has `start` and `frames` in the recording, `tick` in the loop at the same 15,360, and optionally `pitch` (±24), `level` (0 to 2) and `pan`. A pattern with a note for each slice, from pitch 36 up, plays the loop. In the repository `evenSlices` and `loopPattern` of `shared/sampler.ts` write both.
+The **`sampler`** of a `sampo` track has `audioId`, `start` and `frames` (the part of the recording), `lengthTicks` at **15,360 ticks per quarter note**, up to 64 beats, `source` (`file`, `transients`, `1/4`, `1/8` or `1/16`), `sensitivity` from 0 to 1 (0.7 is common) and 1 to 92 `slices`. A slice has `start` and `frames` in the recording, `tick` in the loop at the same 15,360, and optionally `pitch` (±24), `level` (0 to 2) and `pan`. An optional `name` is what the studio calls the loop. A pattern with a note for each slice, from pitch 36 up, plays the loop. In the repository `evenSlices` and `loopPattern` of `shared/sampler.ts` write both.
+
+A `sampo` track can hold more loops, such as fills and endings. `sampler` is the first one, and `moreLoops` has up to 31 others, each with the same fields and an `id` of its own. A pattern plays the first loop, or the one whose `id` is its `loopId`. Pitch 36 is slice 1 of every loop. The controls, gain, effects and lanes of the track apply to all of them, so use a second track only for loops that need other settings or sound at the same time. `npm run aeon` warns of a loop that no note plays and of notes without a slice.
+
+```json
+{ "id": "break", "presetId": "sampo", "sampler": { "name": "Groove", … }, "moreLoops": [{ "id": "break-fill", "name": "Fill", … }] }
+{ "id": "break-fill-pattern", "trackId": "break", "loopId": "break-fill", "lengthTicks": 1920, "notes": [ … ] }
+```
 
 Use only recordings that the user has the right to share: whoever gets the file gets them too.

@@ -1,4 +1,5 @@
 import {
+  loopPatterns,
   patternBank,
   placePattern,
   removePattern,
@@ -15,7 +16,15 @@ import type { ChannelEffect } from './channel-effects.js';
 import type { DrumShapes } from './drum-shapes.js';
 import type { Tb303Settings } from './tb303-settings.js';
 import type { InstrumentPatch } from './instrument-patch.js';
-import { loopPattern, playsLoop } from './sampler.js';
+import {
+  FIRST_LOOP,
+  loopPattern,
+  patternLoop,
+  playsLoop,
+  trackLoops,
+  withLoop,
+  withoutLoop,
+} from './sampler.js';
 import type { SamplerLoop } from './sampler.js';
 import { changeLyrics } from './song-lyrics.js';
 import type { LyricsChange, NamedSection } from './song-lyrics.js';
@@ -129,17 +138,29 @@ export type ProjectChange =
   | { type: 'set-track-tb303'; trackId: string; tb303: Tb303Settings }
   | { type: 'set-track-patch'; trackId: string; patch: InstrumentPatch }
   /**
-   * Give a slice sampler its loop, or change its slices. In the same step, add the recording of a
-   * new loop and place a pattern that plays it at a bar. A pattern that still plays the loop as it
-   * was written follows it to its new slices and length.
+   * Give a slice sampler a loop, or change its name or its slices. `loopId` is for a loop beside
+   * the first one, and adds it where the track has none of that ID. In the same step, add the
+   * recording of a new loop and place a pattern that plays it at a bar. A pattern that still plays
+   * the loop as it was written follows it to its new slices and length.
    */
   | {
       type: 'set-track-sampler';
       trackId: string;
       sampler: SamplerLoop;
+      loopId?: string;
       audio?: AudioAsset;
       place?: { readonly pattern: Pattern; readonly startTick: number };
     }
+  /**
+   * Take a loop away from a slice sampler, the first one without `loopId`. While patterns with
+   * notes play it, it stays unless `withPatterns` says that they leave with it.
+   */
+  | { type: 'remove-track-loop'; trackId: string; loopId?: string; withPatterns?: boolean }
+  /**
+   * Choose the loop that a clip or a pattern plays, the first one without `loopId`. A pattern that
+   * plays its loop as it was written plays the new one so. Others keep their notes.
+   */
+  | (NoteTarget & { type: 'set-pattern-loop'; loopId?: string })
   | { type: 'set-track-mix'; trackId: string; mix: Partial<TrackMix> }
   | { type: 'set-track-workflow'; trackId: string; workflow: Workflow }
   | { type: 'set-track-color'; trackId: string; color: number }
@@ -193,7 +214,7 @@ function nextRevision(project: Project, expected: number): number {
 function collectIds(project: Project): Set<string> {
   return new Set([
     project.projectId,
-    ...project.tracks.map(({ id }) => id),
+    ...project.tracks.flatMap(({ id, moreLoops = [] }) => [id, ...moreLoops.map(({ id }) => id)]),
     ...project.clips.map(({ id }) => id),
     ...(project.audio ?? []).map(({ id }) => id),
     ...(project.audioClips ?? []).map(({ id }) => id),
@@ -233,9 +254,22 @@ function playedAudio({
 }: Pick<Project, 'audio' | 'audioClips' | 'tracks'>): Project['audio'] {
   const played = new Set([
     ...(audioClips ?? []).map(({ audioId }) => audioId),
-    ...tracks.map(({ sampler }) => sampler?.audioId),
+    ...tracks.flatMap((track) => [...trackLoops(track).values()].map(({ audioId }) => audioId)),
   ]);
   return audio?.filter(({ id }) => played.has(id));
+}
+
+/** Patterns forget the loops that no track has any more. */
+function withKnownLoops(
+  patterns: readonly Pattern[],
+  tracks: readonly ProjectTrack[],
+): readonly Pattern[] {
+  const known = new Set(tracks.flatMap(({ moreLoops = [] }) => moreLoops.map(({ id }) => id)));
+  return patterns.map((pattern) =>
+    pattern.loopId === undefined || known.has(pattern.loopId)
+      ? pattern
+      : { ...pattern, loopId: undefined },
+  );
 }
 
 /**
@@ -272,11 +306,14 @@ function removeTrack(
   return {
     tracks,
     clips,
-    patterns: project.patterns
-      .filter((pattern) => !leaves(pattern))
-      .map((pattern) =>
-        pattern.trackId === trackId ? { ...pattern, trackId: undefined } : pattern,
-      ),
+    patterns: withKnownLoops(
+      project.patterns
+        .filter((pattern) => !leaves(pattern))
+        .map((pattern) =>
+          pattern.trackId === trackId ? { ...pattern, trackId: undefined } : pattern,
+        ),
+      tracks,
+    ),
     audio: playedAudio({ audio: project.audio, audioClips, tracks }),
     audioClips,
   };
@@ -410,31 +447,142 @@ function editAudioClips(
   };
 }
 
+/** Write a pattern again as one that plays a loop, everywhere it is placed. */
+function rewritePattern(
+  project: Project,
+  pattern: Pattern,
+  loop: SamplerLoop,
+  newId: () => string,
+): Project {
+  const { notes, lengthTicks } = loopPattern(loop, project, '', newId);
+  const resized = resizePattern(project, pattern, lengthTicks);
+  return {
+    ...project,
+    clips: resized.clips,
+    patterns: resized.patterns.map((item) => (item.id === pattern.id ? { ...item, notes } : item)),
+  };
+}
+
 /**
  * Write the patterns that play a loop as it was again for its new slices. A pattern that the user
  * changed or locked stays, and so does one that another track plays too.
  */
-function followLoop(project: Project, trackId: string, before: SamplerLoop, after: SamplerLoop) {
+function followLoop(
+  project: Project,
+  track: ProjectTrack,
+  loopId: string,
+  before: SamplerLoop,
+  after: SamplerLoop,
+) {
+  // A new name, or the pitch or level of a slice, leaves every note where it is.
+  if (
+    playsLoop(
+      loopPattern(after, project, '', () => ''),
+      before,
+      project,
+    )
+  )
+    return project;
   const newId = idAllocator(`note-${project.revisionId}`, collectIds(project));
   let next = project;
-  for (const pattern of patternBank(project, trackId)) {
+  for (const pattern of loopPatterns(project, track, loopId)) {
     if (
       pattern.notes.some(({ locked }) => locked) ||
       patternTracks(project, pattern).size > 1 ||
       !playsLoop(pattern, before, project)
     )
       continue;
-    const { notes, lengthTicks } = loopPattern(after, project, trackId, newId);
-    const resized = resizePattern(next, pattern, lengthTicks);
-    next = {
-      ...next,
-      clips: resized.clips,
-      patterns: resized.patterns.map((item) =>
-        item.id === pattern.id ? { ...item, notes } : item,
-      ),
-    };
+    next = rewritePattern(next, pattern, after, newId);
   }
   return next;
+}
+
+/**
+ * Take a loop away with the patterns that play it. A pattern that another track plays too stays
+ * there and leaves this track alone.
+ */
+function removeLoop(
+  project: Project,
+  edit: Extract<ProjectChange, { type: 'remove-track-loop' }>,
+): Project {
+  const { trackId, loopId = FIRST_LOOP } = edit;
+  requireEditableTrack(project, trackId);
+  const track = project.tracks.find(({ id }) => id === trackId)!;
+  if (!trackLoops(track).has(loopId)) throw new Error('Unknown loop');
+  const playing = loopPatterns(project, track, loopId);
+  if (playing.length && !edit.withPatterns) throw new Error('Patterns still play this loop');
+  if (playing.some(({ notes }) => notes.some(({ locked }) => locked)))
+    throw new Error('A pattern of this loop contains locked notes');
+  let next = project;
+  for (const { id } of playing) {
+    const pattern = next.patterns.find((item) => item.id === id)!;
+    next =
+      patternTracks(next, pattern).size > 1
+        ? {
+            ...next,
+            clips: next.clips.filter((clip) => clip.trackId !== trackId || clip.patternId !== id),
+            patterns: next.patterns.map((item) =>
+              item.id === id && item.trackId === trackId ? { ...item, trackId: undefined } : item,
+            ),
+          }
+        : { ...next, ...removePattern(next, pattern) };
+  }
+  const tracks = next.tracks.map((item) =>
+    item.id === trackId ? { ...item, ...withoutLoop(item, loopId) } : item,
+  );
+  return {
+    ...next,
+    tracks,
+    patterns: withKnownLoops(next.patterns, tracks),
+    audio: playedAudio({ ...next, tracks }),
+  };
+}
+
+/** Let a clip or a pattern play another loop. A clip whose pattern plays elsewhere gets a copy. */
+function choosePatternLoop(
+  project: Project,
+  edit: Extract<ProjectChange, { type: 'set-pattern-loop' }>,
+): Project {
+  const { loopId = FIRST_LOOP } = edit;
+  const clip = project.clips.find(({ id }) => id === edit.clipId);
+  if (edit.clipId !== undefined && !clip) throw new Error('Unknown clip');
+  let pattern = project.patterns.find(({ id }) => id === (clip?.patternId ?? edit.patternId));
+  if (!pattern) throw new Error('Unknown pattern');
+  if (pattern.notes.some(({ locked }) => locked))
+    throw new Error('The pattern contains locked notes');
+  const copied =
+    clip && project.clips.some(({ id, patternId }) => id !== clip.id && patternId === pattern!.id);
+  const tracks = copied ? [clip.trackId] : [...patternTracks(project, pattern)];
+  for (const trackId of tracks) requireEditableTrack(project, trackId);
+  const track = project.tracks.find(
+    (item) => tracks.includes(item.id) && trackLoops(item).has(loopId),
+  );
+  if (!track) throw new Error('Unknown loop');
+  const before = trackLoops(track).get(patternLoop(track, pattern))!;
+  const after = trackLoops(track).get(loopId)!;
+  if (before === after) throw new Error('The pattern already plays this loop');
+
+  const used = collectIds(project);
+  const noteId = idAllocator(`note-${project.revisionId}`, used);
+  const written = playsLoop(pattern, before, project) && tracks.length === 1;
+  const patternId = copied ? idAllocator(`pattern-${project.revisionId}`, used)() : pattern.id;
+  pattern = {
+    ...pattern,
+    id: patternId,
+    loopId: loopId || undefined,
+    ...(copied && {
+      number: undefined,
+      notes: pattern.notes.map((note) => ({ ...note, id: noteId() })),
+    }),
+  };
+  const next: Project = {
+    ...project,
+    patterns: copied
+      ? [...project.patterns, pattern]
+      : project.patterns.map((item) => (item.id === patternId ? pattern : item)),
+    clips: project.clips.map((item) => (item.id === clip?.id ? { ...item, patternId } : item)),
+  };
+  return written ? rewritePattern(next, pattern, after, noteId) : next;
 }
 
 function patternTracks(project: Project, pattern: Pattern) {
@@ -678,6 +826,7 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
                   role: drums ? 'drums' : 'instrument',
                   presetId: null,
                   sampler: undefined,
+                  moreLoops: undefined,
                 }
               : {}),
           };
@@ -764,7 +913,10 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
             {
               presetId: edit.presetId,
               patch: undefined,
-              ...(edit.presetId !== track.presetId && { sampler: undefined }),
+              ...(edit.presetId !== track.presetId && {
+                sampler: undefined,
+                moreLoops: undefined,
+              }),
               ...trackKind(source, edit),
             }
           : edit.type === 'set-track-automation'
@@ -790,6 +942,7 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
       return validateProject({
         ...revised,
         tracks,
+        patterns: withKnownLoops(source.patterns, tracks),
         audio: playedAudio({ ...source, tracks }),
       });
     }
@@ -797,16 +950,17 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
       requireEditableTrack(source, edit.trackId);
       if (edit.audio && edit.audio.id !== edit.sampler.audioId)
         throw new Error('The sampler must play the new recording');
-      const tracks = source.tracks.map((track) =>
-        track.id === edit.trackId ? { ...track, sampler: edit.sampler } : track,
-      );
+      const { loopId = FIRST_LOOP } = edit;
+      const track = source.tracks.find(({ id }) => id === edit.trackId)!;
+      const loaded = { ...track, ...withLoop(track, loopId, edit.sampler) };
+      const tracks = source.tracks.map((item) => (item.id === track.id ? loaded : item));
       const known = source.audio?.some(({ id }) => id === edit.sampler.audioId);
       const audio =
         edit.audio && !known ? [...(source.audio ?? []), edit.audio] : (source.audio ?? []);
-      const before = source.tracks.find(({ id }) => id === edit.trackId)!.sampler;
+      const before = trackLoops(track).get(loopId);
       const changed = { ...revised, tracks, audio: playedAudio({ ...source, audio, tracks }) };
       const next = validateProject(
-        before ? followLoop(changed, edit.trackId, before, edit.sampler) : changed,
+        before ? followLoop(changed, loaded, loopId, before, edit.sampler) : changed,
       );
       if (!edit.place) return next;
       const { pattern, startTick } = edit.place;
@@ -823,6 +977,10 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
         },
       );
     }
+    case 'remove-track-loop':
+      return validateProject({ ...removeLoop(source, edit), revisionId });
+    case 'set-pattern-loop':
+      return validateProject(choosePatternLoop(revised, edit));
     case 'set-track-mix': {
       const track = source.tracks.find(({ id }) => id === edit.trackId);
       if (!track) throw new Error('Unknown track');
