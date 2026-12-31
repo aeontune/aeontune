@@ -41,6 +41,10 @@ describe('Vipunen panel', () => {
     expect(shown('lowcut', 0)).toBe('Off');
     expect(shown('lowcut', 0.5)).toBe('200 Hz');
     expect(shown('lowcut', 1)).toBe('800 Hz');
+    expect(shown('deess', 0)).toBe('Off');
+    expect(shown('deess', 0.5)).toBe('-9.0 dB');
+    expect(shown('bright', 0)).toBe('0.0 dB/oct');
+    expect(shown('bright', -1)).toBe('-3.0 dB/oct');
     expect(shown('level', -6)).toBe('-6.0 dB');
   });
 
@@ -51,7 +55,7 @@ describe('Vipunen panel', () => {
     for (const { id, name, category, values } of vipunen.programs) {
       expect(id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
       expect(name.trim()).toBe(name);
-      expect(['Robot', 'Choir', 'Effect', 'Lead', 'Soft']).toContain(category);
+      expect(['Robot', 'Choir', 'Effect', 'Lead', 'Soft', 'House']).toContain(category);
       for (const [key, value] of Object.entries(values)) {
         const control = param(key);
         expect(control, `${id}: ${key}`).toBeDefined();

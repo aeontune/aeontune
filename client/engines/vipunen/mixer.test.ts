@@ -265,6 +265,10 @@ describe('Vipunen with every new control turned up', () => {
       'night-voice',
       'air-choir',
       'silk-choir',
+      'house-lead',
+      'house-chord',
+      'chrome-voice',
+      'satin-voice',
     ]);
     for (const values of [{ triangle: 1, pink: 1, compress: 1 }, ...added.map((p) => p.values)]) {
       const { left, right } = renderOffline(values, chord, 1.6);
