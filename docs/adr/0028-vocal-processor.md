@@ -15,10 +15,10 @@ Decision:
 - **What has no pitch passes unchanged**: breaths, S, T and noise come out with the samples they went in with, also at the hardest tuning.
 - **The de-esser measures the treble against the vowels that were sung before**, not against a fixed level, so it does the same for a quiet and a loud recording. The sound is split by a symmetric filter at 4.5 kHz into two parts that add up exactly, and only the upper one is turned down.
 - **The doubles are only in the difference between the sides.** What they add to the left they take from the right, so the sum in mono is the voice without them, to the sample. They are copies of the same periods, 9 cents higher and 8 cents lower and 11 and 17 ms later.
-- **Nothing runs on a clock or by chance.** The same sound gives the same samples, whatever the size of the blocks, so playback and a file from the same start agree.
+- **Nothing runs on a clock or by chance.** The same sound gives the same samples, whatever the size of the blocks, so playback and a file from the same start agree. One thing comes from outside: a browser sometimes rounds the start of a clip to the next frame and drops its first sample. The readings of the pitch then fall one frame elsewhere, and later periods can lie a few samples apart from those in the file, less than 0.1 ms.
 - **The delay is 36.6 ms for every setting**, bypass included, so that no turn of a knob moves the voice in time. All other channels wait for the slowest one: a channel gets a delay behind its pan that fills up what its own inserts do not use. The song then plays 36.6 ms later as a whole, which is added to the delay of the master bus that the play marker, the place of a tapped lyric, a recorded take and MIDI sync already count with (`client/master-delay.ts`), and a render leaves it out of the file. A project without the insert gets no delay node and plays as before.
 - **A digital silence of 8192 frames, 0.17 seconds at 48 kHz, starts the pitch anew**, so a phrase comes out with the same samples wherever on the clock it begins.
-- **A late insert that comes or goes while the song plays** fades the channel from one time to the other. Its inserts are built anew for that and lose their tails.
+- **A late insert that comes or goes while the song plays** fades the channel out for a moment and in again at its new time. Its inserts are built anew for that and lose their tails.
 - **The schema version stays 2.** The effect type is new and optional, as for the reverb and the compressor.
 
 Alternatives that were not taken:

@@ -397,10 +397,9 @@ export class ChannelEffects {
       return;
     }
 
-    // Such an insert moves the sound in time. The chains of both times play for a moment, so all
-    // inserts are built anew.
+    // Such an insert moves the sound in time, so all inserts are built anew.
     const moved = plays && lateIds(settings) !== lateIds(this.stages);
-    if (moved) this.leave(true);
+    if (moved) this.swap();
     const previous = new Map(this.stages.map((stage) => [stage.id, stage]));
     for (const stage of this.stages) stage.output.disconnect();
     let tail: AudioNode | undefined;
@@ -418,14 +417,6 @@ export class ChannelEffects {
       tail = stage.output;
       return stage;
     });
-    if (moved) {
-      this.exit = this.context.createGain();
-      this.exit.connect(this.output);
-      const start = this.context.currentTime + this.latency / this.context.sampleRate;
-      this.exit.gain.setValueAtTime(0, this.context.currentTime);
-      this.exit.gain.setValueAtTime(0, start);
-      this.exit.gain.linearRampToValueAtTime(1, start + 0.01);
-    }
     const end = this.end();
     tail?.connect(end);
     this.play(this.stages[0]?.input ?? end);
@@ -468,10 +459,27 @@ export class ChannelEffects {
   }
 
   /**
+   * Fade the channel out, and in again behind another chain. The old one is gone before the new one
+   * is heard: together they would be stereo, which the panner plays louder than a mono channel.
+   */
+  private swap() {
+    const exit = this.context.createGain();
+    exit.gain.value = 0;
+    this.leave(true, () => {
+      if (this.exit !== exit) return;
+      exit.connect(this.output);
+      const start = this.context.currentTime + this.latency / this.context.sampleRate;
+      exit.gain.setValueAtTime(0, start);
+      exit.gain.linearRampToValueAtTime(1, start + 0.01);
+    });
+    this.exit = exit;
+  }
+
+  /**
    * Turn the inserts down before they are taken away, because late ones still hold a sound.
    * @param plays Whether the sound goes on, and not only what they hold
    */
-  private leave(plays = false) {
+  private leave(plays = false, then?: () => void) {
     const { stages, trim, exit } = this;
     let last = stages.at(-1)?.output ?? exit;
     if (plays && !last) {
@@ -486,11 +494,15 @@ export class ChannelEffects {
     this.stages = [];
     this.trim = this.exit = undefined;
     last?.gain.setTargetAtTime(0, this.context.currentTime, 0.003);
-    setTimeout(() => {
-      if (head) this.input.disconnect(head);
-      for (const stage of stages) stage.dispose();
-      for (const node of [last, exit, trim?.output, trim?.amount]) node?.disconnect();
-    }, 100);
+    setTimeout(
+      () => {
+        if (head) this.input.disconnect(head);
+        for (const stage of stages) stage.dispose();
+        for (const node of [last, exit, trim?.output, trim?.amount]) node?.disconnect();
+        then?.();
+      },
+      plays ? 40 : 100,
+    );
   }
 
   dispose() {
