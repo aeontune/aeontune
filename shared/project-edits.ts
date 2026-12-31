@@ -12,6 +12,7 @@ import { replaceChords, replaceRange } from './range-edits.js';
 import type { BarRange, ChordFields, RangeNoteFields } from './range-edits.js';
 import { sidechainSources, withoutSidechain } from './channel-effects.js';
 import type { ChannelEffect } from './channel-effects.js';
+import type { DrumShapes } from './drum-shapes.js';
 import type { Tb303Settings } from './tb303-settings.js';
 import type { InstrumentPatch } from './instrument-patch.js';
 import { loopPattern, playsLoop } from './sampler.js';
@@ -123,6 +124,7 @@ export type ProjectChange =
     }
   | { type: 'set-track-filter'; trackId: string; filter: TrackFilter }
   | { type: 'set-drum-levels'; trackId: string; levels: DrumLevels }
+  | { type: 'set-drum-shapes'; trackId: string; shapes: DrumShapes }
   | { type: 'set-track-effects'; trackId: string; effects: readonly ChannelEffect[] }
   | { type: 'set-track-tb303'; trackId: string; tb303: Tb303Settings }
   | { type: 'set-track-patch'; trackId: string; patch: InstrumentPatch }
@@ -318,6 +320,7 @@ function trackKind(
       workflow: undefined,
       tb303: undefined,
       drumLevels: undefined,
+      drumShapes: undefined,
     };
   return edit.kind === 'drums'
     ? { kind: 'midi', channel: 9, role: 'drums', editor: 'drums', tb303: undefined }
@@ -327,6 +330,7 @@ function trackKind(
         role: 'instrument',
         editor: edit.presetId === 'acid' ? 'mono' : 'piano',
         drumLevels: undefined,
+        drumShapes: undefined,
       };
 }
 
@@ -746,6 +750,7 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
     case 'set-track-automation':
     case 'set-track-filter':
     case 'set-drum-levels':
+    case 'set-drum-shapes':
     case 'set-track-workflow':
     case 'set-track-color':
     case 'set-track-tb303':
@@ -768,15 +773,17 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
               ? { filter: edit.filter }
               : edit.type === 'set-drum-levels'
                 ? { drumLevels: edit.levels }
-                : edit.type === 'set-track-workflow'
-                  ? { workflow: edit.workflow }
-                  : edit.type === 'set-track-color'
-                    ? { color: edit.color }
-                    : edit.type === 'set-track-tb303'
-                      ? { tb303: edit.tb303 }
-                      : edit.type === 'set-track-patch'
-                        ? { patch: edit.patch }
-                        : { effects: edit.effects };
+                : edit.type === 'set-drum-shapes'
+                  ? { drumShapes: edit.shapes }
+                  : edit.type === 'set-track-workflow'
+                    ? { workflow: edit.workflow }
+                    : edit.type === 'set-track-color'
+                      ? { color: edit.color }
+                      : edit.type === 'set-track-tb303'
+                        ? { tb303: edit.tb303 }
+                        : edit.type === 'set-track-patch'
+                          ? { patch: edit.patch }
+                          : { effects: edit.effects };
       const tracks = source.tracks.map((item) =>
         item.id === track.id ? { ...item, ...patch } : item,
       );

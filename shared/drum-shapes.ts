@@ -26,3 +26,26 @@ export const DRUM_SETTINGS: Readonly<Record<DrumControl, DrumSetting>> = {
 
 /** The controls of one sound that are turned. The others are at their initial value. */
 export type DrumShape = Readonly<Partial<Record<DrumControl, number>>>;
+
+/** The shapes of the sounds of a drum machine by the MIDI pitch that names the sound */
+export type DrumShapes = Readonly<Record<string, DrumShape>>;
+
+/** The sounds that have controls, by their pitch: the kick and the snare */
+export const SHAPED_DRUMS: Readonly<Record<string, readonly DrumControl[]>> = {
+  36: DRUM_CONTROLS,
+  38: ['tune', 'length'],
+};
+
+/** Without the controls that change nothing, and without the sounds that have no other */
+export function turnedShapes(shapes: DrumShapes): DrumShapes {
+  return Object.fromEntries(
+    Object.entries(shapes).flatMap(([pitch, shape]) => {
+      const turned = DRUM_CONTROLS.filter(
+        (name) => (shape[name] ?? DRUM_SETTINGS[name].initial) !== DRUM_SETTINGS[name].initial,
+      );
+      return turned.length
+        ? [[pitch, Object.fromEntries(turned.map((name) => [name, shape[name]!]))]]
+        : [];
+    }),
+  );
+}
