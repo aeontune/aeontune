@@ -30,7 +30,7 @@ A kick has Tune, Length, Body and Fall, and a snare has Tune and Length ([ADR 00
 - **The noise of a recorded snare** is stretched with overlapping grains of 24 ms from scattered places. The first 12 ms stay whole.
 - **Body** is a gain on everything behind the click, of any kit. It rises from 4 to 24 ms after the start.
 
-Limits: the click and the noise of a recording are not tuned. After the first 10 ms the rest of the kicks is about 37 dB (TR-909) and 41 dB (TR-808) below the sound, and that much stays at its old pitch. A stretched snare is a texture made of its own noise and not a longer recording. A hit does not cut the last one, so long kicks overlap. The owner approved the prototype for the panel. The snare of the TR-909 was corrected after that: its stroke had grown by up to 7 dB when it was tuned.
+Limits: the click and the noise of a recording are not tuned. After the first 10 ms the rest of the kicks is about 37 dB (TR-909) and 41 dB (TR-808) below the sound, and that much stays at its old pitch. A stretched snare is a texture made of its own noise and not a longer recording. A hit does not cut the last one, so long kicks overlap. The owner approved the prototype, and then the snare of the TR-909 with a correction: its stroke had grown by up to 7 dB when it was tuned.
 
 ## Pitch map
 
