@@ -20,6 +20,21 @@ export const detuneCents = (position: number) => 35 * position;
 export const vibratoCents = (position: number) => 60 * position;
 export const decibelGain = (decibels: number) => 10 ** (decibels / 20);
 
+/** The level that the make-up gain of the compressor brings back to where it was, in decibels */
+const COMPRESS_REFERENCE = -12;
+/**
+ * The gain of the compressor in decibels, for a position of its control and the level that it
+ * measures in decibels. Turning it up lowers the threshold from the reference to 24 dB below it
+ * and raises the ratio from 1:1 to 4:1. The make-up gain gives a syllable at the reference its
+ * level back, so quieter ones come up to it.
+ */
+export function compressCurve(position: number, level: number) {
+  const threshold = COMPRESS_REFERENCE - 24 * position;
+  const slope = 0.75 * position;
+  const over = (decibels: number) => Math.max(0, decibels - threshold) * slope;
+  return over(COMPRESS_REFERENCE) - over(level);
+}
+
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 const signed = (value: number, digits = 0) => `${value > 0 ? '+' : ''}${value.toFixed(digits)}`;
 const time = (seconds: number) =>
@@ -53,10 +68,12 @@ export const VIPUNEN_PARAMS: readonly EngineParam[] = [
   knob('Speech', 'speech', 'Dry voice', 0),
 
   choice('Carrier', 'wave', 'Wave', WAVES),
+  knob('Carrier', 'triangle', 'Triangle', 0),
   choice('Carrier', 'octave', 'Octave', ['-2', '-1', '0', '+1', '+2'], 0, -2),
   knob('Carrier', 'detune', 'Detune', 0.3, (value) => `±${detuneCents(value).toFixed(1)} ct`),
   knob('Carrier', 'vibrato', 'Vibrato', 0.15, (value) => `±${vibratoCents(value).toFixed(0)} ct`),
   knob('Carrier', 'noise', 'Noise', 0.05),
+  knob('Carrier', 'pink', 'Pink noise', 0),
 
   choice('Vocoder', 'bands', 'Bands', BAND_COUNTS.map(String), 2),
   knob('Vocoder', 'formant', 'Formant', 0, (value) => `${signed(value, 1)} st`, -12, 12),
@@ -65,6 +82,7 @@ export const VIPUNEN_PARAMS: readonly EngineParam[] = [
 
   knob('Amp', 'attack', 'Attack', 0.25, (value) => time(attackSeconds(value))),
   knob('Amp', 'release', 'Release', 0.4, (value) => time(releaseSeconds(value))),
+  knob('Amp', 'compress', 'Compress', 0),
   knob('Amp', 'level', 'Level', 0, (value) => `${signed(value, 1)} dB`, -24, 6),
 ];
 

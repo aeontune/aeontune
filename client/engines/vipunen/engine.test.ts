@@ -46,7 +46,7 @@ describe('Vipunen panel', () => {
     for (const { id, name, category, values } of vipunen.programs) {
       expect(id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
       expect(name.trim()).toBe(name);
-      expect(['Robot', 'Choir', 'Effect']).toContain(category);
+      expect(['Robot', 'Choir', 'Effect', 'Lead', 'Soft']).toContain(category);
       for (const [key, value] of Object.entries(values)) {
         const control = param(key);
         expect(control, `${id}: ${key}`).toBeDefined();

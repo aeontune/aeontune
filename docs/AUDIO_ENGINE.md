@@ -107,7 +107,7 @@ The track saves a patch: the program and the controls that were turned away from
 
 ### Vipunen
 
-[Vipunen](../client/engines/vipunen/README.md) is a machine voice that speaks and sings the words of its notes. A formant synthesiser says the words in English or Finnish by rule, and a channel vocoder with 8 to 24 bands plays the notes of the track in its shape. A note holds the vowel of its syllable, a note without words carries the vowel on, and several words on one long note are a spoken sentence. It has 16 controls and 9 programs. It is a spike ([#124](https://github.com/aeontune/aeontune/issues/124), [ADR 0013](adr/0013-words-on-notes.md)).
+[Vipunen](../client/engines/vipunen/README.md) is a machine voice that speaks and sings the words of its notes. A formant synthesiser says the words in English or Finnish by rule, and a channel vocoder with 8 to 24 bands plays the notes of the track in its shape. A note holds the vowel of its syllable, a note without words carries the vowel on, and several words on one long note are a spoken sentence. The carrier mixes a saw or pulse with a triangle and pink noise, and a compressor of one control evens out the syllables. It has 19 controls and 18 programs. It is a spike ([#124](https://github.com/aeontune/aeontune/issues/124), [ADR 0013](adr/0013-words-on-notes.md)).
 
 C-64 models the SID chip, and no other engine models a particular instrument. Their sound has been measured on offline renders for pitch, level, aliasing and timing, and the owner has not yet listened to the programs.
 
