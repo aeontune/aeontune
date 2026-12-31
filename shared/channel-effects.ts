@@ -55,7 +55,7 @@ export type ChannelEffect = EffectSettings &
         readonly attackMs: number;
         readonly releaseMs: number;
         readonly makeupDb: number;
-        /** The other track that the compressor listens to. Without it, its own channel. */
+        /** The other track, or the group, that the compressor listens to. Without it, its own channel. */
         readonly sidechainTrackId?: string;
       }
     | ({ readonly type: 'vocal' } & VocalSettings)
@@ -98,22 +98,22 @@ export function newEffect(type: EffectType, id: string): ChannelEffect {
 
 type WithEffects = { readonly id: string; readonly effects?: readonly ChannelEffect[] };
 
-/** The tracks that the compressors of a channel listen to */
+/** The tracks and groups that the compressors of a channel listen to */
 export const sidechainSources = (effects: readonly ChannelEffect[] = []) =>
   effects.flatMap((effect) =>
     effect.type === 'compressor' && effect.sidechainTrackId ? [effect.sidechainTrackId] : [],
   );
 
-/** Whether every sidechain comes from another track of the project */
-export function sidechainsResolve(tracks: readonly WithEffects[]) {
-  const ids = new Set(tracks.map(({ id }) => id));
-  return tracks.every(({ id, effects }) =>
+/** Whether every sidechain comes from another track or group of the project */
+export function sidechainsResolve(channels: readonly WithEffects[]) {
+  const ids = new Set(channels.map(({ id }) => id));
+  return channels.every(({ id, effects }) =>
     sidechainSources(effects).every((source) => source !== id && ids.has(source)),
   );
 }
 
 /**
- * The effects of a channel after a track is deleted that a compressor listens to. The compressor
+ * The effects of a channel after a track or a group is deleted that a compressor listens to. The compressor
  * keeps its settings and is bypassed: listening to its own channel it would press down a sound
  * that nothing ducks any more.
  */
