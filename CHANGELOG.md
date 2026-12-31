@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.96 – 2026-12-31
+
+### Added
+
+- **Vipunen has a Low cut.** A control in the Amp group takes the bottom out of the voice, 24 dB for each octave under a frequency from 50 Hz to 800 Hz, before the compressor. At 0 it is off, and a project without it sounds as before.
+- **Announcer**, a program of Vipunen in the Robot category: a thin and bright machine voice for short phrases over a track, with nothing under 250 Hz, where the kick and the bass are. Write a syllable for each note and keep most of them on one pitch ([#160](https://github.com/aeontune/aeontune/issues/160)).
+
 ## 0.1.95 – 2026-12-31
 
 ### Added
