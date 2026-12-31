@@ -765,6 +765,7 @@ export class Transport {
               note.velocity * 2 * automationValue(automation?.velocity ?? [], tick, 0.5),
             ),
           ) / 127,
+        beat: tick / this.song.ppq,
         ...(tick === note.tick && note.slideFrom !== undefined && { slideFrom: note.slideFrom }),
         ...(lyric && { lyric }),
         ...(note.loop && { loop: note.loop }),

@@ -45,10 +45,19 @@ export class UkkoVoice implements EngineVoice {
   set(values: EngineValues) {
     this.send({ type: 'set', values: { ...values } });
   }
-  add({ start, end, pitch, velocity, slideFrom }: EngineNote) {
+  add({ start, end, pitch, velocity, slideFrom, beat }: EngineNote) {
     this.send({
       type: 'notes',
-      notes: [{ start, end, pitch, velocity, ...(slideFrom !== undefined && { slideFrom }) }],
+      notes: [
+        {
+          start,
+          end,
+          pitch,
+          velocity,
+          ...(slideFrom !== undefined && { slideFrom }),
+          ...(beat !== undefined && { beat }),
+        },
+      ],
     });
   }
   clear() {

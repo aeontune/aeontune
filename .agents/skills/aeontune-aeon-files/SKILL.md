@@ -115,7 +115,7 @@ export default song.project();
 | `acid` | TB-303 lines | Editor `mono`, settings in `tb303` and no `patch`. `accent` and `slide` on notes make the line. Lanes `cutoff`, `resonance`, `envMod`, `decay` and `accent` turn its knobs |
 | `pluck` | A plain pluck | No `patch` |
 | `otava` | Trance: supersaw leads, arpeggios, stabs, pads, rolling bass | Arp programs play the notes of a held chord by themselves, so write held chords. Its Bass programs sound an octave below the notes: write them an octave higher, or set `octave` to 0 |
-| `ukko` | Wavetable: wobble, reese and sub bass, risers, impacts | Hold a wobble note for the movement. Hold a riser for the length in its name, in bars, so that it ends on the drop |
+| `ukko` | Wavetable: wobble, reese and sub bass, wobble arpeggios, risers, impacts | Below. Hold a riser for the length in its name, in bars, so that it ends on the drop |
 | `kullervo` | Analog pads, strings, brass, sweeps, keys, arpeggios | Give slow pads and swells notes of a bar or more. Arp programs as in Otava |
 | `ilmarinen` | Machine guitar: riffs, power chords, leads, chord walls | Below |
 | `turso` | Rhythm bass: rolling, offbeat, plucked, funk, distorted and deep lines | Below |
@@ -138,6 +138,14 @@ The guitar reads its playing from ordinary notes.
 - **Chords** programs play up to six strings. Write the chord as a guitar has it, such as E2+B2+E3+G3+B3+E4.
 - **Scrapes of the pick** are the keys below E1 (28): an even key rises and an odd one falls, for as long as the note lasts.
 - Its range is about D#2 to A5. For movement use the Flanger and wah programs, and add echo as a channel effect.
+
+### Ukko
+
+- **Wobbles with a steady sub** are the programs `steady-wub`, `hollow-wub`, `talking-wub`, `torn-wub`, `wire-wub` and `wide-wub`. Their movement follows the bars of the song, so short notes, long notes and rests all fit into it. `cutoff` can take any value there without the level jumping. In the other Wobble programs the wobble starts again with each note, so hold the note for the movement.
+- **Velocity opens the filter** of these programs: 96 is a plain note. Vary it from note to note, because a row of equal notes is a row of equal zaps. In the kit: `line(1, 'E1:1 E1:1! G1:2 E1:1 -:1 B1:2_ E1:4_ D1:1 E1:1 G1:2!')`.
+- **`l1Motion` is the wobble pattern**, with rates and depths that change inside it. `l1Cut` sets how far it moves the filter. For a steady rate set `l1Motion` to 0 and choose `l1Sync`.
+- **Wobble arpeggios** are the Arp programs, `wub-climb` and the others. Write a held chord between E1 and A2, and they play its notes.
+- **`fMode` 1 is the steady filter** for a program of your own. It takes the lows from `subLevel`, so keep the sub on. 0 is the filter of the older programs.
 
 ### Turso
 

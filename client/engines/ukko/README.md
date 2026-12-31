@@ -1,7 +1,8 @@
 # Ukko
 
 Ukko is a wavetable synth engine for hard wobble bass lines and build-up effects: risers,
-downlifters, sweeps and impacts. It also covers plain basses, leads, plucks and pads. Every table is
+downlifters, sweeps and impacts. Its Steady filter holds the sub still while a wobble moves above it,
+and its arpeggios change the rate and depth of the wobble inside the pattern. It also covers plain basses, leads, plucks and pads. Every table is
 computed from a formula when the engine starts; the engine ships no samples and no recorded data.
 
 Engine identity: `id: 'ukko'`, `label: 'Ukko'`, `order: 20`.
@@ -11,14 +12,17 @@ Engine identity: `id: 'ukko'`, `label: 'Ukko'`, `order: 20`.
 | File              | Contents                                                                    |
 | ----------------- | --------------------------------------------------------------------------- |
 | `engine.ts`       | The `InstrumentEngine` the registry picks up                                |
-| `params.ts`       | The 65 controls, their units and the tempo divisions                        |
-| `programs.ts`     | The 47 programs                                                             |
+| `params.ts`       | The 72 controls, their units and the tempo divisions                        |
+| `programs.ts`     | The 58 programs                                                             |
+| `motion.ts`       | The wobble patterns that LFO 1 can follow                                   |
+| `arpeggio.ts`     | The arpeggiator that the host plays                                         |
 | `tables.ts`       | The ten wavetables and their band-limited copies                            |
 | `dsp.ts`          | The synth itself. Plain TypeScript with no Web Audio, so it renders in Node |
 | `worklet.ts`      | The AudioWorklet processor that runs `dsp.ts` on the audio thread           |
 | `node.ts`         | Loads the worklet and wraps it as an `EngineVoice`                          |
 | `test-helpers.ts` | Offline rendering and measuring for the tests                               |
-| `*.test.ts`       | 219 vitest tests                                                            |
+| `saved-sounds.fixture.ts` | Fingerprints of the programs of version 0.1.102                     |
+| `*.test.ts`       | The vitest tests                                                            |
 
 ## Signal path
 
@@ -52,6 +56,40 @@ Sub (sine) ───────────────────────
   full scale. A gate closes the output over 3 ms when nothing sounds, so the engine returns exact
   silence.
 
+### Steady filter
+
+The Behavior switch of the Filter is `Classic` in every older program and in a patch that does not
+name it, and that filter has not changed. `Steady` is made for basses whose cutoff is turned or
+wobbles while they play:
+
+- **The sub goes its own way** around the distortion as well as the filter, and LFO 1 does not move its level.
+  Velocity moves it half as far as the rest.
+- **The lows of the oscillators are taken out** below 1.8 times the note of the sub, by a high-pass of
+  24 dB/oct behind the distortion. In the classic filter they cancel the sub when the filter closes
+  near the note, because the filter turns their phase. With the Sub control under about -21 dB they
+  come back, so a program without a sub keeps its lows.
+- **Resonance is limited.** The damping has a floor and grows with the level at the cutoff.
+- **The knob stays in range.** Where a swing would pass 12.8 kHz, the last octaves of the Cutoff
+  knob are pressed together, so the wobble is as wide at the end of the knob as in the middle. The
+  panel still shows the value of the knob. Downwards a swing ends at the note of the sub.
+- **Movements are smoothed** over 30 ms for the knob and 3 ms for modulation, and the drive curve is
+  averaged between samples, which folds less back.
+
+Measured on a saw with a sub at 48 kHz, on E1, A1, E2 and A2, before (Classic) and after (Steady):
+
+| Measurement                                                                  | Classic         | Steady         |
+| ---------------------------------------------------------------------------- | --------------- | -------------- |
+| Range of the level from 60 Hz to 12.6 kHz, the worst of all settings         | 25.6 dB         | 2.3 dB         |
+| Largest change of level in a seventh of an octave                            | 14.6 dB         | 0.4 dB         |
+| Highest peak                                                                 | 0.0 dBFS       | -5.3 dBFS      |
+| Harmonic at the cutoff at full resonance, against an open filter             | +22.0 dB        | +7.0 dB        |
+| Swing of the fundamental with LFO 1 on sixteenths, the worst of all settings | 44.2 dB         | 2.3 dB         |
+| Loudest partial beside the harmonics, A2, full drive, resonance 0.8          | -44.8 dB        | -60.7 dB       |
+
+The settings were resonance 0.3 to 1, drive 0 to 1, distortion 0 and 0.3, and an LFO depth of 1 to
+5 octaves to each side. Turning the knob from end to end and back in four seconds gives the same
+picture.
+
 ### Modulation
 
 - **Amp envelope** and **Mod envelope**: attack 1 ms to 8 s, decay and release 5 ms to 10 s (time to
@@ -62,6 +100,13 @@ Sub (sine) ───────────────────────
   including dotted and triplet values. With Retrigger on, each new note restarts the cycle: LFO 1
   starts at the bottom of its shape so a wobble opens after the note starts, LFO 2 starts in the
   middle so a vibrato starts in tune.
+- **Pattern** gives LFO 1 a wobble that changes its rate, depth and middle from step to step, in place
+  of Sync, Rate and Retrigger. The seven patterns last one or two bars and mix quarters, dotted
+  eighths, eighths, sixteenths and triplets. They follow the bars of the song and not the note: the
+  host says on which beat each note starts. Without that, as in a preview of one note, the pattern
+  starts with the note. The depth knobs of LFO 1 set how far the pattern moves each target.
+- **Velocity** opens the filter for hard notes and closes it for soft ones, up to 6 octaves over the
+  whole range. A velocity of 96 leaves the cutoff where it is.
 - **Ramp** is a one-shot line that starts with the note, for build-ups. Its length follows the tempo
   from a 16th note to 16 bars, it rises or falls, and Curve bends it. It moves pitch (up to 48
   semitones either way), cutoff (up to 10 octaves), position, noise level, the rate of LFO 1 (up to
@@ -75,6 +120,8 @@ Sub (sine) ───────────────────────
   plays up to 8 notes; the oldest note is faded out over 3 ms when a ninth arrives.
 - The transport tells Ukko when notes overlap (`monophonic(values)` is true for Legato and Mono).
 - Velocity scales the level from 20 % to 100 %.
+- The **arpeggiator** is played by the host, as for Otava and Kullervo: it turns a held chord into
+  notes up, down, up and down or in a shuffled order that is always the same.
 
 ## Tables
 
@@ -112,22 +159,23 @@ below 15 kHz that is not a harmonic of the note is 61.0 dB below the fundamental
 
 ## Controls
 
-65 controls in 12 groups. Options are shown as names, everything else in real units.
+72 controls in 13 groups. Options are shown as names, everything else in real units.
 
 | Group     | Controls                                                                                       |
 | --------- | ---------------------------------------------------------------------------------------------- |
 | Osc A     | Table, Position, Octave, Semitone, Fine, Level, Unison, Detune                                 |
 | Osc B     | The same, plus Position mod (whether the envelope, LFO and Ramp also move B's position)        |
 | Sub/Noise | Sub, Sub octave, Noise                                                                         |
-| Filter    | Type, Cutoff, Resonance, Drive, Key follow                                                     |
+| Filter    | Type, Behavior, Cutoff, Resonance, Drive, Key follow, Velocity                                 |
 | Drive     | Curve, Amount                                                                                  |
 | Amp env   | Attack, Decay, Sustain, Release                                                                |
 | Mod env   | Attack, Decay, Sustain, Release, To cutoff, To position                                        |
-| LFO 1     | Shape, Sync, Rate, Retrigger, To position, To cutoff, To level                                 |
+| LFO 1     | Shape, Sync, Rate, Retrigger, Pattern, To position, To cutoff, To level                        |
 | LFO 2     | Shape, Sync, Rate, Retrigger, To pitch, To cutoff                                              |
 | Ramp      | Length, Direction, Curve, To pitch, To cutoff, To position, To noise, To LFO 1 rate, To level  |
 | Voice     | Mode, Glide, Spread, Volume                                                                    |
 | Space     | Mix, Size                                                                                      |
+| Arp       | Mode, Rate, Octaves, Gate                                                                      |
 
 Rate is used when Sync is `Hz`. Every control can change while a note sounds. Continuous controls
 are smoothed over 8 ms. A new table fades the oscillator out and in over 5 ms, and a new filter type
@@ -135,7 +183,7 @@ or distortion curve cross-fades.
 
 ## Programs
 
-47 programs. The Volume of each is calibrated so that one note at full velocity peaks at -12 dBFS.
+58 programs. The Volume of each is calibrated so that one note at full velocity peaks at -12 dBFS.
 The tests keep that note between -13.5 and -10.5 dBFS, and the same program an octave higher or
 lower under -3 dBFS.
 
@@ -143,7 +191,7 @@ Wobble and Bass programs are written for the notes of a bass track (around E1 to
 restarts with each note, so hold notes as long as you want the wobble to run. The rate follows the
 project tempo.
 
-### Wobble (15)
+### Wobble (21)
 
 | Program         | Rate                 | Intended use                                                 |
 | --------------- | -------------------- | ------------------------------------------------------------ |
@@ -162,6 +210,38 @@ project tempo.
 | Sub Wobble      | 1/4                  | A deep sine that pulses on every beat                        |
 | Accelerator     | 1/4 to 1/32          | A wobble that speeds up over two bars. Hold the note 2 bars  |
 | Metal Jaw       | 1/4T                 | A metallic wobble in quarter-note triplets                   |
+
+The next six have the Steady filter and a wobble pattern. Turn Cutoff as far as you like while they
+play. Repeated notes do not start the wobble again, because it follows the bars.
+
+| Program     | Pattern   | Intended use                                                      |
+| ----------- | --------- | ----------------------------------------------------------------- |
+| Steady Wub  | Rolling   | Sixteenths that open to a new place each time                     |
+| Hollow Wub  | Dotted    | A dark, woody pulse that leans on dotted eighths                  |
+| Talking Wub | Answer    | Vowels that answer each other over two bars                       |
+| Torn Wub    | Speed-up  | A rough, folded growl that speeds up through each bar             |
+| Wire Wub    | Broken    | A thin band that moves far above the sub in broken steps          |
+| Wide Wub    | Half-time | Wide, beating saws over a mono sub, half as fast as the drums     |
+
+### Arp (5)
+
+Hold a chord between about E1 and A2. The arpeggiator plays its notes, and the wobble pattern runs
+underneath in its own rhythm.
+
+| Program      | Steps                | Pattern   | Intended use                                                 |
+| ------------ | -------------------- | --------- | ------------------------------------------------------------ |
+| Wub Climb    | 1/16 up              | Rolling   | A chord that climbs in sixteenths, one wobble on each        |
+| Wub Ladder   | 1/8 up and down      | Half-time | Eighths with slow, single and double wobbles                 |
+| Wub Chatter  | 1/16 shuffled        | Broken    | A shuffled chord that chatters in vowels                     |
+| Wub Triplets | 1/8T down            | Triplets  | A growl that falls through the chord in triplets             |
+| Wub Answer   | 1/8 up               | Answer    | Metallic eighths, asked and answered over two bars           |
+
+A line of your own needs no arpeggiator: write short notes for a Wobble program and vary their
+velocity, which opens the filter by a different amount on each.
+
+Steady Wub swings by 0.70 octaves to each side on every sixteenth at 130 bpm, over a range of 2.3
+octaves, measured as the middle of the spectrum from 150 Hz to 6 kHz. The other ten cover 1.6 to 2.4
+octaves.
 
 ### Riser (14)
 
@@ -242,6 +322,9 @@ there.
 - envelopes reaching exact silence, legato glide, mono retrigger, poly voice stealing
 - no clicks at note start and end, on stolen voices, on control and table changes
 - `clear`, `silence` and `finish`; finite, DC-free output; identical output for identical input
+- the steady filter against the numbers above, the wobble patterns, and a bar that sounds the same
+  whether the song starts there or runs into it
+- the 47 programs of version 0.1.102 against fingerprints of that version
 - every program: finite, audible, within the level bounds, values within the control ranges, and
   the behaviour its name promises (wobbles per beat, risers that rise, downlifters that fall)
 
@@ -259,6 +342,7 @@ That means these are still open until a person listens:
   so bright programs will seem louder than sub-heavy ones
 - the character of the distortion curves and of the space effect
 - how the filter sounds when it is driven with high resonance
+- the Steady filter, the wobble patterns and the eleven programs that use them
 - whether the 5 ms cross-fade on a table change is audible as a dip
 
 ## Known limits
@@ -271,6 +355,8 @@ That means these are still open until a person listens:
 - The Ramp and the tempo-synced LFOs take the tempo when the voice is created. A tempo change during
   playback reaches them when the host creates the voice again.
 - An LFO with Retrigger off runs from the start of the voice, not from the song position, so a free
-  wobble does not line up with the bar after a seek.
+  wobble does not line up with the bar after a seek. A Pattern of LFO 1 does.
+- The Steady filter changes the sound of an older program that it is switched on for: the lows are
+  thinner without a Sub, and full resonance does not whistle.
 - Programs are matched for one note. Chords on the poly programs are louder, and the soft clip above
   0.8 of full scale is the only protection.

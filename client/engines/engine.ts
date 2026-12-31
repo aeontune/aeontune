@@ -51,6 +51,8 @@ export interface EngineNote {
   readonly velocity: number;
   /** The pitch that a legato note glides from */
   readonly slideFrom?: number;
+  /** The beat of the song on which it starts, for an engine whose movement follows the bars */
+  readonly beat?: number;
   /** What the note says, for an engine that speaks: its piece of the words and their word */
   readonly lyric?: SungLyric;
   /** The loop that the note plays, for a sampler, unless it is the first one of the track */

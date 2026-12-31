@@ -111,7 +111,7 @@ The track saves a patch: the program and the controls that were turned away from
 
 ### Ukko
 
-[Ukko](../client/engines/ukko/README.md) is a wavetable synth for wobble basses and build-up effects. Two oscillators morph through ten tables that are computed from formulas and stored band-limited. A sub, noise, a multimode filter, distortion, two envelopes, two LFOs and a small reverb follow. The Ramp runs from the start of a note over 1/16 note to 16 bars, in time with the tempo, and moves pitch, cutoff, table position, noise, LFO rate or level. It has 65 controls and 47 programs, among them 15 wobbles and 14 risers.
+[Ukko](../client/engines/ukko/README.md) is a wavetable synth for wobble basses and build-up effects. Two oscillators morph through ten tables that are computed from formulas and stored band-limited. A sub, noise, a multimode filter, distortion, two envelopes, two LFOs and a small reverb follow. The Ramp runs from the start of a note over 1/16 note to 16 bars, in time with the tempo, and moves pitch, cutoff, table position, noise, LFO rate or level. The Steady behavior of the filter keeps the sub apart from the filter and the distortion, limits resonance and holds a swing in range, so the cutoff can be turned from end to end while a wobble plays. LFO 1 can follow a pattern whose rate and depth change from step to step in time with the bars, and an arpeggiator plays held chords ([ADR 0027](adr/0027-steady-filter-and-wobble-patterns.md)). It has 72 controls and 58 programs, among them 21 wobbles, 5 wobble arpeggios and 14 risers.
 
 ### Kullervo
 

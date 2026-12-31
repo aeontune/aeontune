@@ -147,3 +147,22 @@ export function random(seed: number) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+/**
+ * A few numbers that every sample of a sound has a part in: sums with seeded signs, against the
+ * level. A change of any stretch of the sound changes them.
+ */
+export function fingerprint(...channels: readonly Float32Array[]) {
+  const next = random(0x756b6b6f);
+  const sums = [0, 0, 0];
+  let power = 0;
+  for (const channel of channels) {
+    for (const x of channel) {
+      const bits = next() * 8;
+      for (let i = 0; i < 3; i++) sums[i] += bits & (1 << i) ? x : -x;
+      power += x * x;
+    }
+  }
+  const level = Math.sqrt(power);
+  return [level, ...sums.map((sum) => sum / level)].map((x) => Number(x.toFixed(5)));
+}
