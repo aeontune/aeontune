@@ -136,7 +136,8 @@ npm run transcribe -- chords "<folder>/Synth.wav" "<folder>/Bass.wav" --structur
 | Acoustic drums and percussion | Kit `gm` |
 | Acid bass | `acid`, the TB-303 |
 | Rhythmic bass with accents, ghost notes, slides or a moving filter | `turso`, on one track, instead of a track for each setting of the filter |
-| Sub, growling and wobbling bass, risers | `ukko` |
+| Sub, growling and wobbling bass, risers | `ukko`. For a filter that moves on every sixteenth start from its `…-wub` programs, whose sub stays still, and compare how far the brightness swings and whether each opening differs |
+| Wobbling arpeggio in the bass | `ukko`, the Arp programs with a held chord, or a `…-wub` program with the notes written out and their own velocities |
 | Arpeggios, supersaw leads, stabs | `otava` |
 | Pads, strings, brass, sweeps, warm keys | `kullervo` |
 | Distorted guitar: riffs with mutes, power chords, leads, chord walls | `ilmarinen` |

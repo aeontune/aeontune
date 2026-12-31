@@ -891,6 +891,8 @@ describe('Web Audio playback', () => {
       { start: 3.05, pitch: 60, velocity: 1 },
       { pitch: 64, velocity: 64 / 127 },
     ]);
+    // Each note says where in the song it starts, for patterns that follow the bars.
+    expect(notes[1].beat).toBe(q / song.ppq);
     // Polyphonic: the first note keeps its length under the second.
     expect(notes[0].end).toBeGreaterThan(notes[1].start);
     expect(starts).toHaveLength(1); // the drum hit from before the change

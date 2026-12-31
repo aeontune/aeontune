@@ -95,7 +95,7 @@ categories:
         alt: Turso on a dark violet panel with coral strips and rows of suckers, and knobs for sub, body, attack, filter, drive, playing, envelope, wobble and output
       - id: ukko
         name: Ukko
-        text: A wavetable synth named after the Finnish god of thunder. Two oscillators move through their tables for wobble basses, and a ramp that lasts a set number of bars makes the risers, downlifters and impacts of a build-up.
+        text: A wavetable synth named after the Finnish god of thunder. Two oscillators move through their tables for wobble basses and wobble arpeggios over a sub that stays still, and a ramp that lasts a set number of bars makes the risers, downlifters and impacts of a build-up.
         samples:
           - file: ukko-thunder-wobble
             name: Thunder Wobble
@@ -105,8 +105,8 @@ categories:
             name: Sync Lead
           - file: ukko-uplifter-4
             name: Uplifter 4 Bars
-        programs: 47
-        tags: [Wobble, Riser, Bass, Lead, Pluck, Pad]
+        programs: 58
+        tags: [Wobble, Arp, Riser, Bass, Lead, Pluck, Pad]
         alt: Ukko on a dark panel with lightning yellow strips, two wavetable oscillators, filter, drive, two LFOs and a ramp
   - anchor: synths
     title: Synths

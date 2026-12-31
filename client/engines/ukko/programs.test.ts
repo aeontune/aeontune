@@ -51,13 +51,13 @@ describe('Ukko programs', () => {
       expect(byCategory(category).length, category).toBeGreaterThanOrEqual(3);
     }
     expect(new Set(UKKO_PROGRAMS.map(({ category }) => category))).toEqual(
-      new Set(['Wobble', 'Riser', 'Bass', 'Lead', 'Pluck', 'Pad']),
+      new Set(['Wobble', 'Arp', 'Riser', 'Bass', 'Lead', 'Pluck', 'Pad']),
     );
     expect(new Set(UKKO_PROGRAMS.map(({ id }) => id)).size).toBe(UKKO_PROGRAMS.length);
     expect(new Set(UKKO_PROGRAMS.map(({ name }) => name)).size).toBe(UKKO_PROGRAMS.length);
     // Programs of a category are listed together.
     const order = UKKO_PROGRAMS.map(({ category }) => category);
-    expect(order.filter((category, i) => category !== order[i - 1])).toHaveLength(6);
+    expect(order.filter((category, i) => category !== order[i - 1])).toHaveLength(7);
     for (const { id, name, use } of UKKO_PROGRAMS) {
       expect(id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
       expect(name.length).toBeGreaterThan(2);
