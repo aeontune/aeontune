@@ -9,12 +9,22 @@
 - **An equalizer of four bands**: a low shelf, two bells and a high shelf of up to 18 dB each.
 - **Width and Spread.** Width scales the stereo image of a sound from mono to 200 %, and Spread widens a mono sound. Neither changes what a mono speaker plays.
 - The settings are part of the project as `tone`, and playback, Save WAV and `npm run render` follow them. The skills for .aeon files and song conversion describe them. A project without them sounds exactly as before.
+- **One Sampo track holds several loops** ([#190](https://github.com/aeontune/aeontune/issues/190), [ADR 0026](docs/adr/0026-several-loops-in-one-sampler.md)). The grooves, fills and endings of a break can be on one track, up to 32 loops, and each pattern plays its own. They share the controls of Sampo, the mixer channel, the effects and the lanes.
+- The panel of Sampo has a **Loops** section to choose, name, add and remove loops. Remove says how many patterns play a loop and asks before it takes them too, and Undo brings everything back in one step.
+- **Loop of the pattern** above the piano roll chooses the loop that a clip plays. Clips and patterns show the name of their loop on a track with several.
+- The song kit writes several loops on one track with `song.loop` and patterns of your own on them with `song.slices`. `npm run aeon` warns of a loop that no note plays and of notes without a slice.
+- **Steady filter in Ukko** ([#191](https://github.com/aeontune/aeontune/issues/191), [ADR 0027](docs/adr/0027-steady-filter-and-wobble-patterns.md)), a Behavior switch of its filter. The cutoff can be turned over its whole range under a wobble: the sub goes around the filter and the distortion, and the resonance is limited, so the level stays even. The switch is at Classic by default.
+- **Wobble patterns** for LFO 1 of Ukko: seven patterns of one or two bars whose rate, depth and opening change from step to step. They stay on the bars after a seek. Velocity can open the filter, so each written note has an opening of its own.
+- **An arpeggiator in Ukko**, as in Otava and Kullervo, and **eleven programs**: six wobble basses and five wobble arpeggios. Older programs and saved patches sound exactly as before.
 
 ### Changed
 
 - A compressor that listens to another track hears the low cut and the equalizer of that track, as it hears its filter.
+- Projects save further loops in an optional `moreLoops` of the track and an optional `loopId` of the pattern. The schema version stays 2, and a project with one loop sounds exactly as before. An older version of the app plays only the first loop.
+- A change of the pitch, level or pan of a slice no longer writes the pattern of the loop again, so velocities that you changed stay.
+- The song conversion skill treats Sampo and drum machine patterns as equal choices for a breakbeat, and the closer one wins. Other drums are still patterns first.
 
-The tone is measured, and nobody has judged it by ear yet. An app from before this version drops the tone and its lane when it opens such a project.
+All of this is measured, and nobody has judged it by ear yet. An app from before this version drops the tone, its lane and the further loops when it opens such a project.
 
 ## 0.1.102 – 2026-12-31
 
