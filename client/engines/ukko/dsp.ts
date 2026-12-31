@@ -863,14 +863,16 @@ export class Ukko {
 
   /** Turn controls, by their IDs. They move to the new values over a few milliseconds. */
   set(values: Readonly<Record<string, number>>) {
-    for (const id in values) {
-      const at = P[id];
-      const value = values[id];
-      if (at === undefined || !Number.isFinite(value)) continue;
-      const { min, max, options } = UKKO_PARAMS[at];
-      const limited = Math.min(max, Math.max(min, value));
-      this.target[at] = options ? Math.round(limited) : limited;
-    }
+    for (const id in values) this.turn(id, values[id]);
+  }
+
+  /** Turn one control. A lane of the track does it for every block. */
+  turn(id: string, value: number) {
+    const at = P[id];
+    if (at === undefined || !Number.isFinite(value)) return;
+    const { min, max, options } = UKKO_PARAMS[at];
+    const limited = Math.min(max, Math.max(min, value));
+    this.target[at] = options ? Math.round(limited) : limited;
   }
 
   /** Add notes. They need not be in time order. */
@@ -1054,8 +1056,11 @@ export class Ukko {
     this.wide = spread > 0 || t[SPREAD] > 0;
     this.a.update(v, t, A, spread, smoothing, switching, snap);
     this.b.update(v, t, B, spread, smoothing, switching, snap);
-    this.sub = snap ? levelGain(v[SUB_LEVEL]) * SUB_GAIN : this.nextSub;
-    this.nextSub = levelGain(v[SUB_LEVEL]) * SUB_GAIN;
+    // A sub under a dull sound hides nothing, so its level is smoothed twice: a fade without a corner.
+    const sub = levelGain(v[SUB_LEVEL]) * SUB_GAIN;
+    this.sub = snap ? sub : this.nextSub;
+    const way = sub - this.sub;
+    this.nextSub = Math.abs(way) < 1e-7 ? sub : this.sub + smoothing * way;
     this.subTune = 2 ** v[SUB_OCT];
 
     const mix = FILTER_MIX[t[F_TYPE]];

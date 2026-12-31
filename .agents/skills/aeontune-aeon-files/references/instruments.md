@@ -206,6 +206,8 @@ Controls:
 - `arpOctaves`: 1 1, 2 2, 3 3, 4 4
 - `arpGate`: 5 to 100 (5 % to 100 %)
 
+Lanes with the values of these controls: `ukko.subLevel`, `ukko.cutoff`, `ukko.reso`, `ukko.l1Sync`, `ukko.l1Rate`, `ukko.l1Motion`, `ukko.l1Cut`.
+
 ### `turso` (Turso)
 
 Programs:

@@ -7,7 +7,7 @@ import type {
   ProjectTrack,
 } from '../shared/project.js';
 import type { Knob, KnobAutomation } from './knob.js';
-import { controlName, laneControl } from './lane-values.js';
+import { controlName } from './lane-values.js';
 
 /** Connects the controls of a track to its automation lanes */
 export interface Lanes {
@@ -34,8 +34,7 @@ const LANE_NAMES: Record<AutomationParameter, string> = {
   lowCut: 'low cut',
 };
 function laneName(track: ProjectTrack, lane: LaneName) {
-  const control = laneControl(track, lane);
-  return control ? controlName(control).toLowerCase() : LANE_NAMES[lane as AutomationParameter];
+  return controlName(track, lane) ?? LANE_NAMES[lane as AutomationParameter];
 }
 
 /** The lanes of the fader and the pan in the mixer */

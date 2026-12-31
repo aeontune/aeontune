@@ -148,6 +148,7 @@ The guitar reads its playing from ordinary notes.
 - **`l1Motion` is the wobble pattern**, with rates and depths that change inside it. `l1Cut` sets how far it moves the filter. For a steady rate set `l1Motion` to 0 and choose `l1Sync`.
 - **Wobble arpeggios** are the Arp programs, `wub-climb` and the others. Write a held chord between E1 and A2, and they play its notes.
 - **`fMode` 1 is the steady filter** for a program of your own. It takes the lows from `subLevel`, so keep the sub on. 0 is the filter of the older programs.
+- **Lanes** turn its own controls: `ukko.cutoff` and `ukko.reso` for its filter, `ukko.l1Cut` for the depth of the wobble, `ukko.l1Sync` for its rate and `ukko.l1Motion` for its pattern (switches: put a point on the tick of the note that changes them), `ukko.l1Rate` where `l1Sync` is 0, and `ukko.subLevel`. The bare `cutoff` lane is the filter of the channel and takes the sub with it. For a filter that opens over the bars use `ukko.cutoff`, with `fMode` 1 so that the level stays.
 
 ### Turso
 

@@ -375,8 +375,7 @@ function laneFormat(track: ProjectTrack, parameter: LaneName): (value: number) =
 
 /** The name of a lane, from a table for the lanes of every track and from the panel for others */
 function nameOf(names: Record<AutomationParameter, string>, track: ProjectTrack, lane: LaneName) {
-  const control = laneControl(track, lane);
-  return control ? controlName(control) : names[lane as AutomationParameter];
+  return controlName(track, lane) ?? names[lane as AutomationParameter];
 }
 
 /** The lane that the automation row of a track shows: the chosen one if its sound plays it */
@@ -1496,7 +1495,7 @@ export function Playback({
           const control = laneControl(track, parameter);
           return {
             parameter,
-            label: control ? controlName(control) : parameter,
+            label: controlName(track, parameter) ?? parameter,
             points: lanePositions(control, track.automation?.[parameter] ?? NO_POINTS),
             base: baseValue(track, parameter),
             bypassed: bypassed.has(laneKey(track, parameter)),

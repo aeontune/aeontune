@@ -26,6 +26,7 @@ The first lanes are these:
 | Ilmatar | `size`, `tension`, `breath`, `bright` |
 | Vipunen | `formant`, `noise`, `pink`, `triangle` |
 | Ilmarinen | `tone` |
+| Ukko | `subLevel`, `cutoff`, `reso`, `l1Sync`, `l1Rate`, `l1Motion`, `l1Cut` |
 
 Alternatives that were not taken:
 
@@ -39,7 +40,7 @@ Alternatives that were not taken:
 Consequences:
 
 - The numbers of a switch are part of the contract with saved projects, for a lane as for a patch: new positions go to the end of its options, and the ID of a control stays.
-- An engine that saved songs already use can get a lane for its own filter without changing them. `ukko.cutoff` would stand beside `cutoff`, which stays the filter of the channel. That is what ADR 0021 left open.
+- An engine that saved songs already use can get a lane for its own filter without changing them. `ukko.cutoff` stands beside `cutoff`, which stays the filter of the channel. That is what ADR 0021 left open. The studio calls the first Ukko cutoff and the second Filter cutoff.
 - The TB-303 is no engine, and its `cutoff` is the knob of the instrument, so the filter of the channel has no lane on that track. The owner name `channel` is free for that, as in `channel.cutoff`. It is not built.
 - A version of the app from before this change drops these lanes when it opens a project, as it does with every lane that it does not know. A later version keeps lanes that it does not know, if their names have this form.
 - A track has up to 64 of these lanes with up to 4,096 points each.

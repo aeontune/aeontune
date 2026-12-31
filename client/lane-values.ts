@@ -81,8 +81,19 @@ export const laneAt = (
 export const formatPosition = (control: EngineParam, position: number) =>
   formatValue(control, knobValue(control, position));
 
-/** The name of a control outside its panel, such as Wobble depth */
-export const controlName = ({ group, label }: EngineParam) => `${group} ${label.toLowerCase()}`;
+/**
+ * The name of the control of a lane outside its panel, such as Wobble depth. Filter alone is the
+ * filter of the channel, so an instrument that leaves that one its lanes puts its own name there.
+ */
+export function controlName(track: Sound, lane: LaneName) {
+  const control = laneControl(track, lane);
+  const engine = instrumentOf(track);
+  if (!control || !engine) return undefined;
+  const { group, label } = control;
+  const name = label.toLowerCase();
+  if (group.toLowerCase().split('/').includes(name)) return label;
+  return `${group === 'Filter' && !engine.lanes ? engine.label : group} ${name}`;
+}
 
 /** The lanes of a track for a menu. Those of an engine with lanes of its own stand apart. */
 export function laneChoices(track: ProjectTrack, nameOf: (lane: LaneName) => string) {

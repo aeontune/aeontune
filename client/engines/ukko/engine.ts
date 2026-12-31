@@ -1,7 +1,7 @@
 import type { InstrumentEngine } from '../engine.js';
 import { ukkoArpeggio } from './arpeggio.js';
 import { loadUkko, UkkoVoice } from './node.js';
-import { MODE_POLY, UKKO_PARAMS } from './params.js';
+import { MODE_POLY, UKKO_AUTOMATED, UKKO_PARAMS } from './params.js';
 import { UKKO_PROGRAMS } from './programs.js';
 
 /**
@@ -14,6 +14,7 @@ const ukko: InstrumentEngine = {
   order: 20,
   params: UKKO_PARAMS,
   programs: UKKO_PROGRAMS,
+  automated: UKKO_AUTOMATED,
   load: loadUkko,
   create: (context, values, bpm) => UkkoVoice.create(context, values, bpm),
   arpeggio: ukkoArpeggio,
