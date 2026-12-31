@@ -1,5 +1,6 @@
 ---
 title: AeonTune
+searchTitle: AeonTune – Compose electronic music in your browser
 description: Compose electronic music in the browser with patterns, clips and hands-on MIDI editing, then take it into your DAW.
 heading: From first loop to full arrangement.
 lead: Compose electronic music with patterns, clips and hands-on MIDI editing. Take your tracks into your DAW when you’re ready.

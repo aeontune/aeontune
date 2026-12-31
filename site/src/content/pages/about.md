@@ -1,6 +1,7 @@
 ---
 title: About
-description: Who makes AeonTune, and why.
+searchTitle: About AeonTune
+description: AeonTune is an open source composition studio for electronic music, made by Jussi Kinnula in Helsinki, Finland.
 ---
 
 AeonTune is a composition studio for electronic music. It helps you get from a loop to a full arrangement, and leaves every note open to change. The final production happens in your own DAW.

@@ -6,7 +6,7 @@ import Layout from '../layouts/Layout.astro';
 
 const entry = await getEntry('instruments', 'instruments');
 if (!entry) throw new Error('Missing site/src/content/instruments.md');
-const { title, description, lead, categories } = entry.data;
+const { title, searchTitle, description, lead, categories } = entry.data;
 const { Content } = await render(entry);
 
 const pictures = import.meta.glob<{ default: ImageMetadata }>('../assets/instruments/*.webp', {
@@ -30,7 +30,7 @@ function sound(file: string) {
 }
 ---
 
-<Layout title={title} description={description}>
+<Layout {title} {searchTitle} {description}>
   <div class="instruments">
     <h1>{title}</h1>
     <p class="lead">{lead}</p>

@@ -1,5 +1,6 @@
 ---
 title: Instruments
+searchTitle: Drum machines, synths and other instruments
 description: Every instrument of the AeonTune studio by category, with pictures and samples from the studio – drum machines, bass, synths, guitar, voice, loops and MIDI.
 lead: Every track of a song plays an instrument of its own. These are all of them, as they look and sound in the studio. Each sample is the instrument alone, without effects from the mixer.
 categories:

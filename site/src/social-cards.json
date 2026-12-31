@@ -1,0 +1,49 @@
+{
+  "home": {
+    "heading": "From first loop to full arrangement.",
+    "text": "Compose electronic music in your browser.",
+    "pictures": ["arrangement.webp"]
+  },
+  "features": {
+    "heading": "What the studio does",
+    "text": "Patterns, clips, step sequencers, a mixer, and MIDI and WAV export.",
+    "pictures": ["studio/drums.webp"],
+    "pictureHeight": 440
+  },
+  "instruments": {
+    "heading": "Meet the instruments",
+    "text": "Drum machines, bass, synths, guitar, voice and loops.",
+    "pictures": ["instruments/otava.webp", "instruments/tr-808.webp"]
+  },
+  "guide": {
+    "heading": "Make your first track",
+    "text": "From an empty project to a MIDI file in your DAW, step by step.",
+    "pictures": ["studio/piano-roll.webp"]
+  },
+  "about": {
+    "heading": "About AeonTune",
+    "text": "An open source composition studio, made in Helsinki.",
+    "pictures": []
+  },
+  "privacy": {
+    "heading": "Privacy",
+    "text": "What AeonTune stores about you, and how to have it removed.",
+    "pictures": []
+  },
+  "terms": {
+    "heading": "Terms of use",
+    "text": "The terms for the AeonTune website and studio.",
+    "pictures": []
+  },
+  "licenses": {
+    "heading": "Licenses",
+    "text": "The licenses of the AeonTune code, fonts and samples.",
+    "pictures": []
+  },
+  "app": {
+    "heading": "Open the studio",
+    "text": "Compose electronic music in your browser. Free while in development.",
+    "pictures": ["studio/patterns.webp"],
+    "pictureHeight": 420
+  }
+}

@@ -1,6 +1,7 @@
 ---
 title: Features
-description: What you can do in the AeonTune studio today, with pictures from the studio, and what is planned.
+searchTitle: Features of the browser music studio
+description: Arrange with clips or patterns, edit notes in a piano roll and step sequencers, mix, and export MIDI and WAV. What the AeonTune studio does today.
 ---
 
 The studio runs in your browser. It covers the work between an idea and a finished arrangement. Mixing down and mastering stay in your DAW.

@@ -1,21 +1,51 @@
 ---
 import '../styles/site.css';
+import touchIcon from '../../../client/brand/apple-touch-icon.png?url&no-inline';
 import mark from '../../../client/brand/steps.svg?url&no-inline';
+import type { ImageMetadata } from 'astro';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { SiteFooter, SiteHeader } from '../../../client/site-chrome';
-import { analytics, base, indexable, publicSite, sha, version } from '../site';
+import { SITE_ORIGIN } from '../../../shared/site-origin';
+import { indexable } from '../search';
+import { analytics, base, origin, publicSite, sha, version } from '../site';
+import cards from '../social-cards.json';
+import { scriptJson, structuredData } from '../structured-data';
 
 interface Props {
   title: string;
+  /** The name of the page in search results, link previews and the tab, if not the title */
+  searchTitle?: string;
   description: string;
+  updated?: Date;
+  /** A page that is no destination: no canonical address, no link preview, never indexed */
+  missing?: boolean;
 }
 
-const { title, description } = Astro.props;
+const { title, searchTitle = title, description, updated, missing = false } = Astro.props;
+const path = Astro.url.pathname.slice(base.length);
+const pictures = import.meta.glob<{ default: ImageMetadata }>('../assets/social/*.jpeg', {
+  eager: true,
+});
+function socialCard() {
+  const id = path.replace(/\/$/, '') || 'home';
+  const picture = pictures[`../assets/social/${id}.jpeg`]?.default;
+  if (!picture || !(id in cards))
+    throw new Error(
+      `No share card for ${id}. Add it to social-cards.json, run npm run social-cards`,
+    );
+  const { heading, text } = cards[id as keyof typeof cards];
+  return {
+    ...picture,
+    url: new URL(picture.src, origin).href,
+    alt: `AeonTune: ${heading} ${text}`,
+  };
+}
+const card = missing ? undefined : socialCard();
 const header = renderToStaticMarkup(
   createElement(SiteHeader, {
     base,
-    current: Astro.url.pathname.slice(base.length),
+    current: path,
     session: { signedIn: false },
   }),
 );
@@ -29,13 +59,35 @@ const pageFooter = renderToStaticMarkup(
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    {!(indexable && publicSite) && <meta name="robots" content="noindex" />}
-    <title>{title === 'AeonTune' ? title : `${title} – AeonTune`}</title>
+    {!(indexable && publicSite && !missing) && <meta name="robots" content="noindex" />}
+    <title>{searchTitle.includes('AeonTune') ? searchTitle : `${searchTitle} – AeonTune`}</title>
     <meta name="description" content={description} />
-    <meta property="og:title" content={title} />
-    <meta property="og:description" content={description} />
-    <meta property="og:type" content="website" />
+    {card && (
+      <>
+        <link rel="canonical" href={`${SITE_ORIGIN}/${path}`} />
+        <meta property="og:site_name" content="AeonTune" />
+        <meta property="og:type" content="website" />
+        <meta property="og:url" content={origin + Astro.url.pathname} />
+        <meta property="og:title" content={searchTitle} />
+        <meta property="og:description" content={description} />
+        <meta property="og:image" content={card.url} />
+        <meta property="og:image:type" content="image/jpeg" />
+        <meta property="og:image:width" content={String(card.width)} />
+        <meta property="og:image:height" content={String(card.height)} />
+        <meta property="og:image:alt" content={card.alt} />
+        <meta name="twitter:card" content="summary_large_image" />
+        <script
+          is:inline
+          type="application/ld+json"
+          set:html={scriptJson(
+            structuredData({ path, name: searchTitle, description, image: card.url, updated }),
+          )}
+        />
+      </>
+    )}
+    <meta name="theme-color" content="#f5f6fa" />
     <link rel="icon" type="image/svg+xml" href={mark} />
+    <link rel="apple-touch-icon" href={touchIcon} />
   </head>
   <body>
     <a class="skip" href="#content">

@@ -7,11 +7,11 @@ import { base } from '../site';
 
 const home = await getEntry('home', 'home');
 if (!home) throw new Error('Missing site/src/content/home.md');
-const { title, description, heading, lead, action, features } = home.data;
+const { title, searchTitle, description, heading, lead, action, features } = home.data;
 const { Content } = await render(home);
 ---
 
-<Layout title={title} description={description}>
+<Layout {title} {searchTitle} {description}>
   <section class="hero">
     <div class="hero-text">
       <h1>{heading}</h1>

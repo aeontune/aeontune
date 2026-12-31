@@ -24,6 +24,7 @@
     "site:samples": "tsx tools/write-instrument-samples.ts",
     "analyze:stems": "tsx tools/analyze-stems.ts",
     "render": "tsx tools/render-song.ts",
+    "social-cards": "tsx tools/render-social-cards.ts",
     "compare": "tsx tools/compare-sounds.ts",
     "loudness": "tsx tools/measure-loudness.ts",
     "transcribe": "tsx tools/transcribe.ts",

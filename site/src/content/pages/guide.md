@@ -1,5 +1,6 @@
 ---
 title: Make your first track
+searchTitle: Make your first track in the browser
 description: Go from an empty project to your DAW, step by step with pictures, and write songs by prompting Claude or Codex.
 ---
 
