@@ -123,6 +123,7 @@ describe('Web Audio playback', () => {
     const sourceNodes: ReturnType<typeof node>[] = [];
     function node() {
       const stopTimes: number[] = [];
+      const connected = new Set<unknown>();
       const parameter = {
         cancelScheduledValues: vi.fn(),
         setTargetAtTime: vi.fn(),
@@ -141,8 +142,15 @@ describe('Web Audio playback', () => {
         ratio: {},
         attack: {},
         release: {},
-        connect: vi.fn((destination: unknown) => destination),
-        disconnect: vi.fn(),
+        connect: vi.fn((destination: unknown) => {
+          connected.add(destination);
+          return destination;
+        }),
+        disconnect: vi.fn((destination?: unknown) => {
+          if (destination === undefined) connected.clear();
+          else if (!connected.delete(destination))
+            throw new Error('Not connected, as in a browser');
+        }),
         start: (when: number) => {
           starts.push(when);
           stops.push(stopTimes);
@@ -224,6 +232,31 @@ describe('Web Audio playback', () => {
       shapers,
     };
   }
+
+  it('ends a song when the studio stops it again as it hears of the end', () => {
+    const { clock, song, mix } = fixture();
+    const tone = {
+      lowCut: { cutoff: 0.4, slope: 24 },
+      eq: { low: { hz: 100, gainDb: 3 } },
+    } as const;
+    const channels = [channel, { ...channel, tone }];
+    let ended = 0;
+    const player: Transport = new Transport(
+      clock as unknown as AudioContext,
+      song,
+      { start: 0, end: song.ppq, loop: false },
+      { ...mix, channels },
+      vi.fn(),
+      () => {
+        player.stop();
+        ended++;
+      },
+    );
+    player.start();
+    clock.currentTime += 2;
+    vi.advanceTimersByTime(100);
+    expect(ended).toBe(1);
+  });
 
   it('queues an offline render without a timer and starts nothing behind the end', () => {
     const { clock, song, mix, starts } = fixture();

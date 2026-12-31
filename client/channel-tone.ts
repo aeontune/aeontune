@@ -246,8 +246,9 @@ export class ChannelTone {
     }
   }
 
+  /** A song that ends is stopped twice, so taking the tone down again has to do nothing. */
   dispose() {
-    this.input.disconnect(this.head);
+    this.input.disconnect();
     for (const part of [this.cut, this.eq]) part?.section.output.disconnect();
   }
 }
