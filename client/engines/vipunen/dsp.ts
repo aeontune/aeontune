@@ -68,6 +68,8 @@ const WHISPER_GAIN = 1;
 /** How much of the sample before is taken from a sample of the carrier */
 const CARRIER_TILT = 0.85;
 const BUZZ_GAIN = 4;
+/** What a track without any words sings */
+const OPEN_VOWEL = { en: 'AA', fi: 'a', fr: 'fa' } as const;
 /**
  * A triangle at full. It is nearly all fundamental, which fills the lowest bands in every vowel
  * and covers the rest of the speech, so it stays 8 dB under a saw in a held AA at A3.
@@ -309,7 +311,7 @@ export class Vipunen {
   /** The frames of what a note says: its piece of the words, or the vowel that is carried on */
   private unitOf(lyric: SungLyric | undefined): Unit {
     const language = LANGUAGES[Math.round(this.values.language)] ?? 'en';
-    const carried = vowelUnit(this.vowel || (language === 'fi' ? 'a' : 'AA'));
+    const carried = vowelUnit(this.vowel || OPEN_VOWEL[language]);
     if (!lyric) return carried;
     const key = `${lyric.part} ${lyric.word}`;
     let unit = this.units.get(key);

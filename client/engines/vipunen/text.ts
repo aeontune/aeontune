@@ -8,13 +8,21 @@ import {
   listedWord,
 } from './english.js';
 import type { Sound, Syllable } from './english.js';
+import {
+  endsInClitic,
+  FRENCH_DIGITS,
+  frenchLetters,
+  frenchOnset,
+  frenchSounds,
+  isFrenchVowel,
+} from './french.js';
 
 /**
  * From words to the sounds of notes. A word becomes sounds by the rules of its language, the
  * sounds fall into syllables, and a syllable is what one note says.
  */
 
-export const LANGUAGES = ['en', 'fi'] as const;
+export const LANGUAGES = ['en', 'fi', 'fr'] as const;
 export type Language = (typeof LANGUAGES)[number];
 
 /** A silence between the words of a phrase, after a comma or at the end of a sentence */
@@ -86,7 +94,9 @@ const FINNISH_DIPHTHONGS = new Set(
 );
 
 export const isVowel = (phone: string) =>
-  isEnglishVowel(phone) || (phone.length === 1 && FINNISH_VOWELS.includes(phone));
+  isEnglishVowel(phone) ||
+  isFrenchVowel(phone) ||
+  (phone.length === 1 && FINNISH_VOWELS.includes(phone));
 
 /** Where the syllables of a word start, as indexes of its sounds. The first is always 0. */
 function syllableStarts(phones: readonly string[], language: Language) {
@@ -101,7 +111,8 @@ function syllableStarts(phones: readonly string[], language: Language) {
     }
     if (cluster && nucleus.length) {
       const before = phones.slice(index - cluster, index);
-      const onset = language === 'fi' ? 1 : englishOnset(before);
+      const onset =
+        language === 'fi' ? 1 : language === 'fr' ? frenchOnset(before) : englishOnset(before);
       starts.push(index - onset);
       nucleus = [];
     } else if (!cluster && nucleus.length) {
@@ -124,15 +135,34 @@ function syllableStarts(phones: readonly string[], language: Language) {
 const LETTERS = /[\p{L}]/u;
 const isLetterVowel = (letter: string) => 'AEIOUY'.includes(letter);
 
-/** The syllables of one word, with the letters each one covers */
-export function wordSyllables(word: string, language: Language): Syllable[] {
-  const letters = [...word.toUpperCase()].filter((letter) => LETTERS.test(letter)).join('');
+/** A word in the capital letters that its syllables are written in */
+const capitals = (word: string, language: Language) =>
+  language === 'fr'
+    ? frenchLetters(word)
+    : [...word.toUpperCase()].filter((letter) => LETTERS.test(letter)).join('');
+
+/** The word as its syllables have to spell it for a line of words to be split there */
+const spelled = (word: string, language: Language) =>
+  language === 'fr' ? word.toUpperCase().replace(/[’ʼ]/g, "'") : word.toUpperCase();
+
+const SOUNDS: Readonly<Record<Language, (letters: string, sung: boolean) => Sound[]>> = {
+  en: englishSounds,
+  fi: finnishSounds,
+  fr: frenchSounds,
+};
+
+/**
+ * The syllables of one word, with the letters each one covers. A French word can be `sung` with
+ * the E at its end, which is silent in speech.
+ */
+export function wordSyllables(word: string, language: Language, sung = false): Syllable[] {
+  const letters = capitals(word, language);
   if (!letters) return [];
   if (language === 'en') {
     const listed = listedWord(letters);
     if (listed) return [...listed];
   }
-  const sounds = language === 'fi' ? finnishSounds(letters) : englishSounds(letters);
+  const sounds = SOUNDS[language](letters, sung);
   if (!sounds.length) return [];
   const phones = sounds.map(({ phone }) => phone);
   const starts = syllableStarts(phones, language);
@@ -141,8 +171,12 @@ export function wordSyllables(word: string, language: Language): Syllable[] {
   const cuts = starts.map((start, index) => {
     if (!index) return 0;
     const { at } = sounds[start];
+    // An H that is not said goes with the vowel after it, as in "ca-hier".
+    if (language === 'fr' && letters[at - 1] === 'H' && isFrenchVowel(sounds[start - 1].phone)) {
+      return at - 1;
+    }
     // A doubled letter that is one sound is split in the middle, as in "but-ter".
-    return language === 'en' && letters[at] === letters[at + 1] && !isLetterVowel(letters[at])
+    return language !== 'fi' && letters[at] === letters[at + 1] && !isLetterVowel(letters[at])
       ? at + 1
       : at;
   });
@@ -154,12 +188,15 @@ export function wordSyllables(word: string, language: Language): Syllable[] {
   }));
 }
 
+const DIGITS: Readonly<Record<Language, readonly string[]>> = {
+  en: ENGLISH_DIGITS,
+  fi: FINNISH_DIGITS,
+  fr: FRENCH_DIGITS,
+};
+
 /** Digits as the words that name them, one by one */
 const spellDigits = (text: string, language: Language) =>
-  text.replace(
-    /\d/g,
-    (digit) => ` ${(language === 'fi' ? FINNISH_DIGITS : ENGLISH_DIGITS)[Number(digit)]} `,
-  );
+  text.replace(/\d/g, (digit) => ` ${DIGITS[language][Number(digit)]} `);
 
 /**
  * A line of words as one piece for each note. A word falls into its syllables, and every piece
@@ -168,6 +205,8 @@ const spellDigits = (text: string, language: Language) =>
  */
 export function lyricPieces(text: string, language: Language): string[] {
   const pieces: string[] = [];
+  // An accent that is written as a mark of its own would count as a letter.
+  if (language === 'fr') text = text.normalize('NFC');
   for (const token of spellDigits(text, language).split(/\s+/).filter(Boolean)) {
     if (token === HELD) pieces.push(HELD);
     else if (token.includes(JOINED) || !LETTERS.test(token)) pieces.push(token);
@@ -184,7 +223,7 @@ export function lyricPieces(text: string, language: Language): string[] {
       const [, before = '', word = '', after = ''] =
         /^([^\p{L}]*)(.*?)([^\p{L}]*)$/u.exec(token) ?? [];
       const syllables = wordSyllables(word, language);
-      const exact = syllables.map(({ letters }) => letters).join('') === word.toUpperCase();
+      const exact = syllables.map(({ letters }) => letters).join('') === spelled(word, language);
       if (syllables.length < 2 || !exact) pieces.push(token);
       else {
         let at = 0;
@@ -221,8 +260,11 @@ export interface Spoken {
 export function lyricSounds({ word, part }: SungLyric, language: Language): Spoken {
   const pieces = word.split('-').filter(Boolean);
   if (pieces.length < 2) return { phones: phraseSounds(word, language) };
-  const syllables = wordSyllables(pieces.join(''), language);
-  if (syllables.length === pieces.length) {
+  // French can also be split before the silent E of its end, which is then sung: "lu-ne".
+  const ways = language !== 'fr' ? [false] : endsInClitic(pieces) ? [] : [false, true];
+  for (const sung of ways) {
+    const syllables = wordSyllables(pieces.join(''), language, sung);
+    if (syllables.length !== pieces.length) continue;
     const next = syllables[part + 1]?.phones[0];
     return { phones: syllables[part]?.phones ?? [], ...(next && { next }) };
   }

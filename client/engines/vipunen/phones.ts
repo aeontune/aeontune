@@ -25,7 +25,17 @@ export interface Frame {
 }
 
 type Formants = readonly [number, number, number];
-type Kind = 'vowel' | 'glide' | 'tap' | 'nasal' | 'fricative' | 'stop' | 'affricate' | 'breath';
+type Kind =
+  | 'vowel'
+  | 'nasal vowel'
+  | 'uvular'
+  | 'glide'
+  | 'tap'
+  | 'nasal'
+  | 'fricative'
+  | 'stop'
+  | 'affricate'
+  | 'breath';
 
 interface Phone {
   readonly kind: Kind;
@@ -76,15 +86,39 @@ const PHONES: Readonly<Record<string, Phone>> = {
   y: vowel(300, 1850, 2300, 80),
   ä: vowel(680, 1700, 2500, 85),
   ö: vowel(460, 1600, 2350, 85),
+  // The vowels of French, after published averages for men, in outline
+  fa: vowel(690, 1350, 2500, 90),
+  fe: vowel(370, 2050, 2700, 90),
+  fE: vowel(540, 1800, 2550, 95),
+  'f@': vowel(420, 1430, 2350, 60),
+  fi: vowel(280, 2250, 3100, 85),
+  fo: vowel(380, 780, 2400, 95),
+  fO: vowel(540, 1050, 2450, 90),
+  fu: vowel(300, 740, 2250, 90),
+  fy: vowel(290, 1850, 2200, 90),
+  f2: vowel(380, 1420, 2250, 95),
+  f9: vowel(530, 1420, 2400, 95),
+  /** AN and EN, IN and UN, and ON. The place of ON is between those of O and the open O. */
+  'fa~': phone('nasal vowel', [610, 920, 2650], 140),
+  'fE~': phone('nasal vowel', [620, 1450, 2500], 140),
+  'fO~': phone('nasal vowel', [440, 740, 2550], 140),
 
   W: phone('glide', [290, 610, 2150], 60),
   Y: phone('glide', [260, 2070, 3020], 60),
   R: phone('glide', [310, 1060, 1380], 70),
   L: phone('glide', [310, 1050, 2880], 65),
+  /** The glide in the French "lui" */
+  HW: phone('glide', [270, 1750, 2150], 55),
+  /** The French L, which is clear at the end of a word too */
+  LC: phone('glide', [320, 1500, 2600], 60),
+  /** The French R, made at the back of the mouth */
+  RU: phone('uvular', [480, 1150, 2350], 65),
   /** The Finnish R, one tap of the tongue */
   RR: phone('tap', [450, 1400, 1800], 45),
   M: phone('nasal', [280, 1100, 2100], 70),
   N: phone('nasal', [280, 1700, 2600], 65),
+  /** The French GN */
+  NY: phone('nasal', [280, 2200, 2950], 80),
   NG: phone('nasal', [280, 2100, 2900], 70),
 
   F: phone('fricative', [340, 1100, 2080], 90, false, 0.45, 5200),
@@ -171,6 +205,19 @@ export function unitFrames(names: readonly string[], next?: string): Unit {
           frame(ms * 0.55, to, closeGain(to), ms * 0.5),
         );
       } else frames.push(frame(ms * length, at, closeGain(at), 45));
+    } else if (kind === 'nasal vowel') {
+      // The mouth keeps the vowel while the nose opens: the note holds the vowel, and a murmur
+      // ends it. The model has no nose, so the murmur is what tells it from an open vowel.
+      frames.push(
+        frame(ms * 0.6 * length, at, closeGain(at) * 0.9, 45),
+        frame(ms * 0.4, [280, at[1], at[2]], 0.9, 50),
+      );
+    } else if (kind === 'uvular') {
+      // Beside a voiceless consonant the R loses its voice and is only breath, as in "trois".
+      const beside = [phones[index - 1], after].some(
+        (name) => name && name !== PAUSE && !PHONES[name].voiced,
+      );
+      frames.push(frame(ms * length, at, beside ? 0.1 : 0.45, 30, beside ? 0.6 : 0.3));
     } else if (kind === 'glide') frames.push(frame(ms * length, at, 0.85, 40));
     else if (kind === 'tap') {
       frames.push(frame(25 * length, at, 0.8, 25), frame(20, [250, at[1], at[2]], 0.2, 8));
