@@ -1,12 +1,13 @@
 /**
- * Runs the reverb, the detector of the compressor and the limiter of the master bus on the audio
- * thread, as its own module.
+ * Runs the reverb, the detector of the compressor, the width of a channel and the limiter of the
+ * master bus on the audio thread, as its own module.
  */
 import { LoudnessSteps } from '../../shared/loudness.js';
 import { Compressor } from './compressor.js';
 import { DEFAULT_CEILING_DB, Limiter } from './limiter.js';
 import type { LimiterReport } from './limiter.js';
 import { Reverb } from './reverb.js';
+import { Width } from './width.js';
 
 declare const sampleRate: number;
 declare class AudioWorkletProcessor {
@@ -35,6 +36,17 @@ class EffectProcessor extends AudioWorkletProcessor {
   }
 }
 
+/** Whether a mono sound comes in. A silent input says nothing, so the last answer stays. */
+class MonoInput {
+  private mono = 0;
+
+  read(input: Float32Array[]) {
+    // Between two sounds the input is one silent channel or none.
+    if (input.some((channel) => channel.some(Boolean))) this.mono = Number(input.length === 1);
+    return this.mono;
+  }
+}
+
 /**
  * Inputs: the channel behind the pre-delay, and the channel as it plays now. Outputs: the tail in
  * stereo, and 1 while the channel plays a mono sound, else 0.
@@ -44,17 +56,34 @@ class ReverbProcessor extends EffectProcessor {
     return [parameter('decay', 1.8, 0.05, 20), parameter('damping', 0.5, 0, 1)];
   }
   private readonly reverb = new Reverb(sampleRate);
-  private mono = 0;
+  private readonly mono = new MonoInput();
 
   process(
     [input, now]: Float32Array[][],
     [[left, right], [mono]]: Float32Array[][],
     { decay, damping }: Parameters,
   ) {
-    // Between two sounds the input is one silent channel or none, which says nothing about it.
-    if (now.some((channel) => channel.some(Boolean))) this.mono = Number(now.length === 1);
     this.reverb.process(input, left, right, decay[0], damping[0]);
-    mono.fill(this.mono);
+    mono.fill(this.mono.read(now));
+    return this.running;
+  }
+}
+
+/** Outputs: the channel in stereo with its new width, and 1 while it plays a mono sound, else 0. */
+class WidthProcessor extends EffectProcessor {
+  static get parameterDescriptors() {
+    return [parameter('width', 1, 0, 2), parameter('spread', 0, 0, 1)];
+  }
+  private readonly width = new Width(sampleRate);
+  private readonly mono = new MonoInput();
+
+  process(
+    [input]: Float32Array[][],
+    [[left, right], [mono]]: Float32Array[][],
+    { width, spread }: Parameters,
+  ) {
+    this.width.process(input, left, right, width[0], spread[0]);
+    mono.fill(this.mono.read(input));
     return this.running;
   }
 }
@@ -115,4 +144,5 @@ class MasterLimiterProcessor extends EffectProcessor {
 
 registerProcessor('channel-reverb', ReverbProcessor);
 registerProcessor('channel-compressor', CompressorProcessor);
+registerProcessor('channel-width', WidthProcessor);
 registerProcessor('master-limiter', MasterLimiterProcessor);

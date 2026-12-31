@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.103 – 2026-12-31
+
+### Added
+
+- **Tone for each channel** ([#188](https://github.com/aeontune/aeontune/issues/188), [ADR 0024](docs/adr/0024-tone-of-a-channel.md)), with a button beside Filter and Effects. A curve shows what the low cut and the equalizer do.
+- **A low cut that opens fully.** It runs from 10 Hz to 10 kHz with a slope of 12, 24 or 48 dB per octave, apart from the channel filter, and at Open the sound is untouched. It has an automation lane on every track, the TB-303 and Turso too.
+- **An equalizer of four bands**: a low shelf, two bells and a high shelf of up to 18 dB each.
+- **Width and Spread.** Width scales the stereo image of a sound from mono to 200 %, and Spread widens a mono sound. Neither changes what a mono speaker plays.
+- The settings are part of the project as `tone`, and playback, Save WAV and `npm run render` follow them. The skills for .aeon files and song conversion describe them. A project without them sounds exactly as before.
+
+### Changed
+
+- A compressor that listens to another track hears the low cut and the equalizer of that track, as it hears its filter.
+
+The tone is measured, and nobody has judged it by ear yet. An app from before this version drops the tone and its lane when it opens such a project.
+
 ## 0.1.102 – 2026-12-31
 
 ### Changed

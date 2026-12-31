@@ -25,6 +25,7 @@ const LANE_NAMES: Record<AutomationParameter, string> = {
   accent: 'accent',
   volume: 'volume',
   pan: 'pan',
+  lowCut: 'low cut',
 };
 
 /** The lanes of the fader and the pan in the mixer */
@@ -33,7 +34,8 @@ export const MIX_PARAMETERS: readonly MixParameter[] = ['volume', 'pan'];
 /** The knobs of a track that follow lanes: its filter, and the knobs of a sound with lanes of its own */
 function knobParameters(track: ProjectTrack) {
   return automationParameters(track).filter(
-    (name) => name !== 'velocity' && !MIX_PARAMETERS.some((mix) => mix === name),
+    (name) =>
+      name !== 'velocity' && name !== 'lowCut' && !MIX_PARAMETERS.some((mix) => mix === name),
   );
 }
 

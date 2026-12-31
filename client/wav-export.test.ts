@@ -31,6 +31,7 @@ const delay = { id: 'echo', type: 'delay', timeMs: 200, mix: 50, feedback: 40, b
 const worn: Channel = {
   ...channel,
   filter: { mode: 'lowpass', enabled: true, cutoff: 0.5, resonance: 0.2 },
+  tone: { lowCut: { cutoff: 0.3, slope: 24 }, spread: 30 },
   effects: [delay as NonNullable<Channel['effects']>[number]],
   automation: { cutoff: [{ tick: 0, value: 0.3 }], velocity: [{ tick: 0, value: 0.8 }] },
 };
@@ -149,7 +150,15 @@ describe('WAV export plans', () => {
     const [raw] = stemPlans(song(tracks), channels, 'raw');
     expect(raw.tap).toEqual({ track: 0, raw: true });
     expect(raw.channels).toEqual([
-      { ...worn, gain: 1, pan: 0, filter: undefined, effects: [], automation: {} },
+      {
+        ...worn,
+        gain: 1,
+        pan: 0,
+        filter: undefined,
+        tone: undefined,
+        effects: [],
+        automation: {},
+      },
     ]);
   });
 
@@ -217,6 +226,7 @@ describe('WAV export plans', () => {
       automation: {},
     });
     expect(plan.channels[0].filter).toBeUndefined();
+    expect(plan.channels[0].tone).toBeUndefined();
     const gear = [channel, { ...channel, engine: external }];
     expect(() => patternPlan(song(tracks), gear, 1, 'x')).toThrow(WavExportError);
     expect(() => patternPlan(song(tracks), channels, 0, 'x')).toThrow('no notes');

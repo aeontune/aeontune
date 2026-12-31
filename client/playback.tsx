@@ -11,6 +11,8 @@ import type { CSSProperties, ReactNode, Ref } from 'react';
 import type { DrumShapes } from '../shared/drum-shapes.js';
 import type { CompiledArrangement, DrumLevels, Project, ProjectTrack } from '../shared/project.js';
 import type { ChannelEffect } from '../shared/channel-effects.js';
+import { DEFAULT_LOW_CUT } from '../shared/channel-tone.js';
+import type { ChannelTone } from '../shared/channel-tone.js';
 import { patternBank, patternNumbers, patternSong } from '../shared/pattern-workflow.js';
 import {
   AUTOMATION_PARAMETERS,
@@ -56,6 +58,8 @@ import { midiClock, transportSync } from './midi-io/studio.js';
 import { SyncMenu, SyncedTempo } from './midi-io/sync-menu.js';
 import { FilterControls } from './filter-controls.js';
 import { EffectControls } from './effect-controls.js';
+import { ToneControls, toneState } from './tone-controls.js';
+import { formatLowCut } from './tone-values.js';
 import { loadEffects } from './effects/node.js';
 import { formatDecibels, LevelMeter, MasterReadout } from './level-meter.js';
 import type { MasterReading } from './master-bus.js';
@@ -91,6 +95,7 @@ export function initialChannel(track: ProjectTrack): Channel {
     kit: track.channel === 9 ? trackKit(track) : undefined,
     automation: track.automation,
     filter: track.filter,
+    tone: track.tone,
     drumLevels: track.drumLevels,
     drumShapes: track.drumShapes,
     effects: track.effects,
@@ -112,6 +117,7 @@ function Mixer({
   commit,
   commitMaster,
   commitFilter,
+  commitTone,
   commitEffects,
   lanes,
   peak,
@@ -127,15 +133,28 @@ function Mixer({
   commit: (index: number, mix: Partial<TrackMix>) => void;
   commitMaster: (value: number) => void;
   commitFilter: (index: number, filter: TrackFilter) => void;
+  commitTone: (index: number, tone: ChannelTone) => void;
   commitEffects: (index: number, effects: readonly ChannelEffect[]) => void;
   lanes: Lanes;
   peak: (track: number | 'master') => number;
   loudness: () => MasterReading | undefined;
   metering: boolean;
 }) {
-  const [effectTrack, selectEffectTrack] = useState<string>();
-  const effectsId = useId();
-  const selectedTrack = tracks.find((track) => track.id === effectTrack);
+  // The panel below the channels: the tone or the effects of one of them
+  const [open, setOpen] = useState<{ track: string; panel: 'tone' | 'effects' }>();
+  const panelId = useId();
+  const selected = tracks.findIndex((track) => track.id === open?.track);
+  const selectedTrack = tracks[selected];
+  const panelButton = (track: ProjectTrack, panel: 'tone' | 'effects') => {
+    const expanded = open?.track === track.id && open.panel === panel;
+    return {
+      type: 'button',
+      className: 'mixer-effects',
+      'aria-expanded': expanded,
+      'aria-controls': expanded ? panelId : undefined,
+      onClick: () => setOpen(expanded ? undefined : { track: track.id, panel }),
+    } as const;
+  };
   if (!tracks.length) return null;
   return (
     <div className="channel-mixer">
@@ -207,13 +226,8 @@ function Mixer({
                 preview={(filter) => change(index, { filter })}
                 change={(filter) => commitFilter(index, filter)}
               />
-              <button
-                type="button"
-                className="mixer-effects"
-                aria-expanded={effectTrack === track.id}
-                aria-controls={effectTrack === track.id ? effectsId : undefined}
-                onClick={() => selectEffectTrack(effectTrack === track.id ? undefined : track.id)}
-              >
+              <button {...panelButton(track, 'tone')}>Tone{toneState(track)}</button>
+              <button {...panelButton(track, 'effects')}>
                 Effects{track.effects?.length ? ` (${track.effects.length})` : ''}
               </button>
             </div>
@@ -231,14 +245,25 @@ function Mixer({
           />
         </div>
       </div>
-      {selectedTrack && (
+      {selectedTrack && open?.panel === 'tone' && (
+        <ToneControls
+          key={selectedTrack.id}
+          id={panelId}
+          track={selectedTrack}
+          tone={channels[selected].tone}
+          lanes={lanes}
+          preview={(tone) => change(selected, { tone })}
+          change={(tone) => commitTone(selected, tone)}
+        />
+      )}
+      {selectedTrack && open?.panel === 'effects' && (
         <EffectControls
           key={selectedTrack.id}
-          id={effectsId}
+          id={panelId}
           track={selectedTrack}
           tracks={tracks}
-          preview={(effects) => change(tracks.indexOf(selectedTrack), { effects })}
-          change={(effects) => commitEffects(tracks.indexOf(selectedTrack), effects)}
+          preview={(effects) => change(selected, { effects })}
+          change={(effects) => commitEffects(selected, effects)}
         />
       )}
       <p>
@@ -283,6 +308,7 @@ function baseValue(track: ProjectTrack, parameter: AutomationParameter) {
   if (parameter === 'velocity') return 0.5;
   if (parameter === 'volume') return track.gain;
   if (parameter === 'pan') return laneOfPan(track.pan);
+  if (parameter === 'lowCut') return track.tone?.lowCut?.cutoff ?? 0;
   if (track.presetId === 'acid') return (track.tb303 ?? DEFAULT_TB303)[parameter];
   const engine = ownLanes(track) && engineOf(track.presetId);
   if (engine) return engineValues(engine, track.patch)[parameter];
@@ -300,6 +326,7 @@ const LANE_NAMES: Record<AutomationParameter, string> = {
   accent: 'Accent',
   volume: 'Volume',
   pan: 'Pan',
+  lowCut: 'Low cut',
 };
 const KNOB_NAMES: Record<AutomationParameter, string> = {
   ...LANE_NAMES,
@@ -312,6 +339,7 @@ const KNOB_NAMES: Record<AutomationParameter, string> = {
 const LANE_FORMATS: Partial<Record<AutomationParameter, (value: number) => string>> = {
   volume: formatDecibels,
   pan: (value) => formatPan(panOfLane(value)),
+  lowCut: formatLowCut,
 };
 const laneFormat = (parameter: AutomationParameter) =>
   LANE_FORMATS[parameter] ?? ((value: number) => percent(value) + '%');
@@ -893,7 +921,10 @@ export function Playback({
   }
 
   function change(index: number, patch: Partial<Channel>) {
-    if (tracks[index].locked && (patch.preset || patch.acid || patch.filter || patch.engine))
+    if (
+      tracks[index].locked &&
+      (patch.preset || patch.acid || patch.filter || patch.tone || patch.engine)
+    )
       return;
     const channel = { ...overrides.get(tracks[index].id), ...patch };
     setOverrides(new Map(overrides).set(tracks[index].id, channel));
@@ -948,6 +979,12 @@ export function Playback({
     const track = tracks[index];
     edit({ type: 'set-track-filter', trackId: track.id, filter });
     drop(track, ['filter']);
+  }
+
+  function commitTone(index: number, tone: ChannelTone) {
+    const track = tracks[index];
+    edit({ type: 'set-track-tone', trackId: track.id, tone });
+    drop(track, ['tone']);
   }
 
   function commitDrumLevels(index: number, levels: DrumLevels) {
@@ -1090,6 +1127,18 @@ export function Playback({
         show: (value: number) => change(index, { pan: panOfLane(value) }),
         save: (value: number) => commit(index, { pan: panOfLane(value) }),
       };
+    if (parameter === 'lowCut') {
+      const tone = channel?.tone;
+      const turned = (cutoff: number): ChannelTone => ({
+        ...tone,
+        lowCut: { ...DEFAULT_LOW_CUT, ...tone?.lowCut, cutoff },
+      });
+      return {
+        value: tone?.lowCut?.cutoff ?? 0,
+        show: (cutoff: number) => change(index, { tone: turned(cutoff) }),
+        save: (cutoff: number) => commitTone(index, turned(cutoff)),
+      };
+    }
     const sound = channel?.engine;
     if (parameter !== 'velocity' && sound && ownLanes(track)) {
       const { engine, values } = sound;
@@ -1145,7 +1194,7 @@ export function Playback({
           label={KNOB_NAMES[parameter]}
           value={control.value}
           format={laneFormat(parameter)}
-          initial={parameter === 'pan' ? 0.5 : undefined}
+          initial={parameter === 'pan' ? 0.5 : parameter === 'lowCut' ? 0 : undefined}
           disabled={track.locked || (parameter === 'velocity' && !(on && playing))}
           {...lanes.knob(track, parameter, control.show, control.save)}
         />
@@ -1182,6 +1231,7 @@ export function Playback({
             !ownLanes(track) &&
             track.filter?.enabled === false &&
             ' · Filter bypassed'}
+          {parameter === 'lowCut' && track.tone?.bypass && ' · Tone bypassed'}
         </small>
       </div>
     );
@@ -1342,6 +1392,7 @@ export function Playback({
             commit={commit}
             commitMaster={commitMaster}
             commitFilter={commitFilter}
+            commitTone={commitTone}
             commitEffects={commitEffects}
             lanes={lanes}
             peak={(track) => transport.current?.peak(track) ?? 0}
