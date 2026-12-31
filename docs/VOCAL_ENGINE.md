@@ -6,4 +6,6 @@ Desired workflow: melody written in piano roll or AI-generated -> lyrics/syllabl
 
 The local DSP route has a first spike: [Vipunen](../client/engines/vipunen/README.md), a rule-based formant voice through a channel vocoder, with the words on the notes ([ADR 0013](adr/0013-words-on-notes.md)). The `lyric` of a note is also where a later singing model would find its words.
 
+The second step on that route is [Ilmatar](../client/engines/ilmatar/README.md), a voice that hums and sings with modelled vocal folds, mouth and nose in place of the vocoder ([ADR 0022](adr/0022-ilmatar-singing-voice.md)). It takes its words from Vipunen and needs no service, weights or voice of a person. It covers hums, held vowels, backing vocals and tuned leads. A neural singer stays a candidate for natural lead vocals.
+
 Run GPU synthesis outside the ordinary Render Node service via a separate Python worker or authorized inference endpoint. Use job IDs, cancellation, progress, signed asset access and explicit cost limits. Never clone a voice without appropriate permission. WAV stem exports should preserve song/section alignment, sample rate and source metadata. Future audio tracks must not alter MIDI-only project behavior.

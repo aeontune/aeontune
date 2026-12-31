@@ -79,7 +79,10 @@ export function checkSounds(project: Project, sounds: StudioSounds): Findings {
       say(warnings, 'the sampler has no loop and is silent');
     const spoken = notes.some(({ lyric }) => lyric);
     if (spoken && !engine?.lyrics) say(warnings, 'its instrument does not say the words');
-    if (engine?.lyrics && notes.length && !spoken) say(warnings, 'no words, so it sings "ah"');
+    // A voice that is made to hum too has a switch for what it sings without words.
+    const hums = engine?.params.some(({ id }) => id === 'sound');
+    if (engine?.lyrics && notes.length && !spoken && !hums)
+      say(warnings, 'no words, so it sings "ah"');
   }
   return { problems, warnings };
 }
