@@ -91,7 +91,7 @@ A synth engine is a folder under `client/engines/` whose `engine.ts` exports an 
 
 One voice object plays every note of a track and renders on the audio thread. Playback sends it notes on the audio clock, at most 1.5 seconds ahead. The processor answers a `sync` message, which tells an offline render that the notes before it have arrived. The voice gets the tempo when it is made, for tempo-synced modulation and echoes. An engine can ask for an arpeggio or for mono notes that glide, and playback then prepares the notes as it does for Bright arp and the TB-303.
 
-The track saves a patch: the program and the controls that were turned away from it. A changed sound drops the patch. Automation lanes of an engine track move the channel filter, the volume and the pan. The controls of the engine have no lanes yet.
+The track saves a patch: the program and the controls that were turned away from it. A changed sound drops the patch. Automation lanes of an engine track move the channel filter, the volume and the pan. An engine that lists `lanes` takes the filter lanes over for controls of its own, as the TB-303 does ([ADR 0021](adr/0021-lanes-of-an-instrument-filter.md)): so far that is Turso. The other controls of an engine have no lanes.
 
 ### Otava
 
@@ -108,6 +108,10 @@ The track saves a patch: the program and the controls that were turned away from
 ### Ilmarinen
 
 [Ilmarinen](../client/engines/ilmarinen/README.md) is a machine guitar: a hard, tight, distorted guitar that is played from notes ([ADR 0019](adr/0019-ilmarinen-machine-guitar.md)). A string is a delay line with a loop filter that is tuned by its phase delay, the pick is a wave of two levels and a click of seeded noise, and all strings share an amplifier of two stages at four times the sample rate and a cabinet. A note that is shorter than the Mute switch says is played muted and falls by 10 dB in 20 to 120 ms at any drive, a velocity of 110 or more is an accent, a connected note bends the string without a pick, and a key below E1 is a scrape of the pick. It plays one note at a time, with a fifth, a fourth or an octave above it if wanted, or chords of up to six strings. A flanger and a wah can each sit before the drive or after it, and a second take that is detuned and late makes the sound wide. It has 35 controls and 23 programs: riffs, power chords, leads, chords, and chords through the flanger and the wah. There is no echo in it: the Delay of the channel follows it.
+
+### Turso
+
+[Turso](../client/engines/turso/README.md) is a rhythm bass that is played from ordinary notes. A sub, a body and an attack layer have a level each. The sub is a sine that stays even at every velocity. The body is two oscillators through a ladder filter and a drive at four times the sample rate, and the attack is a knock, a pick, a slap or a blip. A note under a thirty-second is damped, a velocity of 40 or less is a ghost note, a velocity of 110 or more is an accent that opens the filter and builds up over a row of accents, and a connected note slides without a new attack. Velocity changes the tone as well as the level. The lanes `cutoff`, `resonance`, `envMod`, `decay` and `accent` turn its own knobs. It has 41 controls and 20 programs in six categories: rolling, offbeat, plucked, funk, distorted and deep. It plays one note at a time.
 
 ### C-64
 

@@ -182,6 +182,61 @@ Controls:
 - `spaceMix`: 0 to 1 (0 % to 100 %)
 - `spaceSize`: 0 to 1 (400 ms to 8.00 s)
 
+### `turso` (Turso)
+
+Programs:
+
+- Rolling: `rolling-tide`, `undertow`, `long-swell`, `acid-current`
+- Offbeat: `offbeat-buoy`, `wooden-pier`, `octave-gull`
+- Plucked: `plucked-line`, `taut-net`, `drip`
+- Funk: `slapping-waves`, `quack`, `finger-bass`
+- Distorted: `grinding-ice`, `folding-hull`, `iron-chain`, `growler`
+- Deep: `deep-calm`, `sea-floor`, `sounding-line`
+
+Controls:
+
+- `sub`: 0 to 1 (0% to 100%)
+- `subOctave`: 0 As played, 1 Octave down, 2 Steady
+- `subWarmth`: 0 to 1 (0% to 100%)
+- `subHold`: 0 to 1 (0% to 100%)
+- `subFeel`: 0 to 1 (0% to 100%)
+- `body`: 0 to 1 (0% to 100%)
+- `wave`: 0 Saw, 1 Pulse, 2 Triangle, 3 FM, 4 Metal FM
+- `shape`: 0 to 1 (0% to 100%)
+- `second`: 0 to 1 (0% to 100%)
+- `interval`: 0 Unison, 1 Octave up, 2 Octave down, 3 Fifth up
+- `detune`: 0 to 1 (0.0 ct to 50.0 ct)
+- `lowCut`: 0 to 1 (20 Hz to 400 Hz)
+- `click`: 0 to 1 (0% to 100%)
+- `clickType`: 0 Knock, 1 Pick, 2 Slap, 3 Blip
+- `clickTone`: 0 to 1 (150 Hz to 6.0 kHz)
+- `clickLength`: 0 to 1 (4.0 ms to 120 ms)
+- `cutoff`: 0 to 1 (80 Hz to 20.0 kHz)
+- `resonance`: 0 to 1 (0% to 100%)
+- `envMod`: 0 to 1 (0.0 oct to 6.0 oct)
+- `decay`: 0 to 1 (30 ms to 1.8 s)
+- `track`: 0 to 1 (0% to 100%)
+- `slope`: 0 12 dB, 1 24 dB
+- `drive`: 0 to 1 (0.0 dB to 42.0 dB)
+- `driveType`: 0 Warm, 1 Hard, 2 Fold
+- `tone`: 0 to 1 (500 Hz to 16.0 kHz)
+- `velocityTone`: 0 to 1 (0% to 100%)
+- `velocityLevel`: 0 to 1 (0% to 100%)
+- `ghost`: 0 to 1 (0% to 100%)
+- `accent`: 0 to 1 (0% to 100%)
+- `buildUp`: 0 to 1 (0% to 100%)
+- `muteMode`: 0 Off, 1 Under 1/64, 2 Under 1/32, 3 Under 1/16, 4 All
+- `muteTime`: 0 to 1 (15 ms to 180 ms)
+- `glide`: 0 to 1 (10 ms to 400 ms)
+- `attack`: 0 to 1 (0.5 ms to 100 ms)
+- `bodyDecay`: 0 to 1 (50 ms to 4.0 s)
+- `sustain`: 0 to 1 (0% to 100%)
+- `release`: 0 to 1 (8.0 ms to 480 ms)
+- `wobble`: 0 to 1 (0.0 oct to 5.0 oct)
+- `wobbleRate`: 0 1/4, 1 1/8 dotted, 2 1/8, 3 1/8 triplet, 4 1/16, 5 1/16 triplet, 6 1/32
+- `width`: 0 to 1 (0% to 100%)
+- `volume`: 0 to 1 (0% to 100%)
+
 ### `kullervo` (Kullervo)
 
 Programs:

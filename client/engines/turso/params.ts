@@ -130,8 +130,8 @@ export const TURSO_PARAMS: readonly EngineParam[] = [
   knob('Drive', 'drive', 'Drive', 0.15, (p) => `${(DRIVE_DECIBELS * p).toFixed(1)} dB`),
   choice('Drive', 'driveType', 'Type', DRIVES),
   knob('Drive', 'tone', 'Tone', 1, (p) => hertz(toneHz(p))),
-  knob('Playing', 'velocityTone', 'Vel to tone', 0.5),
-  knob('Playing', 'velocityLevel', 'Vel to level', 0.5),
+  knob('Playing', 'velocityTone', 'Vel tone', 0.5),
+  knob('Playing', 'velocityLevel', 'Vel level', 0.5),
   knob('Playing', 'ghost', 'Ghosts', 0.6),
   knob('Playing', 'accent', 'Accent', 0.6),
   knob('Playing', 'buildUp', 'Build-up', 0.5),
@@ -148,5 +148,5 @@ export const TURSO_PARAMS: readonly EngineParam[] = [
   knob('Output', 'volume', 'Volume', 0.7),
 ];
 
-/** The controls that a lane of the track can move, by the name of the lane */
+/** The controls that the lanes of the track with the same names turn */
 export const TURSO_LANES = ['cutoff', 'resonance', 'envMod', 'decay', 'accent'] as const;

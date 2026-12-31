@@ -1,6 +1,6 @@
 import { isKitId, kitId, KITS, trackKit } from './drum-kit.js';
 import { engineOf, engines } from './engines/registry.js';
-import { AUDIO_PRESET_ID } from '../shared/project.js';
+import { AUDIO_PRESET_ID, playsInSteps } from '../shared/project.js';
 import type { Project, ProjectTrack, TrackEditor, Workflow } from '../shared/project.js';
 import { editorId } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
@@ -71,7 +71,7 @@ export function trackEditor(track: ProjectTrack): TrackEditor {
     track.editor ??
     (track.channel === 9
       ? 'drums'
-      : track.presetId === 'acid'
+      : playsInSteps(track.presetId)
         ? 'mono'
         : track.role === 'chords'
           ? 'chords'

@@ -23,7 +23,6 @@ import {
   MUTE_STEPS,
   PLAIN_VELOCITY,
   SECOND_SEMITONES,
-  TURSO_LANES,
   TURSO_PARAMS,
   VELOCITY_DECIBELS,
   VELOCITY_OCTAVES,
@@ -54,9 +53,6 @@ export interface TursoNote {
 }
 
 export type TursoValues = Readonly<Record<string, number>>;
-export type TursoLane = (typeof TURSO_LANES)[number];
-/** Control positions for every sample of a block, or one for the whole block */
-export type TursoLanes = Partial<Record<TursoLane, Float32Array>>;
 
 const P = Object.fromEntries(TURSO_PARAMS.map(({ id }, index) => [id, index])) as Record<
   string,
@@ -274,9 +270,12 @@ export class Turso {
 
   /** Turn the controls. Knobs move smoothly, and the switches count from the next note. */
   set(values: TursoValues) {
-    for (const [id, value] of Object.entries(values)) {
-      if (Object.hasOwn(P, id) && Number.isFinite(value)) this.target[P[id]] = value;
-    }
+    for (const [id, value] of Object.entries(values)) this.turn(id, value);
+  }
+
+  /** Turn one control. A lane of the track does it for every block. */
+  turn(id: string, value: number) {
+    if (Object.hasOwn(P, id) && Number.isFinite(value)) this.target[P[id]] = value;
   }
 
   /** Add notes. They may come in any order. */
@@ -425,7 +424,7 @@ export class Turso {
   }
 
   /** Render into two channels, whose first sample is at `time` seconds. */
-  render(left: Float32Array, right: Float32Array, time: number, lanes?: TursoLanes) {
+  render(left: Float32Array, right: Float32Array, time: number) {
     const { rate, queue } = this;
     const frames = left.length;
     // An event is due at the first sample whose middle is at or after it. Half a sample of
@@ -453,32 +452,18 @@ export class Turso {
         left.fill(0, position, position + length);
         right.fill(0, position, position + length);
       } else {
-        this.block(left, right, position, length, lanes);
+        this.block(left, right, position, length);
       }
       position += length;
     }
   }
 
   /** A few samples with the same controls */
-  private block(
-    left: Float32Array,
-    right: Float32Array,
-    position: number,
-    length: number,
-    lanes?: TursoLanes,
-  ) {
+  private block(left: Float32Array, right: Float32Array, position: number, length: number) {
     const { target, smooth, rate, feel, ladder, late, inner, outer, inside } = this;
     const near = 1 - Math.exp(-length / (SMOOTHING_SECONDS * rate));
     for (let i = 0; i < smooth.length; i++) {
       smooth[i] = SWITCHES[i] ? target[i] : smooth[i] + near * (target[i] - smooth[i]);
-    }
-    if (lanes) {
-      for (const name of TURSO_LANES) {
-        const lane = lanes[name];
-        // A negative value is a lane that does not play.
-        const value = lane?.[Math.min(position, lane.length - 1)];
-        if (value !== undefined && value >= 0) smooth[P[name]] = Math.min(1, value);
-      }
     }
     const { damp } = feel;
     if (!this.held) this.released += length;

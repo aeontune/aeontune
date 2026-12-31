@@ -221,6 +221,11 @@ describe('kind of an empty track', () => {
       editor: 'piano',
     });
     // From drums straight to the TB-303
+    const turso = sound(added, 'new', 'turso', 'notes');
+    expect(turso.tracks.at(-1)).toMatchObject({ presetId: 'turso', editor: 'mono' });
+    expect(sound(turso, 'new', 'kullervo', 'notes').tracks.at(-1)).toMatchObject({
+      editor: 'piano',
+    });
     const fromDrums = sound(sound(added, 'new', 'tr-909', 'drums'), 'new', 'acid', 'notes');
     expect(fromDrums.tracks.at(-1)).toMatchObject({ presetId: 'acid', editor: 'mono' });
     // A track with patterns keeps the editor that it has.
@@ -753,6 +758,10 @@ describe('project transactions', () => {
       'accent',
       'velocity',
     ]);
+    expect(automationParameters({ presetId: 'turso' })).toEqual(
+      automationParameters({ presetId: 'acid' }),
+    );
+    expect(automationParameters({ presetId: 'toString' })).toHaveLength(5);
     expect(automationParameters({ presetId: 'otava' })).toEqual([
       'volume',
       'pan',

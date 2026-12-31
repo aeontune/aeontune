@@ -117,9 +117,9 @@ A dotted eighth is 45000 / BPM milliseconds. For ducking, put a compressor on th
 
 `{ "volume": [{ "tick": 0, "value": 0.2 }, { "tick": 7680, "value": 0.7 }] }`. Ticks count from the start of the song, rise from point to point and are below `durationTicks`. Values run from 0 to 1, in straight lines.
 
-- Every track with notes has `volume`, `pan`, `cutoff`, `resonance` and `velocity`. An audio track accepts the same lanes, and `velocity` does nothing there. `acid` also has `envMod`, `decay` and `accent`.
+- Every track with notes has `volume`, `pan`, `cutoff`, `resonance` and `velocity`. An audio track accepts the same lanes, and `velocity` does nothing there. `acid` and `turso` also have `envMod`, `decay` and `accent`.
 - `volume` and `pan` replace the `gain` and `pan` of the track from their first point on. `pan` is 0 at the left, 0.5 in the center and 1 at the right.
-- `cutoff` and `resonance` move the filter of the channel, and on `acid` the knobs of the TB-303. Controls in a `patch` and settings of effects have no lanes.
+- `cutoff` and `resonance` move the filter of the channel, and on `acid` and `turso` the knobs of the instrument. Other controls in a `patch` and settings of effects have no lanes.
 
 ## Patterns, notes and clips
 

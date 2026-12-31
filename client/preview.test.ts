@@ -541,6 +541,67 @@ describe('Web Audio playback', () => {
     }
   });
 
+  it('turns the knobs of an engine that lists its lanes, and not the channel filter', () => {
+    const { player, clock, song, mix, filters } = fixture();
+    const params = new Map(
+      ['cutoff', 'accent'].map((name) => [
+        name,
+        {
+          setValueAtTime: vi.fn(),
+          cancelScheduledValues: vi.fn(),
+          linearRampToValueAtTime: vi.fn(),
+        },
+      ]),
+    );
+    const voice = {
+      node: { connect: vi.fn(), disconnect: vi.fn() },
+      lane: (name: string) => params.get(name),
+      ...Object.fromEntries(
+        ['set', 'add', 'clear', 'silence', 'finish', 'stop'].map((name) => [name, vi.fn()]),
+      ),
+    } as unknown as EngineVoice;
+    const engine = {
+      id: 'own',
+      params: [],
+      programs: [],
+      lanes: ['cutoff', 'accent'],
+      create: () => voice,
+    } as unknown as InstrumentEngine;
+    const sound = {
+      ...channel,
+      engine: { engine, values: { cutoff: 0.4, accent: 0.6 } },
+      filter: { enabled: true, mode: 'lowpass', cutoff: 1, resonance: 0 },
+      automation: { cutoff: [{ tick: 0, value: 0.25 }] },
+    } as const;
+    const written = (name: string) => params.get(name)!.setValueAtTime;
+    player.start();
+    player.update({ ...mix, channels: [sound, channel] }, song);
+    clock.currentTime = 3.1;
+    vi.advanceTimersByTime(30);
+    expect(written('cutoff')).toHaveBeenCalledWith(0.25, 3.05);
+    // A lane without points keeps the knob of the panel, and the channel filter stays open.
+    expect(written('accent')).toHaveBeenCalledWith(0.6, 3.05);
+    expect(filters[0].frequency.setValueAtTime).toHaveBeenCalledWith(20_000, 3.05);
+
+    // A knob that turns while the song plays is written from there.
+    const turned = { ...sound, engine: { engine, values: { cutoff: 0.4, accent: 1 } } };
+    player.update({ ...mix, channels: [turned, channel] }, song);
+    vi.advanceTimersByTime(30);
+    expect(written('accent')).toHaveBeenLastCalledWith(1, 3.1);
+    expect(written('cutoff')).toHaveBeenLastCalledWith(0.25, 3.1);
+
+    // So is a lane that changed, and the lanes after a jump.
+    const automation = { cutoff: [{ tick: 0, value: 0.75 }] };
+    player.update({ ...mix, channels: [{ ...turned, automation }, channel] }, song);
+    vi.advanceTimersByTime(30);
+    expect(written('cutoff')).toHaveBeenLastCalledWith(0.75, 3.1);
+    const before = written('cutoff').mock.calls.length;
+    player.seek(0);
+    vi.advanceTimersByTime(30);
+    expect(written('cutoff').mock.calls.length).toBeGreaterThan(before);
+    player.stop();
+  });
+
   it('waits in an offline render until every voice has its notes', async () => {
     const { clock, song, mix } = fixture();
     let arrive = () => {};

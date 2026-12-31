@@ -75,22 +75,31 @@ const TRACK_PARAMETERS: readonly AutomationParameter[] = [
   'resonance',
   'velocity',
 ];
-/** Lanes of the TB-303, which also has Env mod, Decay and Accent knobs */
-const TB303_PARAMETERS: readonly AutomationParameter[] = [
-  'volume',
-  'pan',
-  'cutoff',
-  'resonance',
-  'envMod',
-  'decay',
-  'accent',
-  'velocity',
-];
+/**
+ * Sounds whose lanes turn the knobs of their own filter in place of the channel filter: the
+ * TB-303, and the engines that list `lanes`.
+ */
+const OWN_LANES: Readonly<Record<string, readonly ControlParameter[]>> = {
+  acid: ['cutoff', 'resonance', 'envMod', 'decay', 'accent'],
+  turso: ['cutoff', 'resonance', 'envMod', 'decay', 'accent'],
+};
+
+/** The lanes that turn the knobs of the sound itself, if its filter is its own */
+export const ownLanes = ({ presetId }: { presetId: string | null }) =>
+  presetId !== null && Object.hasOwn(OWN_LANES, presetId) ? OWN_LANES[presetId] : undefined;
 
 /** The lanes that the sound of a track plays. A track keeps its other lanes without playing them. */
-export function automationParameters(track: { presetId: string | null }) {
-  return track.presetId === 'acid' ? TB303_PARAMETERS : TRACK_PARAMETERS;
+export function automationParameters(track: {
+  presetId: string | null;
+}): readonly AutomationParameter[] {
+  const own = ownLanes(track);
+  return own ? ['volume', 'pan', ...own, 'velocity'] : TRACK_PARAMETERS;
 }
+
+/** Bass lines that are written in steps: an empty track of notes opens the step sequencer. */
+export const playsInSteps = (presetId: string | null | undefined) =>
+  presetId === 'acid' || presetId === 'turso';
+
 export interface AutomationPoint {
   readonly tick: number;
   /** From 0 to 1. A volume is the gain of the fader, and a pan goes from left at 0 to right at 1. */

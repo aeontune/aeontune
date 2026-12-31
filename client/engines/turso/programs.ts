@@ -134,6 +134,7 @@ export const TURSO_PROGRAMS: readonly EngineProgram[] = [
     drive: [8, 'Warm'],
     envelope: [0.001, 0.35, 0.35, 0.03],
     velocityTone: 0.6,
+    volume: 0.68,
   }),
   program('undertow', 'Undertow', 'Rolling', {
     wave: 'Pulse',
@@ -146,6 +147,7 @@ export const TURSO_PROGRAMS: readonly EngineProgram[] = [
     envelope: [0.001, 0.25, 0.25, 0.025],
     velocityTone: 0.7,
     accent: 0.7,
+    volume: 0.64,
   }),
   program('long-swell', 'Long swell', 'Rolling', {
     second: [0.8, 'Unison', 9],
@@ -156,6 +158,7 @@ export const TURSO_PROGRAMS: readonly EngineProgram[] = [
     drive: [6, 'Warm'],
     envelope: [0.002, 0.9, 0.7, 0.06],
     width: 0.35,
+    volume: 0.63,
   }),
   program('acid-current', 'Acid current', 'Rolling', {
     sub: 0.55,
@@ -169,6 +172,7 @@ export const TURSO_PROGRAMS: readonly EngineProgram[] = [
     accent: 0.85,
     buildUp: 0.9,
     lowCut: 90,
+    volume: 0.73,
   }),
   program('offbeat-buoy', 'Offbeat buoy', 'Offbeat', {
     subOctave: 'Steady',
@@ -179,6 +183,7 @@ export const TURSO_PROGRAMS: readonly EngineProgram[] = [
     click: ['Knock', 0.35, 900, 8],
     drive: [6, 'Warm'],
     envelope: [0.001, 0.3, 0.4, 0.04],
+    volume: 0.68,
   }),
   program('wooden-pier', 'Wooden pier', 'Offbeat', {
     wave: 'FM',
@@ -190,6 +195,7 @@ export const TURSO_PROGRAMS: readonly EngineProgram[] = [
     drive: [3, 'Warm'],
     envelope: [0.001, 0.22, 0.1, 0.03],
     velocityTone: 0.8,
+    volume: 0.68,
   }),
   program('octave-gull', 'Octave gull', 'Offbeat', {
     subOctave: 'Steady',
@@ -202,6 +208,7 @@ export const TURSO_PROGRAMS: readonly EngineProgram[] = [
     click: ['Blip', 0.25, 900, 10],
     drive: [5, 'Warm'],
     envelope: [0.001, 0.2, 0.2, 0.03],
+    volume: 0.63,
   }),
   program('plucked-line', 'Plucked line', 'Plucked', {
     subHold: 0.35,
@@ -212,6 +219,7 @@ export const TURSO_PROGRAMS: readonly EngineProgram[] = [
     drive: [4, 'Warm'],
     envelope: [0.001, 0.3, 0, 0.05],
     velocityTone: 0.8,
+    volume: 0.74,
   }),
   program('taut-net', 'Taut net', 'Plucked', {
     wave: 'Triangle',
@@ -224,6 +232,7 @@ export const TURSO_PROGRAMS: readonly EngineProgram[] = [
     drive: [6, 'Warm'],
     envelope: [0.001, 0.4, 0.05, 0.04],
     velocityTone: 0.9,
+    volume: 0.68,
   }),
   program('drip', 'Drip', 'Plucked', {
     wave: 'FM',
@@ -236,6 +245,7 @@ export const TURSO_PROGRAMS: readonly EngineProgram[] = [
     drive: [0, 'Warm'],
     envelope: [0.001, 0.16, 0, 0.04],
     velocityTone: 0.7,
+    volume: 0.81,
   }),
   program('slapping-waves', 'Slapping waves', 'Funk', {
     wave: 'Pulse',
@@ -254,6 +264,7 @@ export const TURSO_PROGRAMS: readonly EngineProgram[] = [
     ghost: 1,
     accent: 0.75,
     mute: ['Under 1/32', 0.045],
+    volume: 0.6,
   }),
   program('quack', 'Quack', 'Funk', {
     subFeel: 0.4,
@@ -267,6 +278,7 @@ export const TURSO_PROGRAMS: readonly EngineProgram[] = [
     velocityTone: 1,
     ghost: 0.9,
     accent: 0.7,
+    volume: 0.66,
   }),
   program('finger-bass', 'Finger bass', 'Funk', {
     wave: 'Triangle',
@@ -282,6 +294,7 @@ export const TURSO_PROGRAMS: readonly EngineProgram[] = [
     envelope: [0.002, 0.9, 0.35, 0.035],
     velocityTone: 0.8,
     ghost: 1,
+    volume: 0.65,
   }),
   program('grinding-ice', 'Grinding ice', 'Distorted', {
     second: [0.9, 'Unison', 14],
@@ -295,6 +308,7 @@ export const TURSO_PROGRAMS: readonly EngineProgram[] = [
     velocityTone: 0.8,
     velocityLevel: 0.8,
     width: 0.3,
+    volume: 0.74,
   }),
   program('folding-hull', 'Folding hull', 'Distorted', {
     wave: 'Triangle',
@@ -308,6 +322,7 @@ export const TURSO_PROGRAMS: readonly EngineProgram[] = [
     envelope: [0.001, 0.5, 0.55, 0.025],
     velocityTone: 0.6,
     velocityLevel: 0.9,
+    volume: 0.6,
   }),
   program('iron-chain', 'Iron chain', 'Distorted', {
     wave: 'Metal FM',
@@ -321,6 +336,7 @@ export const TURSO_PROGRAMS: readonly EngineProgram[] = [
     envelope: [0.001, 0.35, 0.4, 0.02],
     velocityTone: 0.8,
     velocityLevel: 0.7,
+    volume: 0.74,
   }),
   program('growler', 'Growler', 'Distorted', {
     second: [0.8, 'Octave down', 12],
@@ -333,6 +349,7 @@ export const TURSO_PROGRAMS: readonly EngineProgram[] = [
     lowCut: 110,
     envelope: [0.002, 1.5, 0.85, 0.03],
     velocityTone: 0.6,
+    volume: 0.73,
   }),
   program('deep-calm', 'Deep calm', 'Deep', {
     sub: 0.95,
@@ -345,6 +362,7 @@ export const TURSO_PROGRAMS: readonly EngineProgram[] = [
     click: ['Knock', 0.2, 300, 14],
     drive: [4, 'Warm'],
     envelope: [0.003, 1.5, 0.8, 0.05],
+    volume: 0.65,
   }),
   program('sea-floor', 'Sea floor', 'Deep', {
     sub: 0.9,
@@ -359,6 +377,7 @@ export const TURSO_PROGRAMS: readonly EngineProgram[] = [
     envelope: [0.004, 2, 0.9, 0.08],
     glide: 0.12,
     width: 0.25,
+    volume: 0.67,
   }),
   program('sounding-line', 'Sounding line', 'Deep', {
     sub: 0.9,
@@ -372,5 +391,6 @@ export const TURSO_PROGRAMS: readonly EngineProgram[] = [
     drive: [3, 'Warm'],
     envelope: [0.002, 0.7, 0.45, 0.06],
     velocityTone: 0.6,
+    volume: 0.66,
   }),
 ];

@@ -2,8 +2,10 @@ import { memo, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { InstrumentPatch } from '../../shared/instrument-patch.js';
 import type { ProjectTrack } from '../../shared/project.js';
+import { BackToAutomation, hasFilterLanes, TAKE_OVER_HINT } from '../automation-lanes.js';
+import type { Lanes } from '../automation-lanes.js';
 import { engineProgram, formatValue } from '../engines/engine.js';
-import type { EngineValues, InstrumentEngine } from '../engines/engine.js';
+import type { EngineParam, EngineValues, InstrumentEngine } from '../engines/engine.js';
 import { Icon } from '../icons.js';
 import { Knob } from '../knob.js';
 import {
@@ -29,6 +31,7 @@ export function EnginePanel({
   track,
   values,
   hidden,
+  lanes,
   lead,
   preview,
   commit,
@@ -39,6 +42,7 @@ export function EnginePanel({
   values: EngineValues;
   /** Whether the list of programs covers the panel */
   hidden?: boolean;
+  lanes: Lanes;
   /** Sections before the controls of the engine, such as the loop of a sampler */
   lead?: ReactNode;
   preview: (values: EngineValues) => void;
@@ -60,6 +64,7 @@ export function EnginePanel({
       locked={track.locked}
       values={values}
       hidden={hidden}
+      automation={engine.lanes && { track, lanes }}
       lead={lead}
       preview={calls.preview}
       commit={calls.commit}
@@ -73,6 +78,11 @@ interface EngineKnobsProps {
   locked: boolean;
   values: EngineValues;
   hidden?: boolean;
+  /**
+   * For an engine whose knobs follow the lanes of the track. It is new on every render, so such a
+   * panel is always drawn again.
+   */
+  automation?: { track: ProjectTrack; lanes: Lanes };
   lead?: ReactNode;
   preview: (values: EngineValues) => void;
   commit: (patch: InstrumentPatch) => void;
@@ -95,12 +105,23 @@ const EngineKnobs = memo(
     locked,
     values,
     hidden,
+    automation,
     lead,
     preview,
     commit,
   }: EngineKnobsProps) {
     const base = programValues(engine, patch);
     const save = (id: string, value: number) => commit(turnedPatch(engine, patch, id, value));
+    /** How a knob is heard while it turns and saved, by way of its lane if it has one */
+    const turns = (param: EngineParam) => {
+      const change = (position: number) =>
+        preview({ ...values, [param.id]: knobValue(param, position) });
+      const keep = (position: number) => save(param.id, knobValue(param, position));
+      const lane = engine.lanes?.find((name) => name === param.id);
+      return automation && lane
+        ? automation.lanes.knob(automation.track, lane, change, keep)
+        : { change, commit: keep };
+    };
     return (
       <div className="rack-panel engine-panel" inert={hidden}>
         {lead}
@@ -125,15 +146,18 @@ const EngineKnobs = memo(
                   brief
                   initial={knobPosition(param, base[param.id])}
                   disabled={locked}
-                  change={(position) =>
-                    preview({ ...values, [param.id]: knobValue(param, position) })
-                  }
-                  commit={(position) => save(param.id, knobValue(param, position))}
+                  {...turns(param)}
                 />
               ),
             )}
           </RackGroup>
         ))}
+        {automation && hasFilterLanes(automation.track, automation.lanes) && (
+          <div className="rack-notes">
+            <BackToAutomation {...automation} />
+            <p>{TAKE_OVER_HINT}</p>
+          </div>
+        )}
       </div>
     );
   },
@@ -141,6 +165,7 @@ const EngineKnobs = memo(
     before.engine === after.engine &&
     before.locked === after.locked &&
     before.hidden === after.hidden &&
+    before.automation === after.automation &&
     before.lead === after.lead &&
     before.preview === after.preview &&
     before.commit === after.commit &&
