@@ -6,7 +6,7 @@ import Layout from '../layouts/Layout.astro';
 
 const entry = await getEntry('instruments', 'instruments');
 if (!entry) throw new Error('Missing site/src/content/instruments.md');
-const { title, description, lead, categories } = entry.data;
+const { title, searchTitle, description, lead, categories } = entry.data;
 const { Content } = await render(entry);
 
 const pictures = import.meta.glob<{ default: ImageMetadata }>('../assets/instruments/*.webp', {
@@ -17,9 +17,20 @@ function picture(id: string) {
   if (!found) throw new Error(`Missing site/src/assets/instruments/${id}.webp`);
   return found.default;
 }
+
+const sounds = import.meta.glob<string>('../assets/samples/*.mp3', {
+  eager: true,
+  import: 'default',
+  query: '?url&no-inline',
+});
+function sound(file: string) {
+  const found = sounds[`../assets/samples/${file}.mp3`];
+  if (!found) throw new Error(`Missing site/src/assets/samples/${file}.mp3`);
+  return found;
+}
 ---
 
-<Layout title={title} description={description}>
+<Layout {title} {searchTitle} {description}>
   <div class="instruments">
     <h1>{title}</h1>
     <p class="lead">{lead}</p>
@@ -33,11 +44,24 @@ function picture(id: string) {
         <h2 id={anchor}>{title}</h2>
         <p>{text}</p>
         <div class="instrument-list">
-          {instruments.map(({ id, name, text, programs, tags, alt }) => (
+          {instruments.map(({ id, name, text, programs, tags, samples, alt }) => (
             <article class="instrument">
               <div>
                 <h3 id={id}>{name}</h3>
                 <p>{text}</p>
+                {samples.length > 0 && (
+                  <div class="samples" role="group" aria-label={`Samples of ${name}`}>
+                    {samples.map(({ file, name }) => (
+                      <button type="button" aria-pressed="false" data-sample={sound(file)}>
+                        <svg viewBox="0 0 12 12" aria-hidden="true">
+                          <path class="play" d="M2 1v10l9-5z" />
+                          <path class="stop" d="M2 2h8v8H2z" />
+                        </svg>
+                        {name}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {(programs || tags.length > 0) && (
                   <ul>
                     {programs && (
@@ -66,7 +90,12 @@ function picture(id: string) {
       </section>
     ))}
   </div>
+  <p class="sample-notice" role="status"></p>
   <div class="prose">
     <Content />
   </div>
 </Layout>
+
+<script>
+  import '../samples';
+</script>

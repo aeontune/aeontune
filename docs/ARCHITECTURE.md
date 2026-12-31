@@ -26,7 +26,13 @@ React + TypeScript + Vite builds a static frontend; Astro builds the public page
 
 To add a page, create `site/src/content/pages/<name>.md` with `title` and `description`. It is published at `/<name>/`. Add it to the navigation or footer in `client/site-chrome.tsx`. Astro renders those components to static HTML. Put pictures in `site/src/assets/` and link them with a relative path. Astro checks and copies them. The front page text is in `site/src/content/home.md`.
 
-The instruments page is `site/src/content/instruments.md`, a list of categories that `site/src/pages/instruments.astro` lays out. An instrument has the ID of its sound in the studio, and its picture is `site/src/assets/instruments/<id>.webp`: its module in the rack, captured at two pixels for each CSS pixel. A new instrument, or a change in the number of programs, has to reach that page; `test/instruments-page.test.ts` fails until it does.
+Each page needs a share card, the picture that a link to it shows in a chat or a feed. Add its words and studio pictures to `site/src/social-cards.json`, run `npm run social-cards` and look at `site/src/assets/social/<name>.jpeg`. The tool needs a Chromium, as `npm run render` does. The build and `test/site-search.test.ts` fail without the card. Draw the cards again when a studio picture on them changes.
+
+`site/src/layouts/Layout.astro` writes the canonical address, the Open Graph tags and the schema.org data (`site/src/structured-data.ts`) of every page. An optional `searchTitle` in the front matter names the page in search results, link previews and the tab, and `title` stays its heading. The app has its tags in `index.html`. In a preview the card has the address of the preview, and the canonical address is always that of the public site.
+
+Search engines are kept out with `noindex` until the owner clears the product name. To let them in, set `indexable` to true in `site/src/search.ts`: the public pages lose their `noindex`, and the build writes `sitemap.xml` and names it in `robots.txt`. Previews, the app and the error page always keep `noindex`. Only the public build has the two files, because the check of a preview artifact refuses them.
+
+The instruments page is `site/src/content/instruments.md`, a list of categories that `site/src/pages/instruments.astro` lays out. An instrument has the ID of its sound in the studio, and its picture is `site/src/assets/instruments/<id>.webp`: its module in the rack, captured at two pixels for each CSS pixel. A new instrument, or a change in the number of programs, has to reach that page; `test/instruments-page.test.ts` fails until it does. Its samples are `site/src/assets/samples/<file>.mp3`. `npm run site:samples -- <id>` renders them from the notes in `tools/instrument-samples.ts` with the WAV export of the studio, and needs ffmpeg. Render them again when the sound of an instrument changes, because no test hears that.
 
 ## Boundaries
 

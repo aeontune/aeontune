@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { readFileSync } from 'node:fs';
 import { buildVersion } from './shared/build-version.js';
 import { contentSecurityPolicy } from './shared/content-security-policy.js';
+import { siteOrigin } from './shared/site-origin.js';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
@@ -32,6 +33,17 @@ export default defineConfig(({ mode }) => {
             },
           },
         ],
+      },
+      {
+        // The services that show a link preview do not follow a relative address of the picture.
+        // Vite fills in its path after this hook.
+        name: 'link-preview-address',
+        apply: 'build',
+        transformIndexHtml: {
+          order: 'post',
+          handler: (html) =>
+            html.replace('<meta property="og:image" content="', `$&${siteOrigin(preview)}`),
+        },
       },
     ],
     // The app is one part of the site. The content site in site/ is built into dist first.

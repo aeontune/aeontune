@@ -420,7 +420,7 @@ Programs:
 
 Controls:
 
-- `language`: 0 English, 1 Finnish, 2 French
+- `language`: 0 English, 1 Finnish, 2 French, 3 German
 - `speed`: 0.5 to 2 (×0.50 to ×2.00)
 - `sibilance`: 0 to 1 (0% to 100%)
 - `speech`: 0 to 1 (0% to 100%)

@@ -5,7 +5,7 @@ import type { EngineParam } from '../engine.js';
  * panel and the signal model both read them from here, so what a knob shows is what it does.
  */
 
-export const LANGUAGE_NAMES = ['English', 'Finnish', 'French'] as const;
+export const LANGUAGE_NAMES = ['English', 'Finnish', 'French', 'German'] as const;
 export const WAVES = ['Saw', 'Pulse'] as const;
 /** Bands of the vocoder, by position of the Bands switch */
 export const BAND_COUNTS = [8, 12, 16, 24] as const;

@@ -1,6 +1,7 @@
 ---
 title: Features
-description: What you can do in the AeonTune studio today, with pictures from the studio, and what is planned.
+searchTitle: Features of the browser music studio
+description: Arrange with clips or patterns, edit notes in a piano roll and step sequencers, mix, and export MIDI and WAV. What the AeonTune studio does today.
 ---
 
 The studio runs in your browser. It covers the work between an idea and a finished arrangement. Mixing down and mastering stay in your DAW.
@@ -14,6 +15,8 @@ The studio runs in your browser. It covers the work between an idea and a finish
 - **Random Acid** writes 60 to 90 bars of drums, bass and lead with filter movement. The same seed always gives you the same song.
 
 The generators run in your browser and use fixed musical rules, not AI. Everything they write is ordinary notes that you can change.
+
+You can also describe a song to Claude or Codex on your computer and open the `.aeon` file that it writes. [See how in the guide](../guide/#write-songs-with-claude-or-codex).
 
 ## Arrange with clips or patterns
 
@@ -59,11 +62,11 @@ The **chord editor** writes whole chords to a clip. Undo and redo cover your cha
 - **Harmony and melody:** Otava, a seven-saw polysynth with pads, leads and an arpeggiator that follows the tempo, Kullervo, an analog-style polysynth for massive pads and brass, C-64, a model of the SID sound chip of the Commodore 64 with its leads, basses and chord arpeggios, and Glass pluck.
 - **Guitar:** Ilmarinen, a machine guitar for hard riffs, power chords, leads and walls of open chords. Short notes are muted and long ones ring, connected notes bend the string, and the lowest keys scrape the pick along it. A flanger and a wah sit before or after its drive. It is computed, without recordings of a guitar.
 - **General MIDI:** the 128 standard programs as simple synthesised sounds. MIDI export names the program, so another player picks the same instrument.
-- **Voice:** Vipunen, a machine voice that speaks and sings the words you write on its notes through a vocoder, in English, Finnish and French. It is made by rule, without recordings of anyone.
+- **Voice:** Vipunen, a machine voice that speaks and sings the words you write on its notes through a vocoder, in English, Finnish, French and German. It is made by rule, without recordings of anyone.
 - **Loops:** Sampo, a sampler that cuts a loop into slices and plays them with notes, so the loop follows your tempo and can be transposed. It opens REX files with their own slices, and WAV and MP3 files.
 - **Audio:** a track for your own recordings. Import MP3 and WAV files, or record a take from the input you choose while the song plays. Move, cut and fade the clips by their waveforms on the timeline, and set the gain of each. Several files at once, such as the stems of a song, get a track each.
 
-![TB-303 waveform menu and knobs for tuning, cutoff, resonance, envelope modulation, decay and accent](../../assets/studio/tb303.webp)
+![The TB-303 module with a waveform switch and knobs for tuning, cutoff, resonance, envelope modulation, decay and accent](../../assets/instruments/acid.webp)
 
 ## Follow the lyrics
 
@@ -75,7 +78,7 @@ SRT subtitle files can be imported and exported, with an offset for recordings t
 
 Every channel has volume, pan, mute, solo and a level meter. Add a low-pass or high-pass filter, and chain delay, overdrive, reverb and compressor in the order you like. A compressor can listen to another track, so a pad ducks under the kick.
 
-![Mixer with channels for drums, bass, lead and master, and volume knobs for the drums](../../assets/studio/mixer.webp)
+![Mixer with channels for drums, bass, chords, lead and master](../../assets/studio/mixer.webp)
 
 Arm a track and move its fader or a knob while the song plays to record the movement. Volume, pan, cutoff and resonance have lanes on every track, recordings included. Move a control to take over from its automation, then return to it with one button. Add, move and remove the points of the curve on the timeline.
 
@@ -89,6 +92,6 @@ Arm a track and move its fader or a knob while the song plays to record the move
 
 ## Planned
 
-AI-assisted composition and regeneration for selected tracks or sections. Every suggestion will be an edit you can accept, change or reject. Progress is tracked [on GitHub](https://github.com/aeontune/aeontune/issues).
+Prompting in the studio itself: AI-assisted composition and changes for selected tracks or sections. Every suggestion will be an edit you can accept, change or reject. Progress is tracked [on GitHub](https://github.com/aeontune/aeontune/issues).
 
 [Make your first track](../guide/) or [open the studio](../app/).

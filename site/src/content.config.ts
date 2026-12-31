@@ -6,6 +6,8 @@ const pages = defineCollection({
   loader: glob({ pattern: '*.md', base: './src/content/pages' }),
   schema: z.object({
     title: z.string(),
+    // The name of the page in search results, link previews and the tab. The title without it.
+    searchTitle: z.string().optional(),
     description: z.string(),
     updated: z.coerce.date().optional(),
   }),
@@ -15,6 +17,8 @@ const home = defineCollection({
   loader: glob({ pattern: 'home.md', base: './src/content' }),
   schema: z.object({
     title: z.string(),
+    // The name of the page in search results, link previews and the tab. The title without it.
+    searchTitle: z.string().optional(),
     description: z.string(),
     heading: z.string(),
     lead: z.string(),
@@ -27,6 +31,8 @@ const instruments = defineCollection({
   loader: glob({ pattern: 'instruments.md', base: './src/content' }),
   schema: z.object({
     title: z.string(),
+    // The name of the page in search results, link previews and the tab. The title without it.
+    searchTitle: z.string().optional(),
     description: z.string(),
     lead: z.string(),
     categories: z.array(
@@ -42,6 +48,8 @@ const instruments = defineCollection({
             text: z.string(),
             programs: z.number().optional(),
             tags: z.array(z.string()).default([]),
+            // Files of src/assets/samples, and what their buttons say
+            samples: z.array(z.object({ file: z.string(), name: z.string() })).default([]),
             // An instrument without a panel has no picture.
             alt: z.string().optional(),
           }),
