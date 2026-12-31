@@ -1,6 +1,6 @@
 {
   "name": "aeontune",
-  "version": "0.1.94",
+  "version": "0.1.95",
   "private": true,
   "type": "module",
   "engines": {
@@ -24,6 +24,7 @@
     "analyze:stems": "tsx tools/analyze-stems.ts",
     "render": "tsx tools/render-song.ts",
     "compare": "tsx tools/compare-sounds.ts",
+    "loudness": "tsx tools/measure-loudness.ts",
     "transcribe": "tsx tools/transcribe.ts",
     "match": "tsx tools/match-sounds.ts",
     "auth:db": "node tools/auth-database.mjs",
