@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.100 – 2026-12-31
+
+### Added
+
+- **A shared link shows a picture of its page** ([#174](https://github.com/aeontune/aeontune/issues/174)). Every page of the site and the studio has a card of its own with its name, a line of text and a picture from the studio, and `npm run social-cards` draws them.
+- Every page names itself for search results and has its canonical address, Open Graph tags and schema.org data. The site has an icon for the home screen of a phone and a `robots.txt`.
+- A sitemap is ready and is written once search engines are let in. The pages keep their `noindex` until the owner clears the product name.
+
+### Changed
+
+- The front page, Features, Instruments, Guide and About have more telling names in the browser tab, and Features, Guide and About have new descriptions.
+
 ## 0.1.99 – 2026-12-31
 
 ### Added

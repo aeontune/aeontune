@@ -1,15 +1,16 @@
 import { spawn } from 'node:child_process';
 import { createReadStream, createWriteStream, existsSync, mkdirSync, mkdtempSync } from 'node:fs';
-import { readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer as createHttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { openProjectFile } from '../shared/project-file.js';
 import { cutWav } from './audio-file.js';
+import { findBrowser } from './browser.js';
 import { arguments_, bars, fail } from './cli.js';
 import type { RenderJob, RenderMessage } from './render-page.js';
 
@@ -29,28 +30,6 @@ import type { RenderJob, RenderMessage } from './render-page.js';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 /** Seconds without a sign of life after which the browser is taken to have failed */
 const STALL_SECONDS = 90;
-
-/** The headless browser: AEONTUNE_BROWSER, the newest one of Playwright, or an installed Chrome */
-function findBrowser() {
-  const given = process.env.AEONTUNE_BROWSER;
-  if (given) return given;
-  const caches = [
-    join(homedir(), 'Library/Caches/ms-playwright'),
-    join(homedir(), '.cache/ms-playwright'),
-  ];
-  for (const cache of caches.filter(existsSync)) {
-    const versions = readdirSync(cache)
-      .filter((name) => name.startsWith('chromium_headless_shell-'))
-      .sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]));
-    for (const version of versions)
-      for (const system of readdirSync(join(cache, version))) {
-        const path = join(cache, version, system, 'chrome-headless-shell');
-        if (existsSync(path)) return path;
-      }
-  }
-  const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-  return existsSync(chrome) ? chrome : fail('No Chromium found. Set AEONTUNE_BROWSER to one.');
-}
 
 const { paths, options, flags } = arguments_(
   ['--out', '--stems', '--mode', '--only', '--mute', '--bars', '--jobs'],

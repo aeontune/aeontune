@@ -1,6 +1,7 @@
 ---
 title: Make your first track
-description: Go from an empty project to a MIDI file in your DAW, step by step with pictures.
+searchTitle: Make your first track in the browser
+description: Go from an empty project to a MIDI file in your DAW, step by step with pictures from the AeonTune studio.
 ---
 
 This guide takes a generated arrangement, makes it yours and brings it to your DAW. You need a Google account to sign in. The studio also opens on a phone, but the editors are easier to use on a larger screen.

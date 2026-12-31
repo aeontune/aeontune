@@ -1,6 +1,6 @@
 {
   "name": "aeontune",
-  "version": "0.1.99",
+  "version": "0.1.100",
   "private": true,
   "type": "module",
   "engines": {
@@ -23,6 +23,7 @@
     "examples:songs": "tsx tools/write-example-songs.ts",
     "analyze:stems": "tsx tools/analyze-stems.ts",
     "render": "tsx tools/render-song.ts",
+    "social-cards": "tsx tools/render-social-cards.ts",
     "compare": "tsx tools/compare-sounds.ts",
     "loudness": "tsx tools/measure-loudness.ts",
     "transcribe": "tsx tools/transcribe.ts",
