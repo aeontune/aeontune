@@ -18,6 +18,7 @@ import { setWorkspaceSizes, useWorkspaceSize } from '../workspace-sizes.js';
 import { InstrumentBadge } from './badge.js';
 import { EnginePanel, ProgramBar, ProgramList } from './engine-panel.js';
 import { dropPlace } from './reorder.js';
+import { isDark, skinOf, SKINS, skinStyle } from './skins.js';
 import { Tb303Panel } from './sound-panels.js';
 import { MIDI_INSTRUMENT_ID } from '../../shared/midi-instrument.js';
 import { SAMPLER_ID } from '../../shared/sampler.js';
@@ -298,6 +299,7 @@ function RackModule({
   const rowHeight = useWorkspaceSize('rackHeight');
   const [body, wide] = useFittedBody(`${rowHeight}/${kind}/${engine?.engine.id}`);
   const model = moduleModel(track, channel);
+  const skin = skinOf(model.id);
   const count = project.tracks.length;
   return (
     <article
@@ -307,12 +309,19 @@ function RackModule({
       aria-label={track.name}
       data-kind={kind}
       data-engine={engine?.engine.id}
+      data-skin={skin}
+      data-tone={skin && (isDark(SKINS[skin]) ? 'dark' : 'light')}
       data-audible={audible || undefined}
       data-folded={folded || undefined}
       data-wide={wide && !folded ? '' : undefined}
       data-dragging={dragging || undefined}
       data-drop={drop}
-      style={{ '--track-color': trackColor(project, track) } as CSSProperties}
+      style={
+        {
+          '--track-color': trackColor(project, track),
+          ...(skin && skinStyle(skin)),
+        } as CSSProperties
+      }
     >
       <header className="rack-module-header">
         <div className="rack-module-title">

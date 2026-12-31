@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.98 – 2026-12-31
+
+### Added
+
+- **Every instrument of the rack has a skin of its own** ([#166](https://github.com/aeontune/aeontune/issues/166)). The faceplate of a module shows what the instrument is: the night sky of the Plough for Otava, a storm with lightning yellow for Ukko, a black panel between wooden cheeks for Kullervo, iron, copper and embers for Ilmarinen, the beige case and blue screen of a home computer for the C-64 and the SID kit, a sampler of the 1980s with a floppy drive for Sampo, moss green and gold for Vipunen, a sound module of the 1990s for General MIDI and the GM kit, and a petrol utility box for MIDI. The TB-303 is a glossy silver box with acid yellow, and the TR-808, TR-909, TR-606, CR-78, Chip and Hex each have their own look. A skin sets the colors of the plate, the name strips, the program display and the knobs, and is drawn with gradients alone. Each is an own design and copies the panel of no real device.
+- The title strip of a module keeps the color of its track, and a track of recordings and the Glass pluck keep the plain look.
+
+### Accessibility
+
+- A test measures every skin: text keeps a contrast of at least 4.5 to 1 on its plate, under the gloss too, and the focus ring, the edges of controls and the pointers of knobs keep 3 to 1. With `prefers-contrast: more` or forced colors the modules show the plain look of the studio.
+
+The skins are checked in Chromium only, below and beside the timeline and at the width of a phone.
+
 ## 0.1.97 – 2026-12-31
 
 ### Added
