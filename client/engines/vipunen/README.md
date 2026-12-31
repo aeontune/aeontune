@@ -209,9 +209,9 @@ and then renders exact silence.
 | Vocoder | Bands (8, 12, 16, 24), Formant (±12 semitones), Bright (±3 dB for each octave), Response (6 to 300 ms), Smooth, Spread |
 | Amp     | Attack (1 ms to 1 s), Release (10 ms to 3 s), Low cut (off, 50 to 800 Hz), Compress, Level (dB) |
 
-Formant, Noise, Pink noise and Triangle have lanes: `vipunen.formant`, `vipunen.noise`, `vipunen.pink`
-and `vipunen.triangle`, with the values of the controls
-([ADR 0025](../../../docs/adr/0025-lanes-for-controls-of-an-instrument.md)).
+Formant, Noise, Pink noise, Triangle, De-ess, Smooth and Bright have lanes: `vipunen.formant`,
+`vipunen.noise`, `vipunen.pink`, `vipunen.triangle`, `vipunen.deess`, `vipunen.smooth` and
+`vipunen.bright`, with the values of the controls ([ADR 0025](../../../docs/adr/0025-lanes-for-controls-of-an-instrument.md)).
 
 ## Programs
 
