@@ -124,6 +124,8 @@ type ChannelBus = {
   synth?: { voice: Tb303Voice; lanes: Lanes };
   /** Plays every note of a track whose sound is a synth engine */
   engine?: { id: string; voice: EngineVoice; lanes?: Lanes; controls: ControlLanes };
+  /** The last hi-hat of a drum track, which the next one of the track cuts */
+  hat?: AudioScheduledSourceNode;
   meter?: AnalyserNode;
 };
 
@@ -183,7 +185,6 @@ export class Transport {
   >();
   private lastCycle: number;
   private from = 0;
-  private hat?: AudioScheduledSourceNode;
   private readonly noise: AudioBuffer;
   private events: Event[];
   private secondsPerTick: number;
@@ -532,7 +533,7 @@ export class Transport {
     this.cursor = 0;
     this.cycle = 0;
     this.from = from;
-    this.hat = undefined;
+    for (const bus of this.buses) bus.hat = undefined;
     for (const [source, voice] of this.sources) {
       if (voice.when > now || voice.end <= now) source.stop();
       else {
@@ -624,7 +625,7 @@ export class Transport {
       (channel, index) => !switched[index] && arpeggiated(previous[index]) && !arpeggiated(channel),
     );
     this.from = this.context.currentTime;
-    this.hat = undefined;
+    for (const bus of this.buses) bus.hat = undefined;
     for (const [source, voice] of this.sources) {
       if (voice.when > this.from || voice.track >= this.buses.length) {
         source.stop();
@@ -634,17 +635,17 @@ export class Transport {
         voice.gain.setTargetAtTime(0, this.from, 0.002);
         source.stop(Math.min(voice.end, this.from + 0.01));
       } else if (voice.hat && voice.end > this.from) {
-        this.hat = source;
+        this.buses[voice.track].hat = source;
       }
     }
     for (const { synth, engine } of this.buses) {
       synth?.voice.clear();
       engine?.voice.clear();
     }
-    // A cancelled future hat may have scheduled an early stop on the current one.
-    if (this.hat) {
-      const current = this.sources.get(this.hat);
-      if (current) this.hat.stop(current.end);
+    // A cancelled future hat may have scheduled an early stop on the current one of its track.
+    for (const { hat } of this.buses) {
+      const current = hat && this.sources.get(hat);
+      if (current) hat.stop(current.end);
     }
     this.cursor = 0;
     this.cycle = this.currentCycle();
@@ -766,9 +767,9 @@ export class Transport {
       output.connect(envelope).connect(bus.strip.sounds(when, when + duration));
     }
     if (drum && isHat(note.pitch)) {
-      const previous = this.hat && this.sources.get(this.hat);
-      if (previous && previous.end > when) this.hat?.stop(when);
-      this.hat = source;
+      const previous = bus.hat && this.sources.get(bus.hat);
+      if (previous && previous.end > when) bus.hat?.stop(when);
+      bus.hat = source;
     }
     this.sources.set(source, {
       when,
@@ -779,7 +780,7 @@ export class Transport {
     });
     source.onended = () => {
       this.sources.delete(source);
-      if (source === this.hat) this.hat = undefined;
+      if (source === bus.hat) bus.hat = undefined;
     };
     source.start(when);
     source.stop(when + duration);

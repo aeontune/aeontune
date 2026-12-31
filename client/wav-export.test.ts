@@ -115,12 +115,6 @@ describe('WAV export plans', () => {
     // External gear makes no sound to listen to, and an export never plays it.
     const geared = [kick, drums, { ...pad, effects: [duck('gear')] }, channels[3]];
     expect(ids(mixPlan(song(tracks), geared))).toEqual(['hats', 'pad']);
-
-    // The other hats cut the hats of a source, as they do in playback.
-    const open = [track('open', [note(46)], true), tracks[1], tracks[2]];
-    const cut = stemPlans(song(open), [kick, drums, { ...pad, effects: [duck('open')] }], 'mixed');
-    expect(ids(cut[1])).toEqual(['open', 'hats', 'pad']);
-    expect(cut[1].song.tracks[1].notes).toEqual([note(42)]);
   });
 
   it('leaves the delay of a vocal processor out of the file', () => {
@@ -208,7 +202,7 @@ describe('WAV export plans', () => {
     });
   });
 
-  it('keeps the hi-hats of the other drum machines, which cut the hats of the heard one', () => {
+  it('saves a drum machine without the hi-hats of the others, which do not cut its own', () => {
     const tracks = [
       track('bass'),
       track('kit', [note(36), note(46, 240)], true),
@@ -220,17 +214,12 @@ describe('WAV export plans', () => {
     expect(plans.map(({ name }) => name)).toEqual(['bass', 'kit', 'toms']);
     const [bass, kit, toms] = plans;
     expect(bass.song.tracks.map(({ id }) => id)).toEqual(['bass']);
-    // Only the hats of the other machine are there, and they are muted.
-    expect(kit.song.tracks.map(({ id }) => id)).toEqual(['kit', 'hats']);
-    expect(kit.song.tracks[1].notes).toEqual([note(42, 480)]);
-    expect(kit.channels[1]).toMatchObject({ muted: true, kit: 'TR-808' });
+    expect(kit.song.tracks.map(({ id }) => id)).toEqual(['kit']);
     expect(kit.tap).toEqual({ track: 0, raw: false });
-    // A track without hats has no hat to be cut.
     expect(toms.song.tracks.map(({ id }) => id)).toEqual(['toms']);
 
     const mix = mixPlan(song(tracks), channels);
-    expect(mix.song.tracks.map(({ id }) => id)).toEqual(['bass', 'kit', 'hats', 'toms']);
-    expect(mix.channels[2].muted).toBe(true);
+    expect(mix.song.tracks.map(({ id }) => id)).toEqual(['bass', 'kit', 'toms']);
   });
 
   it('saves a pattern raw, also from a muted track', () => {
