@@ -1,4 +1,4 @@
-import { DEFAULT_TRACK_FILTER } from '../shared/project.js';
+import { DEFAULT_TRACK_FILTER, ownLanes } from '../shared/project.js';
 import type { ProjectTrack, TrackFilter } from '../shared/project.js';
 import { BackToAutomation, hasFilterLanes, TAKE_OVER_HINT } from './automation-lanes.js';
 import type { Lanes } from './automation-lanes.js';
@@ -18,8 +18,8 @@ export function FilterControls({
   preview: (filter: TrackFilter) => void;
   change: (filter: TrackFilter) => void;
 }) {
-  // The lanes of a TB-303 turn its own knobs.
-  const own = track.presetId !== 'acid';
+  // The lanes of a TB-303 and of Turso turn their own knobs.
+  const own = !ownLanes(track);
   // A track with automation and no saved filter plays through a filter in each voice.
   const voiced = own && !!(track.automation?.cutoff?.length || track.automation?.resonance?.length);
   const filter = saved ?? { ...DEFAULT_TRACK_FILTER, enabled: voiced };

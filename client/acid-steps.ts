@@ -7,12 +7,21 @@ import { PAGE_STEPS } from './step-grid.js';
 /** Share of its last step that a note sounds, unless it slides into the next one */
 export const GATE = 0.55;
 const NORMAL_VELOCITY = 96;
+/** How far a repeat may be from its share of the step, for steps that do not divide evenly */
+const ROUNDING_TICKS = 1;
 export const MAX_PITCH = 127;
+/** The velocity of a ghost note, and the one from which a note is not a ghost any more */
+export const GHOST_VELOCITY = 40;
+export const GHOST_LIMIT = 58;
+/** The most notes that repeat within a step */
+export const MAX_REPEATS = 4;
 
 /** What one step of a mono line plays. No note is a rest. */
 export interface LineStep {
   /** The note that starts here, or the held note of a tie */
   readonly note?: ProjectNote;
+  /** The note and its repeats, which divide the step evenly. One note when nothing repeats. */
+  readonly hits: readonly ProjectNote[];
   readonly tie: boolean;
   /** First and last step of the note */
   readonly start: number;
@@ -38,6 +47,18 @@ export interface LineNote {
 
 export const isAccented = (note: Pick<ProjectNote, 'accent' | 'velocity'>) =>
   !!note.accent || note.velocity >= ACCENT_VELOCITY;
+export const isGhost = (note: Pick<ProjectNote, 'accent' | 'velocity'>) =>
+  !isAccented(note) && note.velocity < GHOST_LIMIT;
+
+/** The highest note of each start in a step, if the starts divide the step evenly */
+function repeats(notes: readonly ProjectNote[], from: number, stepTicks: number) {
+  const hits = notes.filter(({ startTick }, index) => startTick !== notes[index - 1]?.startTick);
+  const even = hits.every(
+    ({ startTick }, index) =>
+      Math.abs(startTick - from - (index * stepTicks) / hits.length) <= ROUNDING_TICKS,
+  );
+  return hits.length > 1 && hits.length <= MAX_REPEATS && even ? hits : notes.slice(0, 1);
+}
 
 /** The notes as steps. A note between two steps belongs to the earlier one. */
 export function readLine({ notes, lengthTicks }: Source, stepTicks: number): Line {
@@ -50,20 +71,25 @@ export function readLine({ notes, lengthTicks }: Source, stepTicks: number): Lin
   const line: LineStep[] = [];
   let step = 0;
   while (step < count) {
-    const [note, ...others] = starts.get(step) ?? [];
+    const all = starts.get(step) ?? [];
+    const hits = repeats(all, step * stepTicks, stepTicks);
+    const [note] = hits;
     if (!note) {
-      line.push({ tie: false, start: step, end: step, slide: false, others: [] });
+      line.push({ hits, tie: false, start: step, end: step, slide: false, others: [] });
       step++;
       continue;
     }
-    const release = note.startTick + note.durationTicks;
+    const others = all.filter((other) => !hits.includes(other));
+    const last = hits[hits.length - 1];
+    const release = last.startTick + last.durationTicks;
     let end = step;
     while (end + 1 < count && !starts.has(end + 1) && release > (end + 1) * stepTicks) end++;
     const next = starts.get(end + 1)?.[0];
-    const slide = !!note.slide || (!!next && release > next.startTick);
+    const slide = !!last.slide || (!!next && release > next.startTick);
     for (let at = step; at <= end; at++)
       line.push({
         note,
+        hits,
         tie: at > step,
         start: step,
         end,
@@ -86,18 +112,22 @@ export class LineEditor {
     this.line = readLine(source, stepTicks);
   }
 
-  /** The length that ends a note on a step, up to the next one when it slides */
-  private hold(startTick: number, end: number, slide: boolean) {
-    const release = Math.round((end + (slide ? 1 : GATE)) * this.stepTicks);
-    return Math.max(1, Math.min(release, this.source.lengthTicks) - startTick);
+  /** End a note on a step, or at the next one when it slides. The last of its repeats is held. */
+  private keep(hits: readonly ProjectNote[], end: number, slide: boolean): NoteChange {
+    const { id, startTick } = hits[hits.length - 1];
+    const held = end > Math.floor(startTick / this.stepTicks);
+    // A repeat that is not held sounds for its share of the step.
+    const gate = held ? GATE : (hits.length - 1 + GATE) / hits.length;
+    const release = Math.round((end + (slide ? 1 : gate)) * this.stepTicks);
+    const durationTicks = Math.max(1, Math.min(release, this.source.lengthTicks) - startTick);
+    return { type: 'update', noteId: id, fields: { durationTicks, slide } };
   }
 
-  private keep(note: ProjectNote, end: number, slide: boolean): NoteChange {
-    return {
-      type: 'update',
-      noteId: note.id,
-      fields: { durationTicks: this.hold(note.startTick, end, slide), slide },
-    };
+  private update(
+    hits: readonly ProjectNote[],
+    fields: Extract<NoteChange, { type: 'update' }>['fields'],
+  ): NoteChange[] {
+    return hits.map(({ id }) => ({ type: 'update', noteId: id, fields }));
   }
 
   private add({ step, length, pitch, velocity, accent, slide }: LineNote): NoteChange[] {
@@ -126,9 +156,8 @@ export class LineEditor {
 
   /** Set the pitch of a step. A rest or a tie becomes a note. */
   play(step: number, pitch: number): NoteChange[] {
-    const { note, tie, end, slide, others } = this.line[step];
-    if (note && !tie)
-      return [{ type: 'update', noteId: note.id, fields: { pitch } }, ...this.drop(others)];
+    const { note, hits, tie, end, slide, others } = this.line[step];
+    if (note && !tie) return [...this.update(hits, { pitch }), ...this.drop(others)];
     const added = this.add({
       step,
       length: end - step + (slide ? 1 : GATE),
@@ -136,7 +165,18 @@ export class LineEditor {
       velocity: NORMAL_VELOCITY,
       slide,
     });
-    return note ? [this.keep(note, step - 1, false), ...added] : added;
+    return note ? [this.keep(hits, step - 1, false), ...added] : added;
+  }
+
+  /** Move the note of a step and its repeats, or nothing when one would leave the range. */
+  move(step: number, semitones: number): NoteChange[] {
+    return this.moved(this.line[step].hits, semitones);
+  }
+
+  private moved(notes: readonly ProjectNote[], semitones: number): NoteChange[] {
+    const pitches = notes.map(({ pitch }) => pitch + semitones);
+    if (pitches.some((pitch) => pitch < 0 || pitch > MAX_PITCH)) return [];
+    return notes.flatMap((note, index) => this.update([note], { pitch: pitches[index] }));
   }
 
   canTie(step: number) {
@@ -145,37 +185,75 @@ export class LineEditor {
 
   /** Hold the note of the previous step over this one. */
   tie(step: number): NoteChange[] {
-    const held = step > 0 ? this.line[step - 1].note : undefined;
-    const { note, tie, end, slide, others } = this.line[step];
-    if (!held || tie) return [];
+    const held = step > 0 ? this.line[step - 1].hits : [];
+    const { note, hits, tie, end, slide, others } = this.line[step];
+    if (!held.length || tie) return [];
     return [
-      ...(note ? this.drop([note, ...others]) : []),
-      this.keep(held, end, note ? slide : !!held.slide),
+      ...this.drop([...hits, ...others]),
+      this.keep(held, end, note ? slide : !!held[held.length - 1].slide),
     ];
   }
 
   rest(step: number): NoteChange[] {
-    const { note, tie, others } = this.line[step];
+    const { note, hits, tie, others } = this.line[step];
     if (!note) return [];
-    return tie ? [this.keep(note, step - 1, false)] : this.drop([note, ...others]);
+    return tie ? [this.keep(hits, step - 1, false)] : this.drop([...hits, ...others]);
   }
 
   accent(step: number): NoteChange[] {
-    const { note } = this.line[step];
+    const { note, hits } = this.line[step];
     if (!note) return [];
     const accent = !isAccented(note);
+    return hits.flatMap((hit) =>
+      this.update([hit], {
+        accent,
+        ...(!accent && { velocity: Math.min(hit.velocity, NORMAL_VELOCITY) }),
+      }),
+    );
+  }
+
+  /** A ghost note is so soft that it is felt more than heard. */
+  ghost(step: number): NoteChange[] {
+    const { note, hits } = this.line[step];
+    if (!note) return [];
+    const velocity = isGhost(note) ? NORMAL_VELOCITY : GHOST_VELOCITY;
+    return this.update(hits, { velocity, accent: false });
+  }
+
+  /** Play the note of a step so many times, evenly within the step. */
+  repeat(step: number, count: number): NoteChange[] {
+    const { note, hits, tie, end, slide } = this.line[step];
+    if (!note || tie || count === hits.length || count < 1 || count > MAX_REPEATS) return [];
+    const { pitch, velocity, accent } = note;
+    const startOf = (index: number) => Math.round((step + index / count) * this.stepTicks);
+    // The last one takes over what the note did at its end: a tie or a slide.
+    const played = Array.from({ length: count }, (_, index) => ({
+      ...note,
+      id: index ? editorId('note') : note.id,
+      startTick: startOf(index),
+      durationTicks: Math.max(1, Math.round((GATE * this.stepTicks) / count)),
+      slide: false,
+    })).filter(({ startTick }) => startTick < this.source.lengthTicks);
+    const [first, ...more] = played;
     return [
-      {
-        type: 'update',
-        noteId: note.id,
-        fields: { accent, ...(!accent && { velocity: Math.min(note.velocity, NORMAL_VELOCITY) }) },
-      },
+      ...this.drop(hits.slice(1)),
+      ...this.update([first], {
+        startTick: first.startTick,
+        durationTicks: first.durationTicks,
+        slide: false,
+      }),
+      ...more.map(({ id, startTick, durationTicks }): NoteChange => ({
+        type: 'add',
+        id,
+        fields: { pitch, startTick, durationTicks, velocity, ...(accent && { accent }) },
+      })),
+      this.keep(played, end, slide),
     ];
   }
 
   slide(step: number): NoteChange[] {
-    const { note, end, slide } = this.line[step];
-    return note ? [this.keep(note, end, !slide)] : [];
+    const { hits, end, slide } = this.line[step];
+    return hits.length ? [this.keep(hits, end, !slide)] : [];
   }
 
   private page(first: number) {
@@ -216,14 +294,7 @@ export class LineEditor {
 
   /** Move every note of the page, or none when one would leave the range. */
   transpose(first: number, semitones: number): NoteChange[] {
-    const notes = this.page(first);
-    const pitches = notes.map(({ pitch }) => pitch + semitones);
-    if (pitches.some((pitch) => pitch < 0 || pitch > MAX_PITCH)) return [];
-    return notes.map(({ id }, index) => ({
-      type: 'update',
-      noteId: id,
-      fields: { pitch: pitches[index] },
-    }));
+    return this.moved(this.page(first), semitones);
   }
 
   isLocked(first: number) {

@@ -425,6 +425,7 @@ function RackModule({
                     track={track}
                     values={engine.values}
                     hidden={browsing}
+                    lanes={lanes}
                     lead={
                       engine.engine.id === SAMPLER_ID ? samplerPanel?.(track, channel) : undefined
                     }

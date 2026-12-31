@@ -113,7 +113,7 @@ export function everHeard(channel: Channel, anySolo: boolean) {
 const panLane = (channel: Channel) => channel.automation?.pan ?? NO_POINTS;
 
 type Event = { track: number; note: PlayedNote; tick: number; lyric?: SungLyric };
-/** Controls that the lanes of a track move: a channel filter, or the knobs of a TB-303 */
+/** Controls that the lanes of a track move: a channel filter, or the knobs of a sound */
 type Lanes = { params: Partial<Record<ControlParameter, AudioParam>>; nextCycle?: number };
 const laneNames = (lanes: Lanes) => Object.keys(lanes.params) as ControlParameter[];
 type FilterBus = { node: BiquadFilterNode; wet: GainNode; lanes: Lanes };
@@ -133,7 +133,7 @@ type ChannelBus = {
   /** Plays every note of a TB-303 track as one voice */
   synth?: { voice: Tb303Voice; lanes: Lanes };
   /** Plays every note of a track whose sound is a synth engine */
-  engine?: { id: string; voice: EngineVoice };
+  engine?: { id: string; voice: EngineVoice; lanes?: Lanes };
   effects: ChannelEffects;
   meter?: AnalyserNode;
 };
@@ -449,12 +449,26 @@ export class Transport {
       const voice = sound.engine.create(this.context, sound.values, this.song.bpm);
       if (voice) {
         voice.node.connect(bus.input);
-        bus.engine = { id: sound.engine.id, voice };
+        const names = sound.engine.lanes;
+        bus.engine = {
+          id: sound.engine.id,
+          voice,
+          ...(names && {
+            lanes: { params: Object.fromEntries(names.map((name) => [name, voice.lane!(name)])) },
+          }),
+        };
         voice.sample?.(channel.sample);
       }
     } else if (sound && bus.engine) {
       if (sound.values !== old?.engine?.values) bus.engine.voice.set(sound.values);
       if (channel.sample !== old?.sample) bus.engine.voice.sample?.(channel.sample);
+      const { lanes } = bus.engine;
+      if (
+        lanes &&
+        (sound.values !== old?.engine?.values ||
+          laneNames(lanes).some((name) => channel.automation?.[name] !== old?.automation?.[name]))
+      )
+        this.resetLanes(lanes, now);
     }
     if (sound || channel.preset !== 'acid' || drum) {
       bus.synth?.voice.stop();
@@ -638,11 +652,12 @@ export class Transport {
     }
   }
 
-  /** The lanes of the filters and of the TB-303 are written again from here. */
+  /** The lanes of the filters and of the sounds are written again from here. */
   private resetFilters(now: number) {
-    for (const { filter, synth } of this.buses) {
+    for (const { filter, synth, engine } of this.buses) {
       if (filter) this.resetLanes(filter.lanes, now);
       if (synth) this.resetLanes(synth.lanes, now);
+      if (engine?.lanes) this.resetLanes(engine.lanes, now);
     }
   }
 
@@ -827,12 +842,16 @@ export class Transport {
     Math.min(this.context.sampleRate * 0.45, 80 * 250 ** value);
 
   private scheduleFilters(now: number, horizon: number) {
-    this.buses.forEach(({ filter, synth }, index) => {
-      const { filter: setting, automation, acid = DEFAULT_TB303 } = this.mix.channels[index];
-      // The lanes of a TB-303 turn its own knobs and leave the channel filter alone.
-      if (synth) this.scheduleLanes(synth.lanes, automation, acid, now, horizon);
+    this.buses.forEach(({ filter, synth, engine }, index) => {
+      const channel = this.mix.channels[index];
+      const { filter: setting, automation, acid = DEFAULT_TB303 } = channel;
+      // The lanes of a TB-303, and of an engine that lists them, turn the knobs of the sound and
+      // leave the channel filter alone.
+      const own = synth?.lanes ?? engine?.lanes;
+      const knobs = synth ? acid : channel.engine?.values;
+      if (own) this.scheduleLanes(own, automation, knobs ?? {}, now, horizon);
       if (filter && setting?.enabled) {
-        const lanes = synth ? undefined : automation;
+        const lanes = own ? undefined : automation;
         this.scheduleLanes(filter.lanes, lanes, setting, now, horizon, {
           cutoff: (value) => filterFrequency(value, this.context.sampleRate * 0.45),
           resonance: (value) => value * MAX_RESONANCE_DB,

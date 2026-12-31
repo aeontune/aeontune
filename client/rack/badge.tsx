@@ -52,6 +52,17 @@ export const GLYPHS = {
     '...##...',
     '...##...',
   ],
+  /** Turso of the sea, whose name is also in the Finnish word for an octopus */
+  octopus: [
+    '..####..',
+    '.######.',
+    '.#.##.#.',
+    '.######.',
+    '..####..',
+    '.#.##.#.',
+    '#..##..#',
+    '.##..##.',
+  ],
   /** A chip with its pins, for the C-64 */
   chip: [
     '..#..#..',
@@ -205,6 +216,7 @@ const BADGES: Readonly<Record<string, GlyphName>> = {
   ukko: 'bolt',
   kullervo: 'sword',
   ilmarinen: 'hammer',
+  turso: 'octopus',
   c64: 'chip',
   sampo: 'mill',
   vipunen: 'bubble',

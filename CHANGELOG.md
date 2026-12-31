@@ -11,6 +11,9 @@
 - **The kick and the snare of every drum machine have controls** ([#178](https://github.com/aeontune/aeontune/issues/178), [ADR 0023](docs/adr/0023-kick-and-snare-controls.md)). The kick has Tune, Length, Body for the weight under its click and Fall for how long its pitch comes down. The snare has Tune and Length, up to a long tail of noise. One drum track can now do what took several on top of each other. They work on the recorded TR-808 and TR-909 too: the tone is played again under the click as it was recorded. The click itself is not tuned.
 - The settings are part of the project as `drumShapes`, and playback, Save WAV and `npm run render` follow them. A project without them sounds exactly as before.
 - `npm run match` also turns the controls of the kits that come closest to a kick or a snare, and lists the settings.
+- **Turso, a rhythm bass** ([#179](https://github.com/aeontune/aeontune/issues/179)). A sub, a body and an attack in one instrument, with a level for each, 41 controls and 20 programs: rolling, offbeat, plucked, funk, distorted and deep. It reads its playing from ordinary notes: a very short note is damped, a quiet one is a ghost note, an accent opens the filter and a row of accents opens it further, and notes that overlap slide. Velocity changes the tone as well as the level, and the sub stays even under all of it.
+- **The filter of Turso has automation lanes.** Cutoff, Resonance, Env mod, Decay and Accent of its panel follow their lanes, take over when turned and record, as on the TB-303. Other engines can take this up later ([ADR 0021](docs/adr/0021-lanes-of-an-instrument-filter.md)). The project format has not changed.
+- **The step editor of mono tracks has ghost notes and repeats.** Ghost makes a step quiet, and Repeats plays it up to four times within the step. They are there for every mono sound but the TB-303, with the keys G and R.
 
 ### Changed
 

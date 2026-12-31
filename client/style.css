@@ -2816,7 +2816,7 @@ a {
     transition: none;
   }
 }
-/* The steps of a TB-303 line, with a block at the height of each note */
+/* The steps of a line, with a block at the height of each note */
 .step-heading small {
   color: var(--quiet);
 }
@@ -2825,6 +2825,15 @@ a {
   height: 9px;
   background: currentColor;
   clip-path: polygon(0 78%, 30% 78%, 62% 0, 100% 0, 100% 22%, 74% 22%, 42% 100%, 0 100%);
+}
+/* A note in brackets, as a ghost note is written */
+.ghost-mark {
+  width: 11px;
+  height: 9px;
+  border: solid currentColor;
+  border-width: 0 2px;
+  border-radius: 5px;
+  background: radial-gradient(circle, currentColor 0 1.6px, transparent 2px);
 }
 .acid-editor {
   --note: 20px;
@@ -2888,6 +2897,23 @@ a {
   box-shadow:
     inset 0 2px var(--ink),
     inset 0 -2px var(--ink);
+}
+.acid-note[data-ghost] {
+  background: color-mix(in srgb, var(--track-color) 45%, var(--inset));
+  box-shadow: inset 0 0 0 1px var(--control);
+  font-weight: 400;
+}
+/* A gap before each repeat, along the foot of the note */
+.acid-note[data-repeats]::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 5px;
+  background: repeating-linear-gradient(
+    to right,
+    var(--ink) 0 calc(100% / var(--hits) - 3px),
+    transparent calc(100% / var(--hits) - 3px) calc(100% / var(--hits))
+  );
 }
 /* A slide joins its note to the next one. */
 .acid-slide {
@@ -5276,6 +5302,32 @@ a {
       var(--skin-ruler);
   }
 
+  /* Turso: light that fades with the depth, and an arm of suckers along the end of the strip */
+  .rack-module[data-skin='turso'] {
+    --sucker: radial-gradient(
+      circle closest-side,
+      #2a0d18 0 34%,
+      #ffd2c4 38% 66%,
+      #b9513c 70% 92%,
+      transparent 96%
+    );
+    --skin-marks:
+      radial-gradient(ellipse at 50% 0, rgb(95 240 207 / 0.07), transparent 62%),
+      linear-gradient(to top, rgb(0 0 0 / 0.1), transparent 46%);
+    --skin-strip-marks:
+      var(--sucker) right 10px center / 26px 26px no-repeat,
+      var(--sucker) right 38px center / 22px 22px no-repeat,
+      var(--sucker) right 62px center / 18px 18px no-repeat,
+      var(--sucker) right 82px center / 14px 14px no-repeat,
+      var(--sucker) right 98px center / 10px 10px no-repeat,
+      linear-gradient(to top, var(--skin-accent) 0 3px, transparent 3px);
+    --skin-strip-room: 112px;
+  }
+  .rack-module[data-skin='turso'] .rack-plate::after {
+    width: 16px;
+    background: var(--sucker) center top / 16px 18px round;
+  }
+
   /* The C-64: the screen is blue inside a lighter frame, and the lamp of the case is red. */
   .rack-module[data-skin='c64'] .program-current,
   .rack-module[data-skin='c64'] .program-current[aria-expanded='true'] {
@@ -5482,6 +5534,7 @@ a {
     }
     :is(.workspace-panel[data-dock='side'] .rack-module, .rack-module[data-wide]):is(
         [data-skin='ilmarinen'],
+        [data-skin='turso'],
         [data-skin='vipunen'],
         [data-skin='ilmatar']
       )

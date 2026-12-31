@@ -117,6 +117,7 @@ export default song.project();
 | `ukko` | Wavetable: wobble, reese and sub bass, risers, impacts | Hold a wobble note for the movement. Hold a riser for the length in its name, in bars, so that it ends on the drop |
 | `kullervo` | Analog pads, strings, brass, sweeps, keys, arpeggios | Give slow pads and swells notes of a bar or more. Arp programs as in Otava |
 | `ilmarinen` | Machine guitar: riffs, power chords, leads, chord walls | Below |
+| `turso` | Rhythm bass: rolling, offbeat, plucked, funk, distorted and deep lines | Below |
 | `c64` | Sound of the SID chip: leads, basses, fast chords, effects | The Arp programs named `…-chord`, `chord-arp` and `arp-pluck` play a held chord at frame speed, and the shimmers and bubbles make their chord from one note. The chip has little sense of velocity. Drums programs are single sounds on a melodic track |
 | `general-midi` | Piano, acoustic guitar, winds, solo strings, and tracks for MIDI export | Programs are `gm-001-…` to `gm-128-…`. They only approximate the instruments |
 | `vipunen` | A machine voice that speaks and sings | Below |
@@ -136,6 +137,19 @@ The guitar reads its playing from ordinary notes.
 - **Chords** programs play up to six strings. Write the chord as a guitar has it, such as E2+B2+E3+G3+B3+E4.
 - **Scrapes of the pick** are the keys below E1 (28): an even key rises and an odd one falls, for as long as the note lasts.
 - Its range is about D#2 to A5. For movement use the Flanger and wah programs, and add echo as a channel effect.
+
+### Turso
+
+One track is a whole bass: sub, body and attack are layers of the instrument, so do not split it over tracks. Editor `mono`, one note at a time, best between E1 and E3. It reads its playing from ordinary notes.
+
+- **Velocity is tone.** 96 is a plain note. Vary it, because a line at one velocity is a flat one.
+- **Ghost notes** have a velocity of 40 or less, as short notes between the main ones.
+- **Accents** have `accent` or a velocity of 110 and more. They open the filter, and accents in a row open it further each time, so place a few.
+- **Length is the damping.** A note under a thirty-second is damped and a longer one rings. Vary short and long notes.
+- **Slides**: a note that starts before the one before it ends, or right after one with `slide`, moves without a new attack.
+- **Repeats** within a sixteenth are two to four notes of equal length in it.
+- **Lanes** `cutoff`, `resonance`, `envMod`, `decay` and `accent` turn its own knobs, with the values of the panel from 0 to 1. Use a `cutoff` lane for a filter that opens over the bars.
+- The sub does not follow the velocity. `subOctave` 2 keeps it in one low octave under a line that jumps.
 
 ### Vipunen
 

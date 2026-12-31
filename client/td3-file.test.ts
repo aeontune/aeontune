@@ -35,6 +35,14 @@ describe('TD-3 file', () => {
     expect(changes).toEqual([]);
   });
 
+  it('says that the repeats of a step are lost', () => {
+    const { changes } = save([
+      note(0, 36, { durationTicks: 33 }),
+      note(0, 36, { id: 'again', startTick: STEP / 2, durationTicks: 33 }),
+    ]);
+    expect(changes).toEqual(['1 repeated note plays once']);
+  });
+
   it('lists the notes in order, without places for rests and ties', () => {
     const { bytes } = save([
       note(0, 36, { durationTicks: STEP + 66 }),

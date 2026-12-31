@@ -130,6 +130,7 @@ npm run transcribe -- chords "<folder>/Synth.wav" "<folder>/Bass.wav" --structur
 | Electronic drums | Kits `tr-909`, `tr-808`, `cr-78`, `tr-606`. `chip`, `sid` and `hex` for character |
 | Acoustic drums and percussion | Kit `gm` |
 | Acid bass | `acid`, the TB-303 |
+| Rhythmic bass with accents, ghost notes, slides or a moving filter | `turso`, on one track |
 | Sub, growling and wobbling bass, risers | `ukko` |
 | Arpeggios, supersaw leads, stabs | `otava` |
 | Pads, strings, brass, sweeps, warm keys | `kullervo` |
@@ -247,9 +248,9 @@ Work around these, and tell the owner when a song needs one:
 - **One tempo and 4/4.** No tempo changes and no other meters.
 - **No stretching.** A recording does not follow a change of tempo.
 - **Clips of recordings have one gain and straight fades**: `gainDb`, `fadeInTicks` and `fadeOutTicks`. A level that moves inside a clip needs the `volume` lane of the track.
-- **No automation of channel effects.** The `volume` and `pan` lanes of a track move, and so do the filter, the velocity of notes and the panel of the TB-303. A volume or pan lane replaces the fader or the pan from its first point on, in straight lines of gain from 0 to 1 and of pan from 0 (left) to 1 (right), so set the level of the whole track in the points.
+- **No automation of channel effects.** The `volume` and `pan` lanes of a track move, and so do the filter, the velocity of notes, the panel of the TB-303 and the filter of Turso. A volume or pan lane replaces the fader or the pan from its first point on, in straight lines of gain from 0 to 1 and of pan from 0 (left) to 1 (right), so set the level of the whole track in the points.
 - **Channel effects are Delay, Overdrive, Reverb and Compressor**, and the compressor can listen to another track as its sidechain. There is no equalizer on a channel, and its highpass is too gentle to take the low end out of a kick. The compressor listens to one track, not to several.
-- **No automation of an instrument's own controls**, other than the panel of the TB-303. A bass that changes its sound needs a track for each sound.
+- **No automation of an instrument's own controls**, other than the panel of the TB-303 and Cutoff, Resonance, Env mod, Decay and Accent of `turso`. Another bass that changes its sound needs a track for each sound.
 - **Only the kick and the snare have controls** beyond their level (`drumShapes`). Toms, claps and hats have no tuning or length, and a hit does not cut the last one of the same drum, other than the hats.
 - **No pitch bend**, only a slide between connected mono notes.
 - **Lyrics are timed by the line**, not by the word, and two lines cannot be sung at once.

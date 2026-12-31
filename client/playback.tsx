@@ -15,6 +15,7 @@ import { patternBank, patternNumbers, patternSong } from '../shared/pattern-work
 import {
   AUTOMATION_PARAMETERS,
   automationParameters,
+  ownLanes,
   DEFAULT_MASTER_GAIN,
   DEFAULT_TRACK_FILTER,
 } from '../shared/project.js';
@@ -49,6 +50,7 @@ import { BackToAutomation, MIX_PARAMETERS } from './automation-lanes.js';
 import type { Lanes } from './automation-lanes.js';
 import { Fader, formatPan, PanKnob } from './mix-controls.js';
 import { InstrumentRack } from './rack/instrument-rack.js';
+import { turnedPatch } from './rack/patch.js';
 import { midiSound, useMidiTracks } from './midi-io/track.js';
 import { midiClock, transportSync } from './midi-io/studio.js';
 import { SyncMenu, SyncedTempo } from './midi-io/sync-menu.js';
@@ -282,7 +284,9 @@ function baseValue(track: ProjectTrack, parameter: AutomationParameter) {
   if (parameter === 'volume') return track.gain;
   if (parameter === 'pan') return laneOfPan(track.pan);
   if (track.presetId === 'acid') return (track.tb303 ?? DEFAULT_TB303)[parameter];
-  // Only the TB-303 plays the lanes of its other knobs.
+  const engine = ownLanes(track) && engineOf(track.presetId);
+  if (engine) return engineValues(engine, track.patch)[parameter];
+  // Only sounds with lanes of their own play the lanes of the other knobs.
   if (parameter !== 'cutoff' && parameter !== 'resonance') return DEFAULT_TB303[parameter];
   return track.filter?.[parameter] ?? (parameter === 'cutoff' ? 1 : 0);
 }
@@ -967,7 +971,7 @@ export function Playback({
   /** The filter that a recording switches on so that its lane is heard */
   function recordingFilter(track: ProjectTrack, parameter: AutomationParameter) {
     const filtered = parameter === 'cutoff' || parameter === 'resonance';
-    if (!filtered || track.presetId === 'acid' || track.filter?.enabled) return undefined;
+    if (!filtered || ownLanes(track) || track.filter?.enabled) return undefined;
     return { ...(track.filter ?? DEFAULT_TRACK_FILTER), enabled: true };
   }
 
@@ -1086,6 +1090,17 @@ export function Playback({
         show: (value: number) => change(index, { pan: panOfLane(value) }),
         save: (value: number) => commit(index, { pan: panOfLane(value) }),
       };
+    const sound = channel?.engine;
+    if (parameter !== 'velocity' && sound && ownLanes(track)) {
+      const { engine, values } = sound;
+      return {
+        value: values[parameter],
+        show: (value: number) =>
+          change(index, { engine: { engine, values: { ...values, [parameter]: value } } }),
+        save: (value: number) =>
+          commitPatch(index, turnedPatch(engine, track.patch, parameter, value)),
+      };
+    }
     if (parameter !== 'velocity' && track.presetId === 'acid') {
       const acid = channel?.acid ?? DEFAULT_TB303;
       return {
@@ -1164,7 +1179,7 @@ export function Playback({
               : 'Start playback to record.'
             : `${points} ${points === 1 ? 'point' : 'points'} · Turn on Rec to record`}
           {(parameter === 'cutoff' || parameter === 'resonance') &&
-            track.presetId !== 'acid' &&
+            !ownLanes(track) &&
             track.filter?.enabled === false &&
             ' · Filter bypassed'}
         </small>

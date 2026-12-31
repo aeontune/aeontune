@@ -5,7 +5,7 @@ import {
   repeatPattern,
   resizePattern,
 } from './pattern-workflow.js';
-import { TRACK_COLOR_COUNT, validateProject } from './project.js';
+import { playsInSteps, TRACK_COLOR_COUNT, validateProject } from './project.js';
 import { withFittingFades } from './clip-level.js';
 import type { AudioClipLevel } from './clip-level.js';
 import { replaceChords, replaceRange } from './range-edits.js';
@@ -302,10 +302,10 @@ function trackKind(
 ): Partial<ProjectTrack> {
   const track = project.tracks.find(({ id }) => id === edit.trackId)!;
   if (edit.kind === undefined || edit.kind === trackKindOf(track)) {
-    // An empty track of notes takes the step sequencer with the TB-303 and gives it back after.
+    // An empty track of notes takes the step sequencer with a bass that is written in steps and gives it back.
     if (trackKindOf(track) !== 'notes' || !emptyTrack(project, track)) return {};
-    if (edit.presetId === 'acid') return { editor: 'mono' };
-    return track.presetId === 'acid' && track.editor === 'mono' ? { editor: 'piano' } : {};
+    if (playsInSteps(edit.presetId)) return { editor: 'mono' };
+    return playsInSteps(track.presetId) && track.editor === 'mono' ? { editor: 'piano' } : {};
   }
   if (!emptyTrack(project, track))
     throw new Error('A track with patterns or recordings keeps its kind of instrument');
@@ -328,7 +328,7 @@ function trackKind(
         kind: 'midi',
         channel,
         role: 'instrument',
-        editor: edit.presetId === 'acid' ? 'mono' : 'piano',
+        editor: playsInSteps(edit.presetId) ? 'mono' : 'piano',
         drumLevels: undefined,
         drumShapes: undefined,
       };

@@ -16,6 +16,7 @@ describe('pixel badges of the rack', () => {
     expect(badgeOf('ukko')).toBe('bolt');
     expect(badgeOf('kullervo')).toBe('sword');
     expect(badgeOf('ilmarinen')).toBe('hammer');
+    expect(badgeOf('turso')).toBe('octopus');
     expect(badgeOf('c64')).toBe('chip');
     expect(badgeOf('vipunen')).toBe('bubble');
     expect(badgeOf('ilmatar')).toBe('bird');

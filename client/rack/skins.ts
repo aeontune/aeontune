@@ -130,6 +130,28 @@ export const SKINS = {
     skirt: '#6b6560',
     pointer: '#1a120c',
   },
+  /** The giant of the deep: violet dark, coral arms with suckers, and a light of its own */
+  turso: {
+    plate: '#2a1634',
+    ink: '#f8ecf2',
+    quiet: '#c9b0cf',
+    field: '#190b20',
+    ruler: '#3d2449',
+    strip: '#1b0d23',
+    line: '#583766',
+    control: '#a987b6',
+    focus: '#5ff0cf',
+    label: '#ff8a6b',
+    labelInk: '#22070a',
+    display: '#07161a',
+    displayInk: '#5ff0cf',
+    displayQuiet: '#45a893',
+    accent: '#ff8a6b',
+    cap: '#f0a58f',
+    ring: '#190b20',
+    skirt: '#75507f',
+    pointer: '#2a0d18',
+  },
   /** A home computer of the 1980s: a beige case, brown keys and a blue screen */
   c64: {
     plate: '#c9bca3',
