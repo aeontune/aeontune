@@ -242,7 +242,8 @@ same way: a syllable for each note, most of them on one pitch.
 **The House programs** ([#193](https://github.com/aeontune/aeontune/issues/193)) are made after what
 clean means in the figures below. They have no noise and no vibrato, a long Response that keeps a
 word whole, Smooth at full and a light compressor. Write their notes without gaps inside a
-phrase, a syllable for each note. The owner has not judged them yet.
+phrase, a syllable for each note. The owner approved the four programs after a first
+listening round.
 
 ## What clean means
 
@@ -357,7 +358,8 @@ On offline renders at 48 kHz, with the tests in `dsp.test.ts`:
 
 ## Not measured, not done
 
-- Nobody has heard the House programs, De-ess, Bright and Smooth yet.
+- The House programs were approved on one phrase in English. They have not been tried in a full song
+  or in the other languages, and the older programs have not been heard with De-ess, Bright or Smooth.
 - The owner approved French from four short examples. No French speaker is known to have judged its
   pronunciation. Its formants are written by hand after published averages.
 - Nobody has heard German yet. Its rules are checked against a list of about 400 words that were
