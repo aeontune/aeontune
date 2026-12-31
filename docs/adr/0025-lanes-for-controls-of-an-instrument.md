@@ -24,7 +24,7 @@ The first lanes are these:
 | --- | --- |
 | Turso | `sub`, `wobble`, `wobbleRate` |
 | Ilmatar | `size`, `tension`, `breath`, `bright` |
-| Vipunen | `formant`, `noise`, `pink`, `triangle` |
+| Vipunen | `formant`, `noise`, `pink`, `triangle`, `deess`, `smooth`, `bright` |
 | Ilmarinen | `tone` |
 | Ukko | `subLevel`, `cutoff`, `reso`, `l1Sync`, `l1Rate`, `l1Motion`, `l1Cut` |
 

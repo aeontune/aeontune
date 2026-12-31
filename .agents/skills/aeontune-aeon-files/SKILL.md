@@ -177,7 +177,7 @@ One track is a whole bass: sub, body and attack are layers of the instrument, so
 - `smooth` at 1 takes away a rough undertone between the notes, and `response` near 0.55 keeps a word from breaking up. Turning `sibilance` down makes an S louder unless `deess` is 0.1 or more. `deess` lowers the S, and `bright` tilts the voice from dark (-1) to bright (1).
 - For a soft, feminine machine voice use the Soft programs, such as `silk-voice`. They sing an octave above their notes, except `night-voice`: set `octave` to 0 for a melody that is written where a woman sings.
 - Chords make the choir. Notes that start together say the same piece.
-- `vipunen.formant` (semitones), `vipunen.noise`, `vipunen.pink` and `vipunen.triangle` are lanes. A formant that moves changes who speaks without another track.
+- `vipunen.formant` (semitones), `vipunen.noise`, `vipunen.pink`, `vipunen.triangle`, `vipunen.deess`, `vipunen.smooth` and `vipunen.bright` are lanes. A formant that moves changes who speaks without another track, and `vipunen.deess` can lower the hiss of a single word.
 - These words are apart from the `lyrics` of the project, which are timed lines for people to read.
 
 ### Ilmatar

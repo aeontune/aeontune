@@ -107,4 +107,12 @@ export const VIPUNEN_INITIAL: Readonly<Record<string, number>> = Object.fromEntr
 );
 
 /** The controls with a lane of their own, whose names have the engine in front (ADR 0025) */
-export const VIPUNEN_AUTOMATED = ['formant', 'noise', 'pink', 'triangle'] as const;
+export const VIPUNEN_AUTOMATED = [
+  'formant',
+  'noise',
+  'pink',
+  'triangle',
+  'deess',
+  'smooth',
+  'bright',
+] as const;

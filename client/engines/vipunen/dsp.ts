@@ -247,8 +247,6 @@ export class Vipunen {
     this.settle();
     this.lowCut = this.approach(0, 'lowcut', 1);
     this.compress = this.approach(0, 'compress', 1);
-    this.deess = this.approach(0, 'deess', 1);
-    this.smooth = this.approach(0, 'smooth', 1);
   }
 
   /** Turn the controls. Knobs move smoothly; the switches take effect at the next chunk. */
@@ -266,11 +264,13 @@ export class Vipunen {
     if (id in VIPUNEN_INITIAL && Number.isFinite(value)) this.values[id] = value;
   }
 
-  /** Put the levels of the carrier mixer where they are turned to, while nothing sounds. */
+  /** Put the carrier mixer, De-ess and Smooth where they are turned to, while nothing sounds. */
   private settle() {
     this.triangle = this.approach(0, 'triangle', 1);
     this.pink = this.approach(0, 'pink', 1);
     this.noise = this.approach(0, 'noise', 1);
+    this.deess = this.approach(0, 'deess', 1);
+    this.smooth = this.approach(0, 'smooth', 1);
   }
 
   /** Add notes. A note that already sounds only takes its new end. */
@@ -653,12 +653,13 @@ export class Vipunen {
       const raw = carrier[i];
       const buzz = (raw - CARRIER_TILT * this.carrierLast) * BUZZ_GAIN;
       this.carrierLast = raw;
+      // The steps from sample to sample are mostly treble, in the notes and in the noise alike.
+      // De-ess hears them while it is off too, so that it knows the level when a lane turns it on.
+      const step = buzz - this.buzzLast;
+      this.buzzLast = buzz;
+      this.treble += (step * step - this.treble) * listen;
       let played = tone;
       if (even > 0) {
-        // The steps from sample to sample are mostly treble, in the notes and in the noise alike.
-        const step = buzz - this.buzzLast;
-        this.buzzLast = buzz;
-        this.treble += (step * step - this.treble) * listen;
         const limit = (NOISE_GAIN * DEESS_MATCH * gate) ** 2 * (2 / 3);
         const match = this.treble > limit ? Math.sqrt(limit / this.treble) : 1;
         played += (kept + hissing * match - tone) * even;

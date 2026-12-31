@@ -530,7 +530,7 @@ Controls:
 - `compress`: 0 to 1 (0% to 100%)
 - `level`: -24 to 6 (-24.0 dB to +6.0 dB)
 
-Lanes with the values of these controls: `vipunen.formant`, `vipunen.noise`, `vipunen.pink`, `vipunen.triangle`.
+Lanes with the values of these controls: `vipunen.formant`, `vipunen.noise`, `vipunen.pink`, `vipunen.triangle`, `vipunen.deess`, `vipunen.smooth`, `vipunen.bright`.
 
 ### `ilmatar` (Ilmatar)
 

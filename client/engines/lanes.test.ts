@@ -208,6 +208,37 @@ describe('lanes in the sound', () => {
     }
   });
 
+  it('turn De-ess and Smooth of Vipunen before the note that follows a rest', () => {
+    const notes = [0, 2].map((start) => ({
+      start,
+      end: start + 0.4,
+      pitch: 45,
+      velocity: 1,
+      lyric: { word: 'sister', part: 0 },
+    }));
+    for (const control of ['deess', 'smooth']) {
+      const moved = vipunen({}, notes, 2.5, {
+        before: (synth, now) => synth.turn(control, now + 128 / RATE < 2 ? 0 : 0.8),
+      }).left;
+      const second = (audio: Float32Array) => audio.slice(2 * RATE);
+      const steady = vipunen({ [control]: 0.8 }, notes, 2.5).left;
+      expect(second(moved), control).toEqual(second(steady));
+    }
+  });
+
+  it('do not let the notes burst through a hiss when a lane turns De-ess on', () => {
+    const word = { word: 'hush', part: 0 };
+    const notes = [{ start: 0, end: 0.55, pitch: 45, velocity: 1, lyric: word }];
+    for (const at of [0.02, 0.03, 0.04, 0.06]) {
+      const moved = vipunen({}, notes, 0.6, {
+        before: (synth, now) => synth.turn('deess', now < at ? 0 : 1),
+      }).left;
+      const still = [0, 1].map((deess) => vipunen({ deess }, notes, 0.6).left);
+      const around = Math.max(...still.map((audio) => corner(audio, at, at + 0.03)));
+      expect(corner(moved, at, at + 0.03), `at ${at} s`).toBeLessThan(1.2 * around);
+    }
+  });
+
   const word = { lyric: { word: 'ah', part: 0 } };
   const held = { start: 0, end: 2, pitch: 45, velocity: 1 };
   /** A held note whose control is turned at one second, all at once */
