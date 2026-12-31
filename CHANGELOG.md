@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.93 – 2026-12-31
+
+### Changed
+
+- The documents of Vipunen say that the owner has heard and approved French, and what is still open. The app does not change.
+
 ## 0.1.92 – 2026-12-31
 
 ### Added
