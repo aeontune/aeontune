@@ -1,4 +1,5 @@
 import { sidechainSources } from '../shared/channel-effects.js';
+import { activeWidth } from '../shared/channel-tone.js';
 import { MIDI_INSTRUMENT_ID } from '../shared/midi-instrument.js';
 import type { CompiledArrangement } from '../shared/project.js';
 import { encodeWav } from './audio-track/wav.js';
@@ -23,7 +24,7 @@ export const WAV_RATE = 48_000;
 
 /**
  * How the file of a track is made: as the track sounds in the mix, without its insert effects, or
- * raw, which is the instrument alone without automation, filter, effects, fader and pan.
+ * raw, which is the instrument alone without automation, filter, tone, effects, fader and pan.
  */
 export type StemMode = 'mixed' | 'dry' | 'raw';
 
@@ -148,6 +149,7 @@ function cutDown(
         muted: true,
         solo: false,
         filter: undefined,
+        tone: undefined,
         effects: [],
         automation: {},
       });
@@ -165,6 +167,7 @@ const shapes: Record<StemMode, (channel: Channel) => Channel> = {
     gain: 1,
     pan: 0,
     filter: undefined,
+    tone: undefined,
     effects: [],
     automation: {},
   }),
@@ -412,8 +415,10 @@ async function render(plan: RenderPlan, sounds: Sounds, options: RenderOptions) 
   // must not.
   if (
     plan.tap === 'master' ||
-    channels.some(({ effects }) =>
-      effects?.some(({ type }) => type === 'reverb' || type === 'compressor'),
+    channels.some(
+      ({ effects, tone }) =>
+        !!activeWidth(tone) ||
+        effects?.some(({ type }) => type === 'reverb' || type === 'compressor'),
     )
   )
     loads.push(loadEffects(context));

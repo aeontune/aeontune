@@ -98,11 +98,12 @@ song.section('Intro', 'intro', 1, 4, 0.4);
 song.section('Main', 'a', 5, 4, 0.8);
 song.chords(1, ['Em', 4], ['G', 2], ['D', 2]);
 song.automate('guitar', 'volume', [1, 0.4], [5, 0.7]);
+song.automate('drums', 'lowCut', [1, 0.45], [4.9, 0.6], [5, 0]); // thin until bar 5, then untouched
 
 export default song.project();
 ```
 
-`times(8, row)` repeats a bar of drums. `song.lyric(text, bar, bars)` adds a line of lyrics for people to read. A TB-303 is `{ tb303: { wave, tuning, cutoff, resonance, envMod, decay, accent } }`. For recordings, `readRecording` and `writeSong` of `tools/song-files.ts` go with `song.audioTrack`, `song.clip` and `song.loop`, as step 8 of the `aeontune-song-conversion` skill shows. The kit has no external MIDI: add it to the project before the export.
+`times(8, row)` repeats a bar of drums. `song.lyric(text, bar, bars)` adds a line of lyrics for people to read. The option `tone` of a track has the low cut, the equalizer and the width: `tone: { lowCut: { cutoff: lowCutAt(80), slope: 24 }, eq: { lowMid: { hz: 300, gainDb: -4, q: 2 } }, spread: 30 }`, with `lowCutAt` from `shared/channel-tone.ts`. A TB-303 is `{ tb303: { wave, tuning, cutoff, resonance, envMod, decay, accent } }`. For recordings, `readRecording` and `writeSong` of `tools/song-files.ts` go with `song.audioTrack`, `song.clip` and `song.loop`, as step 8 of the `aeontune-song-conversion` skill shows. The kit has no external MIDI: add it to the project before the export.
 
 ## Choose and write for the instruments
 

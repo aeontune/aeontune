@@ -66,7 +66,7 @@ For an acid bass line, choose **TB-303** on the bass track. Turn **Cutoff** and 
 
 ![The TB-303 module with its waveform, tuning, cutoff, resonance, envelope modulation, decay and accent](../../assets/instruments/acid.webp)
 
-Balance the volumes in the mixer, then try **Filter** and **Effects** on one channel at a time. The effects are delay, overdrive, reverb and compressor.
+Balance the volumes in the mixer, then try **Filter**, **Tone** and **Effects** on one channel at a time. Tone has a low cut, an equalizer and the stereo width. The effects are delay, overdrive, reverb and compressor.
 
 ![Mixer with channels for drums, bass, chords, lead and master](../../assets/studio/mixer.webp)
 

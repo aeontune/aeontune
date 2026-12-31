@@ -54,6 +54,8 @@ Song conversion ([#137](https://github.com/aeontune/aeontune/issues/137)) tests 
 
 The conversion needed two to four tracks for one kick, so the kick of every drum machine has Tune, Length, Body and Fall, and the snare Tune and Length ([#178](https://github.com/aeontune/aeontune/issues/178), [ADR 0023](adr/0023-kick-and-snare-controls.md)). The owner approved the sound and the panel. A new kit for designed kicks, controls for more drums and a kick that cuts its last hit are left out.
 
+Every conversion also met the limits of the channel ([#188](https://github.com/aeontune/aeontune/issues/188)). Its first part gives each channel a low cut that opens fully, with a slope of up to 48 dB per octave and a lane, an equalizer of four bands, and a width with a spread for mono sounds ([ADR 0024](adr/0024-tone-of-a-channel.md)). It is verified by measurement, and nobody has judged it by ear yet. The second part, a group channel, a sidechain with several sources and lanes for channel effects, is open.
+
 A [skill for .aeon files](../.agents/skills/aeontune-aeon-files/SKILL.md) lets coding agents write songs for the studio. `npm run aeon` checks the sounds and packs the file, and a test keeps the skill's list of instruments up to date.
 
 ## Visual identity
@@ -66,7 +68,7 @@ Markdown pages in the Astro site present the studio, its instruments by category
 
 ## Later
 
-Investigate SoulX-Singer for sung vocals, speech synthesis, robotic voice and vocoder; export aligned WAV stems. The mixer includes [automation of volume and pan](https://github.com/aeontune/aeontune/issues/141) ([ADR 0018](adr/0018-volume-and-pan-lanes-replace-the-fader.md)), [automatable channel filters](https://github.com/aeontune/aeontune/issues/81) and [serial channel effects](https://github.com/aeontune/aeontune/issues/80) with Delay, Overdrive, Reverb and a [Compressor with sidechain](https://github.com/aeontune/aeontune/issues/140). [Optional cloud project storage](https://github.com/aeontune/aeontune/issues/79), collaboration, subscriptions and commercial deployment are separate decisions. No MIDI file import is planned.
+Investigate SoulX-Singer for sung vocals, speech synthesis, robotic voice and vocoder; export aligned WAV stems. The mixer includes [automation of volume and pan](https://github.com/aeontune/aeontune/issues/141) ([ADR 0018](adr/0018-volume-and-pan-lanes-replace-the-fader.md)), [automatable channel filters](https://github.com/aeontune/aeontune/issues/81), a [low cut, an equalizer and a width](https://github.com/aeontune/aeontune/issues/188) and [serial channel effects](https://github.com/aeontune/aeontune/issues/80) with Delay, Overdrive, Reverb and a [Compressor with sidechain](https://github.com/aeontune/aeontune/issues/140). [Optional cloud project storage](https://github.com/aeontune/aeontune/issues/79), collaboration, subscriptions and commercial deployment are separate decisions. No MIDI file import is planned.
 
 ## Milestones
 

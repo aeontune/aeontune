@@ -7,6 +7,8 @@ import {
   sidechainsResolve,
 } from './channel-effects.js';
 import type { ChannelEffect } from './channel-effects.js';
+import { EQ_BANDS, isBell, LOW_CUT_SLOPES, TONE_LIMITS } from './channel-tone.js';
+import type { ChannelTone, EqBand } from './channel-tone.js';
 import { DRUM_SETTINGS, SHAPED_DRUMS, turnedShapes } from './drum-shapes.js';
 import type { DrumShape, DrumShapes } from './drum-shapes.js';
 import { replacedSound } from './replaced-sounds.js';
@@ -63,16 +65,18 @@ export const AUTOMATION_PARAMETERS = [
   'accent',
   'volume',
   'pan',
+  'lowCut',
 ] as const;
 export type AutomationParameter = (typeof AUTOMATION_PARAMETERS)[number];
 /** Lanes that move the fader and the pan of a channel */
 export type MixParameter = 'volume' | 'pan';
 /** Lanes that move a control of the sound. The velocity lane scales the notes instead. */
-export type ControlParameter = Exclude<AutomationParameter, 'velocity' | MixParameter>;
-/** Lanes of every track: the fader, the pan, the filter and the velocity of the notes */
+export type ControlParameter = Exclude<AutomationParameter, 'velocity' | 'lowCut' | MixParameter>;
+/** Lanes of every track: the fader, the pan, the low cut, the filter and the velocity of the notes */
 const TRACK_PARAMETERS: readonly AutomationParameter[] = [
   'volume',
   'pan',
+  'lowCut',
   'cutoff',
   'resonance',
   'velocity',
@@ -95,7 +99,7 @@ export function automationParameters(track: {
   presetId: string | null;
 }): readonly AutomationParameter[] {
   const own = ownLanes(track);
-  return own ? ['volume', 'pan', ...own, 'velocity'] : TRACK_PARAMETERS;
+  return own ? ['volume', 'pan', 'lowCut', ...own, 'velocity'] : TRACK_PARAMETERS;
 }
 
 /** Bass lines that are written in steps: an empty track of notes opens the step sequencer. */
@@ -229,6 +233,8 @@ export interface ProjectTrack {
   readonly workflow?: Workflow;
   readonly automation?: TrackAutomation;
   readonly filter?: TrackFilter;
+  /** Low cut, equalizer and width of the channel */
+  readonly tone?: ChannelTone;
   readonly drumLevels?: DrumLevels;
   /** Tune, length, body and fall of the kick and the snare of a drum machine */
   readonly drumShapes?: DrumShapes;
@@ -579,6 +585,37 @@ function validateSoundFile(value: unknown): SoundFile {
   };
 }
 
+/** The tone of a channel. Parts that are left out stay out. */
+function validateTone(value: unknown): ChannelTone {
+  const tone = record(value, 'channel tone');
+  const within = (value: unknown, key: keyof typeof TONE_LIMITS) =>
+    number(value, TONE_LIMITS[key].min, TONE_LIMITS[key].max, `channel ${key}`);
+  const lowCut = tone.lowCut === undefined ? undefined : record(tone.lowCut, 'low cut');
+  const bands = tone.eq === undefined ? {} : record(tone.eq, 'equalizer');
+  if (Object.keys(bands).some((name) => !EQ_BANDS.some((band) => band === name)))
+    invalid('equalizer band');
+  const eq = Object.fromEntries(
+    EQ_BANDS.flatMap((name): [string, EqBand][] => {
+      if (bands[name] === undefined) return [];
+      const band = record(bands[name], 'equalizer band');
+      const shape = { hz: within(band.hz, 'hz'), gainDb: within(band.gainDb, 'gainDb') };
+      return [[name, isBell(name) ? { ...shape, q: within(band.q, 'q') } : shape]];
+    }),
+  );
+  return {
+    ...(tone.bypass !== undefined && boolean(tone.bypass, 'tone bypass') && { bypass: true }),
+    ...(lowCut && {
+      lowCut: {
+        cutoff: number(lowCut.cutoff, 0, 1, 'low cut'),
+        slope: option(lowCut.slope, LOW_CUT_SLOPES, 'low cut slope'),
+      },
+    }),
+    ...(Object.keys(eq).length && { eq }),
+    ...(tone.width !== undefined && { width: within(tone.width, 'width') }),
+    ...(tone.spread !== undefined && { spread: within(tone.spread, 'spread') }),
+  };
+}
+
 /** Validate an untrusted snapshot and return only the fields supported by this schema. */
 export function validateProject(value: unknown): Project {
   const input = record(value, 'snapshot');
@@ -624,6 +661,7 @@ export function validateProject(value: unknown): Project {
     const drumShapes = track.drumShapes === undefined ? {} : validateDrumShapes(track.drumShapes);
     const automation: TrackAutomation = {};
     const filter = track.filter === undefined ? undefined : record(track.filter, 'channel filter');
+    const tone = track.tone === undefined ? {} : validateTone(track.tone);
     const effects = track.effects === undefined ? [] : validateEffects(track.effects, entityId);
     if (track.automation !== undefined) {
       const lanes = record(track.automation, 'track automation');
@@ -670,6 +708,7 @@ export function validateProject(value: unknown): Project {
         ? {}
         : { drumLevels: validateDrumLevels(track.drumLevels) }),
       ...(Object.keys(drumShapes).length ? { drumShapes } : {}),
+      ...(Object.keys(tone).length ? { tone } : {}),
       ...(filter && {
         filter: {
           enabled: boolean(filter.enabled, 'filter enabled'),

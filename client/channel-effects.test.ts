@@ -13,9 +13,18 @@ class FakeNode {
   readonly messages: unknown[] = [];
   readonly port = { postMessage: (message: unknown) => this.messages.push(message) };
   readonly parameters = new Map(
-    ['decay', 'damping', 'threshold', 'ratio', 'attack', 'release', 'gain', 'ceiling'].map(
-      (name) => [name, this.param()],
-    ),
+    [
+      'decay',
+      'damping',
+      'threshold',
+      'ratio',
+      'attack',
+      'release',
+      'gain',
+      'ceiling',
+      'width',
+      'spread',
+    ].map((name) => [name, this.param()]),
   );
   readonly gain = this.param();
   readonly pan = this.param();
@@ -106,6 +115,35 @@ describe('reverb and compressor inserts', () => {
     const effects = new ChannelEffects(clock, node(input), node(output), sidechainOf);
     return { input, output, effects };
   }
+
+  it('puts the width behind the inserts and leaves a neutral one out', async () => {
+    const { input, output, effects } = await chain();
+    effects.update([], undefined, { width: 100, spread: 0 });
+    expect(processors).toHaveLength(0);
+    expect([...input.to]).toEqual([output]);
+
+    effects.update([reverb], undefined, { width: 150, spread: 30 });
+    const [room, width] = processors;
+    expect([room.kind, width.kind]).toEqual(['channel-reverb', 'channel-width']);
+    expect(width.parameters.get('width')!.value).toBe(1.5);
+    expect(width.parameters.get('spread')!.value).toBe(0.3);
+    expect(reaches(room, width) && reaches(width, output)).toBe(true);
+    expect(reaches(width, room)).toBe(false);
+    // A mono sound keeps its level behind the panner.
+    expect(effects.panTrim!.value).toBeCloseTo(monoTrim(0) - 1);
+
+    // Back at neutral it stays while the song plays, and goes with the next jump.
+    effects.update([reverb], undefined, undefined);
+    expect(width.parameters.get('spread')!.setTargetAtTime).toHaveBeenCalledWith(0, 1, 0.008);
+    expect(processors).toHaveLength(2);
+    effects.reset([reverb], 1.025, undefined);
+    expect(width.messages).toEqual(['finish']);
+    expect(processors.map(({ kind }) => kind)).toEqual([
+      'channel-reverb',
+      'channel-width',
+      'channel-reverb',
+    ]);
+  });
 
   it('sets the processors, turns their settings smoothly and lets them go', async () => {
     const { input, output, effects } = await chain();
@@ -233,8 +271,8 @@ describe('sidechains in playback', () => {
   }
   /** The nodes that a detector listens to, found from the inside of the transport */
   const sources = (player: Transport, detector: FakeNode) =>
-    (player as unknown as { buses: { postFilter: FakeNode }[] }).buses.flatMap(
-      ({ postFilter }, index) => (feeds(postFilter, detector) ? [index] : []),
+    (player as unknown as { buses: { toned: FakeNode }[] }).buses.flatMap(({ toned }, index) =>
+      feeds(toned, detector) ? [index] : [],
     );
 
   it('hears a muted source before its fader, and two channels that hear each other make no loop', async () => {

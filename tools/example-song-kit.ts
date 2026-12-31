@@ -1,5 +1,6 @@
 import { newEffect } from '../shared/channel-effects.js';
 import type { ChannelEffect, EffectType } from '../shared/channel-effects.js';
+import type { ChannelTone } from '../shared/channel-tone.js';
 import { audioTicks } from '../shared/clip-level.js';
 import type { DrumShapes } from '../shared/drum-shapes.js';
 import { AUDIO_PRESET_ID, PROJECT_SCHEMA_VERSION, validateProject } from '../shared/project.js';
@@ -178,6 +179,8 @@ export interface TrackOptions {
   pan?: number;
   role?: string;
   filter?: TrackFilter;
+  /** Low cut, equalizer and width. `lowCutAt` gives the cutoff for a frequency. */
+  tone?: ChannelTone;
   /** Inserts in their order. `sidechainTrackId` of a compressor names a track of the song. */
   effects?: readonly Effect[];
   muted?: boolean;
@@ -327,6 +330,7 @@ export class Song {
       pan: options.pan ?? 0,
       locked: false,
       ...(options.filter && { filter: options.filter }),
+      ...(options.tone && { tone: options.tone }),
       ...(options.effects && { effects: inserts(id, options.effects) }),
       ...(options.drumLevels && { drumLevels: options.drumLevels }),
       ...(options.drumShapes && { drumShapes: options.drumShapes }),
@@ -357,6 +361,7 @@ export class Song {
       pan: options.pan ?? 0,
       locked: false,
       ...(options.filter && { filter: options.filter }),
+      ...(options.tone && { tone: options.tone }),
       ...(options.effects && { effects: inserts(id, options.effects) }),
     });
   }

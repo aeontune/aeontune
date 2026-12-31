@@ -98,6 +98,7 @@ Two bars: a kick on every beat, and one bass note that is played twice.
 | `drumLevels` | Optional gain of single drums by pitch, 0 to 2: `{ "42": 0.6 }` |
 | `drumShapes` | Optional controls of the kick (`36`) and the snare (`38`) of a drum machine, below |
 | `filter` | Optional: `enabled`, `mode` (`lowpass` or `highpass`), `cutoff` and `resonance` from 0 to 1 |
+| `tone` | Optional low cut, equalizer and width of the channel, below |
 | `effects` | Optional, up to six in order, below |
 | `automation` | Optional, below |
 
@@ -113,6 +114,18 @@ Two bars: a kick on every beat, and one bass note that is played twice.
 | `fall` | Kick only: a factor on how long the pitch takes to fall, 0.25 to 4. Nothing on `cr-78`, whose kick has one pitch | 1 |
 
 One track with these is enough for a kick. The click of `tr-808` and `tr-909` is not tuned with the tone. A long kick sounds on under the next one, so leave the bass room.
+
+### Tone
+
+`{ "lowCut": { "cutoff": 0.301, "slope": 24 }, "eq": { "lowMid": { "hz": 300, "gainDb": -4, "q": 2 }, "high": { "hz": 9000, "gainDb": 2 } }, "spread": 30 }`. Leave out what is not needed. It works behind the `filter` and before the effects, and `width` and `spread` behind the effects.
+
+| Field | Value |
+| --- | --- |
+| `lowCut` | `cutoff` from 0 (open, no effect) to 1, and `slope` 12, 24 or 48 dB per octave, both required. The frequency is 10 × 1000^cutoff Hz: 0.159 is 30 Hz, 0.233 is 50 Hz, 0.333 is 100 Hz, 0.434 is 200 Hz, 0.566 is 500 Hz and 0.667 is 1 kHz |
+| `eq` | Up to four bands: the shelves `low` and `high` with `hz` 20 to 20000 and `gainDb` -18 to 18, and the bells `lowMid` and `highMid` with these and `q` 0.3 to 10, all required |
+| `width` | Percent of the stereo difference, 0 (mono) to 200. 100 without it. Does nothing to a mono sound |
+| `spread` | Percent, 0 to 100, that widens a mono sound above 200 Hz. 0 without it. It gets louder in stereo, about 1 dB at 60, and stays the same in mono |
+| `bypass` | `true` switches all of it off, with its lane |
 
 ### Effects
 
@@ -131,8 +144,9 @@ A dotted eighth is 45000 / BPM milliseconds. For ducking, put a compressor on th
 
 `{ "volume": [{ "tick": 0, "value": 0.2 }, { "tick": 7680, "value": 0.7 }] }`. Ticks count from the start of the song, rise from point to point and are below `durationTicks`. Values run from 0 to 1, in straight lines.
 
-- Every track with notes has `volume`, `pan`, `cutoff`, `resonance` and `velocity`. An audio track accepts the same lanes, and `velocity` does nothing there. `acid` and `turso` also have `envMod`, `decay` and `accent`.
+- Every track with notes has `volume`, `pan`, `lowCut`, `cutoff`, `resonance` and `velocity`. An audio track accepts the same lanes, and `velocity` does nothing there. `acid` and `turso` also have `envMod`, `decay` and `accent`.
 - `volume` and `pan` replace the `gain` and `pan` of the track from their first point on. `pan` is 0 at the left, 0.5 in the center and 1 at the right.
+- `lowCut` replaces the cutoff of the low cut in `tone`, on every track. At 0 it is open and the sound is untouched. The slope is that of `tone`, or 24. A sweep up in a build that falls to 0 on the drop is two points one tick apart.
 - `cutoff` and `resonance` move the filter of the channel, and on `acid` and `turso` the knobs of the instrument. Other controls in a `patch` and settings of effects have no lanes.
 
 ## Patterns, notes and clips
