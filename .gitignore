@@ -16,6 +16,7 @@ assets/private/
 *.aiff
 *.flac
 *.mp3
+!site/src/assets/samples/*.mp3
 *.mid
 *.midi
 reference-midi/

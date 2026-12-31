@@ -30,7 +30,8 @@ export default defineConfig({
   // Astro writes the policy into each built page and adds the hash of the inline session script.
   security: {
     csp: {
-      directives: resourceDirectives(policy),
+      // The Instruments page plays samples from its own files. The app plays none this way.
+      directives: [...resourceDirectives(policy), "media-src 'self'"],
       scriptDirective: { resources: scriptSources(policy) },
       styleDirective: { resources: STYLE_SOURCES },
     },

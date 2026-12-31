@@ -21,6 +21,7 @@
     "reference:midi": "tsx tools/write-reference-midi.ts",
     "aeon": "tsx tools/write-aeon.ts",
     "examples:songs": "tsx tools/write-example-songs.ts",
+    "site:samples": "tsx tools/write-instrument-samples.ts",
     "analyze:stems": "tsx tools/analyze-stems.ts",
     "render": "tsx tools/render-song.ts",
     "compare": "tsx tools/compare-sounds.ts",
