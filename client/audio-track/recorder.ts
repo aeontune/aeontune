@@ -1,5 +1,6 @@
 import workletUrl from './capture-worklet.ts?worker&url';
 import type { CaptureMessage } from './capture-worklet.js';
+import { masterDelay } from '../master-delay.js';
 
 export interface InputDevice {
   id: string;
@@ -50,7 +51,8 @@ export async function openInput(deviceId: string, media = navigator.mediaDevices
 
 /**
  * The delay between what the player hears and what arrives from the input, in seconds: the way
- * out to the speakers and the way in from the input. The clip leaves that much out at its start.
+ * through the master bus, the way out to the speakers and the way in from the input. The clip
+ * leaves that much out at its start.
  */
 export function roundTripLatency(
   context: { baseLatency?: number; outputLatency?: number },
@@ -58,7 +60,8 @@ export function roundTripLatency(
   input: object,
 ) {
   const { latency = 0 } = input as { latency?: number };
-  const seconds = (context.baseLatency ?? 0) + (context.outputLatency ?? 0) + latency;
+  const seconds =
+    masterDelay(context) + (context.baseLatency ?? 0) + (context.outputLatency ?? 0) + latency;
   return Number.isFinite(seconds) ? Math.max(0, Math.min(0.5, seconds)) : 0;
 }
 

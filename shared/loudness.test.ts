@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   FULL_SCALE_24_BIT,
+  LoudnessSteps,
+  SHORT_TERM_STEP_COUNT,
   countFullScale,
   kWeighting,
+  loudnessOfSteps,
   measureLoudness,
   measurePeaks,
+  stepFrames,
 } from './loudness.js';
 
 const amplitude = (decibels: number) => 10 ** (decibels / 20);
@@ -126,6 +130,73 @@ describe('measurePeaks', () => {
     const peaks = measurePeaks([tone(0.1, () => 0.1), tone(0.1, () => 0.8, { hz: 100 })]);
     expect(peaks.sample).toBeCloseTo(-1.94, 2);
     expect(measurePeaks([new Float32Array(100)]).truePeak).toBe(-Infinity);
+  });
+});
+
+describe('measurePeaks in parts', () => {
+  it('finds in the parts of a sound what it finds in the whole', () => {
+    // The peaks of this sine wander between the samples, and it starts and ends at once.
+    const left = tone(0.5, () => 0.9, { hz: 11_025.5 });
+    const right = tone(0.5, (time) => (time > 0.3 ? 0.5 : 0), { hz: 5000, phase: 1 });
+    const whole = measurePeaks([left, right]);
+    for (const size of [24_000, 4800, 1000, 7]) {
+      let sample = -Infinity;
+      let truePeak = -Infinity;
+      for (let from = 0; from < left.length; from += size) {
+        const part = measurePeaks([left, right], from, from + size);
+        sample = Math.max(sample, part.sample);
+        truePeak = Math.max(truePeak, part.truePeak);
+      }
+      expect(sample).toBe(whole.sample);
+      expect(truePeak).toBe(whole.truePeak);
+    }
+    expect(measurePeaks([left], 100, 200).truePeak).toBeLessThanOrEqual(whole.truePeak);
+    expect(measurePeaks([left], 1e6).truePeak).toBe(-Infinity);
+  });
+});
+
+describe('LoudnessSteps', () => {
+  /** The energy of every step of a sound that is added in blocks of a size */
+  function steps(channels: Float32Array[], rate: number, block: number) {
+    const meter = new LoudnessSteps(rate, channels.length);
+    const energy: number[] = [];
+    for (let start = 0; start < channels[0].length; start += block)
+      meter.add(
+        channels.map((channel) => channel.subarray(start, start + block)),
+        (step) => energy.push(step),
+      );
+    return { energy, frames: meter.frames };
+  }
+
+  it('reads what the measurement of a whole sound reads', () => {
+    for (const rate of [48_000, 44_100]) {
+      const left = tone(5, (time) => amplitude(-30 + 4 * time), { rate });
+      const right = tone(5, () => amplitude(-18), { hz: 80, rate });
+      const whole = measureLoudness([left, right], rate);
+      const { energy, frames } = steps([left, right], rate, 128);
+      expect(frames).toBe(stepFrames(rate));
+      expect(energy).toHaveLength(50);
+      // The loudest 3 seconds of a sound that grows louder are its last.
+      expect(loudnessOfSteps(energy.slice(-SHORT_TERM_STEP_COUNT), frames)).toBeCloseTo(
+        whole.shortTerm,
+        9,
+      );
+      expect(loudnessOfSteps(energy.slice(-4), frames)).toBeCloseTo(whole.momentary, 9);
+    }
+  });
+
+  it('gives the same steps whatever the size of the blocks, and silence for a missing channel', () => {
+    const side = tone(1, () => 0.3);
+    const once = steps([side, side], 48_000, 128).energy;
+    expect(steps([side, side], 48_000, 4800).energy).toEqual(once);
+    expect(steps([side, side], 48_000, 5000).energy).toEqual(once);
+    expect(steps([side, side], 48_000, 37).energy).toEqual(once);
+    expect(loudnessOfSteps([], 4800)).toBe(-Infinity);
+    expect(loudnessOfSteps([0, 0], 4800)).toBe(-Infinity);
+    const meter = new LoudnessSteps(48_000);
+    const energy: number[] = [];
+    meter.add([side], (step) => energy.push(step));
+    expect(energy[9]).toBeCloseTo(once[9] / 2, 9);
   });
 });
 

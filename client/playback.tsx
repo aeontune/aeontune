@@ -54,13 +54,15 @@ import { SyncMenu, SyncedTempo } from './midi-io/sync-menu.js';
 import { FilterControls } from './filter-controls.js';
 import { EffectControls } from './effect-controls.js';
 import { loadEffects } from './effects/node.js';
-import { formatDecibels, LevelMeter } from './level-meter.js';
+import { formatDecibels, LevelMeter, MasterReadout } from './level-meter.js';
+import type { MasterReading } from './master-bus.js';
 import { Dropdown } from './dropdown.js';
 import { AudioPanel } from './audio-track/audio-panel.js';
 import { useAudioTracks } from './audio-track/use-audio-tracks.js';
 import type { AudioTracks } from './audio-track/use-audio-tracks.js';
 import { isTransportSpace } from './space-key.js';
 import { heardTime } from './song-lyrics/heard-time.js';
+import { masterDelay } from './master-delay.js';
 import { download } from './download.js';
 import { renderWav, WavExportError } from './wav-export.js';
 import type { WavSource } from './wav-export.js';
@@ -109,6 +111,7 @@ function Mixer({
   commitEffects,
   lanes,
   peak,
+  loudness,
   metering,
 }: {
   tracks: readonly ProjectTrack[];
@@ -123,6 +126,7 @@ function Mixer({
   commitEffects: (index: number, effects: readonly ChannelEffect[]) => void;
   lanes: Lanes;
   peak: (track: number | 'master') => number;
+  loudness: () => MasterReading | undefined;
   metering: boolean;
 }) {
   const [effectTrack, selectEffectTrack] = useState<string>();
@@ -213,6 +217,7 @@ function Mixer({
         })}
         <div className="mixer-strip mixer-master" role="group" aria-label="Master">
           <strong>Master</strong>
+          <MasterReadout active={metering} read={loudness} />
           <Fader
             label="Master volume"
             value={master}
@@ -331,7 +336,7 @@ export interface TimelineAudio {
   /** Play the song from the play marker to its end */
   playSong: () => void;
   stop: () => void;
-  /** The tick that plays, in the song or in the previewed pattern */
+  /** The tick that leaves the master bus now, in the song or in the previewed pattern */
   position: () => number | undefined;
   /**
    * The tick of the song that the listener hears, now or at a time of `performance.now()`, which
@@ -1259,7 +1264,11 @@ export function Playback({
         },
         stop: () => stop(),
         playSong: () => void play(false),
-        position: () => transport.current?.position(),
+        // The marker shows what leaves the master bus, which is behind the clock by its limiter.
+        position: () =>
+          context.current
+            ? transport.current?.tickAt(context.current.currentTime - masterDelay(context.current))
+            : undefined,
         heard: (at) =>
           preview || !context.current
             ? undefined
@@ -1310,6 +1319,7 @@ export function Playback({
             commitEffects={commitEffects}
             lanes={lanes}
             peak={(track) => transport.current?.peak(track) ?? 0}
+            loudness={() => transport.current?.loudness()}
             metering={mode === 'playing' && !loading}
           />
         ),

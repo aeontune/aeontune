@@ -300,7 +300,8 @@ describe('Web Audio playback', () => {
       };
     }
     // The master, and five gains of each of the two channels: input, dry, behind the filter, level
-    // and the place in the sum.
+    // and the place in the sum. This clock has not loaded the limiter, so the compressor node of
+    // the browser stands in for it. `master-bus.test.ts` has the limiter.
     const master = heard('master');
     expect(master.limiter).toEqual([true]);
     expect([...master.gains, ...master.pans]).not.toContain(true);
@@ -311,13 +312,14 @@ describe('Web Audio playback', () => {
     expect(master.made.gain[9].gain.value).toBe(0);
     expect(master.made.pan[1].pan.value).toBe(-0.5);
 
+    // One track is heard before the master bus, so its render makes no limiter.
     const mixed = heard({ track: 1 });
-    expect(mixed.limiter).toEqual([false]);
+    expect(mixed.limiter).toEqual([]);
     expect(mixed.pans).toEqual([false, true]);
     expect(mixed.gains).not.toContain(true);
 
     const raw = heard({ track: 1, raw: true });
-    expect(raw.limiter).toEqual([false]);
+    expect(raw.limiter).toEqual([]);
     expect(raw.pans).toEqual([false, false]);
     // The input of the second channel
     expect(raw.gains.indexOf(true)).toBe(6);

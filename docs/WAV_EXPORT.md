@@ -10,7 +10,7 @@
 | **Multitrack**            | A ZIP archive with one WAV file for each track    | 32-bit float, 48 kHz  |
 | **Save pattern as raw WAV** | One WAV file with one pattern, in the note editor | 32-bit float, 48 kHz  |
 
-The stereo mix is the song as it plays, behind the master fader and the limiter of the output.
+The stereo mix is the song as it plays, behind the master fader and the [master bus](AUDIO_ENGINE.md#master-bus) with its limiter. After a stereo mix is saved, the dialog stays open and shows the loudness of the file in LUFS and its true peak, measured from the saved samples.
 
 A multitrack save has a stereo file for each track that sounds in the mix, named with its place and the name of the track, such as `03 TB-303.wav`. All files have the same length and start at the first tick of the song, so they line up in a DAW. The master fader and the limiter are not in them. Each track is saved in one of three ways:
 
@@ -20,7 +20,7 @@ A multitrack save has a stereo file for each track that sounds in the mix, named
 
 The pattern of the note editor is saved raw in the same way, once and not as a loop, also from a muted track.
 
-Files with floats keep samples that are louder than full scale, which a track can have without the limiter behind it. Lower the level in the DAW. The stereo mix has integer samples, which clip there as the output of the computer does.
+Files with floats keep samples that are louder than full scale, which a track can have without the limiter behind it. Lower the level in the DAW. The stereo mix has integer samples, and the limiter keeps its wave below −1 dBTP, so nothing in it clips.
 
 ## Which tracks
 
@@ -40,12 +40,13 @@ A track that is not saved still plays unheard in the render if a compressor of a
 - Notes for a synth engine and the TB-303 travel to the audio thread as messages, and a browser takes no message while it renders. So the render starts, and goes on after each stop, only when every voice has answered that it has its notes (`client/worklet-sync.ts`). An instrument that does not answer within 10 seconds stops the save.
 - Firefox cannot stop an offline context. There everything is scheduled before the start, which is slower, and a track of a synth engine with more than 4096 notes is refused, because the voice of an engine keeps no more waiting. If no voice answers before the start there, the render starts after the 10 seconds all the same, because it is not known whether Firefox takes messages that early.
 - A render starts 50 ms before the first tick, as playback does, so that the mixer has settled. The file leaves those 50 ms out.
+- The limiter of the master bus delays the mix by 94 frames. The stereo mix leaves them out too, so it starts on the first tick, as the files of a multitrack save do. Up to version 0.1.95 the mix was 288 frames late, which is the delay of the compressor node that stood there.
 - The render goes on for 12 seconds behind the end of the song for echoes and releases. The file ends 0.1 seconds behind the last sample above -80 dBFS and never before the end of the song. A sound that still rings after the 12 seconds fades out over 50 ms.
 - Each track of a multitrack save is rendered alone, with only its own instrument and those of its sidechains in the context. The hi-hats of the other drum machines play along muted where the track has hi-hats, because a hat cuts the hat before it across tracks.
 - The floats of all tracks are in memory until the archive is made, so a multitrack save is refused above 1.5 GB of them: about 70 minutes of audio over all tracks, with their tails. The archive stores the files without compression, with a ZIP writer of the project in `shared/zip.ts`.
 - Nothing is uploaded. The files are made in the browser and handed to it as a download.
 
-A synth engine that cannot load stops the save. Playback falls back to a plain sound there, and a file must not.
+A synth engine that cannot load stops the save. Playback falls back to a plain sound there, and a file must not. The same holds for the limiter of the master bus: a stereo mix is not saved where audio worklets cannot load.
 
 ## The same file every time
 
@@ -54,6 +55,8 @@ Two saves of the same project in the same browser have the same samples. This ne
 - **Notes arrive in time.** Up to version 0.1.87 the render did not wait for the messages above. In Chromium the notes of the first second were then late in nearly every save: the first sound of a pad on the first tick came 0.96 seconds into the file, and the first notes of a lead or a bass were missing. Which notes were late changed from save to save, and such files differed by up to 0.58 of full scale.
 - **Sounds are added in a fixed order.** Chromium adds the inputs of an audio node in an order that changes, and with more than two of them the rounding changes too. That made one or two steps of 24 bits, and now and then it tipped the limiter to another gain for a moment, up to 938 steps or -79 dBFS for 70 ms. In a render no more than two sounds of notes, clips or channels meet in one node (`client/ordered-sum.ts`). Playback adds them directly.
 - **Everything random has a seed**, in the engines and in the noise of the simple drum sounds.
+
+The limiter of the master bus is plain arithmetic without randomness, and it gives the same output for any size of the blocks that it gets.
 
 Another browser, another version of a browser or another computer may round differently. The ZIP archive of a multitrack save holds the time of the save for each file, so two archives differ in those bytes while the WAV files in them are the same.
 
@@ -84,10 +87,35 @@ The limiter of the output is a `DynamicsCompressorNode`. Measured alone in the s
 
 So the saved mix of these songs does not clip. It is quiet: 3 to 4.5 LU below the −14 LUFS that streaming services play at, with 4.8 dB of unused room below full scale. Not measured: other browsers, and songs that drive the limiter hard.
 
+### With the limiter of the master bus
+
+The spike of phase 1 ([ADR 0020](adr/0020-master-bus.md)) puts a fixed gain of 3.23 dB and a true-peak limiter with a ceiling of −1 dBTP in place of that node. The same songs, rendered in the same browser on the same day before and after the change:
+
+| Example song | LUFS before | LUFS after | Loudest 3 s before | after | True peak before | after |
+| --- | --- | --- | --- | --- | --- | --- |
+| Warehouse Sunrise | −17.862 | −17.861 | −15.222 | −15.215 | −4.788 dBTP | −4.788 dBTP |
+| Pocket Quest | −17.242 | −17.242 | −15.799 | −15.796 | −4.794 dBTP | −4.794 dBTP |
+| Clockwork Picnic | −18.519 | −18.518 | −16.685 | −16.681 | −4.839 dBTP | −4.838 dBTP |
+
+- No sample is at full scale, before or after. The float and the 24-bit files measure alike.
+- Two renders of each song after the change are the same file, byte for byte, with floats and with 24 bits.
+- The new mix is the old one, 288 frames earlier. Behind the first tenth of a second the two differ by −87 dB of the sound, which is the third decimal of the gain. In that first tenth of a second the old node had not reached its make-up gain: the first sample of each song was 2.5 dB below it and the sound 40 ms later 0.5 dB. That makes the 0.003 to 0.007 LU in the loudest 3 seconds.
+- The limiter itself does nothing in these songs, because their peaks are 3.8 dB below its ceiling.
+
+The limiter alone in Chromium, with a sine of 1 kHz:
+
+| In (dBFS) | −60 | −20 | −8 | −6 | −3 | 0 | +6 | +12 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Out (dBTP) | −56.77 | −16.77 | −4.77 | −2.77 | −1.00 | −1.00 | −1.00 | −1.00 |
+
+A song that drove the old node gets a different sound: up to −4.2 dBFS behind the master fader nothing is turned down now, and above it the ceiling holds. Not measured: songs that drive the limiter, other browsers, and what the limiter sounds like.
+
 ## Verified and open
 
 Checked in Chromium on a Mac with the example songs: the stereo mix of Warehouse Sunrise (86 seconds, 14 tracks) rendered in about 6 seconds and its multitrack saves in 6 to 9 seconds. The first sound of each of its tracks was within a few samples of the tick of its first note, exactly so for the drum machines. A solo limited the save to its track, the three ways gave the expected levels and tails, and the dialog, its progress and the button of the note editor worked.
 
 Repeated saves were compared sample by sample for [issue #149](https://github.com/aeontune/aeontune/issues/149), in Chromium 156 on a Mac: ten generated songs with six saves each while the page was kept busy, songs whose synths play from the first tick, each synth engine, the TB-303, simple drum sounds, overlapping mono and stereo clips, reverb, delay and a compressor with a sidechain, the example songs, and multitrack and pattern saves. No sample differed, and the first notes were at their place. Two saves of Pocket Quest through the dialog of a built app were the same file, byte for byte. In the WebKit build of Playwright, which is close to Safari, two single tracks and three whole mixes gave the same result. Four saves of a song of 62 seconds took 5.0 seconds in place of 4.7, measured once.
+
+For the spike of the master bus the three example songs were rendered again with `npm run render`, twice each with floats and with 24 bits, and a stereo mix was saved through the dialog of the development build, which showed the loudness and the true peak of the table above.
 
 Not checked yet: listening to the files, opening them in a DAW, an unpacker other than the tests of the archive format, Safari itself, Firefox and its path without stops, phones, songs with audio tracks, and long songs near the memory limit.

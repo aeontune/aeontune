@@ -2,7 +2,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { download } from './download.js';
 import { heardTracks, missingRecordings, renderWav, WavExportError } from './wav-export.js';
-import type { StemMode, WavSource } from './wav-export.js';
+import type { MixLoudness, StemMode, WavSource } from './wav-export.js';
+import { formatLevel } from './level-meter.js';
 
 const STEM_MODES: readonly { mode: StemMode; label: string; hint: string }[] = [
   {
@@ -31,6 +32,8 @@ export function WavDialog({ source, close }: { source: WavSource; close: () => v
   // From 0 to 1 while the song renders
   const [progress, setProgress] = useState<number>();
   const [error, setError] = useState('');
+  // The stereo mix that was saved last, which stays on show with its loudness
+  const [saved, setSaved] = useState<{ file: string; loudness?: MixLoudness }>();
   const job = useRef<AbortController | null>(null);
   const busy = progress !== undefined;
 
@@ -49,15 +52,19 @@ export function WavDialog({ source, close }: { source: WavSource; close: () => v
     const controller = new AbortController();
     job.current = controller;
     setError('');
+    setSaved(undefined);
     setProgress(0);
     try {
       const file = await renderWav(kind === 'mix' ? { kind } : { kind, mode }, source, {
         signal: controller.signal,
         progress: setProgress,
+        measure: kind === 'mix',
       });
       if (controller.signal.aborted) return;
-      download(file.name, file.extension, file.blob);
-      close();
+      const name = download(file.name, file.extension, file.blob);
+      // The dialog of a stereo mix stays open and tells how loud the file is.
+      if (kind === 'mix') setSaved({ file: name, loudness: file.loudness });
+      else close();
     } catch (failure) {
       if (controller.signal.aborted) return;
       setError(
@@ -152,9 +159,30 @@ export function WavDialog({ source, close }: { source: WavSource; close: () => v
         </p>
         {busy && (
           <label className="wav-dialog-progress">
-            Rendering… {Math.round(progress * 100)}%
+            {kind === 'mix' && progress >= 1
+              ? 'Measuring the loudness…'
+              : `Rendering… ${Math.round(progress * 100)}%`}
             <progress value={progress} />
           </label>
+        )}
+        {saved && !busy && (
+          <div className="wav-dialog-result" role="status">
+            <p>
+              Saved <strong>{saved.file}</strong>.
+            </p>
+            {saved.loudness && (
+              <dl>
+                <div>
+                  <dt>Loudness</dt>
+                  <dd>{formatLevel(saved.loudness.integrated, 'LUFS')}</dd>
+                </div>
+                <div>
+                  <dt>True peak</dt>
+                  <dd>{formatLevel(saved.loudness.truePeak, 'dBTP', 2)}</dd>
+                </div>
+              </dl>
+            )}
+          </div>
         )}
         {error && <p role="alert">{error}</p>}
         <div className="wav-dialog-actions">

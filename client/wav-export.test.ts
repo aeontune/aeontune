@@ -3,6 +3,7 @@ import { newEffect } from '../shared/channel-effects.js';
 import type { ChannelEffect } from '../shared/channel-effects.js';
 import { MIDI_INSTRUMENT_ID } from '../shared/midi-instrument.js';
 import type { CompiledArrangement } from '../shared/project.js';
+import { measureLoudness, measurePeaks } from '../shared/loudness.js';
 import { encodeWav } from './audio-track/wav.js';
 import type { InstrumentEngine } from './engines/engine.js';
 import type { Channel } from './preview.js';
@@ -12,6 +13,7 @@ import {
   fileName,
   heardTracks,
   inTime,
+  measureMix,
   missingRecordings,
   mixPlan,
   patternPlan,
@@ -438,6 +440,27 @@ describe('WAV export files', () => {
     expect(cut[100]).toBeCloseTo(49 / 50);
     expect(cut[149]).toBe(0);
     expect(cut.every((sample, index) => index === 0 || sample <= cut[index - 1])).toBe(true);
+  });
+
+  it('measures the loudness and the true peak of a mix in parts, and stops when cancelled', async () => {
+    // Two seconds whose peaks fall between the samples, so that the parts must agree on them
+    const wave = (hz: number, level: number) =>
+      Float32Array.from(
+        { length: 96_000 },
+        (_, frame) => level * Math.sin((2 * Math.PI * hz * frame) / 48_000 + 0.7),
+      );
+    const mix = [wave(12_000, 0.5), wave(997, 0.25)];
+    const measured = await measureMix(mix);
+    expect(measured.integrated).toBe(measureLoudness(mix, 48_000).integrated);
+    expect(measured.truePeak).toBe(measurePeaks(mix).truePeak);
+    expect(measured.truePeak).toBeGreaterThan(measurePeaks(mix).sample);
+    expect(await measureMix([new Float32Array(48_000)])).toEqual({
+      integrated: -Infinity,
+      truePeak: -Infinity,
+    });
+    const cancelled = new AbortController();
+    cancelled.abort();
+    await expect(measureMix(mix, cancelled.signal)).rejects.toMatchObject({ name: 'AbortError' });
   });
 
   it('names the file of a track so that every system takes it', () => {
