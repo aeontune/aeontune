@@ -9,7 +9,7 @@ import type { WavFormat } from './audio-track/wav.js';
 import { insertLatency } from './channel-effects.js';
 import { limiterLatency } from './effects/limiter.js';
 import { loadEffects } from './effects/node.js';
-import { decodeKit, isHat } from './drum-kit.js';
+import { decodeKit } from './drum-kit.js';
 import type { Kit, Samples } from './drum-kit.js';
 import { everOpen, playbackEvents, Transport, TRANSPORT_LEAD } from './preview.js';
 import type { Channel, Tap } from './preview.js';
@@ -94,7 +94,6 @@ type Track = CompiledArrangement['tracks'][number];
 /** A track that plays external gear makes no sound in the browser. */
 const external = (channel: Channel) => channel.engine?.engine.id === MIDI_INSTRUMENT_ID;
 const kitDrums = (track: Track, channel: Channel) => track.channel === 9 && !channel.engine;
-const hasHats = (track: Track) => track.notes.some(({ pitch }) => isHat(pitch));
 
 /** The tracks that sound in the mix: not muted, in the solo if there is one, and not empty */
 export function heardTracks(song: CompiledArrangement, channels: Channels, groups: Groups = []) {
@@ -170,12 +169,10 @@ interface Heard {
 const NO_GROUPS: ReadonlySet<string> = new Set();
 
 /**
- * The song with only the tracks that a render needs: the heard ones, the ones that their
- * compressors listen to, and the hi-hats of the other drum machines where a needed drum machine
- * has hi-hats, because a hat cuts the hat before it across tracks. All but the heard ones play
- * muted, and without inserts, which neither a sidechain nor a hat hears. A group that only a
- * compressor listens to is muted in place of its tracks. Every other track is left out, so its
- * instrument costs no time, and a track of external gear sends no notes.
+ * The song with only the tracks that a render needs: the heard ones and the ones that their
+ * compressors listen to, which play muted and without inserts, because a sidechain hears none. A
+ * group that only a compressor listens to is muted in place of its tracks. Every other track is
+ * left out, so its instrument costs no time, and a track of external gear sends no notes.
  */
 function cutDown(
   song: CompiledArrangement,
@@ -187,11 +184,6 @@ function cutDown(
   const shaped = channels.map(shape);
   const shapedGroups = groups.map(shape);
   const listened = sidechains(song, shaped, shapedGroups, heard.tracks, heard.groups);
-  const needed = (index: number) =>
-    heard.tracks[index] || listened.tracks[index] || listened.feeding.has(index);
-  const choked = song.tracks.some(
-    (track, index) => needed(index) && kitDrums(track, channels[index]) && hasHats(track),
-  );
   const tracks: Track[] = [];
   const kept: Channel[] = [];
   const places = new Map<number, number>();
@@ -206,21 +198,6 @@ function cutDown(
     } else if (listened.tracks[index]) {
       tracks.push(track);
       kept.push({ ...channel, muted: true, solo: false, effects: [] });
-    } else if (choked && kitDrums(track, channel) && hasHats(track)) {
-      tracks.push({
-        ...track,
-        audio: undefined,
-        notes: track.notes.filter(({ pitch }) => isHat(pitch)),
-      });
-      kept.push({
-        ...channel,
-        muted: true,
-        solo: false,
-        filter: undefined,
-        tone: undefined,
-        effects: [],
-        automation: {},
-      });
     }
   });
   const keptGroups = shapedGroups.flatMap((group): ProjectGroup[] => {

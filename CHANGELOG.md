@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.104 – 2026-12-31
+## 0.1.105 – 2026-12-31
 
 ### Added
 
@@ -11,6 +11,21 @@
 - **Save WAV** has a file for each group. The file of a track does not have its group in it, and a raw save leaves the groups out. The dialog says what to use for the mix.
 - The song kit writes groups with `song.group`, `npm run aeon` describes them, and `npm run render` takes their names in `--only` and `--mute`.
 - Projects save groups in an optional `groups` and an optional `groupId` of each track. The schema version stays 2, and a project without groups gives the same samples as before. An older version of the app drops the groups.
+
+It is checked by measurement and in a browser. Nobody has judged it by ear yet.
+
+## 0.1.104 – 2026-12-31
+
+### Fixed
+
+- **Hi-hats of different drum tracks sound together** ([#203](https://github.com/aeontune/aeontune/issues/203)). A hat cut the last hat of any drum track, so a second hat track could go silent, and even a muted track cut the hats of the others. Now a closed, pedal or open hat cuts only the last hat of its own track, in playback, Save WAV and `npm run render`.
+
+### Changed
+
+- A song with hats on two or more drum tracks sounds different: hats that were cut or missing are heard now, so the hats can be louder and longer. For hats that cut each other, put them on one track. A song with hats on one track sounds exactly as before. Of the example songs, Clockwork Picnic and Pocket Quest change.
+- A drum machine that is saved alone no longer renders the hats of the other drum machines.
+
+Nobody has judged the change by ear yet.
 
 ## 0.1.103 – 2026-12-31
 
