@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.100 – 2026-12-31
+
+### Added
+
+- **The guide shows how to write songs with Claude or Codex** ([#170](https://github.com/aeontune/aeontune/issues/170)): how to set up the agent with the skill for .aeon files, prompts for a new song and for changes, and how to move the file to the studio and back. It says that prompting in the studio itself is planned and not available yet. The features page links to it.
+
+### Changed
+
+- The guide matches the studio again: the Instruments panel with its modules and programs, the drum sequencer, the dice button, the effects and the WAV button. Its pictures are new, and the features page shares them.
+
+The app does not change.
+
 ## 0.1.99 – 2026-12-31
 
 ### Added

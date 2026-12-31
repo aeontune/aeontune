@@ -25,7 +25,7 @@ export default defineConfig({
   trailingSlash: 'always',
   build: { assets: 'assets' },
   devToolbar: { enabled: false },
-  // Highlighted code would need style attributes, which the policy refuses. No page has code.
+  // Highlighted code would need style attributes, which the policy refuses. Code is shown plain.
   markdown: { syntaxHighlight: false },
   // Astro writes the policy into each built page and adds the hash of the inline session script.
   security: {
