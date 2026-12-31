@@ -196,6 +196,28 @@ export const SKINS = {
     skirt: '#5f6f58',
     pointer: '#17140a',
   },
+  /** The maiden of the air at dawn: a pale sky over the sea, pearl and coral */
+  ilmatar: {
+    plate: '#d3e2ec',
+    ink: '#14263a',
+    quiet: '#34485c',
+    field: '#eef5f9',
+    ruler: '#bdd1de',
+    strip: '#8fb4cb',
+    line: '#93aebf',
+    control: '#4c667b',
+    focus: '#7a2f9c',
+    label: '#2b4f73',
+    labelInk: '#ffffff',
+    display: '#12263d',
+    displayInk: '#ffcdb8',
+    displayQuiet: '#c79a90',
+    accent: '#e8674a',
+    cap: '#fbf4ee',
+    ring: '#2b4f73',
+    skirt: '#9fb6c6',
+    pointer: '#c2432a',
+  },
   /** A sound module of the 1990s: cool grey, teal and purple, and an orange display */
   'general-midi': {
     plate: '#dcdce6',

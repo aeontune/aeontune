@@ -36,7 +36,16 @@ describe('skins of the rack', () => {
   const skins = Object.entries<Skin>(SKINS);
 
   it('gives every synth, the TB-303 and every drum machine a skin', () => {
-    for (const id of ['otava', 'ukko', 'kullervo', 'ilmarinen', 'c64', 'sampo', 'vipunen'])
+    for (const id of [
+      'otava',
+      'ukko',
+      'kullervo',
+      'ilmarinen',
+      'c64',
+      'sampo',
+      'vipunen',
+      'ilmatar',
+    ])
       expect(skinOf(id), id).toBe(id);
     expect(skinOf('general-midi')).toBe('general-midi');
     expect(skinOf('midi')).toBe('midi');
