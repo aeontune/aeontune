@@ -1,0 +1,163 @@
+# The project format
+
+Schema version 2. The studio validates the whole project on import and refuses it at the first error. Fields that it does not know are dropped. In the AeonTune repository, `validateProject` in `shared/project.ts` is the authority, and `docs/PROJECT_MODEL.md` has the reasons.
+
+## Rules for everything
+
+- **Time is in whole ticks.** With `ppq` 480 a quarter note is 480, a sixteenth 120 and a bar 1920. An eighth triplet is 160.
+- **IDs** are letters, digits, `-` and `_`, start with a letter or digit and have at most 100 characters. They are unique in the whole project: tracks, patterns, notes, clips, sections, chords, effects, recordings and lines of lyrics share one namespace.
+- **MIDI pitch** 60 is C4, so 36 is C2 and 28 is E1.
+- Every field without "optional" is required, also when it is `false`, `0` or an empty list.
+
+## A complete project
+
+Two bars: a kick on every beat, and one bass note that is played twice.
+
+```json
+{
+  "schemaVersion": 2,
+  "projectId": "two-bars",
+  "title": "Two bars",
+  "revisionId": 0,
+  "ppq": 480,
+  "durationTicks": 3840,
+  "tempoMap": [{ "startTick": 0, "bpm": 124 }],
+  "meterMap": [{ "startTick": 0, "numerator": 4, "denominator": 4 }],
+  "key": { "root": 9, "mode": "minor" },
+  "tracks": [
+    {
+      "id": "drums", "name": "Drums", "kind": "midi", "role": "drums", "editor": "drums",
+      "presetId": "tr-909", "channel": 9,
+      "muted": false, "solo": false, "gain": 0.8, "pan": 0, "locked": false
+    },
+    {
+      "id": "bass", "name": "Bass", "kind": "midi", "role": "bass", "editor": "piano",
+      "presetId": "ukko", "patch": { "program": "reese", "values": { "cutoff": 0.5 } }, "channel": 0,
+      "muted": false, "solo": false, "gain": 0.7, "pan": 0, "locked": false
+    }
+  ],
+  "patterns": [
+    {
+      "id": "beat", "trackId": "drums", "type": "drums", "lengthTicks": 480,
+      "notes": [
+        { "id": "beat-1", "pitch": 36, "velocity": 110, "startTick": 0, "durationTicks": 60, "origin": "generated", "locked": false }
+      ]
+    },
+    {
+      "id": "line", "trackId": "bass", "type": "piano", "lengthTicks": 1920,
+      "notes": [
+        { "id": "line-1", "pitch": 33, "velocity": 100, "startTick": 240, "durationTicks": 1440, "origin": "generated", "locked": false }
+      ]
+    }
+  ],
+  "clips": [
+    { "id": "clip-1", "trackId": "drums", "patternId": "beat", "startTick": 0, "durationTicks": 3840, "repeat": true, "transpose": 0 },
+    { "id": "clip-2", "trackId": "bass", "patternId": "line", "startTick": 0, "durationTicks": 3840, "repeat": true, "transpose": 0 }
+  ],
+  "sections": [
+    { "id": "section-1", "label": "Main", "role": "a", "startTick": 0, "durationTicks": 3840, "energy": 0.6, "chordIds": ["chord-1"] }
+  ],
+  "harmony": [
+    { "id": "chord-1", "startTick": 0, "durationTicks": 3840, "root": 9, "quality": "minor", "extensions": [], "inversion": 0 }
+  ]
+}
+```
+
+## Project
+
+| Field | Value |
+| --- | --- |
+| `schemaVersion` | `2` |
+| `projectId` | A new ID for a new song |
+| `title` | Text |
+| `revisionId` | Whole number from 0 |
+| `ppq` | 480 or 960 |
+| `durationTicks` | Length of the arrangement. Everything has to end inside it |
+| `songEndTick` | Optional. Where the song ends, up to `durationTicks` |
+| `masterGain` | Optional, 0 to 1. 0.7 without it |
+| `tempoMap`, `meterMap` | One entry each, at tick 0: `bpm` from 20 to 300, and 4/4 |
+| `key` | `root` from 0 (C) to 11 (B), `mode` `major` or `minor` |
+| `audio`, `audioClips`, `lyrics` | Optional, below |
+
+## Tracks
+
+| Field | Value |
+| --- | --- |
+| `name`, `role` | Text. Common roles: `drums`, `bass`, `chords`, `lead`, `pad`, `instrument`, `audio` |
+| `kind` | `midi` for notes, `audio` for recordings |
+| `presetId` | The sound, from [instruments.md](instruments.md). Also `acid`, `pluck`, or `audio` for an audio track |
+| `patch` | For an instrument with programs: `program` and `values` with the controls that differ from the program, at most 128 |
+| `tb303` | For `acid`: `wave` (`saw` or `square`), `tuning` from -1 to 1, and `cutoff`, `resonance`, `envMod`, `decay` and `accent` from 0 to 1, all required |
+| `sampler` | For `sampo`, below |
+| `channel` | 9 for a drum machine. 0 to 8 or 10 to 15 for everything else, one for each track while they last |
+| `editor` | Optional: `drums`, `piano`, `mono` or `chords`. `mono` plays one note at a time |
+| `workflow` | Optional: `timeline` (as without it) or `pattern` |
+| `color` | Optional, 0 to 11 |
+| `gain`, `pan` | 0 to 1, and -1 (left) to 1 |
+| `muted`, `solo`, `locked` | `true` or `false` |
+| `drumLevels` | Optional gain of single drums by pitch, 0 to 2: `{ "42": 0.6 }` |
+| `filter` | Optional: `enabled`, `mode` (`lowpass` or `highpass`), `cutoff` and `resonance` from 0 to 1 |
+| `effects` | Optional, up to six in order, below |
+| `automation` | Optional, below |
+
+### Effects
+
+Each has an `id`, a `type`, `bypass` and `mix` from 0 to 100 %. Every value is a whole number.
+
+| `type` | Other fields |
+| --- | --- |
+| `delay` | `timeMs` 20 to 1000, `feedback` 0 to 70 |
+| `overdrive` | `driveDb` 0 to 24 |
+| `reverb` | `decayMs` 200 to 8000, `damping` 0 to 100, `preDelayMs` 0 to 200 |
+| `compressor` | `thresholdDb` -60 to 0, `ratio` 1 to 20, `attackMs` 1 to 200, `releaseMs` 10 to 1000, `makeupDb` 0 to 24, and optional `sidechainTrackId`, another track that it listens to. Use a `mix` of 100 |
+
+A dotted eighth is 45000 / BPM milliseconds. For ducking, put a compressor on the pad with the kick track as its sidechain.
+
+### Automation
+
+`{ "volume": [{ "tick": 0, "value": 0.2 }, { "tick": 7680, "value": 0.7 }] }`. Ticks count from the start of the song, rise from point to point and are below `durationTicks`. Values run from 0 to 1, in straight lines.
+
+- Every track with notes has `volume`, `pan`, `cutoff`, `resonance` and `velocity`. An audio track accepts the same lanes, and `velocity` does nothing there. `acid` also has `envMod`, `decay` and `accent`.
+- `volume` and `pan` replace the `gain` and `pan` of the track from their first point on. `pan` is 0 at the left, 0.5 in the center and 1 at the right.
+- `cutoff` and `resonance` move the filter of the channel, and on `acid` the knobs of the TB-303. Controls in a `patch` and settings of effects have no lanes.
+
+## Patterns, notes and clips
+
+A **pattern** has `lengthTicks`, `notes`, and optionally `type` (`drums`, `mono` or `piano`), `trackId` (its owner) and `number`. A `drums` pattern belongs on channel 9 and the others do not.
+
+A **note** has `pitch` 0 to 127, `velocity` 1 to 127, `startTick` from the start of its pattern, `durationTicks` that ends inside the pattern, `origin` (`user` or `generated`) and `locked`. Optional are `accent`, `slide` (glide to the next connected note of a mono sound) and `lyric` (words for `vipunen`, up to 200 characters on one line).
+
+`generated` lets the AI edit and the random tools of the studio replace the note. `user` protects it from them. Use `generated` for notes that an agent composed, and keep the origin of notes that exist. The song kit writes `user`.
+
+A **clip** plays a pattern on a track at `startTick` for `durationTicks`. With `repeat: true` the pattern starts again until the clip ends, and with `false` it plays once. `transpose` is in semitones. Clips of a track should not overlap. A project has at most 200,000 notes, stored and also played.
+
+## Sections, chords and lyrics
+
+A **section** has `label` (its name), `role`, `startTick`, `durationTicks`, `energy` from 0 to 1 and `chordIds`, the chords that lie completely inside it. The roles are `intro`, `verse`, `pre-chorus`, `chorus`, `bridge`, `a`, `b`, `c`, `breakdown`, `build`, `drop` and `outro`.
+
+A **chord** in `harmony` has `root` 0 to 11, `quality`, `extensions` (intervals from 1 to 127, often empty) and `inversion` 0 to 11. The qualities that the studio can write as notes are `major`, `minor`, `diminished`, `augmented`, `sus2` and `sus4`. Chords describe the song and make no sound: the notes have to be in patterns.
+
+A line of `lyrics` has `id`, `text` of 1 to 200 characters, `startTick` and `durationTicks`. Lines do not overlap, and there are at most 1,000.
+
+## Recordings
+
+The bytes of a recording are a file in `audio/` of the archive. Its name there is free, because the studio finds it by its hash. An entry of `audio` describes it:
+
+```json
+{
+  "id": "vocal", "name": "Vocal",
+  "file": { "sha256": "<64 lowercase hex digits>", "bytes": 1234567, "format": "wav" },
+  "frames": 480000, "sampleRate": 48000, "channels": 2, "peaks": []
+}
+```
+
+- `sha256` and `bytes` are of the file as it is (`sha256sum`, `wc -c`). `format` is `wav` (up to 256 MB), or `mp3`, `rx2`, `rex` or `rcy` (up to 64 MB). A project has at most 256 recordings and 1 GB.
+- `frames`, `sampleRate` and `channels` have to be those of the file (`ffprobe`). `peaks` is an outline of up to 512 numbers from 0 to 255 and can be empty.
+
+An entry of `audioClips` has `id`, `trackId` (a track of `kind: "audio"`), `audioId`, `startTick`, `durationTicks` and `offsetFrames`, the frame where the clip starts in the recording. Optional are `gainDb` from -48 to 12, and `fadeInTicks` and `fadeOutTicks`, together at most the length of the clip. A recording is never stretched: it lasts `seconds × bpm / 60 × ppq` ticks.
+
+An **audio track** has `kind` and `presetId` `"audio"`, a channel that is not 9, and no `editor`, no `workflow: "pattern"`, no patterns and no clips.
+
+The **`sampler`** of a `sampo` track has `audioId`, `start` and `frames` (the part of the recording), `lengthTicks` at **15,360 ticks per quarter note**, up to 64 beats, `source` (`file`, `transients`, `1/4`, `1/8` or `1/16`), `sensitivity` from 0 to 1 (0.7 is common) and 1 to 92 `slices`. A slice has `start` and `frames` in the recording, `tick` in the loop at the same 15,360, and optionally `pitch` (±24), `level` (0 to 2) and `pan`. A pattern with a note for each slice, from pitch 36 up, plays the loop. In the repository `evenSlices` and `loopPattern` of `shared/sampler.ts` write both.
+
+Use only recordings that the user has the right to share: whoever gets the file gets them too.

@@ -28,6 +28,7 @@ describe('Vipunen panel', () => {
 
   it('shows the controls in real units', () => {
     expect(shown('language', 1)).toBe('Finnish');
+    expect(shown('language', 2)).toBe('French');
     expect(shown('speed', 0.5)).toBe('×0.50');
     expect(shown('bands', 3)).toBe('24');
     expect(shown('octave', -2)).toBe('-2');
@@ -46,7 +47,7 @@ describe('Vipunen panel', () => {
     for (const { id, name, category, values } of vipunen.programs) {
       expect(id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
       expect(name.trim()).toBe(name);
-      expect(['Robot', 'Choir', 'Effect']).toContain(category);
+      expect(['Robot', 'Choir', 'Effect', 'Lead', 'Soft']).toContain(category);
       for (const [key, value] of Object.entries(values)) {
         const control = param(key);
         expect(control, `${id}: ${key}`).toBeDefined();

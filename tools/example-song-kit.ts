@@ -115,6 +115,22 @@ export function line(bars: number, text: string, options: LineOptions = {}): Dra
   return notes;
 }
 
+/**
+ * Put words on a line for an instrument that speaks. A space starts the piece of the next onset,
+ * a piece that ends in a hyphen goes on in the next one, `_` leaves an onset without words and
+ * `+` joins words on one onset: `Hel- lo _ my+friend`. Every onset needs a piece.
+ */
+export function words(notes: readonly Draft[], text: string): Draft[] {
+  const pieces = text.split(/\s+/).filter(Boolean);
+  const onsets = [...new Set(notes.map(({ step }) => step))].sort((a, b) => a - b);
+  if (pieces.length !== onsets.length)
+    throw new Error(`${pieces.length} pieces of words for ${onsets.length} onsets: ${text}`);
+  return notes.map((note) => {
+    const piece = pieces[onsets.indexOf(note.step)];
+    return piece === '_' ? note : { ...note, lyric: piece.replaceAll('+', ' ') };
+  });
+}
+
 const HITS: Readonly<Record<string, number>> = { g: 46, o: 72, x: 100, X: 122 };
 
 /**

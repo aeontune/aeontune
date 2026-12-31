@@ -4,10 +4,10 @@ import { audioAsset, MAX_DECODED_BYTES, soundFile } from '../client/audio-track/
 import { MAX_SOUND_BYTES } from '../shared/project.js';
 import type { AudioAsset, Project } from '../shared/project.js';
 import { openProjectFile, packProject } from '../shared/project-file.js';
-import { cutWav, decodeWav } from './audio-file.js';
-import { engineCatalog, soundProblems } from './engine-catalog.js';
+import { cutWav, decodeWav, mono } from './audio-file.js';
+import { checkSounds } from './aeon-file.js';
 import type { Transcription } from './example-song-kit.js';
-import { mono } from './audio-file.js';
+import { studioSounds } from './studio-sounds.js';
 
 /** The files of a song that is written with `example-song-kit.ts`: recordings and the .aeon file */
 
@@ -54,7 +54,7 @@ export async function writeSong(
 ) {
   if (existsSync(path) && !overwrite)
     throw new Error(`${path} exists. Give the song a new number, or set overwrite.`);
-  const problems = soundProblems(project, await engineCatalog());
+  const { problems, warnings } = checkSounds(project, await studioSounds());
   if (problems.length) throw new Error(`Unknown sounds: ${problems.join('. ')}`);
   const decoded = (project.audio ?? []).reduce(
     (sum, { frames, sampleRate, channels }) =>
@@ -72,7 +72,7 @@ export async function writeSong(
   if (wanted.size) throw new Error('A recording does not come back out of the file.');
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, new Uint8Array(await file.arrayBuffer()));
-  return { path, bytes: file.size, tracks: project.tracks.length, decoded };
+  return { path, bytes: file.size, tracks: project.tracks.length, decoded, warnings };
 }
 
 export interface Phrase {

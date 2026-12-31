@@ -1,5 +1,50 @@
 # Changelog
 
+## 0.1.94 – 2026-12-31
+
+### Added
+
+- **Tools that turn stems into a song.** `npm run transcribe` writes the drums, a line or the chords of a recording as notes, with patterns, swing, accents and slides. `npm run match` ranks the programs and drum machines of the studio against a stem.
+- `npm run render` saves an .aeon file as WAV without opening the studio, whole or track by track. `npm run compare` measures the result against another recording, part by part: level, bands, width, attacks and notes.
+- The song kit in `tools/` places recordings with gain and fades, plays transcriptions, slices loops and reads lyrics from SRT files.
+- The skill for song conversion covers these tools and the lessons of the first whole songs.
+
+### Changed
+
+- The song kit and `npm run aeon` share one check of the names of sounds and controls.
+
+The app does not change.
+
+## 0.1.93 – 2026-12-31
+
+### Changed
+
+- The documents of Vipunen say that the owner has heard and approved French, and what is still open. The app does not change.
+
+## 0.1.92 – 2026-12-31
+
+### Added
+
+- **Vipunen speaks and sings French.** Choose it with the Language switch. It knows nasal vowels, silent endings, accents and words such as "l'eau", and the Words line splits French words into syllables. The E at the end of a word is sung where it has a note of its own, as in "lu-ne". Liaison is not made.
+
+## 0.1.91 – 2026-12-31
+
+### Added
+
+- **Vipunen has a mixer for its carrier.** Triangle adds a triangle at the pitch of each note, and Pink noise adds noise without turning the notes down.
+- **Compress**, one control in Vipunen that evens out the syllables of the voice, with automatic make-up gain.
+- Nine programs for Vipunen: soft, feminine machine voices (**Silk voice**, **Velvet voice**, **Breath voice**, **Night voice**), leads for a full mix (**Clear lead**, **Warm lead**, **High lead**) and two choirs (**Air choir**, **Silk choir**).
+
+Songs and programs that do not use the new controls sound exactly as before.
+
+## 0.1.90 – 2026-12-31
+
+### Added
+
+- **A skill for coding agents to write .aeon files**, with the project format, how to write for each instrument and a generated list of every drum machine, program and control.
+- `npm run aeon` checks a song and writes, packs or describes an .aeon file, recordings included. It names programs and controls that the studio does not have, which an import accepts in silence.
+- The song kit in `tools/` writes for every instrument of the studio, with turned controls, words on notes, lyrics and all channel effects.
+
 ## 0.1.89 – 2026-12-30
 
 ### Added

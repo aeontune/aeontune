@@ -11,7 +11,7 @@ export type Kit = (typeof KITS)[number];
 export const kitId = (kit: Kit) => kit.toLowerCase();
 export const isKitId = (presetId: string | null) => KITS.some((kit) => kitId(kit) === presetId);
 
-interface Voice {
+export interface Voice {
   id: string;
   name: string;
   /** The name in a kit where the sound is another instrument than in the others */

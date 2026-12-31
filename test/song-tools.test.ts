@@ -1,11 +1,11 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { renderDrum } from '../client/drum-synth/index.js';
 import { validateProject } from '../shared/project.js';
 import { cutWav, decodeWav, wavBytes } from '../tools/audio-file.js';
-import { engineCatalog, soundProblems } from '../tools/engine-catalog.js';
+import { engineCatalog } from '../tools/engine-catalog.js';
 import { hits, line, Song } from '../tools/example-song-kit.js';
 import { findPhrases, readRecording, writeSong } from '../tools/song-files.js';
 import { compareSounds } from '../tools/sound-compare.js';
@@ -289,7 +289,7 @@ describe('building', () => {
     await expect(writeSong(project, path)).rejects.toThrow('exists');
   });
 
-  it('names a program and a control that the studio does not know', async () => {
+  it('does not write a song with sounds that the studio does not know', async () => {
     const draft = song();
     draft.track(
       'a',
@@ -298,7 +298,10 @@ describe('building', () => {
       { gain: 0.5 },
     );
     draft.place(draft.pattern('a', 'a', 1, line(1, 'A3:16')), 1, 1);
-    const problems = soundProblems(draft.project(), await engineCatalog());
-    expect(problems).toEqual(['Lead: no program nothing', 'Lead: no control nonsense']);
+    const path = join(folder, 'unknown.aeon');
+    await expect(writeSong(draft.project(), path)).rejects.toThrow(
+      'a: ukko has no program nothing. a: ukko has no control nonsense',
+    );
+    expect(existsSync(path)).toBe(false);
   });
 });

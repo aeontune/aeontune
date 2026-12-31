@@ -57,7 +57,7 @@ The **chord editor** writes whole chords to a clip. Undo and redo cover your cha
 - **Harmony and melody:** Otava, a seven-saw polysynth with pads, leads and an arpeggiator that follows the tempo, Kullervo, an analog-style polysynth for massive pads and brass, C-64, a model of the SID sound chip of the Commodore 64 with its leads, basses and chord arpeggios, and Glass pluck.
 - **Guitar:** Ilmarinen, a machine guitar for hard riffs, power chords, leads and walls of open chords. Short notes are muted and long ones ring, connected notes bend the string, and the lowest keys scrape the pick along it. A flanger and a wah sit before or after its drive. It is computed, without recordings of a guitar.
 - **General MIDI:** the 128 standard programs as simple synthesised sounds. MIDI export names the program, so another player picks the same instrument.
-- **Voice:** Vipunen, a machine voice that speaks and sings the words you write on its notes through a vocoder, in English and Finnish. It is made by rule, without recordings of anyone.
+- **Voice:** Vipunen, a machine voice that speaks and sings the words you write on its notes through a vocoder, in English, Finnish and French. It is made by rule, without recordings of anyone.
 - **Loops:** Sampo, a sampler that cuts a loop into slices and plays them with notes, so the loop follows your tempo and can be transposed. It opens REX files with their own slices, and WAV and MP3 files.
 - **Audio:** a track for your own recordings. Import MP3 and WAV files, or record a take from the input you choose while the song plays. Move, cut and fade the clips by their waveforms on the timeline, and set the gain of each. Several files at once, such as the stems of a song, get a track each.
 

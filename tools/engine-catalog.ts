@@ -1,7 +1,6 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { kitId, KITS } from '../client/drum-sounds.js';
 import { engineValues } from '../client/engines/engine.js';
 import type {
   EngineNote,
@@ -10,12 +9,11 @@ import type {
   EngineValues,
   InstrumentEngine,
 } from '../client/engines/engine.js';
-import type { Project } from '../shared/project.js';
 
 /*
  * The synth engines for the tools that run in Node. The registry of the studio needs Vite and the
  * audio worklets of a browser, so the controls, programs and offline renders are read from the
- * folders of the engines. An engine without `offline.ts` can be named and checked, not rendered.
+ * folders of the engines. An engine without `offline.ts` is listed, and not rendered.
  */
 
 export interface CatalogEngine {
@@ -84,34 +82,3 @@ export const catalogValues = (
   program: string,
   values: Readonly<Record<string, number>> = {},
 ) => engineValues({ params, programs } as unknown as InstrumentEngine, { program, values });
-
-/**
- * What the studio would replace without a word: kits, engines, programs and controls that it does
- * not know, and values outside the range of their control.
- */
-export function soundProblems(project: Project, catalog: readonly CatalogEngine[]): string[] {
-  const problems: string[] = [];
-  for (const track of project.tracks) {
-    const say = (text: string) => problems.push(`${track.name}: ${text}`);
-    if (track.kind === 'audio' || track.presetId === 'acid' || track.presetId === 'midi') continue;
-    if (track.channel === 9) {
-      if (!KITS.some((kit) => kitId(kit) === track.presetId)) say(`no kit ${track.presetId}`);
-      continue;
-    }
-    const engine = catalog.find(({ id }) => id === track.presetId);
-    if (!engine) {
-      say(`no engine ${track.presetId}`);
-      continue;
-    }
-    if (!track.patch) continue;
-    const { program, values } = track.patch;
-    if (!engine.programs.some(({ id }) => id === program)) say(`no program ${program}`);
-    for (const [name, value] of Object.entries(values)) {
-      const param = engine.params.find(({ id }) => id === name);
-      if (!param) say(`no control ${name}`);
-      else if (value < param.min || value > param.max)
-        say(`${name} is ${value} and goes from ${param.min} to ${param.max}`);
-    }
-  }
-  return problems;
-}

@@ -70,6 +70,7 @@ IDs are stable and unique across entities. The runtime validates schema version,
 
 An .aeon file is a ZIP archive with `project.json` at its root, which is the project as `serializeProject` writes it, and the files of its recordings in `audio/`. A recording finds its file by the SHA-256 of the bytes, and the names in `audio/` are for people only. `shared/project-file.ts` writes and opens the archive, `shared/zip.ts` is the ZIP code, and `keepSounds` in `client/project-library.ts` puts the sounds into the browser.
 
+- `npm run aeon` checks a song and writes, packs or describes an .aeon file outside the studio. The [skill for .aeon files](../.agents/skills/aeontune-aeon-files/SKILL.md) tells coding agents how to use it, with the format and a generated list of every sound.
 - Export writes each file once and names the recordings whose sound is not in the browser. Import does the same for sounds that are neither in the file nor in the browser. A damaged sound counts as missing.
 - Limits: 64 MB for `project.json` and 1 GB for the song with its sounds. The reader checks the sizes while it unpacks and does not trust what the archive claims.
 - Other programs may pack the archive again, stored or deflated. Encrypted, split and 64-bit archives do not open.

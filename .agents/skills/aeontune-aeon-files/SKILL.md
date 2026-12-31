@@ -1,0 +1,152 @@
+---
+name: aeontune-aeon-files
+description: Write, change, check or explain .aeon files, the song format of AeonTune. Use when someone wants a new song, loop or demo as an .aeon file, wants an existing .aeon file edited or described, or asks which instruments, programs and controls a track can use.
+---
+
+# AeonTune .aeon files
+
+An `.aeon` file is a ZIP archive with `project.json` (the song) at its root and the files of its recordings in `audio/`. The studio opens it with **Projects → Import project**.
+
+- [references/format.md](references/format.md) has every field, its limits and a complete small project. Read it before you write or change JSON.
+- [references/instruments.md](references/instruments.md) lists every drum machine, instrument, program and control. It is long, so search it for the instrument you need (`` ### `ilmarinen` ``). Take every ID from it and invent none: the studio plays another sound for a program that it does not know, without an error.
+
+To turn the stems of a finished song into a project, use the `aeontune-song-conversion` skill and this one for the file.
+
+## Ways to work
+
+| Situation | Way |
+| --- | --- |
+| New song, in the AeonTune repository | A TypeScript source with the song kit, below |
+| Change of an existing file | Unpack, change `project.json`, pack again |
+| No repository at hand | Write `project.json` by hand or with a script, and pack it with any ZIP program |
+
+Run the commands from the root of the repository, after `npm ci`. Keep the songs of the user in `work/`, which Git ignores, and out of commits. Only songs that are made as examples belong in `examples/`.
+
+```bash
+npm run aeon -- work/my-song/song.ts                                  # check, and show what each track plays
+npm run aeon -- work/my-song/song.ts --out work/my-song/song-v001.aeon
+npm run aeon -- song.aeon                                             # describe and check a file
+```
+
+The command takes a `.ts` source, a `.json` project, a folder with `project.json` and `audio/`, or an `.aeon` file. It validates the project, checks the names of sounds and the ranges of controls, and refuses to write a file with a problem. Read its warnings too. It does not write over a file without `--force`: give each version a new number, because the user may have edited the last one in the studio.
+
+### Change an existing file
+
+```bash
+mkdir song && unzip song.aeon -d song
+# change song/project.json
+npm run aeon -- song --out song-v002.aeon
+```
+
+Keep `projectId` and the IDs of everything that stays, and raise `revisionId` by one. Leave notes and tracks with `locked: true` alone, and do not change or remove notes with `origin: "user"` unless the user asked for it. Say what you changed.
+
+### Without the repository
+
+Pack from inside the folder, so that `project.json` is at the root of the archive:
+
+```bash
+cd song && zip -r ../song.aeon project.json $( [ -d audio ] && echo audio )
+```
+
+Nothing has checked the names of sounds then. Check them against the reference, and say that importing the file in the studio is still to be done.
+
+## Compose
+
+1. Settle the style, tempo, key and length. One constant tempo and 4/4 are all there is.
+2. Plan sections of 4, 8 or 16 bars with a role and an energy, and which tracks play in each. An arrangement has tracks that come and go, a change every 4 or 8 bars, and an ending.
+3. Write the chords first, then bass and drums, then the lead, and fills last.
+4. Write short patterns and repeat them with clips. Do not write out a loop bar by bar.
+5. Leave room: one bass at a time below about C3, chords from C3 to C5, a lead above them. Start with drums and bass at a gain of 0.7 to 0.8, a lead at 0.7 and chords and pads at 0.4 to 0.55.
+6. Check with the command and read its table: ranges, bars and note counts show most mistakes.
+
+You cannot hear the result. Say what was checked and that the balance and the sounds have to be judged by ear. Write original music, and do not copy a melody or riff of an existing song.
+
+### The song kit
+
+`tools/example-song-kit.ts` has a notation for notes and drums. The songs in `tools/example-song-*.ts` are full examples.
+
+```ts
+// work/my-song/song.ts
+import { hits, line, Song, times, words } from '../../tools/example-song-kit.js';
+
+const song = new Song({ id: 'my-song', title: 'My song', bpm: 120, key: 'Em', bars: 8 });
+
+song.track('drums', 'Drums', { kit: 'tr-909' }, { gain: 0.8 });
+song.track(
+  'guitar',
+  'Guitar',
+  { engine: 'ilmarinen', program: 'power-fifths', values: { drive: 0.7 } },
+  { gain: 0.7, effects: [{ type: 'reverb', mix: 12, decayMs: 1200, damping: 50, preDelayMs: 10 }] },
+);
+song.track('voice', 'Voice', { engine: 'vipunen', program: 'speaking-machine' }, { gain: 0.8 });
+
+// One character for each sixteenth: x hit, X accent, o soft, g ghost, . rest
+const beat = song.pattern(
+  'drums',
+  'beat',
+  1,
+  hits(1, { 36: 'x...x...x...x...', 38: '....x.......x...', 42: 'x.o.x.o.x.o.x.o.' }),
+);
+// pitch:sixteenths. - rest, > louder, < softer, _ held to the full, ! accent, ~ slide to the next
+const riff = song.pattern('guitar', 'riff', 2, line(2, `${'E2:1 '.repeat(12)} G2:4_ | E2:8_! D2:8_`));
+const says = song.pattern('voice', 'says', 2, words(line(2, 'E3:4 G3:4 A3:8 | B3:16_'), 'Ma- chine mu- sic'));
+
+song.place(beat, 1, 8); // from bar 1 for 8 bars
+song.place(riff, 1, 8);
+song.place(says, 5, 4);
+song.section('Intro', 'intro', 1, 4, 0.4);
+song.section('Main', 'a', 5, 4, 0.8);
+song.chords(1, ['Em', 4], ['G', 2], ['D', 2]);
+song.automate('guitar', 'volume', [1, 0.4], [5, 0.7]);
+
+export default song.project();
+```
+
+`times(8, row)` repeats a bar of drums. `song.lyric(text, bar, bars)` adds a line of lyrics for people to read. A TB-303 is `{ tb303: { wave, tuning, cutoff, resonance, envMod, decay, accent } }`. For recordings, `readRecording` and `writeSong` of `tools/song-files.ts` go with `song.audioTrack`, `song.clip` and `song.loop`, as step 8 of the `aeontune-song-conversion` skill shows. The kit has no external MIDI: add it to the project before the export.
+
+## Choose and write for the instruments
+
+| `presetId` | Use it for | How to write for it |
+| --- | --- | --- |
+| `tr-808`, `tr-909`, `cr-78`, `tr-606` | Drum machines | Channel 9. Not every kit has every sound: the TR-606 and CR-78 have no clap |
+| `chip`, `sid`, `hex` | Drums with character: game, SID, electronic | Channel 9, as above |
+| `gm` | Acoustic drums and percussion | Channel 9, with the whole General MIDI percussion map |
+| `acid` | TB-303 lines | Editor `mono`, settings in `tb303` and no `patch`. `accent` and `slide` on notes make the line. Lanes `cutoff`, `resonance`, `envMod`, `decay` and `accent` turn its knobs |
+| `pluck` | A plain pluck | No `patch` |
+| `otava` | Trance: supersaw leads, arpeggios, stabs, pads, rolling bass | Arp programs play the notes of a held chord by themselves, so write held chords. Its Bass programs sound an octave below the notes: write them an octave higher, or set `octave` to 0 |
+| `ukko` | Wavetable: wobble, reese and sub bass, risers, impacts | Hold a wobble note for the movement. Hold a riser for the length in its name, in bars, so that it ends on the drop |
+| `kullervo` | Analog pads, strings, brass, sweeps, keys, arpeggios | Give slow pads and swells notes of a bar or more. Arp programs as in Otava |
+| `ilmarinen` | Machine guitar: riffs, power chords, leads, chord walls | Below |
+| `c64` | Sound of the SID chip: leads, basses, fast chords, effects | The Arp programs named `…-chord`, `chord-arp` and `arp-pluck` play a held chord at frame speed, and the shimmers and bubbles make their chord from one note. The chip has little sense of velocity. Drums programs are single sounds on a melodic track |
+| `general-midi` | Piano, acoustic guitar, winds, solo strings, and tracks for MIDI export | Programs are `gm-001-…` to `gm-128-…`. They only approximate the instruments |
+| `vipunen` | A machine voice that speaks and sings | Below |
+| `sampo` | A sliced loop | Needs `sampler` and a recording. Slice 1 is note 36, and each next slice a semitone up |
+| `midi` | External gear | Silent in the browser and in a WAV file. `patch` is `{ "program": "external", "values": { "channel": 1 } }` |
+| `audio` | Recordings | A track of `kind: "audio"` with `audioClips` and no patterns |
+
+### Ilmarinen
+
+The guitar reads its playing from ordinary notes.
+
+- **Length is the mute.** With the Riff and Power chord programs, a note shorter than a sixteenth is muted and a longer one rings. In the kit `E2:1` is a muted sixteenth and `E2:1_` an open one.
+- **Accent** or a velocity of 110 and more picks harder.
+- **Bends and slides**, in the Mono programs: a note that starts before the one before it ends moves the string without a pick. So does a note right after one with `slide`. A bend up and back is three connected notes. Muted notes do not slide.
+- **Power chords** come from single notes, with the switch `chord` or the Power chord programs. Do not write the fifth as well.
+- **Chords** programs play up to six strings. Write the chord as a guitar has it, such as E2+B2+E3+G3+B3+E4.
+- **Scrapes of the pick** are the keys below E1 (28): an even key rises and an odd one falls, for as long as the note lasts.
+- Its range is about D#2 to A5. For movement use the Flanger and wah programs, and add echo as a channel effect.
+
+### Vipunen
+
+- The words are the `lyric` of each note: one syllable for each note, with a hyphen at its end where the word goes on, as in `ma-` and `chine`. A note without words holds the last vowel, and a track without any words sings "ah".
+- Several words on one long note are spoken as a sentence.
+- `language` in the values is 0 for English, 1 for Finnish and 2 for French. Words that it says wrong can be spelled as they sound.
+- In French the E at the end of a word is silent, unless it has a note of its own: `lu-` and `ne`. Liaison is not made: write `lé zamis` for "les amis".
+- For a voice that has to stand in a full mix, start from the program `clear-lead`. `compress` evens out the syllables, `pink` gives the consonants and vowels more to sound with, and `triangle` adds body more than clarity. It is meant to replace a second track with `whisper`.
+- For a soft, feminine machine voice use the Soft programs, such as `silk-voice`. They sing an octave above their notes, except `night-voice`: set `octave` to 0 for a melody that is written where a woman sings.
+- Chords make the choir. Notes that start together say the same piece.
+- These words are apart from the `lyrics` of the project, which are timed lines for people to read.
+
+## When the studio changes
+
+A new instrument, program or control has to reach this skill. Run `npm run aeon -- --instruments` to write the list of sounds anew, and add a new instrument to the table above and to step 5 of the song conversion skill. When a field of the project changes, change [references/format.md](references/format.md). `test/aeon-skill.test.ts` fails when the list is old, when an instrument is missing from a skill or when the example of the format does not open.
