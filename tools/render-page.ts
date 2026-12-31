@@ -1,12 +1,13 @@
 import { DEFAULT_DECODE_RATE, decodeSound } from '../client/audio-track/import.js';
 import { initialChannel } from '../client/playback.js';
 import { engineLoops, loopRecordings } from '../client/sampler/loops.js';
-import { heardTracks, missingRecordings, renderWav } from '../client/wav-export.js';
+import { heardGroups, heardTracks, missingRecordings, renderWav } from '../client/wav-export.js';
 import type { StemMode, WavSource } from '../client/wav-export.js';
 import { DEFAULT_MASTER_GAIN, compileProject } from '../shared/project.js';
 import type { Project } from '../shared/project.js';
 import { openProjectFile, soundFiles } from '../shared/project-file.js';
 import { FIRST_LOOP } from '../shared/sampler.js';
+import { groupChannel, silences } from '../shared/track-groups.js';
 import { readZip } from '../shared/zip.js';
 
 /*
@@ -15,14 +16,14 @@ import { readZip } from '../shared/zip.js';
  */
 
 export interface RenderJob {
-  /** Files for each track, and how. No tracks without it. */
+  /** Files for each track and group, and how. None without it. */
   stems?: StemMode;
   mix: boolean;
   /** The mix with floats, which keep what is louder than full scale */
   float?: boolean;
-  /** Only these tracks sound, by ID or name. All that are not muted without it. */
+  /** Only these tracks and groups sound, by ID or name. All that are not muted without it. */
   only?: string[];
-  /** Tracks that are silent, by ID or name */
+  /** Tracks and groups that are silent, by ID or name */
   mute?: string[];
   /** The song ends here, in bars */
   endBar?: number;
@@ -50,10 +51,10 @@ async function save(name: string, file: Blob) {
 function chosen(project: Project, names: readonly string[] | undefined, what: string) {
   const found = new Set<string>();
   for (const name of names ?? []) {
-    const tracks = project.tracks.filter(
+    const tracks = [...project.tracks, ...(project.groups ?? [])].filter(
       (track) => track.id === name || track.name.toLowerCase() === name.toLowerCase(),
     );
-    if (!tracks.length) throw new Error(`There is no track ${name} to ${what}`);
+    if (!tracks.length) throw new Error(`There is no track or group ${name} to ${what}`);
     for (const { id } of tracks) found.add(id);
   }
   return found;
@@ -82,12 +83,25 @@ async function run() {
   for (const recordings of loops.values()) for (const id of recordings) needed.add(id);
   const only = chosen(project, job.only, 'play alone');
   const mute = chosen(project, job.mute, 'mute');
+  // What is chosen plays solo, and neither its own mute nor that of its group is in the way.
+  const chosenGroups = new Set(
+    project.tracks.flatMap(({ id, groupId }) => (only.has(id) && groupId ? [groupId] : [])),
+  );
   const tracks = project.tracks.map((track) => ({
     ...track,
-    muted: only.size ? !only.has(track.id) : track.muted || mute.has(track.id),
-    solo: only.size ? false : track.solo,
+    muted: only.size ? track.muted && !only.has(track.id) : track.muted || mute.has(track.id),
+    solo: only.size ? only.has(track.id) : track.solo,
   }));
-  const quiet = new Set(tracks.filter(({ muted }) => muted).map(({ id }) => id));
+  const groups = (project.groups ?? []).map((group) => ({
+    ...groupChannel(group),
+    muted: only.size
+      ? group.muted && !only.has(group.id) && !chosenGroups.has(group.id)
+      : group.muted || mute.has(group.id),
+    solo: only.size ? only.has(group.id) : group.solo,
+  }));
+  const { unheard } = silences(tracks, groups);
+  const quiet = new Set(tracks.filter((_, index) => unheard[index]).map(({ id }) => id));
+  const groupOf = new Map(tracks.map(({ id, groupId }) => [id, groupId]));
   for (const { id } of project.audio ?? []) {
     const players = [
       ...(project.audioClips ?? []).filter(({ audioId }) => audioId === id),
@@ -95,12 +109,15 @@ async function run() {
         .filter((track) => loops.get(track.id)!.has(id))
         .map((track) => ({ trackId: track.id })),
     ];
-    // A muted track can still be what a compressor listens to.
-    const listened = tracks.some(({ effects }) =>
+    // A silent track can still be what a compressor listens to, alone or through its group.
+    const listened = [...tracks, ...groups].some(({ effects }) =>
       effects?.some(
         (effect) =>
           effect.type === 'compressor' &&
-          players.some(({ trackId }) => trackId === effect.sidechainTrackId),
+          effect.sidechainTrackId !== undefined &&
+          players.some(({ trackId }) =>
+            [trackId, groupOf.get(trackId)].includes(effect.sidechainTrackId),
+          ),
       ),
     );
     if (!listened && players.every(({ trackId }) => quiet.has(trackId))) needed.delete(id);
@@ -121,6 +138,7 @@ async function run() {
       ...initialChannel(track),
       loops: engineLoops(track, assets, audio),
     })),
+    groups,
     master: project.masterGain ?? DEFAULT_MASTER_GAIN,
     audio,
     loops: project.tracks.map(loopRecordings),
@@ -128,9 +146,15 @@ async function run() {
   const missing = missingRecordings(source);
   if (missing) await send({ type: 'note', text: `${missing} recordings are missing and silent` });
 
-  const heard = heardTracks(song, source.channels).flatMap((sounds, index) =>
-    sounds ? [index] : [],
+  // The files have the number of their track, and the groups go on after the last track.
+  const heard = heardTracks(song, source.channels, groups).flatMap((sounds, index) =>
+    sounds ? [{ id: song.tracks[index].id, number: index + 1 }] : [],
   );
+  if (job.stems !== 'raw')
+    for (const { id } of heardGroups(song, source.channels, groups)) {
+      const place = groups.findIndex((group) => group.id === id);
+      heard.push({ id, number: song.tracks.length + place + 1 });
+    }
   const total = Number(job.mix) + (job.stems ? heard.length : 0);
   const progress = new Map<string, number>();
   const timer = setInterval(() => {
@@ -144,24 +168,20 @@ async function run() {
     });
     await save('mix', file.blob);
   };
-  // Each track is a save of its own, so that the memory limit of a multitrack save in the
+  // Each file is a save of its own, so that the memory limit of a multitrack save in the
   // studio is not in the way of a long song.
-  const stem = async (index: number) => {
-    const channels = source.channels.map((channel, other) => ({
-      ...channel,
-      solo: other === index,
-    }));
-    const file = await renderWav(
-      { kind: 'stems', mode: job.stems! },
-      { ...source, channels },
-      { progress: (done) => progress.set(String(index), done) },
-    );
+  const stem = async ({ id, number }: (typeof heard)[number]) => {
+    const file = await renderWav({ kind: 'stems', mode: job.stems!, only: id }, source, {
+      progress: (done) => progress.set(id, done),
+    });
     const [entry] = await readZip(file.blob);
-    const number = String(index + 1).padStart(2, '0');
     const name = entry.name.replace(/^\d+ /, '').replace(/\.wav$/, '');
-    await save(`${number} ${name}`, new Blob([await entry.read()]));
+    await save(`${String(number).padStart(2, '0')} ${name}`, new Blob([await entry.read()]));
   };
-  const queue = [...(job.mix ? [mix] : []), ...(job.stems ? heard.map((i) => () => stem(i)) : [])];
+  const queue = [
+    ...(job.mix ? [mix] : []),
+    ...(job.stems ? heard.map((one) => () => stem(one)) : []),
+  ];
   try {
     const workers = Array.from({ length: Math.max(1, job.jobs) }, async () => {
       for (let next = queue.shift(); next; next = queue.shift()) await next();

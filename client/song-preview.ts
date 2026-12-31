@@ -1,5 +1,6 @@
 import { compileProject, DEFAULT_MASTER_GAIN } from '../shared/project.js';
 import type { Project } from '../shared/project.js';
+import { groupChannel } from '../shared/track-groups.js';
 import { playAsMedia } from './audio-session.js';
 import { loadEffects } from './effects/node.js';
 import { decodeKit } from './drum-kit.js';
@@ -46,7 +47,12 @@ export class SongPreview {
         clock,
         song,
         { start, end: song.duration, loop: false },
-        { channels, master: project.masterGain ?? DEFAULT_MASTER_GAIN, kits: this.kits },
+        {
+          channels,
+          groups: project.groups?.map(groupChannel),
+          master: project.masterGain ?? DEFAULT_MASTER_GAIN,
+          kits: this.kits,
+        },
         (tick) => this.report({ mode: 'playing', tick }),
         (error) => this.stop(error),
       );

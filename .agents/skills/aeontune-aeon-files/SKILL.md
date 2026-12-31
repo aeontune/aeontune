@@ -104,6 +104,8 @@ song.automate('guitar', 'ilmarinen.tone', [1, 0.4], [5, 0.7]); // a control, in 
 export default song.project();
 ```
 
+`song.group('drum-bus', 'Drum bus', ['kick', 'hats'], { effects: [{ type: 'compressor', thresholdDb: -18, ratio: 2, attackMs: 20, releaseMs: 150, makeupDb: 2 }] })` sends tracks that exist already through one channel, and moves them next to each other. It takes `gain`, `pan`, `filter`, `tone`, `effects`, `muted` and `solo`, and is at 0 dB without a `gain`. `song.automate('drum-bus', 'cutoff', [1, 0.3], [5, 1])` moves the group with the lanes `volume`, `pan`, `lowCut`, `cutoff` and `resonance`. Use a group where several tracks are one sound, such as a bass in layers or a drum machine on several tracks. A track that needs a setting of its own keeps it in its own channel.
+
 `times(8, row)` repeats a bar of drums. `song.lyric(text, bar, bars)` adds a line of lyrics for people to read. The option `tone` of a track has the low cut, the equalizer and the width: `tone: { lowCut: { cutoff: lowCutAt(80), slope: 24 }, eq: { lowMid: { hz: 300, gainDb: -4, q: 2 } }, spread: 30 }`, with `lowCutAt` from `shared/channel-tone.ts`. A TB-303 is `{ tb303: { wave, tuning, cutoff, resonance, envMod, decay, accent } }`. For recordings, `readRecording` and `writeSong` of `tools/song-files.ts` go with `song.audioTrack`, `song.clip` and `song.loop`, as step 8 of the `aeontune-song-conversion` skill shows. Call `song.loop` once for each loop of a Sampo track, and `song.slices` for a pattern of your own on one of them. The kit has no external MIDI: add it to the project before the export.
 
 ## Choose and write for the instruments

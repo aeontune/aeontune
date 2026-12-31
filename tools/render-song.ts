@@ -20,6 +20,9 @@ import type { RenderJob, RenderMessage } from './render-page.js';
  *   npm run render -- <song.aeon> [--out <mix.wav>] [--stems <folder>] [--mode mixed|dry|raw]
  *     [--only <track,...>] [--mute <track,...>] [--bars 9-16] [--no-mix] [--float] [--jobs 4]
  *
+ * `--stems` writes a file for each track without its group, and then one for each group, which is
+ * its tracks through its channel. `--only` and `--mute` take tracks and groups.
+ *
  * `--float` writes the mix with floats in place of 24 bits. They keep the peaks that the limiter
  * lets through above full scale, which `npm run loudness` then measures.
  *

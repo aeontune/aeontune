@@ -164,6 +164,12 @@ export const groupFilter = ({
     ? { ...DEFAULT_TRACK_FILTER, enabled: true }
     : undefined);
 
+/** A group as playback and a render take it */
+export const groupChannel = (group: ProjectGroup): ProjectGroup => ({
+  ...group,
+  filter: groupFilter(group),
+});
+
 /** What mute and solo are asked of a track and of a group */
 export interface Switches {
   readonly muted: boolean;

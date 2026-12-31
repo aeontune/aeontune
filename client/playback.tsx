@@ -116,6 +116,7 @@ export function initialChannel(track: ProjectTrack): Channel {
     automation: track.automation,
     filter: track.filter,
     tone: track.tone,
+    groupId: track.groupId,
     drumLevels: track.drumLevels,
     drumShapes: track.drumShapes,
     effects: track.effects,

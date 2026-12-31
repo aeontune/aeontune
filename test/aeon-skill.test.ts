@@ -94,6 +94,40 @@ describe('song kit', () => {
     expect(project.lyrics).toMatchObject([{ startTick: 0, durationTicks: 960 }]);
   });
 
+  it('sends tracks through a group, which stand next to each other then', () => {
+    const build = () => {
+      const song = new Song({ id: 'bus', title: 'Bus', bpm: 120, key: 'C', bars: 1 });
+      for (const id of ['kick', 'bass', 'hats'])
+        song.track(id, id, { kit: 'tr-909' }, { gain: 0.8 });
+      return song;
+    };
+    const made = build();
+    made.group('drums', 'Drums', ['kick', 'hats'], { effects: [{ type: 'compressor', ratio: 2 }] });
+    made.automate('drums', 'cutoff', [1, 0.2], [1.5, 1]);
+    const project = made.project();
+    expect(project.tracks.map(({ id, groupId }) => [id, groupId])).toEqual([
+      ['kick', 'drums'],
+      ['hats', 'drums'],
+      ['bass', undefined],
+    ]);
+    expect(project.groups).toMatchObject([
+      {
+        id: 'drums',
+        gain: 1,
+        effects: [{ id: 'drums-fx-1', type: 'compressor', ratio: 2 }],
+        automation: { cutoff: [{ tick: 0, value: 0.2 }, { tick: 960 }] },
+      },
+    ]);
+    expect(describeProject(project)[0]).toContain('3 tracks, 1 group');
+    expect(describeProject(project).at(-1)).toBe('  Group Drums: kick, hats');
+    expect(() => made.group('more', 'More', ['kick'])).toThrow('in a group already');
+    expect(() => made.automate('drums', 'velocity', [1, 0])).toThrow('no lane velocity');
+
+    const empty = build();
+    empty.group('nobody', 'Nobody', []);
+    expect(warnings(empty.project())).toContain('nobody: the group has no tracks');
+  });
+
   it('refuses words that do not fit the notes', () => {
     expect(() => words(line(1, 'E3:8 G3:8'), 'one')).toThrow('1 pieces of words for 2 onsets');
   });

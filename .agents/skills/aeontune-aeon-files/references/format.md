@@ -5,7 +5,7 @@ Schema version 2. The studio validates the whole project on import and refuses i
 ## Rules for everything
 
 - **Time is in whole ticks.** With `ppq` 480 a quarter note is 480, a sixteenth 120 and a bar 1920. An eighth triplet is 160.
-- **IDs** are letters, digits, `-` and `_`, start with a letter or digit and have at most 100 characters. They are unique in the whole project: tracks, patterns, notes, clips, sections, chords, effects, recordings and lines of lyrics share one namespace.
+- **IDs** are letters, digits, `-` and `_`, start with a letter or digit and have at most 100 characters. They are unique in the whole project: tracks, groups, patterns, notes, clips, sections, chords, effects, recordings and lines of lyrics share one namespace.
 - **MIDI pitch** 60 is C4, so 36 is C2 and 28 is E1.
 - Every field without "optional" is required, also when it is `false`, `0` or an empty list.
 
@@ -77,6 +77,7 @@ Two bars: a kick on every beat, and one bass note that is played twice.
 | `masterGain` | Optional, 0 to 1. 0.7 without it |
 | `tempoMap`, `meterMap` | One entry each, at tick 0: `bpm` from 20 to 300, and 4/4 |
 | `key` | `root` from 0 (C) to 11 (B), `mode` `major` or `minor` |
+| `groups` | Optional, below |
 | `audio`, `audioClips`, `lyrics` | Optional, below |
 
 ## Tracks
@@ -101,6 +102,7 @@ Two bars: a kick on every beat, and one bass note that is played twice.
 | `tone` | Optional low cut, equalizer and width of the channel, below |
 | `effects` | Optional, up to six in order, below |
 | `automation` | Optional, below |
+| `groupId` | Optional: the group that the track plays through, below |
 
 ### Kick and snare
 
@@ -136,7 +138,7 @@ Each has an `id`, a `type`, `bypass` and `mix` from 0 to 100 %. Every value is a
 | `delay` | `timeMs` 20 to 1000, `feedback` 0 to 70 |
 | `overdrive` | `driveDb` 0 to 24 |
 | `reverb` | `decayMs` 200 to 8000, `damping` 0 to 100, `preDelayMs` 0 to 200 |
-| `compressor` | `thresholdDb` -60 to 0, `ratio` 1 to 20, `attackMs` 1 to 200, `releaseMs` 10 to 1000, `makeupDb` 0 to 24, and optional `sidechainTrackId`, another track that it listens to. Use a `mix` of 100 |
+| `compressor` | `thresholdDb` -60 to 0, `ratio` 1 to 20, `attackMs` 1 to 200, `releaseMs` 10 to 1000, `makeupDb` 0 to 24, and optional `sidechainTrackId`, another track or a group that it listens to. Use a `mix` of 100 |
 | `vocal` | `root` 0 (C) to 11 (B), `scale` (`chromatic`, `major`, `minor`, `harmonicMinor`, `majorPentatonic`, `minorPentatonic`), `tune` 0 to 100, `speedMs` 0 to 400 in steps of 5, `deEss`, `compress` and `double` 0 to 100. Use a `mix` of 100 |
 
 A dotted eighth is 45000 / BPM milliseconds. For ducking, put a compressor on the pad with the kick track as its sidechain.
@@ -153,6 +155,29 @@ A dotted eighth is 45000 / BPM milliseconds. For ducking, put a compressor on th
 - `cutoff` and `resonance` move the filter of the channel, and on `acid` and `turso` the knobs of the instrument.
 - Some controls in a `patch` have a lane of their own. Its name is the instrument and the control, such as `turso.wobbleRate`, and its values are those of the control, not 0 to 1: `{ "turso.wobbleRate": [{ "tick": 0, "value": 2 }, { "tick": 960, "value": 4 }] }`. [instruments.md](instruments.md) lists them under each instrument. A knob moves in straight lines, and a switch takes whole numbers and holds each until the next point. The lane replaces the value of the `patch` from its first point on. Only a track with that instrument plays it.
 - Other controls and settings of effects, the equalizer and the width have no lanes.
+
+### Groups
+
+A group sends several tracks through one channel: one fader, pan, filter, tone and set of inserts for all of them, before the master. The channels of the tracks stay as they are and play into it.
+
+```json
+"groups": [
+  {
+    "id": "drum-bus", "name": "Drums", "muted": false, "solo": false, "gain": 1, "pan": 0,
+    "effects": [
+      { "id": "glue", "type": "compressor", "mix": 100, "bypass": false, "thresholdDb": -18, "ratio": 2, "attackMs": 20, "releaseMs": 150, "makeupDb": 2 }
+    ],
+    "automation": { "cutoff": [{ "tick": 0, "value": 0.3 }, { "tick": 7680, "value": 1 }] }
+  }
+]
+```
+
+- A track joins with `"groupId": "drum-bus"`. It is in one group at most, and a group is in no other group.
+- **The tracks of a group stand next to each other** in `tracks`. A project where another track stands between them is refused.
+- `id`, `name`, `muted`, `solo`, `gain` and `pan` are required. `filter`, `tone`, `effects` and `automation` are optional and as in a track. A `gain` of 1 leaves the level as it is.
+- Its lanes are `volume`, `pan`, `lowCut`, `cutoff` and `resonance`, on top of the lanes of its tracks.
+- `muted` silences all its tracks, and `solo` plays them all. A track that plays solo is heard through its group.
+- The `sidechainTrackId` of a compressor can name a group, on any track or group outside it. A compressor on a track of the group, or on the group itself, cannot listen to that group, and neither can groups listen to each other in a circle.
 
 ## Patterns, notes and clips
 
