@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.98 – 2026-12-31
+
+### Added
+
+- **Vipunen speaks and sings German** ([#163](https://github.com/aeontune/aeontune/issues/163)). Choose it with the Language switch. It knows long and short vowels, the umlauts and ß, the two sounds of CH, SCH, ST and SP, Z, the E without stress and the consonants that lose their voice at the end of a word, and the Words line splits German words into syllables. A long word made of several is read as one word, which can come out wrong: spell it as it sounds. Nobody has heard German yet.
+
+### Changed
+
+- French and German share one reader of rules. French sounds as before.
+
 ## 0.1.97 – 2026-12-31
 
 ### Added

@@ -71,7 +71,7 @@ const WHISPER_GAIN = 1;
 const CARRIER_TILT = 0.85;
 const BUZZ_GAIN = 4;
 /** What a track without any words sings */
-const OPEN_VOWEL = { en: 'AA', fi: 'a', fr: 'fa' } as const;
+const OPEN_VOWEL = { en: 'AA', fi: 'a', fr: 'fa', de: 'ga:' } as const;
 /**
  * A triangle at full. It is nearly all fundamental, which fills the lowest bands in every vowel
  * and covers the rest of the speech, so it stays 8 dB under a saw in a held AA at A3.

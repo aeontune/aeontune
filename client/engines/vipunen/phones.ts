@@ -29,6 +29,7 @@ type Kind =
   | 'vowel'
   | 'nasal vowel'
   | 'uvular'
+  | 'velar'
   | 'glide'
   | 'tap'
   | 'nasal'
@@ -102,6 +103,30 @@ const PHONES: Readonly<Record<string, Phone>> = {
   'fa~': phone('nasal vowel', [610, 920, 2650], 140),
   'fE~': phone('nasal vowel', [620, 1450, 2500], 140),
   'fO~': phone('nasal vowel', [440, 740, 2550], 140),
+  // The vowels of German, after published averages for men, in outline. A long vowel and the
+  // short one beside it differ in their place as well as in their length.
+  'ga:': vowel(720, 1250, 2500, 125),
+  ga: vowel(690, 1350, 2500, 75),
+  ge: vowel(370, 2050, 2700, 120),
+  gE: vowel(510, 1780, 2500, 75),
+  'gE:': vowel(520, 1850, 2550, 125),
+  'g@': vowel(430, 1480, 2450, 55),
+  /** The ending -ER, which is said as a vowel close to A */
+  g6: vowel(590, 1300, 2450, 70),
+  gi: vowel(290, 2200, 3000, 115),
+  gI: vowel(380, 1900, 2600, 70),
+  go: vowel(380, 850, 2400, 125),
+  gO: vowel(520, 1050, 2450, 75),
+  gu: vowel(310, 800, 2300, 115),
+  gU: vowel(400, 1000, 2300, 70),
+  gy: vowel(300, 1650, 2200, 115),
+  gY: vowel(390, 1500, 2250, 70),
+  g2: vowel(370, 1450, 2250, 125),
+  g9: vowel(480, 1450, 2350, 75),
+  /** EI, AU and EU */
+  gaI: vowel(700, 1300, 2500, 180, [400, 2000, 2600]),
+  gaU: vowel(700, 1250, 2450, 180, [420, 900, 2300]),
+  gOY: vowel(530, 1000, 2400, 180, [380, 1800, 2400]),
 
   W: phone('glide', [290, 610, 2150], 60),
   Y: phone('glide', [260, 2070, 3020], 60),
@@ -113,6 +138,8 @@ const PHONES: Readonly<Record<string, Phone>> = {
   LC: phone('glide', [320, 1500, 2600], 60),
   /** The French R, made at the back of the mouth */
   RU: phone('uvular', [480, 1150, 2350], 65),
+  /** The German R after a vowel, which is said as a short vowel close to A */
+  RA: phone('glide', [590, 1300, 2450], 55),
   /** The Finnish R, one tap of the tongue */
   RR: phone('tap', [450, 1400, 1800], 45),
   M: phone('nasal', [280, 1100, 2100], 70),
@@ -130,6 +157,10 @@ const PHONES: Readonly<Record<string, Phone>> = {
   SH: phone('fricative', [300, 1840, 2750], 100, false, 1.5, 3000),
   ZH: phone('fricative', [260, 1840, 2750], 75, true, 1, 3000),
   HH: phone('breath', [500, 1500, 2500], 60, false),
+  /** The German CH after a front vowel and after a consonant, as in "ich" and "durch" */
+  ICH: phone('fricative', [300, 2100, 3000], 90, false, 0.8, 4200),
+  /** The German CH after A, O and U, as in "ach": breath at the back of the mouth */
+  ACH: phone('velar', [520, 1200, 2400], 90, false, 0.35, 1500),
 
   P: phone('stop', [400, 1100, 2150], 55, false, 0.5, 1200),
   B: phone('stop', [200, 1100, 2150], 45, true, 0.3, 1200),
@@ -139,6 +170,8 @@ const PHONES: Readonly<Record<string, Phone>> = {
   G: phone('stop', [200, 1990, 2850], 45, true, 0.5, 2000),
   CH: phone('affricate', [350, 1800, 2700], 45, false, 1.5, 3000),
   JH: phone('affricate', [250, 1800, 2700], 40, true, 1, 3000),
+  /** The German Z */
+  TS: phone('affricate', [350, 1600, 2600], 45, false, 0.9, 6200),
 };
 
 /** Whether the instrument knows a sound by this name */
@@ -218,6 +251,8 @@ export function unitFrames(names: readonly string[], next?: string): Unit {
         (name) => name && name !== PAUSE && !PHONES[name].voiced,
       );
       frames.push(frame(ms * length, at, beside ? 0.1 : 0.45, 30, beside ? 0.6 : 0.3));
+    } else if (kind === 'velar') {
+      frames.push(frame(ms * length, at, 0, 30, 0.75, hiss, hissHz));
     } else if (kind === 'glide') frames.push(frame(ms * length, at, 0.85, 40));
     else if (kind === 'tap') {
       frames.push(frame(25 * length, at, 0.8, 25), frame(20, [250, at[1], at[2]], 0.2, 8));
