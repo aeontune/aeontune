@@ -136,8 +136,8 @@ On offline renders at 48 kHz:
 
 ## Not measured, not done
 
-- The owner approved the voice from two rounds of short examples in English and Finnish. The
-  programs have not been heard one by one, and the last cut of the hiss came after that.
+- The owner approved the sound and the look, from three rounds of short examples in English and
+  Finnish. The programs have not been heard one by one.
 - How well the words are understood has not been tested. Nobody has heard French or German.
 - What the rules of Vipunen get wrong in a word, they get wrong here.
 - Long consonants are not sung on a pitch of their own, and there is no growl, falsetto or whisper.

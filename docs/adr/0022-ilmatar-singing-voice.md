@@ -1,6 +1,6 @@
 # ADR 0022: Ilmatar is a synthesised singer that shares the words of Vipunen
 
-Status: proposed, 2026-12-31 ([#180](https://github.com/aeontune/aeontune/issues/180)).
+Status: accepted, 2026-12-31 ([#180](https://github.com/aeontune/aeontune/issues/180)).
 
 Context: Vipunen speaks and sings through a vocoder and sounds like a machine on purpose. Songs also need a voice that is nearer to a person: hums, held vowels, backing vocals and sung lines in the manner of vocals that are tuned hard. The words of a note, their syllables and their pronunciation in four languages exist ([ADR 0013](0013-words-on-notes.md)). A neural singer needs a GPU service, licences for weights and voices, and the security gate ([VOCAL_ENGINE.md](../VOCAL_ENGINE.md)).
 
@@ -30,4 +30,4 @@ Consequences:
 - The voice costs more than a vocoder: a chord of four notes with three singers takes about 70 ms of a second on the development machine.
 - MIDI export carries the notes and not the glides, the turns or the words.
 - The Instruments page of the site needs an entry, a picture and samples before `test/instruments-page.test.ts` passes. The owner does that separately.
-- The owner approved the sound from short examples. How well the words are understood in a mix, and French and German at all, are still to be judged by ear.
+- The owner approved the sound and the look from short examples and a picture. How well the words are understood in a mix, and French and German at all, are still to be judged by ear.
