@@ -1,5 +1,5 @@
-import { automationValue, laneOfPan } from '../shared/automation.js';
-import type { AutomationPoint, ControlParameter } from '../shared/project.js';
+import { automationValue } from '../shared/automation.js';
+import type { ControlParameter } from '../shared/project.js';
 import type { Kit } from './drum-kit.js';
 import { arpeggiate, monophonic } from '../shared/articulation.js';
 import type { PlayedNote } from '../shared/articulation.js';
@@ -10,13 +10,13 @@ import { drumSound, isHat, shapeSample } from './drum-kit.js';
 import type { Samples } from './drum-kit.js';
 import { drumVoice, makeNoise, presets, synthVoice } from './instruments.js';
 import type { Instrument } from './instruments.js';
-import { filterFrequency, MAX_RESONANCE_DB } from './filter-values.js';
-import { ChannelEffects } from './channel-effects.js';
-import { ChannelTone } from './channel-tone.js';
+import { MAX_RESONANCE_DB } from './filter-values.js';
+import { ChannelStrip } from './channel-strip.js';
+import type { LaneWindow } from './channel-strip.js';
 import { MasterBus } from './master-bus.js';
 import type { MasterReading } from './master-bus.js';
 import { stretches, writeLane } from './lane-schedule.js';
-import { FADER_SMOOTHING, MixLane, NO_POINTS, panTargets, volumeTarget } from './mix-lane.js';
+import { NO_POINTS } from './mix-lane.js';
 import { anyOrder, inOrder } from './ordered-sum.js';
 import type { SumInput } from './ordered-sum.js';
 import { Tb303Voice } from './tb303-node.js';
@@ -111,35 +111,17 @@ export function everHeard(channel: Channel, anySolo: boolean) {
   return lane.length ? lane.some(({ value }) => value > 0) || (base && lane[0].tick > 0) : base;
 }
 
-const panLane = (channel: Channel) => channel.automation?.pan ?? NO_POINTS;
-
 type Event = { track: number; note: PlayedNote; tick: number; lyric?: SungLyric };
-/** Controls that the lanes of a track move: a channel filter, or the knobs of a sound */
+/** Controls that the lanes of a track move: the knobs of its sound */
 type Lanes = { params: Partial<Record<ControlParameter, AudioParam>>; nextCycle?: number };
 const laneNames = (lanes: Lanes) => Object.keys(lanes.params) as ControlParameter[];
-type FilterBus = { node: BiquadFilterNode; wet: GainNode; lanes: Lanes };
 type ChannelBus = {
-  input: GainNode;
-  /** Where the sounds of single notes and clips play in: `input`, or `postFilter` */
-  sounds: SumInput;
-  filteredSounds: SumInput;
-  dry: GainNode;
-  postFilter: GainNode;
-  /** The low cut and the equalizer, between `postFilter` and `toned` */
-  tone: ChannelTone;
-  /** What the inserts of the channel and the sidechains of others hear */
-  toned: GainNode;
-  level: GainNode;
-  pan: StereoPannerNode;
-  /** The automation of `level` and of `pan` */
-  volumeLane: MixLane;
-  panLane: MixLane;
-  filter?: FilterBus;
+  /** From the filter to the pan. What plays into it is below. */
+  strip: ChannelStrip;
   /** Plays every note of a TB-303 track as one voice */
   synth?: { voice: Tb303Voice; lanes: Lanes };
   /** Plays every note of a track whose sound is a synth engine */
   engine?: { id: string; voice: EngineVoice; lanes?: Lanes };
-  effects: ChannelEffects;
   meter?: AnalyserNode;
 };
 
@@ -252,12 +234,12 @@ export class Transport {
     this.channelSum = this.sum(this.master);
     this.buses = [];
     this.audioClips = new AudioClipPlayer(context, (track, from, until) =>
-      this.buses[track]?.sounds(from, until),
+      this.buses[track]?.strip.sounds(from, until),
     );
     this.update(mix);
     if (tap && tap !== 'master') {
       const bus = this.buses[tap.track];
-      (tap.raw ? bus?.input : bus?.pan)?.connect(context.destination);
+      (tap.raw ? bus?.strip.input : bus?.strip.output)?.connect(context.destination);
     }
     // Shaped drums are rendered before the clock is read, so that the first hit is not late.
     for (const channel of mix.channels)
@@ -302,53 +284,23 @@ export class Transport {
     this.song = song;
     this.mix = mix;
     const solo = mix.channels.some((channel) => channel.solo);
-    const created = this.buses.length;
     // The editor appends tracks and undo can remove them from the end.
     while (this.buses.length < song.tracks.length) {
       const channel = mix.channels[this.buses.length];
-      const input = this.context.createGain();
-      const dry = this.context.createGain();
-      const postFilter = this.context.createGain();
-      const level = this.context.createGain();
-      const toned = this.context.createGain();
-      const pan = this.context.createStereoPanner();
-      // A new channel starts at its settings and does not fade to them from unity.
-      level.gain.value = channelLevel(channel, solo);
-      pan.pan.value = channel.pan;
-      input.connect(dry).connect(postFilter);
-      level.connect(pan).connect(this.channelSum());
-      const effects = new ChannelEffects(this.context, toned, level, this.sidechainOf);
-      effects.pan(channel.pan);
-      const fader = [volumeTarget(level.gain)];
-      this.buses.push({
-        input,
-        sounds: this.sum(input),
-        filteredSounds: this.sum(postFilter),
-        dry,
-        postFilter,
-        tone: new ChannelTone(this.context, postFilter, toned),
-        toned,
-        level,
-        pan,
-        effects,
-        volumeLane: new MixLane(
-          () => fader,
-          volumeLane(channel, solo),
-          channelLevel(channel, solo),
-        ),
-        panLane: new MixLane(
-          () => panTargets(pan.pan, effects.panTrim),
-          panLane(channel),
-          laneOfPan(channel.pan),
-        ),
-      });
+      const strip = new ChannelStrip(
+        this.context,
+        channel,
+        { silent: silenced(channel, solo) },
+        this.channelSum,
+        (node) => this.sum(node),
+        this.sidechainOf,
+      );
+      this.buses.push({ strip });
     }
     for (const bus of this.buses.splice(song.tracks.length)) {
       bus.synth?.voice.stop();
       bus.engine?.voice.stop();
-      bus.tone.dispose();
-      bus.effects.dispose();
-      bus.pan.disconnect();
+      bus.strip.dispose();
     }
     this.audioClips.update(song, mix.audio);
     const now = this.context.currentTime;
@@ -356,56 +308,7 @@ export class Transport {
     this.buses.forEach((bus, index) => {
       const channel = mix.channels[index];
       const old = previous[index];
-      const level = channelLevel(channel, solo);
-      const automated = (lane: MixLane, points: readonly AutomationPoint[], base: number) =>
-        lane.follow(points, base, this.passes(), now, now + this.ahead());
-      if (!automated(bus.volumeLane, volumeLane(channel, solo), level))
-        bus.level.gain.setTargetAtTime(level, now, FADER_SMOOTHING);
-      bus.tone.update(channel.tone, channel.automation?.lowCut ?? NO_POINTS, now);
-      // A channel that plays already hears the change now, and a new one from its first note on.
-      if (index < created) bus.tone.schedule(this.passes(), now, now + this.ahead());
-      if (
-        channel.effects !== old?.effects ||
-        channel.effects?.length ||
-        channel.tone ||
-        old?.tone
-      ) {
-        bus.effects.update(channel.effects ?? [], undefined, channel.tone);
-      }
-      // After the inserts, because the pan also moves what they correct by it.
-      if (!automated(bus.panLane, panLane(channel), laneOfPan(channel.pan))) {
-        bus.pan.pan.setTargetAtTime(channel.pan, now, FADER_SMOOTHING);
-        bus.effects.pan(channel.pan);
-      }
-      const newFilter = channel.filter && !bus.filter;
-      if (channel.filter && !bus.filter) {
-        const node = this.context.createBiquadFilter();
-        const wet = this.context.createGain();
-        wet.gain.value = 0;
-        bus.input.connect(node).connect(wet).connect(bus.postFilter);
-        bus.filter = {
-          node,
-          wet,
-          lanes: { params: { cutoff: node.frequency, resonance: node.Q } },
-        };
-        // The filter of a new channel is in place before its first note.
-        if (index >= created && channel.filter.enabled) {
-          wet.gain.value = 1;
-          bus.dry.gain.value = 0;
-        }
-      }
-      if (
-        bus.filter &&
-        (newFilter ||
-          channel.filter !== old?.filter ||
-          channel.automation?.cutoff !== old?.automation?.cutoff ||
-          channel.automation?.resonance !== old?.automation?.resonance)
-      ) {
-        if (channel.filter) bus.filter.node.type = channel.filter.mode;
-        bus.dry.gain.setTargetAtTime(Number(!channel.filter?.enabled), now, 0.006);
-        bus.filter.wet.gain.setTargetAtTime(Number(!!channel.filter?.enabled), now, 0.006);
-        this.resetLanes(bus.filter.lanes, now);
-      }
+      bus.strip.update(channel, { silent: silenced(channel, solo) }, this.window(now));
       this.updateSynth(bus, index, old, now);
       bus.engine?.voice.level?.(channelLevel(channel, solo));
     });
@@ -423,11 +326,12 @@ export class Transport {
 
   /**
    * What the sidechain of a compressor hears of a track: its instrument behind the channel filter,
-   * the low cut and the equalizer, before its inserts and its fader. So a muted or a turned down kick still ducks, and as no
-   * insert is heard here, two channels that listen to each other make no loop.
+   * the low cut and the equalizer, before its inserts and its fader. So a muted or a turned down
+   * kick still ducks, and as no insert is heard here, two channels that listen to each other make
+   * no loop.
    */
   private readonly sidechainOf = (trackId: string): AudioNode | undefined =>
-    this.buses[this.song.tracks.findIndex(({ id }) => id === trackId)]?.toned;
+    this.buses[this.song.tracks.findIndex(({ id }) => id === trackId)]?.strip.toned;
 
   /**
    * Tracks that only changed their order keep their buses, so sounding notes, filters and inserts
@@ -465,7 +369,7 @@ export class Transport {
     if (sound && !bus.engine) {
       const voice = sound.engine.create(this.context, sound.values, this.song.bpm);
       if (voice) {
-        voice.node.connect(bus.input);
+        voice.node.connect(bus.strip.input);
         const names = sound.engine.lanes;
         bus.engine = {
           id: sound.engine.id,
@@ -493,7 +397,7 @@ export class Transport {
     } else if (!bus.synth) {
       const voice = Tb303Voice.create(this.context, settings);
       if (!voice) return;
-      voice.node.connect(bus.input);
+      voice.node.connect(bus.strip.input);
       bus.synth = {
         voice,
         lanes: {
@@ -629,12 +533,7 @@ export class Transport {
       engine?.voice.silence();
     }
     this.resetFilters(now);
-    this.buses.forEach((bus, index) => {
-      const { effects, tone } = this.mix.channels[index];
-      bus.effects.reset(effects ?? [], now + JUMP_LEAD, tone);
-      bus.volumeLane.jump(now, this.entry.time);
-      bus.panLane.jump(now, this.entry.time);
-    });
+    for (const { strip } of this.buses) strip.jump(now, now + JUMP_LEAD, this.entry.time);
     this.audioClips.reset(now);
     this.sync?.located(this.timeline(), 'jump');
     this.pump();
@@ -663,18 +562,19 @@ export class Transport {
     };
   }
 
+  /** What is written ahead of the clock while the song plays */
+  private window(now: number, horizon = now + this.ahead()): LaneWindow {
+    return { passes: this.passes(), now, horizon };
+  }
+
   private rewriteMix(now: number) {
-    for (const { volumeLane, panLane } of this.buses) {
-      for (const lane of [volumeLane, panLane])
-        lane.rewrite(this.passes(), now, now + this.ahead());
-    }
+    for (const { strip } of this.buses) strip.rewriteMix(this.window(now));
   }
 
   /** The lanes of the filters and of the sounds are written again from here. */
   private resetFilters(now: number) {
-    for (const { filter, tone, synth, engine } of this.buses) {
-      tone.reset(now);
-      if (filter) this.resetLanes(filter.lanes, now);
+    for (const { strip, synth, engine } of this.buses) {
+      strip.resetSound(now);
       if (synth) this.resetLanes(synth.lanes, now);
       if (engine?.lanes) this.resetLanes(engine.lanes, now);
     }
@@ -833,9 +733,9 @@ export class Transport {
       );
       output.connect(filter).connect(envelope);
       // These voices already have a legacy filter. Keep their tails out of the channel filter.
-      envelope.connect(bus.filteredSounds(when, when + duration));
+      envelope.connect(bus.strip.filteredSounds(when, when + duration));
     } else {
-      output.connect(envelope).connect(bus.sounds(when, when + duration));
+      output.connect(envelope).connect(bus.strip.sounds(when, when + duration));
     }
     if (drum && isHat(note.pitch)) {
       const previous = this.hat && this.sources.get(this.hat);
@@ -860,23 +760,17 @@ export class Transport {
   private cutoffFrequency = (value: number) =>
     Math.min(this.context.sampleRate * 0.45, 80 * 250 ** value);
 
-  private scheduleFilters(now: number, horizon: number) {
-    this.buses.forEach(({ filter, tone, synth, engine }, index) => {
-      tone.schedule(this.passes(), now, horizon);
+  /** Write the lanes of the sounds and of the strips up to the horizon. */
+  private scheduleChannels(now: number, horizon: number) {
+    this.buses.forEach(({ strip, synth, engine }, index) => {
       const channel = this.mix.channels[index];
-      const { filter: setting, automation, acid = DEFAULT_TB303 } = channel;
+      const { automation, acid = DEFAULT_TB303 } = channel;
       // The lanes of a TB-303, and of an engine that lists them, turn the knobs of the sound and
       // leave the channel filter alone.
       const own = synth?.lanes ?? engine?.lanes;
       const knobs = synth ? acid : channel.engine?.values;
       if (own) this.scheduleLanes(own, automation, knobs ?? {}, now, horizon);
-      if (filter && setting?.enabled) {
-        const lanes = own ? undefined : automation;
-        this.scheduleLanes(filter.lanes, lanes, setting, now, horizon, {
-          cutoff: (value) => filterFrequency(value, this.context.sampleRate * 0.45),
-          resonance: (value) => value * MAX_RESONANCE_DB,
-        });
-      }
+      strip.schedule(this.window(now, horizon), !own);
     });
   }
 
@@ -886,7 +780,6 @@ export class Transport {
     base: Partial<Record<ControlParameter, number>>,
     now: number,
     horizon: number,
-    scale?: { cutoff: (value: number) => number; resonance: (value: number) => number },
   ) {
     const names = laneNames(lanes);
     // Without points the knobs keep the value that the first cycle gave them.
@@ -894,16 +787,14 @@ export class Transport {
     const same = (value: number) => value;
     for (const stretch of stretches(this.passes(), lanes.nextCycle, now, horizon)) {
       for (const name of names) {
-        const scaled = name === 'cutoff' || name === 'resonance' ? scale?.[name] : undefined;
         writeLane(
           lanes.params[name]!,
           automation?.[name] ?? [],
           stretch,
           this.secondsPerTick,
           base[name] ?? 0,
-          scaled ?? same,
-          // A channel filter sweeps its frequency in octaves.
-          !!scale && name === 'cutoff',
+          same,
+          false,
         );
       }
       lanes.nextCycle = stretch.cycle + 1;
@@ -915,7 +806,7 @@ export class Transport {
     if (track === 'master')
       return this.bus ? this.readPeak((this.masterMeter ??= this.tap(this.bus.output))) : 0;
     const bus = this.buses[track];
-    return bus ? this.readPeak((bus.meter ??= this.tap(bus.pan))) : 0;
+    return bus ? this.readPeak((bus.meter ??= this.tap(bus.strip.output))) : 0;
   }
 
   /** The loudness of the output and the work of its limiter, once the limiter has reported */
@@ -984,11 +875,7 @@ export class Transport {
    */
   queue(horizon: number) {
     const now = this.context.currentTime;
-    this.scheduleFilters(now, horizon);
-    for (const { volumeLane, panLane } of this.buses) {
-      volumeLane.schedule(this.passes(), now, horizon);
-      panLane.schedule(this.passes(), now, horizon);
-    }
+    this.scheduleChannels(now, horizon);
     this.audioClips.pump(this.passes(), now, horizon);
     // A render goes on behind the last pass for the tails, and nothing starts there.
     if (!this.events.length || this.currentCycle() > this.lastCycle) return;
@@ -1065,8 +952,7 @@ export class Transport {
     for (const bus of this.buses) {
       bus.synth?.voice.stop();
       bus.engine?.voice.stop();
-      bus.tone.dispose();
-      bus.effects.dispose();
+      bus.strip.dispose();
     }
     for (const source of this.sources.keys()) source.stop();
     this.sources.clear();
