@@ -1,0 +1,181 @@
+import { DEFAULT_DECODE_RATE, decodeSound } from '../client/audio-track/import.js';
+import { initialChannel } from '../client/playback.js';
+import { heardTracks, missingRecordings, renderWav } from '../client/wav-export.js';
+import type { StemMode, WavSource } from '../client/wav-export.js';
+import { DEFAULT_MASTER_GAIN, compileProject } from '../shared/project.js';
+import type { Project } from '../shared/project.js';
+import { openProjectFile, soundFiles } from '../shared/project-file.js';
+import { readZip } from '../shared/zip.js';
+
+/*
+ * The page that `render-song.ts` opens in a browser without a window. It takes the project from
+ * the server of the tool, renders it with the WAV export of the studio and sends the files back.
+ */
+
+export interface RenderJob {
+  /** Files for each track, and how. No tracks without it. */
+  stems?: StemMode;
+  mix: boolean;
+  /** Only these tracks sound, by ID or name. All that are not muted without it. */
+  only?: string[];
+  /** Tracks that are silent, by ID or name */
+  mute?: string[];
+  /** The song ends here, in bars */
+  endBar?: number;
+  /** Renders of single tracks that run at the same time */
+  jobs: number;
+}
+
+export type RenderMessage =
+  | { type: 'alive'; done: number }
+  | { type: 'note'; text: string }
+  | { type: 'done' }
+  | { type: 'failed'; text: string };
+
+const send = (message: RenderMessage) =>
+  fetch('/render/message', { method: 'POST', body: JSON.stringify(message) });
+
+async function save(name: string, file: Blob) {
+  const answer = await fetch(`/render/file?name=${encodeURIComponent(name)}`, {
+    method: 'POST',
+    body: file,
+  });
+  if (!answer.ok) throw new Error(`Could not write ${name}`);
+}
+
+function chosen(project: Project, names: readonly string[] | undefined, what: string) {
+  const found = new Set<string>();
+  for (const name of names ?? []) {
+    const tracks = project.tracks.filter(
+      (track) => track.id === name || track.name.toLowerCase() === name.toLowerCase(),
+    );
+    if (!tracks.length) throw new Error(`There is no track ${name} to ${what}`);
+    for (const { id } of tracks) found.add(id);
+  }
+  return found;
+}
+
+async function run() {
+  const job = (await (await fetch('/render/job')).json()) as RenderJob;
+  const opened = await openProjectFile(await (await fetch('/render/project')).blob());
+  const { project } = opened;
+  const end = project.songEndTick ?? project.durationTicks;
+  const cut = job.endBar === undefined ? end : Math.min(end, job.endBar * project.ppq * 4);
+  const song = compileProject({ ...project, songEndTick: cut });
+
+  // Only what sounds before the end is decoded, because a decoded stem takes a lot of memory.
+  const needed = new Set(
+    song.tracks.flatMap(({ audio }) => audio?.map((clip) => clip.audioId) ?? []),
+  );
+  for (const { sampler } of project.tracks) if (sampler) needed.add(sampler.audioId);
+  const only = chosen(project, job.only, 'play alone');
+  const mute = chosen(project, job.mute, 'mute');
+  const tracks = project.tracks.map((track) => ({
+    ...track,
+    muted: only.size ? !only.has(track.id) : track.muted || mute.has(track.id),
+    solo: only.size ? false : track.solo,
+  }));
+  const quiet = new Set(tracks.filter(({ muted }) => muted).map(({ id }) => id));
+  for (const { id } of project.audio ?? []) {
+    const players = [
+      ...(project.audioClips ?? []).filter(({ audioId }) => audioId === id),
+      ...project.tracks
+        .filter(({ sampler }) => sampler?.audioId === id)
+        .map((track) => ({ trackId: track.id })),
+    ];
+    // A muted track can still be what a compressor listens to.
+    const listened = tracks.some(({ effects }) =>
+      effects?.some(
+        (effect) =>
+          effect.type === 'compressor' &&
+          players.some(({ trackId }) => trackId === effect.sidechainTrackId),
+      ),
+    );
+    if (!listened && players.every(({ trackId }) => quiet.has(trackId))) needed.delete(id);
+  }
+  const assets = (project.audio ?? []).filter(({ id }) => needed.has(id));
+  const wanted = new Set(assets.map(({ file }) => file.sha256));
+  const formats = new Map(soundFiles(project).map(({ sha256, format }) => [sha256, format]));
+  const audio = new Map<string, AudioBuffer>();
+  for await (const { sha256, bytes } of opened.sounds(wanted)) {
+    const buffer = await decodeSound(bytes, formats.get(sha256)!, DEFAULT_DECODE_RATE);
+    for (const asset of assets) if (asset.file.sha256 === sha256) audio.set(asset.id, buffer);
+  }
+
+  const source: WavSource = {
+    title: project.title,
+    song,
+    channels: tracks.map((track) => {
+      const asset = assets.find(({ id }) => id === track.sampler?.audioId);
+      const buffer = asset && audio.get(asset.id);
+      return {
+        ...initialChannel(track),
+        ...(buffer && {
+          sample: { buffer, sampleRate: asset.sampleRate, slices: track.sampler!.slices },
+        }),
+      };
+    }),
+    master: project.masterGain ?? DEFAULT_MASTER_GAIN,
+    audio,
+    loops: project.tracks.map(({ sampler }) => sampler?.audioId),
+  };
+  const missing = missingRecordings(source);
+  if (missing) await send({ type: 'note', text: `${missing} recordings are missing and silent` });
+
+  const heard = heardTracks(song, source.channels).flatMap((sounds, index) =>
+    sounds ? [index] : [],
+  );
+  const total = Number(job.mix) + (job.stems ? heard.length : 0);
+  const progress = new Map<string, number>();
+  const timer = setInterval(() => {
+    const done = [...progress.values()].reduce((sum, value) => sum + value, 0) / total;
+    void send({ type: 'alive', done });
+  }, 1000);
+
+  const mix = async () => {
+    const file = await renderWav({ kind: 'mix' }, source, {
+      progress: (done) => progress.set('mix', done),
+    });
+    await save('mix', file.blob);
+  };
+  // Each track is a save of its own, so that the memory limit of a multitrack save in the
+  // studio is not in the way of a long song.
+  const stem = async (index: number) => {
+    const channels = source.channels.map((channel, other) => ({
+      ...channel,
+      solo: other === index,
+    }));
+    const file = await renderWav(
+      { kind: 'stems', mode: job.stems! },
+      { ...source, channels },
+      { progress: (done) => progress.set(String(index), done) },
+    );
+    const [entry] = await readZip(file.blob);
+    const number = String(index + 1).padStart(2, '0');
+    const name = entry.name.replace(/^\d+ /, '').replace(/\.wav$/, '');
+    await save(`${number} ${name}`, new Blob([await entry.read()]));
+  };
+  const queue = [...(job.mix ? [mix] : []), ...(job.stems ? heard.map((i) => () => stem(i)) : [])];
+  try {
+    const workers = Array.from({ length: Math.max(1, job.jobs) }, async () => {
+      for (let next = queue.shift(); next; next = queue.shift()) await next();
+    });
+    await Promise.all(workers);
+  } finally {
+    clearInterval(timer);
+  }
+  await send({ type: 'done' });
+}
+
+const failed = (error: unknown) =>
+  void send({
+    type: 'failed',
+    text: error instanceof Error ? (error.stack ?? error.message) : String(error),
+  });
+addEventListener('error', ({ error, message }) => failed(error ?? message));
+addEventListener('unhandledrejection', ({ reason }) => {
+  // The client of Vite looks for its live reload, which this server does not have.
+  if (reason instanceof Error && reason.stack?.includes('/@vite/client')) return;
+  void failed(reason);
+});
+run().catch(failed);

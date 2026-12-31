@@ -1,6 +1,6 @@
 {
   "name": "aeontune",
-  "version": "0.1.93",
+  "version": "0.1.94",
   "private": true,
   "type": "module",
   "engines": {
@@ -22,6 +22,10 @@
     "aeon": "tsx tools/write-aeon.ts",
     "examples:songs": "tsx tools/write-example-songs.ts",
     "analyze:stems": "tsx tools/analyze-stems.ts",
+    "render": "tsx tools/render-song.ts",
+    "compare": "tsx tools/compare-sounds.ts",
+    "transcribe": "tsx tools/transcribe.ts",
+    "match": "tsx tools/match-sounds.ts",
     "auth:db": "node tools/auth-database.mjs",
     "start:app": "npm run build && node dist-server/server/index.js --serve-frontend",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit && astro check --root site",

@@ -1,8 +1,13 @@
-import type { ChannelEffect } from '../shared/channel-effects.js';
-import { PROJECT_SCHEMA_VERSION, validateProject } from '../shared/project.js';
+import { newEffect } from '../shared/channel-effects.js';
+import type { ChannelEffect, EffectType } from '../shared/channel-effects.js';
+import { audioTicks } from '../shared/clip-level.js';
+import { AUDIO_PRESET_ID, PROJECT_SCHEMA_VERSION, validateProject } from '../shared/project.js';
 import type {
+  AudioAsset,
+  AudioClip,
   AutomationParameter,
   Clip,
+  DrumLevels,
   HarmonyEvent,
   Pattern,
   Project,
@@ -11,13 +16,25 @@ import type {
   ProjectTrack,
   TrackFilter,
 } from '../shared/project.js';
+import {
+  DEFAULT_SENSITIVITY,
+  evenSlices,
+  LOOP_PPQ,
+  loopPattern,
+  SAMPLER_ID,
+  slicesAt,
+} from '../shared/sampler.js';
+import type { SamplerLoop } from '../shared/sampler.js';
+import { roleOfName } from '../shared/section-roles.js';
 import type { LyricLine } from '../shared/song-lyrics.js';
+import { readSrt, srtLyrics } from '../shared/srt.js';
 import type { Tb303Settings } from '../shared/tb303-settings.js';
 
 /*
- * A small notation for writing songs by hand, such as the example songs. A song is a list of tracks, patterns
- * of whole bars and the bars where the patterns play. Everything is in integer ticks, and
- * nothing is random, so a song builds to the same project every time.
+ * A small notation for writing songs by hand: the example songs, and songs that are converted
+ * from recordings. A song is a list of tracks, patterns of whole bars and the bars where the
+ * patterns play. Everything is in integer ticks, and nothing is random, so a song builds to the
+ * same project every time. `song-files.ts` reads the recordings and writes the .aeon file.
  */
 
 export const PPQ = 480;
@@ -40,11 +57,14 @@ export function pitch(name: string) {
 export interface Draft {
   /** Sixteenths from the start of the pattern */
   step: number;
+  /** Ticks behind the step, for swing and for what a person played. Negative is early. */
+  late?: number;
   ticks: number;
   pitch: number;
   velocity: number;
   slide?: boolean;
   accent?: boolean;
+  /** What a speaking instrument says on the note */
   lyric?: string;
 }
 
@@ -136,21 +156,88 @@ export function hits(bars: number, rows: Readonly<Record<number, string>>): Draf
 export const times = (count: number, row: string) =>
   Array.from({ length: count }, () => row).join('|');
 
+/** Drafts later by a swing: every second sixteenth moves back by a number of ticks */
+export const swung = (notes: readonly Draft[], ticks: number): Draft[] =>
+  notes.map((note) => (note.step % 2 ? { ...note, late: (note.late ?? 0) + ticks } : note));
+
 export type Sound =
   | { kit: 'tr-808' | 'tr-909' | 'cr-78' | 'tr-606' | 'chip' | 'sid' | 'hex' | 'gm' }
-  /** Any engine of `client/engines`, with the controls that are turned away from the program */
+  /** A synth engine by its ID, with the controls that are turned away from the program */
   | { engine: string; program: string; values?: Readonly<Record<string, number>> }
   | { tb303: Tb303Settings };
 
-type Insert<T> = T extends ChannelEffect ? Omit<T, 'id' | 'bypass'> : never;
+type Settings<T> = T extends { type: infer Type }
+  ? { type: Type } & Partial<Omit<T, 'id' | 'type'>>
+  : never;
+/** An insert without its ID. A setting that is left out is as in a new effect of the studio. */
+export type Effect = Settings<ChannelEffect>;
 
 export interface TrackOptions {
   gain: number;
   pan?: number;
   role?: string;
   filter?: TrackFilter;
-  /** Inserts without their IDs */
-  effects?: readonly Insert<ChannelEffect>[];
+  /** Inserts in their order. `sidechainTrackId` of a compressor names a track of the song. */
+  effects?: readonly Effect[];
+  muted?: boolean;
+  solo?: boolean;
+  /** Gain from 0 to 2 of single drums, by MIDI pitch */
+  drumLevels?: DrumLevels;
+  /** The editor of a melodic track. A mono track plays one note at a time and slides. */
+  editor?: 'piano' | 'mono';
+}
+
+/** Where a clip of a recording plays, and how */
+export interface ClipOptions {
+  /** The bar that it starts on, counted from 1. It can have a fraction. */
+  bar: number;
+  /** Seconds of the recording that are left out at the start */
+  offset?: number;
+  /** Seconds that play. Up to the end of the recording or of the song without it. */
+  seconds?: number;
+  gainDb?: number;
+  /** Seconds of the fades */
+  fadeIn?: number;
+  fadeOut?: number;
+}
+
+/** A pattern of a transcription: whole bars with notes in ticks from their start */
+export interface TranscribedPattern {
+  name: string;
+  bars: number;
+  notes: readonly {
+    tick: number;
+    ticks: number;
+    pitch: number;
+    velocity: number;
+    slide?: boolean;
+    accent?: boolean;
+    /** The drum of the hit, such as `kick` */
+    drum?: string;
+  }[];
+}
+
+/** What `npm run transcribe` writes for drums and for a line of notes */
+export interface Transcription {
+  patterns: readonly TranscribedPattern[];
+  /** The places of the patterns, in bars counted from 1. Empty bars are left out. */
+  order: readonly { bar: number; bars: number; pattern: string }[];
+}
+
+export interface PlayOptions {
+  /** Only these drums, each with the pitch that it plays. The pitches of the file without it. */
+  drums?: Readonly<Record<string, number>>;
+  /** Only the patterns that start in these bars, both included */
+  from?: number;
+  to?: number;
+  /** Bars that everything moves later, as when the song begins one bar before the recording */
+  shift?: number;
+  /** Semitones */
+  transpose?: number;
+  /** A factor for the velocity */
+  loudness?: number;
+  /** Before the names of the patterns, where a track plays more than one transcription */
+  prefix?: string;
 }
 
 const QUALITIES: Readonly<Record<string, string>> = {
@@ -160,6 +247,23 @@ const QUALITIES: Readonly<Record<string, string>> = {
   aug: 'augmented',
   sus2: 'sus2',
   sus4: 'sus4',
+};
+/** Sevenths by the end of the chord name, as semitones above the root */
+const SEVENTHS: Readonly<Record<string, readonly [quality: string, seventh: number]>> = {
+  '7': ['major', 10],
+  m7: ['minor', 10],
+  maj7: ['major', 11],
+  mmaj7: ['minor', 11],
+  m7b5: ['diminished', 10],
+  dim7: ['diminished', 9],
+};
+const INTERVALS: Readonly<Record<string, readonly number[]>> = {
+  major: [0, 4, 7],
+  minor: [0, 3, 7],
+  diminished: [0, 3, 6],
+  augmented: [0, 4, 8],
+  sus2: [0, 2, 7],
+  sus4: [0, 5, 7],
 };
 
 export interface SongOptions {
@@ -173,9 +277,19 @@ export interface SongOptions {
 }
 
 function chord(name: string) {
-  const match = /^([A-G][#b]?)(m|dim|aug|sus2|sus4)?$/.exec(name);
-  if (!match) throw new Error(`Unknown chord ${name}`);
-  return { root: pitch(match[1] + '0') % 12, quality: QUALITIES[match[2] ?? ''] };
+  const match = /^([A-G][#b]?)([a-z\d]*)$/.exec(name);
+  const [quality, seventh] = SEVENTHS[match?.[2] ?? ''] ?? [QUALITIES[match?.[2] ?? '']];
+  if (!match || !quality) throw new Error(`Unknown chord ${name}`);
+  return { root: pitch(match[1] + '0') % 12, quality, seventh };
+}
+
+/** The pitches of a chord such as `Am7`, each at or up to an octave above the lowest one */
+export function voicing(name: string, lowest: string | number): number[] {
+  const { root, quality, seventh } = chord(name);
+  const low = typeof lowest === 'number' ? lowest : pitch(lowest);
+  return [...INTERVALS[quality], ...(seventh === undefined ? [] : [seventh])]
+    .map((interval) => low + ((((root + interval - low) % 12) + 12) % 12))
+    .sort((a, b) => a - b);
 }
 
 /** A song under construction. `project` returns it as a validated project. */
@@ -185,54 +299,238 @@ export class Song {
   private readonly clips: Clip[] = [];
   private readonly sections: Omit<ProjectSection, 'chordIds'>[] = [];
   private readonly harmony: HarmonyEvent[] = [];
-  private readonly lines: LyricLine[] = [];
+  private readonly audio: AudioAsset[] = [];
+  private readonly audioClips: AudioClip[] = [];
+  private lyrics: LyricLine[] = [];
 
   constructor(private readonly options: SongOptions) {}
 
   /** Add a track. Melodic tracks take the MIDI channels in order and leave the drum channel. */
   track(id: string, name: string, sound: Sound, options: TrackOptions) {
-    const melodic = this.tracks.filter(({ channel }) => channel !== 9).length;
     const drums = 'kit' in sound;
     this.tracks.push({
       id,
       name,
       kind: 'midi',
       role: options.role ?? (drums ? 'drums' : 'instrument'),
-      editor: drums ? 'drums' : 'tb303' in sound ? 'mono' : 'piano',
+      editor: drums ? 'drums' : 'tb303' in sound ? 'mono' : (options.editor ?? 'piano'),
       workflow: 'timeline',
       color: this.tracks.length % 12,
       presetId: drums ? sound.kit : 'tb303' in sound ? 'acid' : sound.engine,
-      channel: drums ? 9 : melodic < 9 ? melodic : melodic + 1,
-      muted: false,
-      solo: false,
+      channel: drums ? 9 : this.freeChannel(),
+      muted: options.muted ?? false,
+      solo: options.solo ?? false,
       gain: options.gain,
       pan: options.pan ?? 0,
       locked: false,
       ...(options.filter && { filter: options.filter }),
-      ...(options.effects && {
-        effects: options.effects.map((effect, index): ChannelEffect => ({
-          id: `${id}-fx-${index + 1}`,
-          bypass: false,
-          ...effect,
-        })),
-      }),
+      ...(options.effects && { effects: inserts(id, options.effects) }),
+      ...(options.drumLevels && { drumLevels: options.drumLevels }),
       ...('tb303' in sound && { tb303: sound.tb303 }),
-      ...('engine' in sound && { patch: { program: sound.program, values: sound.values ?? {} } }),
+      ...('engine' in sound && {
+        patch: { program: sound.program, values: { ...sound.values } },
+      }),
     });
   }
 
+  /** Add a track for recordings */
+  audioTrack(
+    id: string,
+    name: string,
+    options: Omit<TrackOptions, 'role' | 'drumLevels' | 'editor'>,
+  ) {
+    this.tracks.push({
+      id,
+      name,
+      kind: 'audio',
+      role: 'audio',
+      color: this.tracks.length % 12,
+      presetId: AUDIO_PRESET_ID,
+      channel: this.freeChannel(),
+      muted: options.muted ?? false,
+      solo: options.solo ?? false,
+      gain: options.gain,
+      pan: options.pan ?? 0,
+      locked: false,
+      ...(options.filter && { filter: options.filter }),
+      ...(options.effects && { effects: inserts(id, options.effects) }),
+    });
+  }
+
+  /** Play a part of a recording on an audio track. `readRecording` makes the recording. */
+  clip(trackId: string, recording: AudioAsset, options: ClipOptions) {
+    if (this.find(trackId).kind !== 'audio') throw new Error(`${trackId} is no audio track`);
+    if (this.tracks.some(({ id }) => id === recording.id))
+      throw new Error(`Give the recording another ID than the track ${recording.id}`);
+    this.keep(recording);
+    const { bar, offset = 0, seconds, gainDb, fadeIn = 0, fadeOut = 0 } = options;
+    const timed = { tempoMap: [{ startTick: 0, bpm: this.options.bpm }], ppq: PPQ } as const;
+    const ticks = (time: number) => Math.round((time * this.options.bpm * PPQ) / 60);
+    const startTick = Math.round((bar - 1) * BAR);
+    const end = this.options.bars * BAR;
+    const offsetFrames = Math.round(offset * recording.sampleRate);
+    if (startTick < 0 || startTick >= end)
+      throw new Error(`A clip of ${recording.name} at bar ${bar} is outside the song`);
+    if (offsetFrames < 0 || offsetFrames >= recording.frames)
+      throw new Error(`${recording.name} has no sound at ${offset} s`);
+    const durationTicks = Math.min(
+      end - startTick,
+      audioTicks(timed, recording, recording.frames - offsetFrames),
+      seconds === undefined ? Infinity : Math.max(1, ticks(seconds)),
+    );
+    const fadeInTicks = Math.min(durationTicks, ticks(fadeIn));
+    const count = this.audioClips.filter((other) => other.trackId === trackId).length;
+    this.audioClips.push({
+      id: `${trackId}-clip-${count + 1}`,
+      trackId,
+      audioId: recording.id,
+      startTick,
+      durationTicks,
+      offsetFrames,
+      ...(gainDb && { gainDb }),
+      ...(fadeInTicks && { fadeInTicks }),
+      ...(fadeOut && { fadeOutTicks: Math.min(durationTicks - fadeInTicks, ticks(fadeOut)) }),
+    });
+  }
+
+  /**
+   * Give the slice sampler of a track a loop of whole bars from a recording, and add the pattern
+   * that plays it. Slices are even steps, or start at the given seconds of the loop.
+   * Returns the ID of the pattern.
+   */
+  loop(
+    trackId: string,
+    recording: AudioAsset,
+    { start, bars, slices }: { start: number; bars: number; slices: 4 | 8 | 16 | number[] },
+  ) {
+    const track = this.find(trackId);
+    if (track.presetId !== SAMPLER_ID) throw new Error(`${trackId} is no ${SAMPLER_ID} track`);
+    this.keep(recording);
+    const first = Math.round(start * recording.sampleRate);
+    const frames = Math.round((bars * 240 * recording.sampleRate) / this.options.bpm);
+    const lengthTicks = bars * 4 * LOOP_PPQ;
+    const cuts = Array.isArray(slices)
+      ? slicesAt(
+          slices.map((seconds) => seconds * recording.sampleRate),
+          frames,
+          lengthTicks,
+        )
+      : evenSlices(frames, lengthTicks, slices);
+    const sampler: SamplerLoop = {
+      audioId: recording.id,
+      start: first,
+      frames,
+      lengthTicks,
+      source: Array.isArray(slices) ? 'transients' : `1/${slices}`,
+      sensitivity: DEFAULT_SENSITIVITY,
+      slices: cuts.map((slice) => ({ ...slice, start: first + slice.start })),
+    };
+    this.tracks[this.tracks.indexOf(track)] = { ...track, sampler };
+    const id = `${trackId}-loop`;
+    let note = 0;
+    this.patterns.push(
+      loopPattern(sampler, { ppq: PPQ }, trackId, (kind) =>
+        kind === 'pattern' ? id : `${id}-${++note}`,
+      ),
+    );
+    return id;
+  }
+
+  /** A line of the lyrics from a bar on, for a number of bars. Both can have a fraction. */
+  lyric(text: string, bar: number, bars: number) {
+    this.lyrics.push({
+      id: `lyric-${this.lyrics.length + 1}`,
+      text,
+      startTick: Math.round((bar - 1) * BAR),
+      durationTicks: Math.max(1, Math.round(bars * BAR)),
+    });
+  }
+
+  /**
+   * The lines of an SRT file that was made for a recording. `offset` is the time of bar 1 of the
+   * song in that recording.
+   */
+  srt(text: string, offset: number) {
+    const { cues, problems } = readSrt(text);
+    const timed = {
+      ppq: PPQ,
+      tempoMap: [{ startTick: 0, bpm: this.options.bpm }],
+      durationTicks: this.options.bars * BAR,
+    } as const;
+    let count = this.lyrics.length;
+    const found = srtLyrics(timed, cues, offset, (prefix) => `${prefix}-${++count}`);
+    const all = [...problems, ...found.problems];
+    if (all.length)
+      throw new Error(all.map(({ cue, problem }) => `Cue ${cue} ${problem}`).join('. '));
+    this.lyrics.push(...found.lines);
+  }
+
+  /** Add the patterns of a transcription to a track and play them where they were heard. */
+  play(trackId: string, { patterns, order }: Transcription, options: PlayOptions = {}) {
+    const {
+      drums,
+      from = 1,
+      to = Infinity,
+      shift = 0,
+      transpose = 0,
+      loudness = 1,
+      prefix = '',
+    } = options;
+    const added = new Map<string, string | undefined>();
+    const add = (name: string) => {
+      const source = patterns.find((pattern) => pattern.name === name);
+      if (!source) throw new Error(`The transcription has no pattern ${name}`);
+      const notes = source.notes.flatMap((note): Draft[] => {
+        const sound = drums ? drums[note.drum ?? ''] : note.pitch;
+        if (sound === undefined) return [];
+        const step = Math.max(0, Math.round(note.tick / STEP));
+        return [
+          {
+            step,
+            late: note.tick - step * STEP,
+            ticks: note.ticks,
+            pitch: sound + transpose,
+            velocity: limit(note.velocity * loudness),
+            ...(note.slide && { slide: true }),
+            ...(note.accent && { accent: true }),
+          },
+        ];
+      });
+      return notes.length ? this.pattern(trackId, prefix + name, source.bars, notes) : undefined;
+    };
+    let last: { id: string; bar: number; bars: number } | undefined;
+    const flush = () => last && this.place(last.id, last.bar, last.bars);
+    for (const { bar, bars, pattern } of order) {
+      if (bar < from || bar > to) continue;
+      if (!added.has(pattern)) added.set(pattern, add(pattern));
+      const id = added.get(pattern);
+      if (!id) continue;
+      const at = bar + shift;
+      if (last?.id === id && last.bar + last.bars === at) last.bars += bars;
+      else {
+        flush();
+        last = { id, bar: at, bars };
+      }
+    }
+    flush();
+  }
+
   /** Add a pattern of whole bars to the bank of a track. Returns its ID. */
-  pattern(trackId: string, name: string, bars: number, ...parts: Draft[][]) {
+  pattern(trackId: string, name: string, bars: number, ...parts: (readonly Draft[])[]) {
     const track = this.find(trackId);
     const id = `${trackId}-${name}`;
     const notes = parts
       .flat()
-      .sort((a, b) => a.step - b.step || a.pitch - b.pitch)
-      .map(({ step, ticks, ...note }, index): ProjectNote => ({
+      .map(({ step, late = 0, ...note }) => ({
+        ...note,
+        startTick: Math.min(bars * BAR - 1, Math.max(0, Math.round(step * STEP + late))),
+      }))
+      .sort((a, b) => a.startTick - b.startTick || a.pitch - b.pitch)
+      .map(({ startTick, ticks, ...note }, index): ProjectNote => ({
         id: `${id}-${index + 1}`,
         ...note,
-        startTick: step * STEP,
-        durationTicks: Math.min(ticks, bars * BAR - step * STEP),
+        startTick,
+        durationTicks: Math.max(1, Math.min(Math.round(ticks), bars * BAR - startTick)),
         origin: 'user',
         locked: false,
       }));
@@ -273,41 +571,42 @@ export class Song {
     });
   }
 
-  section(label: string, role: ProjectSection['role'], bar: number, bars: number, energy: number) {
+  /** A named part of the song. Without a role, its name has to tell it, as `Verse 2` does. */
+  section(
+    label: string,
+    role: ProjectSection['role'] | undefined,
+    bar: number,
+    bars: number,
+    energy = 0.5,
+  ) {
+    const known = role ?? roleOfName(label);
+    if (!known) throw new Error(`Give the section ${label} a role`);
     this.sections.push({
       id: `section-${this.sections.length + 1}`,
       label,
-      role,
+      role: known,
       startTick: (bar - 1) * BAR,
       durationTicks: bars * BAR,
       energy,
     });
   }
 
-  /** The chords from a bar on, each as a name and its length in bars, which can be a half */
+  /** The chords from a bar on, each as a name and its length in bars, such as a half */
   chords(bar: number, ...changes: (readonly [name: string, bars: number])[]) {
     let startTick = (bar - 1) * BAR;
     for (const [name, bars] of changes) {
+      const { root, quality, seventh } = chord(name);
       this.harmony.push({
         id: `chord-${this.harmony.length + 1}`,
         startTick,
         durationTicks: bars * BAR,
-        ...chord(name),
-        extensions: [],
+        root,
+        quality,
+        extensions: seventh === undefined ? [] : [seventh],
         inversion: 0,
       });
       startTick += bars * BAR;
     }
-  }
-
-  /** A line of the lyrics that people read, from a bar on. Both can have a fraction. */
-  lyric(text: string, bar: number, bars: number) {
-    this.lines.push({
-      id: `lyric-${this.lines.length + 1}`,
-      text,
-      startTick: Math.round((bar - 1) * BAR),
-      durationTicks: Math.round(bars * BAR),
-    });
   }
 
   /** Points of an automation lane as a bar, which can have a fraction, and a value from 0 to 1 */
@@ -355,8 +654,20 @@ export class Song {
           .map(({ id }) => id),
       })),
       harmony: this.harmony,
-      ...(this.lines.length && { lyrics: this.lines }),
+      ...(this.audio.length && { audio: this.audio }),
+      ...(this.audioClips.length && { audioClips: this.audioClips }),
+      ...(this.lyrics.length && { lyrics: this.lyrics }),
     });
+  }
+
+  private keep(recording: AudioAsset) {
+    if (!this.audio.some(({ id }) => id === recording.id)) this.audio.push(recording);
+  }
+
+  /** The MIDI channels in order without the drum channel. More than 15 tracks share them. */
+  private freeChannel() {
+    const melodic = this.tracks.filter(({ channel }) => channel !== 9).length % 15;
+    return melodic < 9 ? melodic : melodic + 1;
   }
 
   private find(trackId: string) {
@@ -364,4 +675,11 @@ export class Song {
     if (!track) throw new Error(`Unknown track ${trackId}`);
     return track;
   }
+}
+
+function inserts(trackId: string, effects: readonly Effect[]) {
+  return effects.map((effect, index) => {
+    const id = `${trackId}-fx-${index + 1}`;
+    return { ...newEffect(effect.type as EffectType, id), ...effect } as ChannelEffect;
+  });
 }

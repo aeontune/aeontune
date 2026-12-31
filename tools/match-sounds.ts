@@ -1,0 +1,196 @@
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { voices } from '../client/drum-sounds.js';
+import type { Kit } from '../client/drum-sounds.js';
+import { renderDrum } from '../client/drum-synth/index.js';
+import type { EngineNote } from '../client/engines/engine.js';
+import { Tb303 } from '../client/tb303.js';
+import { mono, readSound } from './audio-file.js';
+import { arguments_, bars, fail, numeric } from './cli.js';
+import { CATALOG_RATE, catalogValues, engineCatalog } from './engine-catalog.js';
+import { fullGrid, GRID_OPTIONS } from './song-grid.js';
+import { readTranscription } from './song-files.js';
+import { likeness, noteShape } from './sound-match.js';
+import type { Likeness, NoteShape } from './sound-match.js';
+import { allNotes, TICKS_PER_BAR } from './transcription.js';
+
+/*
+ * Which program or kit sounds most like a stem. Both play the notes of a transcription:
+ *
+ *   npm run match -- <stem.wav> --notes <line.json> --bars 9-10 --structure <structure.json>
+ *     [--engine ukko,kullervo] [--transpose 0] [--top 15]
+ *   npm run match -- <stem.wav> --notes <drums.json> --drum kick --structure <structure.json>
+ *
+ * The ranking is rough. A stem has its effects on, and the candidates are dry.
+ */
+
+const { paths, options } = arguments_([
+  ...GRID_OPTIONS,
+  '--notes',
+  '--bars',
+  '--engine',
+  '--drum',
+  '--transpose',
+  '--top',
+]);
+const notesPath = options.get('--notes');
+if (paths.length !== 1 || !notesPath)
+  fail('Usage: npm run match -- <stem.wav> --notes <transcription.json> --structure <file>');
+const grid = fullGrid(options);
+const transcription = readTranscription(notesPath);
+const range = options.has('--bars') ? bars(options.get('--bars')!) : { from: 1, to: Infinity };
+const sound = readSound(paths[0], CATALOG_RATE, 2);
+const samples = mono(sound.channels);
+const second = 240 / grid.bpm / TICKS_PER_BAR;
+const late = ((transcription as { offsetMs?: number }).offsetMs ?? 0) / 1000;
+const drum = options.get('--drum');
+const all = allNotes(transcription)
+  .filter(({ tick }) => {
+    const bar = Math.floor(tick / TICKS_PER_BAR) + 1;
+    return bar >= range.from && bar <= range.to;
+  })
+  .sort((a, b) => a.tick - b.tick);
+const ranked: ({ name: string } & Likeness)[] = [];
+const add = (name: string, shape: NoteShape, wanted: NoteShape) =>
+  ranked.push({ name, ...likeness(shape, wanted) });
+
+if (drum) {
+  const own = all.filter((note) => note.drum === drum);
+  if (!own.length)
+    fail(`No ${drum} in these bars. ${[...new Set(all.map((n) => n.drum))].join(', ')}`);
+  // Hits where no other drum sounds are best, if there are any.
+  const together = (tick: number) =>
+    all.filter((note) => note.drum !== drum && note.tick === tick).length;
+  const least = [...own].sort((a, b) => together(a.tick) - together(b.tick));
+  const most = together(least[Math.min(2, least.length - 1)].tick);
+  const hits = least
+    .filter(({ tick }) => together(tick) <= most)
+    .sort((a, b) => b.velocity - a.velocity)
+    .slice(0, 40);
+  const wait = middleOf(hits.map(({ tick }) => nextOf(tick) * second));
+  const length = Math.max(0.06, Math.min(0.4, wait));
+  // The place of the drum in the spectrum, narrower where another one sounds at the same time
+  const range: [number, number] =
+    drum === 'kick'
+      ? [0, most ? 500 : 4000]
+      : ['closed', 'open', 'crash', 'ride'].includes(drum)
+        ? [3000, 16_000]
+        : [100, 16_000];
+  const shape = { length, range, clean: true };
+  const wanted = noteShape(
+    samples,
+    CATALOG_RATE,
+    hits.map(({ tick }) => grid.bar1 + late + tick * second),
+    shape,
+  );
+  console.log(
+    `${hits.length} hits${most ? ` with up to ${most} other drums at the same time` : ' alone'}, ` +
+      `${Math.round(length * 1000)} ms of each`,
+  );
+  const folder = join(dirname(fileURLToPath(import.meta.url)), '../client/samples');
+  const pitch = own[0].pitch;
+  const like = new Set(
+    pitch >= 41 && pitch <= 50 && ![42, 44, 46, 49].includes(pitch)
+      ? [41, 43, 45, 47, 48, 50]
+      : [38, 39, 40].includes(pitch)
+        ? [37, 38, 39, 40]
+        : [pitch],
+  );
+  for (const voice of voices) {
+    if (!voice.pitches.some((item) => like.has(item))) continue;
+    for (const [kit, level] of Object.entries(voice.levels)) {
+      if (level === undefined) continue;
+      const file = join(folder, kit.slice(3), `${voice.id}.wav`);
+      const shot = existsSync(file)
+        ? readSound(file, CATALOG_RATE, 1).channels[0]
+        : renderDrum(kit as Kit, voice.id as Parameters<typeof renderDrum>[1], CATALOG_RATE);
+      add(`${kit} ${voice.name}`, noteShape(shot, CATALOG_RATE, [0], shape), wanted);
+    }
+  }
+} else {
+  if (!all.length) fail('No notes in these bars.');
+  // A few seconds tell enough, and all programs have to play them.
+  const first = all[0].tick;
+  const played = all.filter(({ tick }) => (tick - first) * second < 4).slice(0, 48);
+  const transpose = numeric(options, '--transpose') ?? 0;
+  const lead = 0.05;
+  const starts = [...new Set(played.map(({ tick }) => tick))];
+  const notes: EngineNote[] = played.map((note) => ({
+    start: lead + (note.tick - first) * second,
+    end: lead + (note.tick - first + note.ticks) * second,
+    pitch: note.pitch + transpose,
+    velocity: note.velocity / 127,
+    ...(note.accent && { accent: true }),
+  }));
+  const seconds = Math.max(...notes.map(({ end }) => end)) + 0.5;
+  const length = Math.max(
+    0.06,
+    Math.min(0.7, middleOf(starts.map((tick) => nextOf(tick) * second))),
+  );
+  const wanted = noteShape(
+    samples,
+    CATALOG_RATE,
+    starts.map((tick) => grid.bar1 + late + tick * second),
+    { length },
+  );
+  const places = starts.map((tick) => lead + (tick - first) * second);
+  console.log(`${notes.length} notes, ${Math.round(length * 1000)} ms of each`);
+  const engines = options.get('--engine')?.split(',');
+  const catalog = await engineCatalog();
+  for (const id of engines ?? [])
+    if (id !== 'acid' && !catalog.some((engine) => engine.id === id && engine.render))
+      fail(
+        `${id} is not one of acid, ${catalog.flatMap((e) => (e.render ? [e.id] : [])).join(', ')}`,
+      );
+  for (const engine of catalog) {
+    if (!engine.render || (engines && !engines.includes(engine.id))) continue;
+    for (const { id } of engine.programs) {
+      const [left, right] = engine.render(catalogValues(engine, id), notes, seconds, grid.bpm);
+      add(
+        `${engine.id} ${id}`,
+        noteShape(mono([left, right]), CATALOG_RATE, places, { length }),
+        wanted,
+      );
+    }
+  }
+  const voicesAtOnce = played.length > starts.length;
+  if (!voicesAtOnce && (!engines || engines.includes('acid')))
+    for (const wave of ['saw', 'square'] as const)
+      for (const cutoff of [0.15, 0.3, 0.45, 0.6, 0.8])
+        for (const resonance of [0.2, 0.6, 0.9]) {
+          const synth = new Tb303(CATALOG_RATE);
+          Object.assign(synth.knobs, { wave, cutoff, resonance });
+          synth.add(notes.map((note) => ({ accent: false, slide: false, level: 1, ...note })));
+          const out = new Float32Array(Math.ceil(seconds * CATALOG_RATE));
+          for (let i = 0; i < out.length; i += 128)
+            synth.render(out.subarray(i, i + 128), i / CATALOG_RATE);
+          add(
+            `acid ${wave} cutoff ${cutoff} resonance ${resonance}`,
+            noteShape(out, CATALOG_RATE, places, { length }),
+            wanted,
+          );
+        }
+}
+
+/** Ticks to the next note, of any drum */
+function nextOf(tick: number) {
+  const next = all.find((note) => note.tick > tick);
+  return next ? next.tick - tick : TICKS_PER_BAR / 4;
+}
+
+function middleOf(values: number[]) {
+  return [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
+}
+
+ranked.sort((a, b) => a.distance - b.distance);
+console.log(`${ranked.length} sounds, the most alike first. Apart in dB, brighter (+) in octaves.`);
+console.log('  all  spectrum  time  bright  sound');
+for (const { name, distance, spectrum, time, brightness } of ranked.slice(
+  0,
+  numeric(options, '--top') ?? 15,
+))
+  console.log(
+    `${distance.toFixed(1).padStart(5)} ${spectrum.toFixed(1).padStart(9)} ${time.toFixed(1).padStart(5)} ` +
+      `${`${brightness > 0 ? '+' : ''}${brightness.toFixed(1)}`.padStart(7)}  ${name}`,
+  );

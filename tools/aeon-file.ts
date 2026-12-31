@@ -1,4 +1,4 @@
-import type { Voice } from '../client/drum-kit.js';
+import type { Voice } from '../client/drum-sounds.js';
 import type { EngineParam, InstrumentEngine } from '../client/engines/engine.js';
 import { MIDI_INSTRUMENT_ID } from '../shared/midi-instrument.js';
 import { AUDIO_PRESET_ID, automationParameters, compileProject } from '../shared/project.js';

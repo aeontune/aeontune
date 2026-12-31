@@ -102,7 +102,7 @@ song.automate('guitar', 'volume', [1, 0.4], [5, 0.7]);
 export default song.project();
 ```
 
-`times(8, row)` repeats a bar of drums. `song.lyric(text, bar, bars)` adds a line of lyrics for people to read. The kit has no recordings, no TB-303 other than `{ tb303: { wave, tuning, cutoff, resonance, envMod, decay, accent } }` and no external MIDI. Add what it lacks to the project before the export: `export default { ...project, audio, audioClips, tracks }`.
+`times(8, row)` repeats a bar of drums. `song.lyric(text, bar, bars)` adds a line of lyrics for people to read. A TB-303 is `{ tb303: { wave, tuning, cutoff, resonance, envMod, decay, accent } }`. For recordings, `readRecording` and `writeSong` of `tools/song-files.ts` go with `song.audioTrack`, `song.clip` and `song.loop`, as step 8 of the `aeontune-song-conversion` skill shows. The kit has no external MIDI: add it to the project before the export.
 
 ## Choose and write for the instruments
 

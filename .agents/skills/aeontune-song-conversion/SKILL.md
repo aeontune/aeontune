@@ -13,13 +13,13 @@ Read the [skill for .aeon files](../aeontune-aeon-files/SKILL.md) before you bui
 | --- | --- |
 | 1. Structure: tempo, bars, key, activity | Tool: `npm run analyze:stems` |
 | 2. Plan for each stem | By judgement, with the table below |
-| 3. Drums to notes | No tool yet |
-| 4. Bass, melodies and chords to notes | No tool yet |
-| 5. Instruments and sounds | Table below. No tool to compare sounds yet |
+| 3. Drums to notes | Tool: `npm run transcribe -- drums` |
+| 4. Bass, melodies and chords to notes | Tools: `npm run transcribe -- line` and `-- chords`. Several voices at once by hand |
+| 5. Instruments and sounds | Table below, and a rough ranking with `npm run match` |
 | 6. Vocals | Recording: by hand. Machine voice: no tool yet |
 | 7. Lyrics in time | By hand |
-| 8. Build the `.aeon` file | Tool: `npm run aeon`, with `tools/example-song-kit.ts` for the notes |
-| 9. Compare and listen | WAV export and the owner's ears |
+| 8. Build the `.aeon` file | `tools/example-song-kit.ts` and `tools/song-files.ts`. `npm run aeon` checks and describes the file |
+| 9. Compare and listen | Tools: `npm run render` and `npm run compare`, and the owner's ears |
 
 ## Keep the songs out of the repository
 
@@ -29,7 +29,7 @@ The repository is public. Stems, lyrics, transcriptions, analyses and the finish
 - Leave song names, lyrics and results of a song out of commits, issues, pull requests and this skill. Write down the general lesson.
 - Do not send the material to an outside service. A transcription or separation model has to run on this computer, and a new dependency or model needs a licence check first ([licensing](../../../docs/LICENSING.md)).
 - `work/` exists only in the main checkout, so convert songs there. Change tools and this skill in a worktree of their own, and give the tools the absolute path of a song.
-- Do not change the stems, and leave `work/originals/` alone.
+- Do not change the stems or the original songs.
 
 ```text
 work/
@@ -37,10 +37,20 @@ work/
 └── aeon/<song>/
     ├── analysis/           what the tools measured
     ├── notes.md            decisions, corrections by ear, open questions
-    ├── song.ts             the source that builds the project
+    ├── song.mts            the source that builds the project
     ├── audio/              recordings cut for the project
     └── <song>-v001.aeon    a new number for each version that the owner hears
 ```
+
+## The goal and the sources
+
+The result is a song in one constant tempo that sounds as close to the finished stereo song as it can. Ask for the stereo song and not only for the stems.
+
+- **Notes come from the stems, sound and balance from the stereo song.** The sum of the stems is not the mix: parts can be missing from all of them, and above about 1 kHz separated stems have another waveform and are often brighter.
+- **Look for what the stems lack.** Line the stereo song up with the sum of the stems, compare it bar by bar and band by band, and listen to the largest differences. Line up exactly first: a small error of time looks like missing sound.
+- **The stereo song may drift in tempo** where the stems do not. Stretch a copy onto the grid of the stems and add it to the project as a muted track, so that the owner can switch between the two. Say how much louder it is, because the louder one always seems better.
+- **Lyrics files follow the clock of the recording that they were made for.** Check which one that is. A `.txt` file can also be something else, such as a clipboard file, so look at its type first.
+- Read a vocal stem for other sounds as well: sirens and synths can be on it.
 
 ## 1. Structure
 
@@ -76,12 +86,35 @@ Write the plan in `notes.md` and let the owner confirm it before transcription. 
 
 ## 3. Drums
 
+**Patterns on a drum machine of AeonTune come first, for loops and breaks as well.** Use Sampo only for the part that loses its sound or groove that way, and leave the rest on the drum machine. The owner decides by ear.
+
 - Find the hits, and tell the drums apart by their spectrum: the kick is below 120 Hz, the snare and clap have a body and noise, and hats are above 6 kHz. Hits together are normal.
 - Put hits on the sixteenth grid from step 1. Look at the distance to the grid before rounding: a constant offset of the off-beat sixteenths is swing, and it has to be kept.
 - Take velocity from the level of the hit against the median of the same drum.
 - Look for the pattern. Fold bars over each other, write the 1, 2 or 4 bars that repeat, and keep fills as patterns of their own. A song with 130 different drum bars has not been transcribed well.
 
+```bash
+npm run transcribe -- drums "<folder>/Drums.wav" --structure "<work>/analysis/structure.json" --out "<work>/drums.json"
+```
+
+It prints the hits of each drum, the swing, the distance to the grid, the patterns as rows of 16 steps and their order, and writes the same as JSON for `song.play`.
+
+- `--only kick,snare,clap,hat,tom` leaves drums out that the song does not have. Do this first when a drum is listed that nobody hears.
+- `--merge 0.2` is how much two bars may differ and still be one pattern: 0 keeps every difference, and 0.3 is good for a separated stem. `--threshold 0.22` is the share of the usual level below which a hit is left out: raise it when ghost notes are leaks.
+- `--bars 9-24` keeps to a part, `--steps 12` or `24` counts triplets. `--bpm` and `--bar1` (seconds) replace the structure file.
+- When `--merge 0.3` joins bars that differ, read the stem bar by bar in three bands (below 150 Hz, middle, above 6 kHz) on the sixteenth grid and correct the patterns by that.
+- Drum machines come out nearly right. Weak points: a tom together with a kick or a snare, a hat under a loud snare, a snare against a clap in a layered backbeat, and quiet ghost notes in a separated stem. Check the fills by ear.
+
 ## 4. Bass, melodies and chords
+
+```bash
+npm run transcribe -- line "<folder>/Bass.wav" --structure "<work>/analysis/structure.json" --low E1 --high C4 --out "<work>/bass.json"
+npm run transcribe -- chords "<folder>/Synth.wav" "<folder>/Bass.wav" --structure "<work>/analysis/structure.json" --unit half --out "<work>/chords.json"
+```
+
+`line` hears one voice: pitch, start, length, velocity, accent and slides. Set `--low` and `--high` to the register of the part, which prevents most octave errors. `Clear pitch` under about 80 % means that the stem has more than one voice or a lot of noise. `--floor 26` is how many decibels below the loud notes a note may be. A note is on a sixteenth, and a slide is `slide` on the note before.
+
+`chords` takes several stems at once and names triads, sevenths, sus2, sus4, dim and aug for each `beat`, `half` or `bar`. The third number is the lead over the next chord: under 0.03 the name is a guess, most often between major and minor over a bare fifth. The notes that sound are listed next to it, which is a start for a part of several voices. `--hold 0.06` is how much better a chord has to fit before it changes.
 
 - Bass first: it is one voice, and it gives the roots of the chords. Then chords on each bar or half bar, then melodies and arpeggios.
 - A pitch tracker makes octave errors and splits long notes. Check notes outside the key, jumps of an octave and notes shorter than a sixteenth.
@@ -107,6 +140,20 @@ Write the plan in `notes.md` and let the owner confirm it before transcription. 
 
 The programs and controls are in the [list of sounds](../aeontune-aeon-files/references/instruments.md), with their categories. Choose by what the ear notices first: register, attack, length, brightness and its movement, width, and then the waveform. Start from the closest program and turn few controls. Compare on the same notes and at the same loudness. Most engines have an `offline.ts` that renders notes in Node, so candidates can be measured without a browser. A measurement narrows the choice, and the owner makes it by ear.
 
+```bash
+npm run match -- "<folder>/Bass.wav" --notes "<work>/bass.json" --bars 9-10 --structure "<work>/analysis/structure.json" --engine ukko,kullervo,acid
+npm run match -- "<folder>/Drums.wav" --notes "<work>/drums.json" --drum kick --structure "<work>/analysis/structure.json"
+```
+
+Every program of the engines, or every kit, plays the first four seconds of those notes, and the list begins with the one whose spectrum and movement after the attack is closest. Without `--engine` it takes all engines in about half a minute. Choose bars where the part plays alone. The programs are dry and as they come, so take the first five as candidates to listen to and to adjust, not as the answer. `acid` is tried with 30 settings of its knobs. `--transpose 12` helps for a program that sounds an octave lower than its notes.
+
+- **Check the name of a stem before you trust it.** Run `match` on a few bars: a "guitar" can be a synth.
+- **Compare each track with its own stem before the mix.** Render the stems of the project, and fix the sound and the level there.
+- **Adjust the first candidates on the real notes.** A script that turns three or four controls, renders with `offline.ts` and keeps the closest is faster than turning by hand. For a TB-303, measure the resonance peak over time and set the cutoff lane from it.
+- **One kick may need layers**: a body from one kit, the low end or the click from another. Compare with the stem again after each layer. When the layers are right and the mix is too heavy, turn them down together.
+- **Pumping is not always a compressor.** A level that opens in steps on the sixteenths is a gate, and velocities or a volume lane make it.
+- **Add missing sounds to AeonTune, not to one song.** Name a new program or kit by its sound. Never cut samples from the songs for it.
+
 ## 6. Vocals
 
 **Recording.** Cut the stem into phrases or sections at silence and leave the empty parts out. Cut on a zero crossing with a few milliseconds to spare. Keep the original rate. A decoded recording takes about 23 MB of memory for each minute in stereo, so do not load every stem at full length. Place each clip by its first frame and not by the first word.
@@ -130,14 +177,61 @@ Lines do not overlap. Where two singers sing at once, write both on one line or 
 
 ## 8. Build
 
-Write the song as `song.ts` with `tools/example-song-kit.ts`, as the songs in `tools/example-song-*.ts` do, so that a correction is a change of the source and not of the file. Validate with `validateProject`. Give every version a new number and never write over one that the owner has edited in the studio: import that one and continue from it.
+Write the song as `song.mts` with `tools/example-song-kit.ts`, as the songs in `tools/example-song-*.ts` do, so that a correction is a change of the source and not of the file. Validate with `validateProject`. Give every version a new number and never write over one that the owner has edited in the studio: import that one and continue from it.
 
-An `.aeon` file is a ZIP archive with `project.json` and the recordings in `audio/` ([ADR 0014](../../../docs/adr/0014-aeon-file-as-zip-archive.md)). Write it with `npm run aeon -- song.ts --audio audio --out <song>-v001.aeon`, which checks the sounds and refuses a song with a missing recording. A recording names its file by SHA-256, size and format. The song kit has no audio tracks: add the track, the recordings (`audio`) and the clips (`audioClips`) to the project that the source exports, as the [format](../aeontune-aeon-files/references/format.md#recordings) says.
+```ts
+import { Song, hits, line } from '<repository>/tools/example-song-kit.ts';
+import { findPhrases, readRecording, readTranscription, writeSong } from '<repository>/tools/song-files.ts';
+
+const song = new Song({ id: 'song', title: 'Title', bpm: 120, key: 'Am', bars: 64, masterGain: 0.7 });
+song.track('drums', 'Drums', { kit: 'tr-909' }, { gain: 0.6, drumLevels: { 36: 1.1 } });
+song.play('drums', readTranscription('drums.json'), { drums: { kick: 36, snare: 38, closed: 42 } });
+song.track(
+  'bass',
+  'Bass',
+  { engine: 'ukko', program: 'sub-bass', values: {} },
+  { gain: 0.5, effects: [{ type: 'compressor', sidechainTrackId: 'drums' }] },
+);
+song.play('bass', readTranscription('bass.json'));
+song.audioTrack('vocals', 'Vocals', { gain: 0.8, effects: [{ type: 'reverb', mix: 20 }] });
+const take = await readRecording('vocals-take', 'vocals.wav');
+song.clip('vocals', take, { bar: 9, offset: 16.2, seconds: 14.5, gainDb: -2, fadeIn: 0.01, fadeOut: 0.05 });
+song.srt(srtText, 0.2); // seconds to bar 1 in the recording
+song.section('Verse 1', undefined, 9, 16);
+song.automate('vocals', 'volume', [1, 0.8], [60, 0.8], [64, 0]);
+await writeSong(song.project(), 'song-v001.aeon');
+```
+
+Run it with `npx tsx song.mts` from the repository. Outside of it the file name has to end in `.mts`. A `.ts` file there cannot use `await` at the top.
+
+- IDs are shared by tracks and recordings, so give a recording another ID than its track.
+- `play` takes a part of a transcription with `from` and `to`, moves it with `shift` and `transpose`, and needs a `prefix` for a second transcription on one track. Fix what was heard wrong in the source of the song, with patterns of `hits` and `line`, and not in the JSON.
+- `line(bars, 'A1:2 A1:1! C2:1~ D2:4')` writes notes with a length in sixteenths, `!` for an accent and `~` for a slide to the next note. `swung(notes, ticks)` moves the off-beat sixteenths.
+- `findPhrases` returns the phrases of a recording from its silences, for one clip each. A recording that many clips use is stored once.
+- `loop` gives a Sampo track a loop with slices. `automate` writes the `volume`, `pan` and other lanes.
+- `words` puts syllables on a line for Vipunen, and `lyric` adds one line of lyrics.
+- `writeSong` validates the project, stops at programs and controls that the studio does not have, checks the size and that every recording comes back out of the file, and does not write over a file. It returns `warnings`, such as a track that plays nothing.
 
 ## 9. Compare and listen
 
+```bash
+npm run render -- "<work>/song-v001.aeon" --out "<work>/song-v001.wav" --stems "<work>/song-v001-stems"
+npm run compare -- "<work>/song-v001.wav" "<folder>/Song.wav" --structure "<work>/analysis/structure.json" --project "<work>/song-v001.aeon"
+npm run compare -- "<work>/song-v001-stems/02 Bass.wav" "<folder>/Bass.wav" --structure "<work>/analysis/structure.json" --bars 9-24 --every 4
+```
+
+`render` runs the WAV export of the studio in headless Chromium, so it is what the studio saves. `--only bass,drums` and `--mute vocals` take IDs or names of tracks, `--bars 9-16` cuts a part, `--no-mix` writes the stems alone, and `--mode mixed|dry|raw` is the choice of the export dialog. It needs the Chromium of Playwright, or another one in `AEONTUNE_BROWSER`. Several renders can run at once.
+
+`compare` puts both sounds on the bars of the song and shows, for each part, the level of nine bands, the width, attacks on the same sixteenths, agreement of the notes and the delay, after the gain that is common to all. The list below it starts with the largest differences. A render starts on bar 1, and `--render-bar1` or `--render-from 9` says otherwise. `--parts "Verse:9-24"` or `--every 8` replace the sections. Two different sounds never reach 1.00: compare one version with the next. Two stems of the original against each other show what a bad score is.
+
+- **Level and sound together.** Set the levels of all tracks against their stems first, then for each section against the stereo song. Turning one track at a time moves the error around.
+- **Find a wrong track by leaving it out.** Render without one track at a time: when the agreement of the notes gets better without it, its notes are wrong.
+- **A loud kick hides small attacks** from the measurement as from the ear. When attacks are missing in the middle band, look at the level of the kick first.
+- **The limiter delays every mix by 6 ms**, the reference as well when it plays through the studio. Do not move notes for it. `--stems` has no limiter. The delay means nothing where no drums play.
+- **Compare the new version with the last one for each section**, and write down what got worse. A better total can hide a worse chorus.
+
 1. Import the file in the studio and check that no recording is missing.
-2. Save WAV, and compare with the sum of the stems section by section: timing against the grid, level of each part, and the notes of the bass and the chords.
+2. Render, and compare with the stereo song on the grid, or with the sum of the stems when there is none, section by section: timing against the grid, level of each part, and the notes of the bass and the chords.
 3. Give the owner a short list of places to listen to, with bars and times. Say what was measured and what nobody has heard.
 4. Write corrections in `notes.md`. When one of them would help the next song too, change this skill in general words.
 
@@ -149,7 +243,9 @@ Work around these, and tell the owner when a song needs one:
 - **No stretching.** A recording does not follow a change of tempo.
 - **Clips of recordings have one gain and straight fades**: `gainDb`, `fadeInTicks` and `fadeOutTicks`. A level that moves inside a clip needs the `volume` lane of the track.
 - **No automation of channel effects.** The `volume` and `pan` lanes of a track move, and so do the filter, the velocity of notes and the panel of the TB-303. A volume or pan lane replaces the fader or the pan from its first point on, in straight lines of gain from 0 to 1 and of pan from 0 (left) to 1 (right), so set the level of the whole track in the points.
-- **Channel effects are Delay, Overdrive, Reverb and Compressor**, and the compressor can listen to another track as its sidechain. There is no equalizer on a channel.
+- **Channel effects are Delay, Overdrive, Reverb and Compressor**, and the compressor can listen to another track as its sidechain. There is no equalizer on a channel, and its highpass is too gentle to take the low end out of a kick. The compressor listens to one track, not to several.
+- **No automation of an instrument's own controls**, other than the panel of the TB-303. A bass that changes its sound needs a track for each sound.
+- **Drums have a level and no tuning or length.**
 - **No pitch bend**, only a slide between connected mono notes.
 - **Lyrics are timed by the line**, not by the word, and two lines cannot be sung at once.
 - **A project holds 1 GB of sound files** and an import stops at 3 GB decoded: 12 stereo stems of five minutes with 24 bits at 48 kHz.

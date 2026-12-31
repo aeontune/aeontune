@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.94 – 2026-12-31
+
+### Added
+
+- **Tools that turn stems into a song.** `npm run transcribe` writes the drums, a line or the chords of a recording as notes, with patterns, swing, accents and slides. `npm run match` ranks the programs and drum machines of the studio against a stem.
+- `npm run render` saves an .aeon file as WAV without opening the studio, whole or track by track. `npm run compare` measures the result against another recording, part by part: level, bands, width, attacks and notes.
+- The song kit in `tools/` places recordings with gain and fades, plays transcriptions, slices loops and reads lyrics from SRT files.
+- The skill for song conversion covers these tools and the lessons of the first whole songs.
+
+### Changed
+
+- The song kit and `npm run aeon` share one check of the names of sounds and controls.
+
+The app does not change.
+
 ## 0.1.93 – 2026-12-31
 
 ### Changed

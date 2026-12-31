@@ -2,11 +2,10 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from '
 import { extname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { runnerImport } from 'vite';
 import { openProjectFile, packProject, sha256, soundFiles } from '../shared/project-file.js';
 import { validateProject } from '../shared/project.js';
 import { checkSounds, describeProject, instrumentCatalogue } from './aeon-file.js';
-import type { StudioSounds } from './aeon-file.js';
+import { studioSounds } from './studio-sounds.js';
 
 const USAGE = `Check a song and write it as an .aeon file for AeonTune.
 
@@ -22,23 +21,6 @@ const CATALOGUE = new URL(
   '../.agents/skills/aeontune-aeon-files/references/instruments.md',
   import.meta.url,
 );
-
-/** The instruments use features of Vite, so Vite loads them. */
-async function studioSounds(): Promise<StudioSounds> {
-  const load = async <T>(file: string) =>
-    (
-      await runnerImport<T>(new URL(file, import.meta.url).pathname, {
-        configFile: false,
-        logLevel: 'error',
-      })
-    ).module;
-  const { engines } = await load<typeof import('../client/engines/registry.js')>(
-    '../client/engines/registry.ts',
-  );
-  const { KITS, voices } =
-    await load<typeof import('../client/drum-kit.js')>('../client/drum-kit.ts');
-  return { engines, kits: KITS, voices };
-}
 
 async function readSong(path: string) {
   const sounds = new Map<string, Uint8Array>();
