@@ -91,7 +91,7 @@ A synth engine is a folder under `client/engines/` whose `engine.ts` exports an 
 
 One voice object plays every note of a track and renders on the audio thread. Playback sends it notes on the audio clock, at most 1.5 seconds ahead. The processor answers a `sync` message, which tells an offline render that the notes before it have arrived. The voice gets the tempo when it is made, for tempo-synced modulation and echoes. An engine can ask for an arpeggio or for mono notes that glide, and playback then prepares the notes as it does for Bright arp and the TB-303.
 
-The track saves a patch: the program and the controls that were turned away from it. A changed sound drops the patch. Automation lanes of an engine track move the channel filter, the volume and the pan. The controls of the engine have no lanes yet.
+The track saves a patch: the program and the controls that were turned away from it. A changed sound drops the patch. Automation lanes of an engine track move the channel filter, the volume and the pan. An engine that lists `lanes` takes the filter lanes over for controls of its own, as the TB-303 does ([ADR 0021](adr/0021-lanes-of-an-instrument-filter.md)): so far that is Turso. The other controls of an engine have no lanes.
 
 ### Otava
 
@@ -109,6 +109,10 @@ The track saves a patch: the program and the controls that were turned away from
 
 [Ilmarinen](../client/engines/ilmarinen/README.md) is a machine guitar: a hard, tight, distorted guitar that is played from notes ([ADR 0019](adr/0019-ilmarinen-machine-guitar.md)). A string is a delay line with a loop filter that is tuned by its phase delay, the pick is a wave of two levels and a click of seeded noise, and all strings share an amplifier of two stages at four times the sample rate and a cabinet. A note that is shorter than the Mute switch says is played muted and falls by 10 dB in 20 to 120 ms at any drive, a velocity of 110 or more is an accent, a connected note bends the string without a pick, and a key below E1 is a scrape of the pick. It plays one note at a time, with a fifth, a fourth or an octave above it if wanted, or chords of up to six strings. A flanger and a wah can each sit before the drive or after it, and a second take that is detuned and late makes the sound wide. It has 35 controls and 23 programs: riffs, power chords, leads, chords, and chords through the flanger and the wah. There is no echo in it: the Delay of the channel follows it.
 
+### Turso
+
+[Turso](../client/engines/turso/README.md) is a rhythm bass that is played from ordinary notes. A sub, a body and an attack layer have a level each. The sub is a sine that stays even at every velocity. The body is two oscillators through a ladder filter and a drive at four times the sample rate, and the attack is a knock, a pick, a slap or a blip. A note under a thirty-second is damped, a velocity of 40 or less is a ghost note, a velocity of 110 or more is an accent that opens the filter and builds up over a row of accents, and a connected note slides without a new attack. Velocity changes the tone as well as the level. The lanes `cutoff`, `resonance`, `envMod`, `decay` and `accent` turn its own knobs. It has 41 controls and 20 programs in six categories: rolling, offbeat, plucked, funk, distorted and deep. It plays one note at a time.
+
 ### C-64
 
 [C-64](../client/engines/c64/README.md) is the SID sound chip of the Commodore 64, in its two versions, with the tricks of the music routines that played it. A chip model takes register writes and runs every clock cycle: three oscillators with the four waveforms and their combinations, sync and ring modulation, the envelope with its late attack, the filter and the uneven converters of the 6581. A player turns notes into register writes on a frame clock of 50 Hz or more, which gives wave tables, pulse-width sweeps, stepped vibrato and filter sweeps, hard restart and chord arpeggios of one note a frame. It has 69 controls and 57 programs: leads, basses, chord arpeggios, keys, pads, drums and effects. It stacks three oscillators on one note, plays three notes in Poly, or runs a chord as an arpeggio. The model is written for this project ([ADR 0012](adr/0012-original-sid-model.md)); its 6581 filter and combined waveforms are estimates.
@@ -120,6 +124,10 @@ The track saves a patch: the program and the controls that were turned away from
 ### Vipunen
 
 [Vipunen](../client/engines/vipunen/README.md) is a machine voice that speaks and sings the words of its notes. A formant synthesiser says the words in English, Finnish, French or German by rule, and a channel vocoder with 8 to 24 bands plays the notes of the track in its shape. A note holds the vowel of its syllable, a note without words carries the vowel on, and several words on one long note are a spoken sentence. The carrier mixes a saw or pulse with a triangle and pink noise, a low cut takes the bottom out of a voice that speaks over a track, and a compressor of one control evens out the syllables. It has 20 controls and 19 programs. It is a spike ([#124](https://github.com/aeontune/aeontune/issues/124), [ADR 0013](adr/0013-words-on-notes.md)).
+
+### Ilmatar
+
+[Ilmatar](../client/engines/ilmatar/README.md) is a voice that hums and sings ([ADR 0022](adr/0022-ilmatar-singing-voice.md)). It is modelled and not vocoded: vocal folds with irregular periods and breath, a mouth of eight formants and a nose of its own. The words, their syllables and four languages are the code of Vipunen, and a track without words hums or holds a vowel. One line of pitch runs through connected notes, and Autotune sets it from hard steps to free singing. Color lets every held note swell, fall and change its brightness. Notes that sound together are separate voices, up to six, with one to four singers each. It has 21 controls and 24 programs: leads, hard tuning, soft voices, hums, vowels and choirs. Consonants come before the beat, so the engine uses the time that notes arrive ahead.
 
 C-64 models the SID chip, and no other engine models a particular instrument. Their sound has been measured on offline renders for pitch, level, aliasing and timing, and the owner has not yet listened to the programs.
 
@@ -160,6 +168,10 @@ Audio clips are not stretched, and the tempo-synced parts of the synth engines a
 The CR-78, TR-606, Chip, SID, Hex and GM kits have no samples. [Their code](../client/drum-synth/README.md) renders each sound once for a sample rate, from resonators, filtered noise, square-wave clusters and models of two sound chips, with seeded noise so that a sound is the same every time. Playback uses the rendered sounds like the sampled ones, with the same hat choke and drum volumes. The levels are computed against the TR-808 and TR-909, and the circuit values are estimates that have not been compared with the machines.
 
 The GM kit is no machine. It has a sound for every key of the General MIDI percussion map, 35 to 81: 18 are the sounds of the Hex, TR-606 and CR-78 kits, and 20 are simple new ones, such as timbales, agogos, wood blocks, whistles, cuícas and three more cymbals. A drum part that was written for a General MIDI player has all of its sounds in it. Keys that the other kits treat as one sound, such as the two kicks, stay one sound.
+
+## Kick and snare controls
+
+The kick of every drum machine has Tune, Length, Body and Fall, and the snare has Tune and Length ([ADR 0023](adr/0023-kick-and-snare-controls.md)). A turned control makes a new one-shot for that track, and a drum without one plays the very buffer of the kit. `shapeSample` in `client/drum-kit.ts` keeps the last 16 shapes of each sound. A synthesised drum is rendered anew by its own model. A recorded one is taken apart once into its tone and the rest, and the tone is played again with another pitch, length and fall under the click as it was recorded ([how it works](../client/drum-synth/README.md#controls-of-the-kick-and-the-snare)). Shapes of the project are rendered before playback starts. While a knob turns, the next hit renders its own: at most 77 ms was measured for a TR-808 kick at four times its length, the first time, up to 36 ms after that and 1 to 12 ms for the other kits, inside the 180 ms that are queued ahead. Audition, the song preview, Save WAV and `npm run render` use the same function.
 
 ## Listening checks
 

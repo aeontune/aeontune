@@ -258,6 +258,55 @@ describe('Web Audio playback', () => {
     player.stop();
   });
 
+  it('plays the kick of a channel with its own shape and that of another as the kit has it', () => {
+    const { clock, song, mix, sourceNodes } = fixture();
+    vi.clearAllTimers();
+    const buffer = (length: number) => {
+      const data = new Float32Array(length);
+      return { length, sampleRate: 48_000, duration: length / 48_000, getChannelData: () => data };
+    };
+    const kick = buffer(4800);
+    const context = {
+      ...clock,
+      currentTime: 0,
+      createBuffer: vi.fn((_: number, length: number) => buffer(length)),
+    };
+    const hits = [35, 36].map((pitch, step) => ({
+      pitch,
+      velocity: 100,
+      tick: (step * song.ppq) / 4,
+      duration: 10,
+    }));
+    const drums = song.tracks.map((track) => ({ ...track, notes: hits }));
+    const sample = { buffer: kick as unknown as AudioBuffer, level: 0.5 };
+    const hex = { ...channel, kit: 'Hex' as const };
+    const player = new Transport(
+      context as unknown as AudioContext,
+      { ...song, tracks: drums },
+      { start: 0, end: song.ppq, loop: false },
+      {
+        ...mix,
+        channels: [{ ...hex, drumShapes: { 36: { length: 2 } } }, hex],
+        kits: new Map([['Hex' as const, new Map([35, 36].map((pitch) => [pitch, sample]))]]),
+      },
+      vi.fn(),
+      vi.fn(),
+      0,
+      'master',
+    );
+    // The shaped kick is ready before the first hit. The other buffer is the noise.
+    expect(context.createBuffer).toHaveBeenCalledTimes(2);
+    player.queue(1);
+    const played = sourceNodes.map((source) => (source as { buffer?: unknown }).buffer);
+    expect(played).toHaveLength(4);
+    expect(played.filter((item) => item === kick)).toHaveLength(2);
+    const [shaped, again] = played.filter((item) => item !== kick) as { length: number }[];
+    expect(shaped.length).toBeGreaterThan(48_000 / 2);
+    expect(again).toBe(shaped);
+    expect(context.createBuffer).toHaveBeenCalledTimes(2);
+    player.stop();
+  });
+
   it('lets an offline render hear the master, one channel or one instrument', () => {
     function heard(tap: Tap | undefined) {
       const { clock, song, mix } = fixture();
@@ -539,6 +588,67 @@ describe('Web Audio playback', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('turns the knobs of an engine that lists its lanes, and not the channel filter', () => {
+    const { player, clock, song, mix, filters } = fixture();
+    const params = new Map(
+      ['cutoff', 'accent'].map((name) => [
+        name,
+        {
+          setValueAtTime: vi.fn(),
+          cancelScheduledValues: vi.fn(),
+          linearRampToValueAtTime: vi.fn(),
+        },
+      ]),
+    );
+    const voice = {
+      node: { connect: vi.fn(), disconnect: vi.fn() },
+      lane: (name: string) => params.get(name),
+      ...Object.fromEntries(
+        ['set', 'add', 'clear', 'silence', 'finish', 'stop'].map((name) => [name, vi.fn()]),
+      ),
+    } as unknown as EngineVoice;
+    const engine = {
+      id: 'own',
+      params: [],
+      programs: [],
+      lanes: ['cutoff', 'accent'],
+      create: () => voice,
+    } as unknown as InstrumentEngine;
+    const sound = {
+      ...channel,
+      engine: { engine, values: { cutoff: 0.4, accent: 0.6 } },
+      filter: { enabled: true, mode: 'lowpass', cutoff: 1, resonance: 0 },
+      automation: { cutoff: [{ tick: 0, value: 0.25 }] },
+    } as const;
+    const written = (name: string) => params.get(name)!.setValueAtTime;
+    player.start();
+    player.update({ ...mix, channels: [sound, channel] }, song);
+    clock.currentTime = 3.1;
+    vi.advanceTimersByTime(30);
+    expect(written('cutoff')).toHaveBeenCalledWith(0.25, 3.05);
+    // A lane without points keeps the knob of the panel, and the channel filter stays open.
+    expect(written('accent')).toHaveBeenCalledWith(0.6, 3.05);
+    expect(filters[0].frequency.setValueAtTime).toHaveBeenCalledWith(20_000, 3.05);
+
+    // A knob that turns while the song plays is written from there.
+    const turned = { ...sound, engine: { engine, values: { cutoff: 0.4, accent: 1 } } };
+    player.update({ ...mix, channels: [turned, channel] }, song);
+    vi.advanceTimersByTime(30);
+    expect(written('accent')).toHaveBeenLastCalledWith(1, 3.1);
+    expect(written('cutoff')).toHaveBeenLastCalledWith(0.25, 3.1);
+
+    // So is a lane that changed, and the lanes after a jump.
+    const automation = { cutoff: [{ tick: 0, value: 0.75 }] };
+    player.update({ ...mix, channels: [{ ...turned, automation }, channel] }, song);
+    vi.advanceTimersByTime(30);
+    expect(written('cutoff')).toHaveBeenLastCalledWith(0.75, 3.1);
+    const before = written('cutoff').mock.calls.length;
+    player.seek(0);
+    vi.advanceTimersByTime(30);
+    expect(written('cutoff').mock.calls.length).toBeGreaterThan(before);
+    player.stop();
   });
 
   it('waits in an offline render until every voice has its notes', async () => {

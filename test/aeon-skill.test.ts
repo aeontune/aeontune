@@ -128,6 +128,17 @@ describe('check of an .aeon file', () => {
     expect(warnings(changed('voice', { presetId: 'pluck', patch: undefined }))).toEqual([
       'voice: its instrument does not say the words',
     ]);
+    // Vipunen has to have words, and Ilmatar can hum without them.
+    const wordless = (presetId: string) => {
+      const project = changed('voice', { presetId, patch: undefined });
+      const patterns = project.patterns.map((pattern) => ({
+        ...pattern,
+        notes: pattern.notes.map((note) => ({ ...note, lyric: undefined })),
+      }));
+      return warnings({ ...project, patterns });
+    };
+    expect(wordless('vipunen')).toEqual(['voice: no words, so it sings "ah"']);
+    expect(wordless('ilmatar')).toEqual([]);
     expect(warnings({ ...song(), clips: [] })).toContain('guitar: plays nothing');
     expect(warnings(changed('guitar', { automation: { decay: [{ tick: 0, value: 0 }] } }))).toEqual(
       ['guitar: its sound does not play the lane decay'],

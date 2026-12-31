@@ -79,6 +79,7 @@ Stems of a separated mix leak into each other, and a stem can be named after an 
 | Bass, lead, arpeggio, chords, pad | Notes on a synth engine |
 | Acoustic part that matters | Notes on General MIDI, or a recording |
 | Natural singing | Recording on an audio track |
+| Hums, held vowels, backing vocals, a hard-tuned line that the owner wants as notes | Notes on Ilmatar, with words if it has them |
 | Machine voice, vocoder, spoken robot | Notes with words on Vipunen |
 | Risers, impacts, noise | A program for effects, or a short recording |
 
@@ -129,6 +130,7 @@ npm run transcribe -- chords "<folder>/Synth.wav" "<folder>/Bass.wav" --structur
 | Electronic drums | Kits `tr-909`, `tr-808`, `cr-78`, `tr-606`. `chip`, `sid` and `hex` for character |
 | Acoustic drums and percussion | Kit `gm` |
 | Acid bass | `acid`, the TB-303 |
+| Rhythmic bass with accents, ghost notes, slides or a moving filter | `turso`, on one track |
 | Sub, growling and wobbling bass, risers | `ukko` |
 | Arpeggios, supersaw leads, stabs | `otava` |
 | Pads, strings, brass, sweeps, warm keys | `kullervo` |
@@ -137,6 +139,7 @@ npm run transcribe -- chords "<folder>/Synth.wav" "<folder>/Bass.wav" --structur
 | Game and chip sounds | `c64` |
 | Loops | `sampo` |
 | Machine voice | `vipunen` |
+| Humming, oohs and aahs, backing choir, tuned vocal line | `ilmatar` |
 
 The programs and controls are in the [list of sounds](../aeontune-aeon-files/references/instruments.md), with their categories. Choose by what the ear notices first: register, attack, length, brightness and its movement, width, and then the waveform. Start from the closest program and turn few controls. Compare on the same notes and at the same loudness. Most engines have an `offline.ts` that renders notes in Node, so candidates can be measured without a browser. A measurement narrows the choice, and the owner makes it by ear.
 
@@ -145,12 +148,13 @@ npm run match -- "<folder>/Bass.wav" --notes "<work>/bass.json" --bars 9-10 --st
 npm run match -- "<folder>/Drums.wav" --notes "<work>/drums.json" --drum kick --structure "<work>/analysis/structure.json"
 ```
 
-Every program of the engines, or every kit, plays the first four seconds of those notes, and the list begins with the one whose spectrum and movement after the attack is closest. Without `--engine` it takes all engines in about half a minute. Choose bars where the part plays alone. The programs are dry and as they come, so take the first five as candidates to listen to and to adjust, not as the answer. `acid` is tried with 30 settings of its knobs. `--transpose 12` helps for a program that sounds an octave lower than its notes.
+Every program of the engines, or every kit, plays the first four seconds of those notes, and the list begins with the one whose spectrum and movement after the attack is closest. Without `--engine` it takes all engines in about half a minute. Choose bars where the part plays alone. The programs are dry and as they come, so take the first five as candidates to listen to and to adjust, not as the answer. `acid` is tried with 30 settings of its knobs. The kick and the snare of the four closest kits are tried with their controls turned too, and the list has those settings as `drumShapes` takes them. `--transpose 12` helps for a program that sounds an octave lower than its notes.
 
 - **Check the name of a stem before you trust it.** Run `match` on a few bars: a "guitar" can be a synth.
 - **Compare each track with its own stem before the mix.** Render the stems of the project, and fix the sound and the level there.
 - **Adjust the first candidates on the real notes.** A script that turns three or four controls, renders with `offline.ts` and keeps the closest is faster than turning by hand. For a TB-303, measure the resonance peak over time and set the cutoff lane from it.
-- **One kick may need layers**: a body from one kit, the low end or the click from another. Compare with the stem again after each layer. When the layers are right and the mix is too heavy, turn them down together.
+- **Turn the kick before you layer it.** `drumShapes` has Tune, Length, Body and Fall for the kick of every kit, and Tune and Length for the snare. Start from the settings of `match`. Overdrive on the track helps a hard kick. One track is easier to mix, and its sidechain hears the whole kick.
+- **Layers are the second choice**: a body from one kit, the low end or the click from another, when one kick stays clearly apart from the stem. Compare with the stem again after each layer. When the layers are right and the mix is too heavy, turn them down together.
 - **Pumping is not always a compressor.** A level that opens in steps on the sixteenths is a gate, and velocities or a volume lane make it.
 - **Add missing sounds to AeonTune, not to one song.** Name a new program or kit by its sound. Never cut samples from the songs for it.
 
@@ -159,6 +163,8 @@ Every program of the engines, or every kit, plays the first four seconds of thos
 **Recording.** Cut the stem into phrases or sections at silence and leave the empty parts out. Cut on a zero crossing with a few milliseconds to spare. Keep the original rate. A decoded recording takes about 23 MB of memory for each minute in stereo, so do not load every stem at full length. Place each clip by its first frame and not by the first word.
 
 **Machine voice.** Vipunen sings the `lyric` of each note, in English, Finnish, French and German. It needs the melody as notes (step 4, one voice), one syllable for each note, and a hyphen where a word goes on. A line on one long note is spoken. Words it says wrong can be spelled as they sound. A machine voice that speaks over the track on one flat pitch, without a melody, is the program `announcer`: measure its pitch from the stem, write a syllable for each note at that pitch and follow the steps it takes.
+
+**Sung voice as notes.** Ilmatar hums and sings with the same words on the notes. Take the melody with step 4, one voice, and connect the notes of a phrase. Set `tune` from the stem: steps between notes in under 10 ms are 1, about 30 ms is 0.5 and slow glides are 0. It is no copy of the singer. Compare it with the recording by ear, and let the owner choose which one stays.
 
 ## 7. Lyrics
 
@@ -184,7 +190,7 @@ import { Song, hits, line } from '<repository>/tools/example-song-kit.ts';
 import { findPhrases, readRecording, readTranscription, writeSong } from '<repository>/tools/song-files.ts';
 
 const song = new Song({ id: 'song', title: 'Title', bpm: 120, key: 'Am', bars: 64, masterGain: 0.7 });
-song.track('drums', 'Drums', { kit: 'tr-909' }, { gain: 0.6, drumLevels: { 36: 1.1 } });
+song.track('drums', 'Drums', { kit: 'tr-909' }, { gain: 0.6, drumLevels: { 36: 1.1 }, drumShapes: { 36: { tune: -2, length: 1.5 } } });
 song.play('drums', readTranscription('drums.json'), { drums: { kick: 36, snare: 38, closed: 42 } });
 song.track(
   'bass',
@@ -209,7 +215,7 @@ Run it with `npx tsx song.mts` from the repository. Outside of it the file name 
 - `line(bars, 'A1:2 A1:1! C2:1~ D2:4')` writes notes with a length in sixteenths, `!` for an accent and `~` for a slide to the next note. `swung(notes, ticks)` moves the off-beat sixteenths.
 - `findPhrases` returns the phrases of a recording from its silences, for one clip each. A recording that many clips use is stored once.
 - `loop` gives a Sampo track a loop with slices. `automate` writes the `volume`, `pan` and other lanes.
-- `words` puts syllables on a line for Vipunen, and `lyric` adds one line of lyrics.
+- `words` puts syllables on a line for Vipunen or Ilmatar, and `lyric` adds one line of lyrics.
 - `writeSong` validates the project, stops at programs and controls that the studio does not have, checks the size and that every recording comes back out of the file, and does not write over a file. It returns `warnings`, such as a track that plays nothing.
 
 ## 9. Compare and listen
@@ -242,10 +248,10 @@ Work around these, and tell the owner when a song needs one:
 - **One tempo and 4/4.** No tempo changes and no other meters.
 - **No stretching.** A recording does not follow a change of tempo.
 - **Clips of recordings have one gain and straight fades**: `gainDb`, `fadeInTicks` and `fadeOutTicks`. A level that moves inside a clip needs the `volume` lane of the track.
-- **No automation of channel effects.** The `volume` and `pan` lanes of a track move, and so do the filter, the velocity of notes and the panel of the TB-303. A volume or pan lane replaces the fader or the pan from its first point on, in straight lines of gain from 0 to 1 and of pan from 0 (left) to 1 (right), so set the level of the whole track in the points.
+- **No automation of channel effects.** The `volume` and `pan` lanes of a track move, and so do the filter, the velocity of notes, the panel of the TB-303 and the filter of Turso. A volume or pan lane replaces the fader or the pan from its first point on, in straight lines of gain from 0 to 1 and of pan from 0 (left) to 1 (right), so set the level of the whole track in the points.
 - **Channel effects are Delay, Overdrive, Reverb and Compressor**, and the compressor can listen to another track as its sidechain. There is no equalizer on a channel, and its highpass is too gentle to take the low end out of a kick. The compressor listens to one track, not to several.
-- **No automation of an instrument's own controls**, other than the panel of the TB-303. A bass that changes its sound needs a track for each sound.
-- **Drums have a level and no tuning or length.**
+- **No automation of an instrument's own controls**, other than the panel of the TB-303 and Cutoff, Resonance, Env mod, Decay and Accent of `turso`. Another bass that changes its sound needs a track for each sound.
+- **Only the kick and the snare have controls** beyond their level (`drumShapes`). Toms, claps and hats have no tuning or length, and a hit does not cut the last one of the same drum, other than the hats.
 - **No pitch bend**, only a slide between connected mono notes.
 - **Lyrics are timed by the line**, not by the word, and two lines cannot be sung at once.
 - **A project holds 1 GB of sound files** and an import stops at 3 GB decoded: 12 stereo stems of five minutes with 24 bits at 48 kHz.

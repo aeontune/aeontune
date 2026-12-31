@@ -2,12 +2,13 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from 'react';
 import type { InstrumentPatch } from '../../shared/instrument-patch.js';
 import type { TrackMix } from '../../shared/project-edits.js';
+import type { DrumShapes } from '../../shared/drum-shapes.js';
 import type { DrumLevels, Project, ProjectTrack } from '../../shared/project.js';
 import { DEFAULT_TB303 } from '../../shared/tb303-settings.js';
 import type { Tb303Settings } from '../../shared/tb303-settings.js';
 import type { Lanes } from '../automation-lanes.js';
 import { kitId, trackKit } from '../drum-kit.js';
-import { DrumLevelControls } from '../drum-levels.js';
+import { DrumPanel } from '../drum-levels.js';
 import type { EditProject } from '../editor-controls.js';
 import { Icon } from '../icons.js';
 import { presets } from '../instruments.js';
@@ -31,6 +32,7 @@ export interface RackSounds {
   commitTb303: (track: ProjectTrack, settings: Tb303Settings) => void;
   commitPatch: (track: ProjectTrack, patch: InstrumentPatch) => void;
   commitDrumLevels: (track: ProjectTrack, levels: DrumLevels) => void;
+  commitDrumShapes: (track: ProjectTrack, shapes: DrumShapes) => void;
 }
 
 /** Which panel a track gets */
@@ -408,12 +410,14 @@ function RackModule({
                 ) : kind === 'midi' ? (
                   <MidiPanel track={track} commit={(patch) => sounds.commitPatch(track, patch)} />
                 ) : kind === 'drums' ? (
-                  <DrumLevelControls
+                  <DrumPanel
                     project={project}
                     track={track}
                     levels={channel.drumLevels}
-                    preview={(drumLevels) => sounds.preview(track, { drumLevels })}
-                    change={(levels) => sounds.commitDrumLevels(track, levels)}
+                    shapes={channel.drumShapes}
+                    preview={(patch) => sounds.preview(track, patch)}
+                    commitLevels={(levels) => sounds.commitDrumLevels(track, levels)}
+                    commitShapes={(shapes) => sounds.commitDrumShapes(track, shapes)}
                   />
                 ) : engine ? (
                   <EnginePanel
@@ -421,6 +425,7 @@ function RackModule({
                     track={track}
                     values={engine.values}
                     hidden={browsing}
+                    lanes={lanes}
                     lead={
                       engine.engine.id === SAMPLER_ID ? samplerPanel?.(track, channel) : undefined
                     }

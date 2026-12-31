@@ -1,3 +1,5 @@
+import { DRUM_SETTINGS, turnedShapes } from '../shared/drum-shapes.js';
+import type { DrumControl, DrumShape } from '../shared/drum-shapes.js';
 import { eachSpectrum, logEdges, bandBins, median } from './spectrum.js';
 
 /*
@@ -124,4 +126,34 @@ export function likeness(candidate: NoteShape, wanted: NoteShape): Likeness {
     time,
     brightness: octaves,
   };
+}
+
+/** The settings of the controls with which a drum comes closest, turned one at a time */
+export function closestShape(
+  controls: readonly DrumControl[],
+  distance: (shape: DrumShape) => number,
+): DrumShape {
+  let shape: DrumShape = {};
+  let best = distance(shape);
+  // Rough steps over the whole range first, then finer ones around the best place
+  for (const pass of [0, 1, 2])
+    for (const control of controls) {
+      const from = shape[control] ?? DRUM_SETTINGS[control].initial;
+      const factor = DRUM_SETTINGS[control].initial === 1;
+      const steps =
+        pass === 0
+          ? factor
+            ? [0.35, 0.5, 0.7, 1.4, 2, 2.8, 4]
+            : [-12, -9, -6, -4, -2, 2, 4, 6, 9, 12]
+          : factor
+            ? [0.8, 0.9, 1.1, 1.25].map((step) => Math.min(4, Math.max(0.25, from * step)))
+            : [-1, -0.5, 0.5, 1].map((step) => Math.min(12, Math.max(-12, from + step)));
+      for (const amount of steps) {
+        const tried = { ...shape, [control]: Math.round(amount * 100) / 100 };
+        const apart = distance(tried);
+        // A control stays where it is unless it is worth turning.
+        if (apart < best - 0.05) [shape, best] = [tried, apart];
+      }
+    }
+  return turnedShapes({ 0: shape })[0] ?? {};
 }

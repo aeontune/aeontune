@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { NoteChange } from '../shared/project-edits.js';
 import type { ProjectNote } from '../shared/project.js';
-import { LineEditor } from './acid-steps.js';
+import { isGhost, LineEditor } from './acid-steps.js';
 import type { LineNote } from './acid-steps.js';
 
 const STEP = 100;
@@ -116,5 +116,88 @@ describe('TB-303 steps', () => {
     ).toBe(text(notes));
     expect(text(change(notes, (line) => line.transpose(0, 2))).startsWith('38')).toBe(true);
     expect(editor(write(item(0, 127), item(1, 60))).transpose(0, 1)).toEqual([]);
+  });
+
+  it('switches ghost notes, which are no accents', () => {
+    const ghost = change(write(item(0, 36, { accent: true })), (line) => line.ghost(0));
+    expect(ghost[0]).toMatchObject({ velocity: 40, accent: false });
+    expect(isGhost(ghost[0])).toBe(true);
+    expect(change(ghost, (line) => line.ghost(0))[0]).toMatchObject({ velocity: 96 });
+    // An accent takes the place of the ghost.
+    expect(isGhost(change(ghost, (line) => line.accent(0))[0])).toBe(false);
+    expect(editor(ghost).ghost(1)).toEqual([]);
+  });
+
+  it('repeats a note within its step and joins the repeats again', () => {
+    const single = write(item(2, 36, { accent: true }), item(3, 40));
+    for (const count of [2, 3, 4]) {
+      const repeated = change(single, (line) => line.repeat(2, count));
+      const { line } = editor(repeated);
+      expect(line[2].hits.map(({ startTick }) => startTick)).toEqual(
+        Array.from({ length: count }, (_, index) => Math.round(200 + (index * 100) / count)),
+      );
+      expect(line[2]).toMatchObject({ others: [], tie: false, slide: false, end: 2 });
+      for (const hit of line[2].hits) {
+        expect(hit).toMatchObject({ pitch: 36, accent: true });
+        expect(Math.abs(hit.durationTicks - 55 / count)).toBeLessThanOrEqual(1);
+      }
+      expect(line[3].note).toMatchObject({ pitch: 40 });
+      expect(change(repeated, (line) => line.repeat(2, 1))).toEqual(
+        single.map((note) => ({
+          ...note,
+          slide: false,
+          ...(note.pitch === 40 && { slide: undefined }),
+        })),
+      );
+    }
+    expect(editor(single).repeat(2, 5)).toEqual([]);
+    expect(editor(single).repeat(5, 2)).toEqual([]);
+  });
+
+  it('changes the repeats of a step together', () => {
+    const three = change(write(item(1, 36)), (line) => line.repeat(1, 3));
+    const pitches = (notes: Notes) => notes.map(({ pitch }) => pitch);
+    expect(pitches(change(three, (line) => line.play(1, 41)))).toEqual([41, 41, 41]);
+    expect(pitches(change(three, (line) => line.move(1, 12)))).toEqual([48, 48, 48]);
+    expect(editor(three).move(1, 100)).toEqual([]);
+    expect(change(three, (line) => line.accent(1)).every(({ accent }) => accent)).toBe(true);
+    expect(change(three, (line) => line.ghost(1)).every(isGhost)).toBe(true);
+    expect(change(three, (line) => line.rest(1))).toEqual([]);
+    expect(change(three, (line) => line.repeat(1, 2))).toHaveLength(2);
+  });
+
+  it('holds and slides the last of the repeats', () => {
+    const two = change(write(item(0, 36), item(2, 40)), (line) => line.repeat(0, 2));
+    const held = change(two, (line) => line.tie(1));
+    expect(text(held)).toBe('36 - 40');
+    expect(editor(held).line[0].hits).toHaveLength(2);
+    const slid = change(held, (line) => line.slide(0));
+    expect(text(slid)).toBe('36> - 40');
+    expect(
+      slid
+        .map(({ slide, startTick, durationTicks }) => [slide, startTick, durationTicks])
+        .sort((a, b) => Number(a[1]) - Number(b[1]))[1],
+    ).toEqual([true, 50, 150]);
+    // More repeats keep the tie and the slide.
+    const three = change(slid, (line) => line.repeat(0, 3));
+    expect(text(three)).toBe('36> - 40');
+    expect(editor(three).line[0].hits).toHaveLength(3);
+    expect(text(change(three, (line) => line.rest(1)))).toBe('36 . 40');
+    expect(
+      change(held, (line) => line.shift(0, 1))
+        .map(({ startTick }) => startTick)
+        .sort((a, b) => a - b),
+    ).toEqual([100, 150, 300]);
+  });
+
+  it('takes only starts that divide the step evenly as repeats', () => {
+    const { line } = editor(
+      write(item(0, 36), item(0.3, 38), item(1, 36), item(1.5, 38), item(1.5, 45)),
+    );
+    expect(line[0].hits).toHaveLength(1);
+    expect(line[0].others).toHaveLength(1);
+    // Repeats may differ in pitch, and the highest note of each start counts.
+    expect(line[1].hits.map(({ pitch }) => pitch)).toEqual([36, 45]);
+    expect(line[1].others.map(({ pitch }) => pitch)).toEqual([38]);
   });
 });

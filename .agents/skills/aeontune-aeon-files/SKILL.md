@@ -117,9 +117,11 @@ export default song.project();
 | `ukko` | Wavetable: wobble, reese and sub bass, risers, impacts | Hold a wobble note for the movement. Hold a riser for the length in its name, in bars, so that it ends on the drop |
 | `kullervo` | Analog pads, strings, brass, sweeps, keys, arpeggios | Give slow pads and swells notes of a bar or more. Arp programs as in Otava |
 | `ilmarinen` | Machine guitar: riffs, power chords, leads, chord walls | Below |
+| `turso` | Rhythm bass: rolling, offbeat, plucked, funk, distorted and deep lines | Below |
 | `c64` | Sound of the SID chip: leads, basses, fast chords, effects | The Arp programs named `…-chord`, `chord-arp` and `arp-pluck` play a held chord at frame speed, and the shimmers and bubbles make their chord from one note. The chip has little sense of velocity. Drums programs are single sounds on a melodic track |
 | `general-midi` | Piano, acoustic guitar, winds, solo strings, and tracks for MIDI export | Programs are `gm-001-…` to `gm-128-…`. They only approximate the instruments |
 | `vipunen` | A machine voice that speaks and sings | Below |
+| `ilmatar` | A singing voice: hums, vowels, tuned and soft leads, backing choirs | Below |
 | `sampo` | A sliced loop | Needs `sampler` and a recording. Slice 1 is note 36, and each next slice a semitone up |
 | `midi` | External gear | Silent in the browser and in a WAV file. `patch` is `{ "program": "external", "values": { "channel": 1 } }` |
 | `audio` | Recordings | A track of `kind: "audio"` with `audioClips` and no patterns |
@@ -136,6 +138,19 @@ The guitar reads its playing from ordinary notes.
 - **Scrapes of the pick** are the keys below E1 (28): an even key rises and an odd one falls, for as long as the note lasts.
 - Its range is about D#2 to A5. For movement use the Flanger and wah programs, and add echo as a channel effect.
 
+### Turso
+
+One track is a whole bass: sub, body and attack are layers of the instrument, so do not split it over tracks. Editor `mono`, one note at a time, best between E1 and E3. It reads its playing from ordinary notes.
+
+- **Velocity is tone.** 96 is a plain note. Vary it, because a line at one velocity is a flat one.
+- **Ghost notes** have a velocity of 40 or less, as short notes between the main ones.
+- **Accents** have `accent` or a velocity of 110 and more. They open the filter, and accents in a row open it further each time, so place a few.
+- **Length is the damping.** A note under a thirty-second is damped and a longer one rings. Vary short and long notes.
+- **Slides**: a note that starts before the one before it ends, or right after one with `slide`, moves without a new attack.
+- **Repeats** within a sixteenth are two to four notes of equal length in it.
+- **Lanes** `cutoff`, `resonance`, `envMod`, `decay` and `accent` turn its own knobs, with the values of the panel from 0 to 1. Use a `cutoff` lane for a filter that opens over the bars.
+- The sub does not follow the velocity. `subOctave` 2 keeps it in one low octave under a line that jumps.
+
 ### Vipunen
 
 - The words are the `lyric` of each note: one syllable for each note, with a hyphen at its end where the word goes on, as in `ma-` and `chine`. A note without words holds the last vowel, and a track without any words sings "ah".
@@ -148,6 +163,17 @@ The guitar reads its playing from ordinary notes.
 - For a soft, feminine machine voice use the Soft programs, such as `silk-voice`. They sing an octave above their notes, except `night-voice`: set `octave` to 0 for a melody that is written where a woman sings.
 - Chords make the choir. Notes that start together say the same piece.
 - These words are apart from the `lyrics` of the project, which are timed lines for people to read.
+
+### Ilmatar
+
+- It sings the `lyric` of each note with the rules, languages and hyphens of Vipunen, above. Without words a track sings what `sound` says: 0 Mm, 1 Ooh, 2 Aah, 3 Oh, 4 Eh, 5 Ee. The Hum, Vowel and most Choir programs are made for that and need no `lyric`.
+- Write a sung line as connected notes, held to the full (`_` in the kit) or with gaps under 80 ms, so that the voice goes from one to the next. A longer rest ends the phrase and leaves room for a breath.
+- Every program sings its notes as they are written. Deep programs suit about E2 to E4, the others A2 to A4 and the High ones A3 to E5.
+- `tune` is the autotune: 1 steps hard from note to note, 0.5 is a tuned studio vocal and 0 sings freely. The Autotune programs have it at 1.
+- `color` makes held notes swell and fall. `turns` lets long notes visit a neighbour that is not in the notes: set it to 0 where the melody has to stay exactly as written.
+- The consonants come before the beat by themselves. Do not move the notes for them.
+- Chords are backing vocals: use the Choir programs. A lead has one note at a time.
+- `breath` above 0.5 is heard as air. Add reverb as a channel effect, because the voice is dry.
 
 ## When the studio changes
 

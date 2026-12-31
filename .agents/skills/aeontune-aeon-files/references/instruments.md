@@ -4,39 +4,55 @@ Generated from the code of the studio by `npm run aeon -- --instruments`. Do not
 
 ## Drum machines
 
-The `presetId` of a track on channel 9, with the MIDI pitches that have a sound.
+The `presetId` of a track on channel 9, with the MIDI pitches that have a sound. The controls are those of `drumShapes`, whose ranges are in [format.md](format.md).
 
 ### `tr-808`
 
 36/35 Kick, 38/40 Snare, 39 Clap, 42/44 Closed hi-hat, 46 Open hi-hat, 37 Rim, 41/43 Low tom, 45/47 Mid tom, 48/50 High tom, 49/57 Crash, 56 Cowbell, 62 High conga, 63 Mid conga, 64 Low conga, 70 Maracas, 75 Claves.
 
+Controls: 36 `tune`, `length`, `body`, `fall`; 38 `tune`, `length`.
+
 ### `tr-909`
 
 36/35 Kick, 38/40 Snare, 39 Clap, 42/44 Closed hi-hat, 46 Open hi-hat, 37 Rim, 41/43 Low tom, 45/47 Mid tom, 48/50 High tom, 49/57 Crash, 51/53/59 Ride.
+
+Controls: 36 `tune`, `length`, `body`, `fall`; 38 `tune`, `length`.
 
 ### `cr-78`
 
 36/35 Kick, 38/40 Snare, 42/44 Closed hi-hat, 46 Open hi-hat, 37 Rim, 49/57 Crash, 56 Cowbell, 60 High bongo, 61 Low bongo, 64 Low conga, 70 Maracas, 75 Claves, 54 Tambourine, 73 Güiro, 81 Metallic beat.
 
+Controls: 36 `tune`, `length`, `body`; 38 `tune`, `length`.
+
 ### `tr-606`
 
 36/35 Kick, 38/40 Snare, 42/44 Closed hi-hat, 46 Open hi-hat, 41/43 Low tom, 48/50 High tom, 49/57 Crash.
+
+Controls: 36 `tune`, `length`, `body`, `fall`; 38 `tune`, `length`.
 
 ### `chip`
 
 36/35 Kick, 38/40 Snare, 39 Clap, 42/44 Closed hi-hat, 46 Open hi-hat, 37 Rim, 41/43 Low tom, 45/47 Mid tom, 48/50 High tom, 49/57 Crash, 51/53/59 Ride, 56 Cowbell, 75 Claves.
 
+Controls: 36 `tune`, `length`, `body`, `fall`; 38 `tune`, `length`.
+
 ### `sid`
 
 36/35 Kick, 38/40 Snare, 39 Clap, 42/44 Closed hi-hat, 46 Open hi-hat, 37 Rim, 41/43 Low tom, 45/47 Mid tom, 48/50 High tom, 49/57 Crash, 56 Cowbell.
+
+Controls: 36 `tune`, `length`, `body`, `fall`; 38 `tune`, `length`.
 
 ### `hex`
 
 36/35 Kick, 38/40 Snare, 39 Clap, 42/44 Closed hi-hat, 46 Open hi-hat, 37 Rim, 41/43 Low tom, 45/47 Mid tom, 48/50 High tom, 49/57 Crash.
 
+Controls: 36 `tune`, `length`, `body`, `fall`; 38 `tune`, `length`.
+
 ### `gm`
 
 36/35 Kick, 38/40 Snare, 39 Clap, 42/44 Closed hi-hat, 46 Open hi-hat, 37 Rim, 41/43 Low tom, 45/47 Mid tom, 48/50 High tom, 49/57 Crash, 51/53/59 Ride, 56 Cowbell, 60 High bongo, 61 Low bongo, 62 Mute high conga, 63 Open high conga, 64 Low conga, 70 Maracas, 75 Claves, 54 Tambourine, 73 Short güiro, 81 Open triangle, 52 Chinese cymbal, 55 Splash cymbal, 58 Vibraslap, 65 High timbale, 66 Low timbale, 67 High agogo, 68 Low agogo, 69 Cabasa, 71 Short whistle, 72 Long whistle, 74 Long güiro, 76 High wood block, 77 Low wood block, 78 Mute cuíca, 79 Open cuíca, 80 Mute triangle.
+
+Controls: 36 `tune`, `length`, `body`, `fall`; 38 `tune`, `length`.
 
 ## Instruments
 
@@ -181,6 +197,61 @@ Controls:
 - `volume`: -36 to 12 (-36.0 dB to +12.0 dB)
 - `spaceMix`: 0 to 1 (0 % to 100 %)
 - `spaceSize`: 0 to 1 (400 ms to 8.00 s)
+
+### `turso` (Turso)
+
+Programs:
+
+- Rolling: `rolling-tide`, `undertow`, `long-swell`, `acid-current`
+- Offbeat: `offbeat-buoy`, `wooden-pier`, `octave-gull`
+- Plucked: `plucked-line`, `taut-net`, `drip`
+- Funk: `slapping-waves`, `quack`, `finger-bass`
+- Distorted: `grinding-ice`, `folding-hull`, `iron-chain`, `growler`
+- Deep: `deep-calm`, `sea-floor`, `sounding-line`
+
+Controls:
+
+- `sub`: 0 to 1 (0% to 100%)
+- `subOctave`: 0 As played, 1 Octave down, 2 Steady
+- `subWarmth`: 0 to 1 (0% to 100%)
+- `subHold`: 0 to 1 (0% to 100%)
+- `subFeel`: 0 to 1 (0% to 100%)
+- `body`: 0 to 1 (0% to 100%)
+- `wave`: 0 Saw, 1 Pulse, 2 Triangle, 3 FM, 4 Metal FM
+- `shape`: 0 to 1 (0% to 100%)
+- `second`: 0 to 1 (0% to 100%)
+- `interval`: 0 Unison, 1 Octave up, 2 Octave down, 3 Fifth up
+- `detune`: 0 to 1 (0.0 ct to 50.0 ct)
+- `lowCut`: 0 to 1 (20 Hz to 400 Hz)
+- `click`: 0 to 1 (0% to 100%)
+- `clickType`: 0 Knock, 1 Pick, 2 Slap, 3 Blip
+- `clickTone`: 0 to 1 (150 Hz to 6.0 kHz)
+- `clickLength`: 0 to 1 (4.0 ms to 120 ms)
+- `cutoff`: 0 to 1 (80 Hz to 20.0 kHz)
+- `resonance`: 0 to 1 (0% to 100%)
+- `envMod`: 0 to 1 (0.0 oct to 6.0 oct)
+- `decay`: 0 to 1 (30 ms to 1.8 s)
+- `track`: 0 to 1 (0% to 100%)
+- `slope`: 0 12 dB, 1 24 dB
+- `drive`: 0 to 1 (0.0 dB to 42.0 dB)
+- `driveType`: 0 Warm, 1 Hard, 2 Fold
+- `tone`: 0 to 1 (500 Hz to 16.0 kHz)
+- `velocityTone`: 0 to 1 (0% to 100%)
+- `velocityLevel`: 0 to 1 (0% to 100%)
+- `ghost`: 0 to 1 (0% to 100%)
+- `accent`: 0 to 1 (0% to 100%)
+- `buildUp`: 0 to 1 (0% to 100%)
+- `muteMode`: 0 Off, 1 Under 1/64, 2 Under 1/32, 3 Under 1/16, 4 All
+- `muteTime`: 0 to 1 (15 ms to 180 ms)
+- `glide`: 0 to 1 (10 ms to 400 ms)
+- `attack`: 0 to 1 (0.5 ms to 100 ms)
+- `bodyDecay`: 0 to 1 (50 ms to 4.0 s)
+- `sustain`: 0 to 1 (0% to 100%)
+- `release`: 0 to 1 (8.0 ms to 480 ms)
+- `wobble`: 0 to 1 (0.0 oct to 5.0 oct)
+- `wobbleRate`: 0 1/4, 1 1/8 dotted, 2 1/8, 3 1/8 triplet, 4 1/16, 5 1/16 triplet, 6 1/32
+- `width`: 0 to 1 (0% to 100%)
+- `volume`: 0 to 1 (0% to 100%)
 
 ### `kullervo` (Kullervo)
 
@@ -438,6 +509,41 @@ Controls:
 - `attack`: 0 to 1 (1.0 ms to 1.00 s)
 - `release`: 0 to 1 (10 ms to 3.00 s)
 - `lowcut`: 0 to 1 (Off to 800 Hz)
+- `compress`: 0 to 1 (0% to 100%)
+- `level`: -24 to 6 (-24.0 dB to +6.0 dB)
+
+### `ilmatar` (Ilmatar)
+
+Programs:
+
+- Lead: `studio-voice`, `high-studio-voice`, `deep-studio-voice`, `free-voice`, `high-free-voice`
+- Autotune: `hard-tune`, `high-hard-tune`, `deep-hard-tune`, `turning-tune`
+- Soft: `soft-voice`, `high-soft-voice`, `deep-soft-voice`
+- Hum: `humming`, `high-humming`, `deep-humming`, `tuned-humming`
+- Vowel: `ooh`, `aah`, `tuned-oh`
+- Choir: `backing-choir`, `high-choir`, `deep-choir`, `humming-choir`, `tuned-doubles`
+
+Controls:
+
+- `language`: 0 English, 1 Finnish, 2 French, 3 German
+- `sound`: 0 Mm, 1 Ooh, 2 Aah, 3 Oh, 4 Eh, 5 Ee
+- `speed`: 0.5 to 2 (×0.50 to ×2.00)
+- `sibilance`: 0 to 1 (0% to 100%)
+- `tune`: 0 to 1 (140 ms to 5 ms)
+- `vibrato`: 0 to 1 (0% to 100%)
+- `turns`: 0 to 1 (0% to 100%)
+- `octave`: -2 -2, -1 -1, 0 0, 1 +1, 2 +2
+- `size`: -6 to 8 (-6.0 st to +8.0 st)
+- `color`: 0 to 1 (0% to 100%)
+- `tension`: 0 to 1 (0% to 100%)
+- `breath`: 0 to 1 (0% to 100%)
+- `inhale`: 0 to 1 (0% to 100%)
+- `nose`: 0 to 1 (0% to 100%)
+- `bright`: 0 to 1 (0% to 100%)
+- `voices`: 0 1, 1 2, 2 3, 3 4
+- `spread`: 0 to 1 (0% to 100%)
+- `attack`: 0 to 1 (8 ms to 480 ms)
+- `release`: 0 to 1 (30 ms to 1.20 s)
 - `compress`: 0 to 1 (0% to 100%)
 - `level`: -24 to 6 (-24.0 dB to +6.0 dB)
 

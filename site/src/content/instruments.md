@@ -6,7 +6,7 @@ lead: Every track of a song plays an instrument of its own. These are all of the
 categories:
   - anchor: drums
     title: Drums
-    text: Eight drum machines for the step sequencer. Each drum that you use has a volume knob. The TR-808 and TR-909 play recordings, and the other six are computed in your browser.
+    text: Eight drum machines for the step sequencer. Each drum that you use has a volume knob. The kick also has knobs for its tune, length, body and fall, and the snare for its tune and length. The TR-808 and TR-909 play recordings, and the other six are computed in your browser.
     instruments:
       - id: tr-808
         name: TR-808
@@ -14,59 +14,59 @@ categories:
         samples:
           - file: tr-808-beat
             name: Beat
-        alt: TR-808 on a black panel with red, orange, yellow and white volume knobs
+        alt: TR-808 on a black panel with red, orange, yellow and white knobs for the drum volumes, the kick and the snare
       - id: tr-909
         name: TR-909
         text: Hard kick, open hi-hat and ride, the backbone of house, techno and trance.
         samples:
           - file: tr-909-beat
             name: Beat
-        alt: TR-909 on a light gray panel with an orange strip and gray volume knobs
+        alt: TR-909 on a light gray panel with orange strips and gray knobs for the drum volumes, the kick and the snare
       - id: cr-78
         name: CR-78
         text: A rhythm box of the 1970s with bongos, claves, güiro and a metallic beat.
         samples:
           - file: cr-78-beat
             name: Beat
-        alt: CR-78 on a cream panel with a wooden frame and black volume knobs
+        alt: CR-78 on a cream panel with a wooden frame and black knobs for the drum volumes, the kick and the snare
       - id: tr-606
         name: TR-606
         text: A small, thin and tight kit of seven sounds. It goes well with an acid line.
         samples:
           - file: tr-606-beat
             name: Beat
-        alt: TR-606 on a silver panel with a blue strip and seven volume knobs
+        alt: TR-606 on a silver panel with blue strips, seven volume knobs and more for the kick and the snare
       - id: chip
         name: Chip
         text: The drums of an 8-bit game console, made of triangle, pulse and noise.
         samples:
           - file: chip-beat
             name: Beat
-        alt: Chip on a light panel with a dark red strip and black volume knobs
+        alt: Chip on a light panel with dark red strips and black knobs for the drum volumes, the kick and the snare
       - id: sid
         name: SID
         text: Drums in the manner of the sound chip of a 1980s home computer.
         samples:
           - file: sid-beat
             name: Beat
-        alt: SID on a beige panel with brown strips and volume knobs
+        alt: SID on a beige panel with brown strips and knobs for the drum volumes, the kick and the snare
       - id: hex
         name: Hex
         text: Electronic drums of the early 1980s, with toms that fall in pitch.
         samples:
           - file: hex-beat
             name: Beat
-        alt: Hex on a black panel with bright pink rings around the volume knobs
+        alt: Hex on a black panel with bright pink rings around the knobs for the drum volumes, the kick and the snare
       - id: gm
         name: GM
         text: A kit with a sound for every key of the General MIDI percussion map.
         samples:
           - file: gm-beat
             name: Beat
-        alt: GM on a pale lilac panel with a teal strip and dark volume knobs
+        alt: GM on a pale lilac panel with teal strips and dark knobs for the drum volumes, the kick and the snare
   - anchor: bass
     title: Bass
-    text: One instrument for acid lines and one for everything heavier. The synths below have bass programs too.
+    text: One instrument for acid lines, one for bass lines with a groove and one for everything heavier. The synths below have bass programs too.
     instruments:
       - id: acid
         name: TB-303
@@ -78,6 +78,21 @@ categories:
             name: Square
         tags: [Saw and square, Accent, Slide]
         alt: TB-303 on a silver panel with knobs for tuning, cutoff, resonance, envelope modulation, decay and accent
+      - id: turso
+        name: Turso
+        text: A rhythm bass with a sub, a body and an attack in one instrument. It reads its playing from your notes. Short ones are damped, quiet ones are ghost notes, accents open the filter and connected notes slide. Its filter can be recorded as automation. In the Kalevala, Turso is a giant who rises from the sea.
+        samples:
+          - file: turso-rolling-tide
+            name: Rolling tide
+          - file: turso-offbeat-buoy
+            name: Offbeat buoy
+          - file: turso-slapping-waves
+            name: Slapping waves
+          - file: turso-grinding-ice
+            name: Grinding ice
+        programs: 20
+        tags: [Rolling, Offbeat, Plucked, Funk, Distorted, Deep]
+        alt: Turso on a dark violet panel with coral strips and rows of suckers, and knobs for sub, body, attack, filter, drive, playing, envelope, wobble and output
       - id: ukko
         name: Ukko
         text: A wavetable synth named after the Finnish god of thunder. Two oscillators move through their tables for wobble basses, and a ramp that lasts a set number of bars makes the risers, downlifters and impacts of a build-up.
@@ -167,11 +182,11 @@ categories:
         alt: Ilmarinen on an iron black panel with copper strips and knobs for pick, strings, mute, amp, cabinet, flanger and wah
   - anchor: voice
     title: Voice
-    text: Words that you write on notes, spoken and sung by a machine.
+    text: Words that you write on notes, spoken by a machine or sung by a voice. Both are computed, without recordings of anyone.
     instruments:
       - id: vipunen
         name: Vipunen
-        text: A machine voice that speaks and sings through a vocoder in English, Finnish, French and German. Write a syllable on each note for a melody, or a whole sentence on one long note. Chords make a choir. It is made by rule, without recordings of anyone.
+        text: A machine voice that speaks and sings through a vocoder in English, Finnish, French and German. Write a syllable on each note for a melody, or a whole sentence on one long note. Chords make a choir.
         samples:
           - file: vipunen-speaking-machine
             name: Speaking machine, in English
@@ -184,6 +199,21 @@ categories:
         programs: 19
         tags: [Robot, Choir, Lead, Soft, Effect]
         alt: Vipunen on a moss green panel with gold strips and knobs for speech, carrier, vocoder and amp
+      - id: ilmatar
+        name: Ilmatar
+        text: A voice that hums and sings the words of your notes in English, Finnish, French and German. Autotune goes from hard steps between the notes to free singing with glides and vibrato, and chords make a backing choir. Without words it hums or holds a vowel. It imitates no singer, and it is named after the maiden of the air in the Kalevala.
+        samples:
+          - file: ilmatar-studio-voice
+            name: Studio voice, in English
+          - file: ilmatar-hard-tune
+            name: Hard tune, in Finnish
+          - file: ilmatar-humming
+            name: Humming
+          - file: ilmatar-backing-choir
+            name: Backing choir
+        programs: 24
+        tags: [Lead, Autotune, Soft, Hum, Vowel, Choir]
+        alt: Ilmatar on a pale panel of sky and sea at dawn, with knobs for words, pitch, voice, choir and amp
   - anchor: recordings
     title: Loops and recordings
     text: Bring your own sound. It stays in your browser and in the .aeon files that you export.

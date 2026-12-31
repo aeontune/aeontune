@@ -96,9 +96,23 @@ Two bars: a kick on every beat, and one bass note that is played twice.
 | `gain`, `pan` | 0 to 1, and -1 (left) to 1 |
 | `muted`, `solo`, `locked` | `true` or `false` |
 | `drumLevels` | Optional gain of single drums by pitch, 0 to 2: `{ "42": 0.6 }` |
+| `drumShapes` | Optional controls of the kick (`36`) and the snare (`38`) of a drum machine, below |
 | `filter` | Optional: `enabled`, `mode` (`lowpass` or `highpass`), `cutoff` and `resonance` from 0 to 1 |
 | `effects` | Optional, up to six in order, below |
 | `automation` | Optional, below |
+
+### Kick and snare
+
+`{ "36": { "tune": -2, "length": 1.5, "body": 3, "fall": 2 }, "38": { "length": 2 } }`. Leave out what is not turned. The keys are `36` and `38` only, also for notes on 35 and 40, and other names or values outside the ranges are errors.
+
+| Control | Value | Not turned |
+| --- | --- | --- |
+| `tune` | Semitones, -12 to 12 | 0 |
+| `length` | A factor on how long the drum sounds, 0.25 to 4 | 1 |
+| `body` | Kick only: decibels of everything behind the click, -12 to 12 | 0 |
+| `fall` | Kick only: a factor on how long the pitch takes to fall, 0.25 to 4. Nothing on `cr-78`, whose kick has one pitch | 1 |
+
+One track with these is enough for a kick. The click of `tr-808` and `tr-909` is not tuned with the tone. A long kick sounds on under the next one, so leave the bass room.
 
 ### Effects
 
@@ -117,9 +131,9 @@ A dotted eighth is 45000 / BPM milliseconds. For ducking, put a compressor on th
 
 `{ "volume": [{ "tick": 0, "value": 0.2 }, { "tick": 7680, "value": 0.7 }] }`. Ticks count from the start of the song, rise from point to point and are below `durationTicks`. Values run from 0 to 1, in straight lines.
 
-- Every track with notes has `volume`, `pan`, `cutoff`, `resonance` and `velocity`. An audio track accepts the same lanes, and `velocity` does nothing there. `acid` also has `envMod`, `decay` and `accent`.
+- Every track with notes has `volume`, `pan`, `cutoff`, `resonance` and `velocity`. An audio track accepts the same lanes, and `velocity` does nothing there. `acid` and `turso` also have `envMod`, `decay` and `accent`.
 - `volume` and `pan` replace the `gain` and `pan` of the track from their first point on. `pan` is 0 at the left, 0.5 in the center and 1 at the right.
-- `cutoff` and `resonance` move the filter of the channel, and on `acid` the knobs of the TB-303. Controls in a `patch` and settings of effects have no lanes.
+- `cutoff` and `resonance` move the filter of the channel, and on `acid` and `turso` the knobs of the instrument. Other controls in a `patch` and settings of effects have no lanes.
 
 ## Patterns, notes and clips
 

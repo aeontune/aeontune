@@ -3,13 +3,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { renderDrum } from '../client/drum-synth/index.js';
+import type { DrumShape } from '../shared/drum-shapes.js';
 import { validateProject } from '../shared/project.js';
 import { cutWav, decodeWav, wavBytes } from '../tools/audio-file.js';
 import { engineCatalog } from '../tools/engine-catalog.js';
 import { hits, line, Song } from '../tools/example-song-kit.js';
 import { findPhrases, readRecording, writeSong } from '../tools/song-files.js';
 import { compareSounds } from '../tools/sound-compare.js';
-import { likeness, noteShape } from '../tools/sound-match.js';
+import { closestShape, likeness, noteShape } from '../tools/sound-match.js';
 import { CHORD_RATE, transcribeChords } from '../tools/transcribe-chords.js';
 import { transcribeDrums } from '../tools/transcribe-drums.js';
 import { LINE_RATE, transcribeLine } from '../tools/transcribe-line.js';
@@ -229,6 +230,22 @@ describe('matching', () => {
     expect(apart(shot('GM', 'SD'))).toBeLessThan(0.1);
     expect(apart(shot('Chip', 'SD'))).toBeGreaterThan(1);
     expect(apart(shot('GM', 'BD'))).toBeGreaterThan(apart(shot('Chip', 'SD')));
+  });
+
+  it('turns the controls of a kick to those of the kick that was played', () => {
+    const heard = (shape?: DrumShape) =>
+      noteShape(renderDrum('Hex', 'BD', RATE, shape), RATE, [0], { length: 0.4 });
+    const wanted = heard({ tune: -4, length: 2 });
+    const apart = (shape: DrumShape) => likeness(heard(shape), wanted).distance;
+    const found = closestShape(['tune', 'length'], apart);
+    expect(Math.abs(found.tune! + 4)).toBeLessThanOrEqual(1);
+    expect(found.length! / 2).toBeGreaterThan(0.8);
+    expect(found.length! / 2).toBeLessThan(1.25);
+    expect(apart(found)).toBeLessThan(apart({}) / 4);
+    // Nothing is turned where the drum already fits.
+    expect(
+      closestShape(['tune', 'length'], (shape) => likeness(heard(shape), heard()).distance),
+    ).toEqual({});
   });
 });
 

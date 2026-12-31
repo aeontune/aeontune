@@ -8,12 +8,14 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { CSSProperties, ReactNode, Ref } from 'react';
+import type { DrumShapes } from '../shared/drum-shapes.js';
 import type { CompiledArrangement, DrumLevels, Project, ProjectTrack } from '../shared/project.js';
 import type { ChannelEffect } from '../shared/channel-effects.js';
 import { patternBank, patternNumbers, patternSong } from '../shared/pattern-workflow.js';
 import {
   AUTOMATION_PARAMETERS,
   automationParameters,
+  ownLanes,
   DEFAULT_MASTER_GAIN,
   DEFAULT_TRACK_FILTER,
 } from '../shared/project.js';
@@ -24,7 +26,7 @@ import type { TrackMix } from '../shared/project-edits.js';
 import { editorId } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
 import { SamplerPanel } from './sampler/sampler-panel.js';
-import { decodeKit, drumSound, KITS, trackKit } from './drum-kit.js';
+import { decodeKit, drumSound, KITS, shapeSample, trackKit } from './drum-kit.js';
 import type { Kit, Samples } from './drum-kit.js';
 import { defaultPreset, synthVoice } from './instruments.js';
 import { loadTb303, Tb303Voice } from './tb303-node.js';
@@ -48,6 +50,7 @@ import { BackToAutomation, MIX_PARAMETERS } from './automation-lanes.js';
 import type { Lanes } from './automation-lanes.js';
 import { Fader, formatPan, PanKnob } from './mix-controls.js';
 import { InstrumentRack } from './rack/instrument-rack.js';
+import { turnedPatch } from './rack/patch.js';
 import { midiSound, useMidiTracks } from './midi-io/track.js';
 import { midiClock, transportSync } from './midi-io/studio.js';
 import { SyncMenu, SyncedTempo } from './midi-io/sync-menu.js';
@@ -89,6 +92,7 @@ export function initialChannel(track: ProjectTrack): Channel {
     automation: track.automation,
     filter: track.filter,
     drumLevels: track.drumLevels,
+    drumShapes: track.drumShapes,
     effects: track.effects,
     acid: track.tb303,
     // A MIDI track plays external gear, also on a drum track, in place of a kit.
@@ -280,7 +284,9 @@ function baseValue(track: ProjectTrack, parameter: AutomationParameter) {
   if (parameter === 'volume') return track.gain;
   if (parameter === 'pan') return laneOfPan(track.pan);
   if (track.presetId === 'acid') return (track.tb303 ?? DEFAULT_TB303)[parameter];
-  // Only the TB-303 plays the lanes of its other knobs.
+  const engine = ownLanes(track) && engineOf(track.presetId);
+  if (engine) return engineValues(engine, track.patch)[parameter];
+  // Only sounds with lanes of their own play the lanes of the other knobs.
   if (parameter !== 'cutoff' && parameter !== 'resonance') return DEFAULT_TB303[parameter];
   return track.filter?.[parameter] ?? (parameter === 'cutoff' ? 1 : 0);
 }
@@ -806,8 +812,10 @@ export function Playback({
         const samples = banks.get(channel.kit) ?? (await decodeKit(channel.kit, clock));
         if (!banks.has(channel.kit))
           setBanks((previous) => new Map(previous).set(channel.kit!, samples));
-        const sample = samples.get(pitch);
-        if (request !== generation.current || !sample) return;
+        const plain = samples.get(pitch);
+        if (request !== generation.current || !plain) return;
+        const shape = channel.drumShapes?.[drumSound(pitch)];
+        const sample = shapeSample(clock, channel.kit, pitch, plain, shape);
         const source = clock.createBufferSource();
         const level = clock.createGain();
         source.buffer = sample.buffer;
@@ -948,6 +956,12 @@ export function Playback({
     drop(track, ['drumLevels']);
   }
 
+  function commitDrumShapes(index: number, shapes: DrumShapes) {
+    const track = tracks[index];
+    edit({ type: 'set-drum-shapes', trackId: track.id, shapes });
+    drop(track, ['drumShapes']);
+  }
+
   function commitEffects(index: number, effects: readonly ChannelEffect[]) {
     const track = tracks[index];
     edit({ type: 'set-track-effects', trackId: track.id, effects });
@@ -957,7 +971,7 @@ export function Playback({
   /** The filter that a recording switches on so that its lane is heard */
   function recordingFilter(track: ProjectTrack, parameter: AutomationParameter) {
     const filtered = parameter === 'cutoff' || parameter === 'resonance';
-    if (!filtered || track.presetId === 'acid' || track.filter?.enabled) return undefined;
+    if (!filtered || ownLanes(track) || track.filter?.enabled) return undefined;
     return { ...(track.filter ?? DEFAULT_TRACK_FILTER), enabled: true };
   }
 
@@ -1076,6 +1090,17 @@ export function Playback({
         show: (value: number) => change(index, { pan: panOfLane(value) }),
         save: (value: number) => commit(index, { pan: panOfLane(value) }),
       };
+    const sound = channel?.engine;
+    if (parameter !== 'velocity' && sound && ownLanes(track)) {
+      const { engine, values } = sound;
+      return {
+        value: values[parameter],
+        show: (value: number) =>
+          change(index, { engine: { engine, values: { ...values, [parameter]: value } } }),
+        save: (value: number) =>
+          commitPatch(index, turnedPatch(engine, track.patch, parameter, value)),
+      };
+    }
     if (parameter !== 'velocity' && track.presetId === 'acid') {
       const acid = channel?.acid ?? DEFAULT_TB303;
       return {
@@ -1154,7 +1179,7 @@ export function Playback({
               : 'Start playback to record.'
             : `${points} ${points === 1 ? 'point' : 'points'} · Turn on Rec to record`}
           {(parameter === 'cutoff' || parameter === 'resonance') &&
-            track.presetId !== 'acid' &&
+            !ownLanes(track) &&
             track.filter?.enabled === false &&
             ' · Filter bypassed'}
         </small>
@@ -1302,6 +1327,7 @@ export function Playback({
               commitTb303: (track, settings) => commitTb303(tracks.indexOf(track), settings),
               commitPatch: (track, patch) => commitPatch(tracks.indexOf(track), patch),
               commitDrumLevels: (track, levels) => commitDrumLevels(tracks.indexOf(track), levels),
+              commitDrumShapes: (track, shapes) => commitDrumShapes(tracks.indexOf(track), shapes),
             }}
           />
         ),

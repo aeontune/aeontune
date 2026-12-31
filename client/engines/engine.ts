@@ -1,6 +1,7 @@
 import type { Arpeggio } from '../../shared/articulation.js';
 import type { InstrumentPatch } from '../../shared/instrument-patch.js';
 import type { SungLyric } from '../../shared/lyrics.js';
+import type { ControlParameter } from '../../shared/project.js';
 import type { SamplerSlice } from '../../shared/sampler.js';
 
 /**
@@ -87,6 +88,8 @@ export interface EngineVoice {
   level?(gain: number): void;
   /** Only for a sampler: what it plays, or nothing while the sound is not at hand */
   sample?(sample: EngineSample | undefined): void;
+  /** The control that a lane of the track turns, for each name in the `lanes` of the engine */
+  lane?(name: ControlParameter): AudioParam;
   add(note: EngineNote): void;
   /** Forget the notes that have not started. Sounding notes run to their end. */
   clear(): void;
@@ -121,6 +124,13 @@ export interface InstrumentEngine {
   arpeggio?(values: EngineValues): Arpeggio | undefined;
   /** True when overlapping notes end the note before them and glide, as on a mono synth */
   monophonic?(values: EngineValues): boolean;
+  /**
+   * The lanes of a track that turn controls of the engine in place of its channel filter, as they
+   * turn the knobs of a TB-303. A lane turns the control with its name as ID, a knob from 0 to 1.
+   * `OWN_LANES` in `shared/project.ts` names the same lanes for the code without engines. Songs
+   * have lanes for the channel filter, so an engine that is in use cannot start to list them.
+   */
+  readonly lanes?: readonly ControlParameter[];
   /** For an engine that says the words of its notes. The piano roll then takes a line of words. */
   readonly lyrics?: EngineLyrics;
 }

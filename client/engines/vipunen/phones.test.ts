@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { frameTimes, unitFrames, vowelUnit } from './phones.js';
+import { frameTimes, isVoiced, phoneKind, unitFrames, vowelUnit } from './phones.js';
 
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
 
@@ -18,6 +18,24 @@ describe('the mouth of Vipunen', () => {
     const night = unitFrames(['N', 'AY', 'T']);
     expect(night.frames[night.hold]).toMatchObject({ f1: 730 });
     expect(night.frames[night.hold + 1]).toMatchObject({ f1: 400 });
+  });
+
+  it('names the sound of every frame, for a mouth that is not its own', () => {
+    const { frames } = unitFrames(['T', 'i', 'i', 'S']);
+    expect(frames.map(({ phone, step }) => `${phone}${step}`)).toEqual([
+      'T0',
+      'T1',
+      'T2',
+      'i0',
+      'S0',
+    ]);
+    expect(vowelUnit('AA').frames[0]).toMatchObject({ phone: 'AA', step: 0 });
+    expect([phoneKind('M'), phoneKind('S'), phoneKind('toString')]).toEqual([
+      'nasal',
+      'fricative',
+      undefined,
+    ]);
+    expect([isVoiced('Z'), isVoiced('S'), isVoiced('toString')]).toEqual([true, false, false]);
   });
 
   it('holds a sound that can last where a piece has no vowel', () => {

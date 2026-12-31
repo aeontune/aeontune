@@ -7,6 +7,8 @@ import {
   sidechainsResolve,
 } from './channel-effects.js';
 import type { ChannelEffect } from './channel-effects.js';
+import { DRUM_SETTINGS, SHAPED_DRUMS, turnedShapes } from './drum-shapes.js';
+import type { DrumShape, DrumShapes } from './drum-shapes.js';
 import { replacedSound } from './replaced-sounds.js';
 import { TB303_WAVES } from './tb303-settings.js';
 import type { Tb303Settings } from './tb303-settings.js';
@@ -75,22 +77,31 @@ const TRACK_PARAMETERS: readonly AutomationParameter[] = [
   'resonance',
   'velocity',
 ];
-/** Lanes of the TB-303, which also has Env mod, Decay and Accent knobs */
-const TB303_PARAMETERS: readonly AutomationParameter[] = [
-  'volume',
-  'pan',
-  'cutoff',
-  'resonance',
-  'envMod',
-  'decay',
-  'accent',
-  'velocity',
-];
+/**
+ * Sounds whose lanes turn the knobs of their own filter in place of the channel filter: the
+ * TB-303, and the engines that list `lanes`.
+ */
+const OWN_LANES: Readonly<Record<string, readonly ControlParameter[]>> = {
+  acid: ['cutoff', 'resonance', 'envMod', 'decay', 'accent'],
+  turso: ['cutoff', 'resonance', 'envMod', 'decay', 'accent'],
+};
+
+/** The lanes that turn the knobs of the sound itself, if its filter is its own */
+export const ownLanes = ({ presetId }: { presetId: string | null }) =>
+  presetId !== null && Object.hasOwn(OWN_LANES, presetId) ? OWN_LANES[presetId] : undefined;
 
 /** The lanes that the sound of a track plays. A track keeps its other lanes without playing them. */
-export function automationParameters(track: { presetId: string | null }) {
-  return track.presetId === 'acid' ? TB303_PARAMETERS : TRACK_PARAMETERS;
+export function automationParameters(track: {
+  presetId: string | null;
+}): readonly AutomationParameter[] {
+  const own = ownLanes(track);
+  return own ? ['volume', 'pan', ...own, 'velocity'] : TRACK_PARAMETERS;
 }
+
+/** Bass lines that are written in steps: an empty track of notes opens the step sequencer. */
+export const playsInSteps = (presetId: string | null | undefined) =>
+  presetId === 'acid' || presetId === 'turso';
+
 export interface AutomationPoint {
   readonly tick: number;
   /** From 0 to 1. A volume is the gain of the fader, and a pan goes from left at 0 to right at 1. */
@@ -219,6 +230,8 @@ export interface ProjectTrack {
   readonly automation?: TrackAutomation;
   readonly filter?: TrackFilter;
   readonly drumLevels?: DrumLevels;
+  /** Tune, length, body and fall of the kick and the snare of a drum machine */
+  readonly drumShapes?: DrumShapes;
   readonly effects?: readonly ChannelEffect[];
   /** Knobs of the TB-303 sound */
   readonly tb303?: Tb303Settings;
@@ -482,6 +495,22 @@ function validateDrumLevels(value: unknown): DrumLevels {
   );
 }
 
+function validateDrumShapes(value: unknown): DrumShapes {
+  return turnedShapes(
+    Object.fromEntries(
+      Object.entries(record(value, 'drum shapes')).map(([pitch, entry]) => {
+        if (!Object.hasOwn(SHAPED_DRUMS, pitch)) invalid('drum shape pitch');
+        const shape = Object.entries(record(entry, 'drum shape')).map(([name, amount]) => {
+          const control = option(name, SHAPED_DRUMS[pitch], 'drum control');
+          const { min, max } = DRUM_SETTINGS[control];
+          return [control, number(amount, min, max, `drum ${control}`)];
+        });
+        return [pitch, Object.fromEntries(shape) as DrumShape];
+      }),
+    ),
+  );
+}
+
 function validateTb303(value: unknown): Tb303Settings {
   const panel = record(value, 'TB-303 settings');
   const knob = (name: string) => number(panel[name], 0, 1, `TB-303 ${name}`);
@@ -592,6 +621,7 @@ export function validateProject(value: unknown): Project {
     // A loop belongs to the slice sampler. The sampler may still wait for its loop.
     if (track.sampler !== undefined && (presetId !== SAMPLER_ID || track.channel === 9))
       invalid('sampler track');
+    const drumShapes = track.drumShapes === undefined ? {} : validateDrumShapes(track.drumShapes);
     const automation: TrackAutomation = {};
     const filter = track.filter === undefined ? undefined : record(track.filter, 'channel filter');
     const effects = track.effects === undefined ? [] : validateEffects(track.effects, entityId);
@@ -639,6 +669,7 @@ export function validateProject(value: unknown): Project {
       ...(track.drumLevels === undefined
         ? {}
         : { drumLevels: validateDrumLevels(track.drumLevels) }),
+      ...(Object.keys(drumShapes).length ? { drumShapes } : {}),
       ...(filter && {
         filter: {
           enabled: boolean(filter.enabled, 'filter enabled'),

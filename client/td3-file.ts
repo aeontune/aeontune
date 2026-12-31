@@ -107,6 +107,11 @@ export function td3File(line: Line, first: number, stepTicks: number) {
       'extra note is left out',
       'extra notes are left out',
     ),
+    ...count(
+      steps.filter(({ hits, tie }) => !tie && hits.length > 1).length,
+      'repeated note plays once',
+      'repeated notes play once',
+    ),
     ...(steps[0]?.tie ? ['the note held from the bar before is left out'] : []),
   ];
   return { bytes, changes };

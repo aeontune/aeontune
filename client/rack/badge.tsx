@@ -52,6 +52,17 @@ export const GLYPHS = {
     '...##...',
     '...##...',
   ],
+  /** Turso of the sea, whose name is also in the Finnish word for an octopus */
+  octopus: [
+    '..####..',
+    '.######.',
+    '.#.##.#.',
+    '.######.',
+    '..####..',
+    '.#.##.#.',
+    '#..##..#',
+    '.##..##.',
+  ],
   /** A chip with its pins, for the C-64 */
   chip: [
     '..#..#..',
@@ -73,6 +84,17 @@ export const GLYPHS = {
     '.#.#....',
     '.##.....',
     '........',
+  ],
+  /** The bird that nests on the knee of Ilmatar, and sings */
+  bird: [
+    '..##....',
+    '.####...',
+    '##.##...',
+    '..###..#',
+    '..######',
+    '..#####.',
+    '...###..',
+    '...#.#..',
   ],
   /** An acid line */
   squiggle: [
@@ -194,9 +216,11 @@ const BADGES: Readonly<Record<string, GlyphName>> = {
   ukko: 'bolt',
   kullervo: 'sword',
   ilmarinen: 'hammer',
+  turso: 'octopus',
   c64: 'chip',
   sampo: 'mill',
   vipunen: 'bubble',
+  ilmatar: 'bird',
   acid: 'squiggle',
   'tr-808': 'drum',
   'tr-909': 'drum',

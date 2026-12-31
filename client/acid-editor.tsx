@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
 import type { NoteChange } from '../shared/project-edits.js';
 import type { ProjectNote } from '../shared/project.js';
-import { isAccented, LineEditor, MAX_PITCH } from './acid-steps.js';
+import { isAccented, isGhost, LineEditor, MAX_REPEATS } from './acid-steps.js';
 import type { LineNote, LineStep } from './acid-steps.js';
 import { download } from './download.js';
 import { PITCH_NAMES, pitchName } from './editor-controls.js';
@@ -43,13 +43,19 @@ function keysAround(pitch: number, lowest: number, octaves: number) {
 // The copied line stays when another bar or track opens.
 let clipboard: readonly LineNote[] | undefined;
 
-function describe({ note, tie, slide }: LineStep) {
+function describe({ note, hits, tie, slide }: LineStep) {
   if (!note) return 'rest';
-  const more = `${isAccented(note) ? ', accent' : ''}${slide ? ', slide' : ''}`;
+  const more =
+    (isAccented(note) ? ', accent' : isGhost(note) ? ', ghost' : '') +
+    (hits.length > 1 ? `, ${hits.length} times` : '') +
+    (slide ? ', slide' : '');
   return `${tie ? 'tie of ' : ''}${pitchName(note.pitch)}${more}`;
 }
 
-/** Sixteen steps of a TB-303 line, and keys for the selected step */
+/**
+ * Sixteen steps of a line, and keys for the selected step. A TB-303 has accents and slides. The
+ * other sounds also have ghost notes and notes that repeat within their step.
+ */
 export function AcidEditor({
   target,
   track,
@@ -94,7 +100,8 @@ export function AcidEditor({
   const steps = stepsOfPage(first, line.length);
   const cell = line[selected];
   const { note } = cell;
-  const locked = track.locked || !!note?.locked;
+  const locked = track.locked || cell.hits.some((hit) => hit.locked);
+  const rhythmic = track.presetId !== 'acid';
   const fixed = track.locked || editor.isLocked(first);
   const empty = steps.every((step) => !line[step].note);
   const td3 = useMemo(() => td3File(line, first, stepTicks), [line, first, stepTicks]);
@@ -130,12 +137,15 @@ export function AcidEditor({
     }
     setOctave(keysAround(note.pitch + by, octave, octaves));
     audition(note.pitch + by);
-    apply([{ type: 'update', noteId: note.id, fields: { pitch: note.pitch + by } }]);
+    apply(editor.move(selected, by));
   }
   const inRange = (by: number) => {
     const moved = (note?.pitch ?? octave) + by;
     return moved >= 0 && moved <= (note ? HIGHEST_KEY : highestOctave);
   };
+  /** One more repeat, and a single note after the most */
+  const repeatMore = (step: number) =>
+    editor.repeat(step, (line[step].hits.length % MAX_REPEATS) + 1);
   function key(event: KeyboardEvent<HTMLElement>) {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const by = { ArrowUp: 1, ArrowDown: -1 }[event.key];
@@ -143,15 +153,18 @@ export function AcidEditor({
     else if (event.key === 'ArrowRight') select(selected + 1, true);
     else if (locked) return;
     else if (by && note) {
-      const pitch = note.pitch + by * (event.shiftKey ? 12 : 1);
-      if (pitch >= 0 && pitch <= MAX_PITCH) {
-        audition(pitch);
-        setOctave(keysAround(pitch, octave, octaves));
-        apply([{ type: 'update', noteId: note.id, fields: { pitch } }]);
+      const semitones = by * (event.shiftKey ? 12 : 1);
+      const moved = editor.move(selected, semitones);
+      if (moved.length) {
+        audition(note.pitch + semitones);
+        setOctave(keysAround(note.pitch + semitones, octave, octaves));
+        apply(moved);
       }
     } else if (event.key.toLowerCase() === 'a') apply(editor.accent(selected));
     else if (event.key.toLowerCase() === 's') apply(editor.slide(selected));
     else if (event.key.toLowerCase() === 't') apply(editor.tie(selected));
+    else if (rhythmic && event.key.toLowerCase() === 'g') apply(editor.ghost(selected));
+    else if (rhythmic && event.key.toLowerCase() === 'r') apply(repeatMore(selected));
     else if (event.key === 'Delete' || event.key === 'Backspace') apply(editor.rest(selected));
     else return;
     event.preventDefault();
@@ -175,34 +188,43 @@ export function AcidEditor({
     </button>
   );
   const still = fixed || empty;
+  const rows = {
+    Accent: { on: ({ note }: LineStep) => !!note && isAccented(note), act: editor.accent },
+    Ghost: { on: ({ note }: LineStep) => !!note && isGhost(note), act: editor.ghost },
+    Slide: { on: ({ slide }: LineStep) => slide, act: editor.slide },
+    Repeats: { on: ({ hits }: LineStep) => hits.length > 1, act: repeatMore },
+  };
   /** A row that shows and switches one property of every step */
-  const row = (name: 'Accent' | 'Slide') => (
+  const row = (name: keyof typeof rows) => (
     <div className="step-row acid-switches" role="group" aria-label={name}>
       <div className="step-heading">{name}</div>
       <div className="step-cells">
         {steps.map((step) => {
-          const { note, slide, tie } = line[step];
-          const on = !!note && (name === 'Accent' ? isAccented(note) : slide);
+          const { note, hits, tie } = line[step];
+          const on = !tie && rows[name].on(line[step]);
           return (
             <button
               key={step}
               type="button"
               className="step-cell"
               data-step={step}
-              aria-label={`${name}, step ${step + 1}`}
-              aria-pressed={on && !tie}
-              disabled={track.locked || !note || tie || note.locked}
+              aria-label={
+                `${name}, step ${step + 1}` +
+                (name === 'Repeats' && on ? `, ${hits.length} times` : '')
+              }
+              aria-pressed={on}
+              disabled={track.locked || !note || tie || hits.some((hit) => hit.locked)}
               onClick={() => {
                 select(step);
-                apply(name === 'Accent' ? editor.accent(step) : editor.slide(step));
+                apply(rows[name].act.call(editor, step));
               }}
             >
-              {on && !tie && (
-                <span
-                  className={name === 'Accent' ? 'accent-mark' : 'slide-mark'}
-                  aria-hidden="true"
-                />
-              )}
+              {on &&
+                (name === 'Repeats' ? (
+                  hits.length
+                ) : (
+                  <span className={`${name.toLowerCase()}-mark`} aria-hidden="true" />
+                ))}
             </button>
           );
         })}
@@ -307,7 +329,7 @@ export function AcidEditor({
           onKeyDown={key}
         >
           {steps.map((step) => {
-            const { note, tie, end, slide } = line[step];
+            const { note, hits, tie, end, slide } = line[step];
             const next = line[end + 1]?.note;
             const slides = slide && step === end;
             const from = note ? height(note.pitch) : 0;
@@ -329,9 +351,11 @@ export function AcidEditor({
                     className="acid-note"
                     aria-hidden="true"
                     data-accent={isAccented(note) || undefined}
+                    data-ghost={isGhost(note) || undefined}
+                    data-repeats={(!tie && hits.length > 1) || undefined}
                     data-tie={tie || undefined}
                     data-held={step < end || slides || undefined}
-                    style={{ '--pitch': from } as CSSProperties}
+                    style={{ '--pitch': from, '--hits': hits.length } as CSSProperties}
                   >
                     {!tie && pitchName(note.pitch)}
                   </span>
@@ -352,7 +376,9 @@ export function AcidEditor({
         </div>
       </div>
       {row('Accent')}
+      {rhythmic && row('Ghost')}
       {row('Slide')}
+      {rhythmic && row('Repeats')}
       <div className="acid-panel" role="group" aria-label={`Step ${selected + 1}`}>
         <div className="acid-controls">
           <div className="step-all">
@@ -412,6 +438,19 @@ export function AcidEditor({
               <span className="accent-mark" aria-hidden="true" />
               Accent
             </button>
+            {rhythmic && (
+              <button
+                type="button"
+                className="accent-button"
+                aria-pressed={!!note && isGhost(note)}
+                title="A soft note that is felt more than heard"
+                disabled={locked || !note}
+                onClick={() => apply(editor.ghost(selected))}
+              >
+                <span className="ghost-mark" aria-hidden="true" />
+                Ghost
+              </button>
+            )}
             <button
               type="button"
               className="accent-button"
@@ -424,6 +463,28 @@ export function AcidEditor({
               Slide
             </button>
           </div>
+          {rhythmic && (
+            <div className="step-all acid-octave">
+              <span>Repeats</span>
+              <div className="button-group">
+                {tool(
+                  'Fewer repeats in the step',
+                  'minus',
+                  locked || cell.tie || cell.hits.length < 2,
+                  () => apply(editor.repeat(selected, cell.hits.length - 1)),
+                )}
+                <output title="How many times the note plays in its step">
+                  ×{cell.tie || !note ? 0 : cell.hits.length}
+                </output>
+                {tool(
+                  'More repeats in the step',
+                  'plus',
+                  locked || !note || cell.tie || cell.hits.length >= MAX_REPEATS,
+                  () => apply(editor.repeat(selected, cell.hits.length + 1)),
+                )}
+              </div>
+            </div>
+          )}
           <div className="step-all acid-octave">
             <span>Octave</span>
             <div className="button-group">

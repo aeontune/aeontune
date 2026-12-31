@@ -1,4 +1,5 @@
-import type { Voice } from '../client/drum-sounds.js';
+import { drumControls } from '../client/drum-sounds.js';
+import type { Kit, Voice } from '../client/drum-sounds.js';
 import type { EngineParam, InstrumentEngine } from '../client/engines/engine.js';
 import { MIDI_INSTRUMENT_ID } from '../shared/midi-instrument.js';
 import { AUDIO_PRESET_ID, automationParameters, compileProject } from '../shared/project.js';
@@ -79,7 +80,10 @@ export function checkSounds(project: Project, sounds: StudioSounds): Findings {
       say(warnings, 'the sampler has no loop and is silent');
     const spoken = notes.some(({ lyric }) => lyric);
     if (spoken && !engine?.lyrics) say(warnings, 'its instrument does not say the words');
-    if (engine?.lyrics && notes.length && !spoken) say(warnings, 'no words, so it sings "ah"');
+    // A voice that is made to hum too has a switch for what it sings without words.
+    const hums = engine?.params.some(({ id }) => id === 'sound');
+    if (engine?.lyrics && notes.length && !spoken && !hums)
+      say(warnings, 'no words, so it sings "ah"');
   }
   return { problems, warnings };
 }
@@ -149,14 +153,19 @@ export function instrumentCatalogue(sounds: StudioSounds): string {
     '',
     '## Drum machines',
     '',
-    'The `presetId` of a track on channel 9, with the MIDI pitches that have a sound.',
+    'The `presetId` of a track on channel 9, with the MIDI pitches that have a sound. The controls are those of `drumShapes`, whose ranges are in [format.md](format.md).',
   ];
   for (const kit of sounds.kits) {
     const list = kitVoices(sounds, kit).map(
       (voice) =>
         `${voice.pitches.join('/')} ${(voice.names as Record<string, string>)?.[kit] ?? voice.name}`,
     );
+    const controls = kitVoices(sounds, kit).flatMap(({ pitches: [pitch] }) => {
+      const names = drumControls(kit as Kit, pitch);
+      return names.length ? [`${pitch} \`${names.join('`, `')}\``] : [];
+    });
     rows.push('', `### \`${kitId(kit)}\``, '', `${list.join(', ')}.`);
+    rows.push('', `Controls: ${controls.join('; ')}.`);
   }
   rows.push(
     '',

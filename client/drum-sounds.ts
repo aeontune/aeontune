@@ -1,3 +1,5 @@
+import { SHAPED_DRUMS } from '../shared/drum-shapes.js';
+import type { DrumControl } from '../shared/drum-shapes.js';
 import type { ProjectTrack } from '../shared/project.js';
 
 /**
@@ -274,6 +276,10 @@ for (const [pitch, name] of [
 /** The pitch that names a sound. Several pitches can play the same sound. */
 export const drumSound = (pitch: number) =>
   voices.find(({ pitches }) => pitches.includes(pitch))?.pitches[0] ?? pitch;
+
+/** The controls of a sound of a kit. The kick of the CR-78 has one pitch, so nothing falls in it. */
+export const drumControls = (kit: Kit, pitch: number): readonly DrumControl[] =>
+  (SHAPED_DRUMS[drumSound(pitch)] ?? []).filter((name) => name !== 'fall' || kit !== 'CR-78');
 
 /** The drum machine of a drum track. Tracks from before each had its own use the TR-808. */
 export const trackKit = ({ presetId }: Pick<ProjectTrack, 'presetId'>): Kit =>

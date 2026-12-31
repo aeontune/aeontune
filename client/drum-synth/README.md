@@ -1,6 +1,6 @@
 # Synthesised drum machines
 
-Six drum kits that AeonTune makes from code. They ship no recordings: every sound is rendered into a buffer when the kit loads, from oscillators, filters and seeded noise. The two sampled kits (TR-808, TR-909) are in [`client/samples/`](../samples/README.md) and are not touched by this code.
+Six drum kits that AeonTune makes from code. They ship no recordings: every sound is rendered into a buffer when the kit loads, from oscillators, filters and seeded noise. The two sampled kits (TR-808, TR-909) are in [`client/samples/`](../samples/README.md). Of this code only [their controls](#controls-of-the-kick-and-the-snare) touch them.
 
 | Kit | Stored sound (`presetId`) | Character |
 | --- | --- | --- |
@@ -20,6 +20,17 @@ Six drum kits that AeonTune makes from code. They ship no recordings: every soun
 - The `voices` table in `drum-kit.ts` says which sounds a kit has, their General MIDI pitches and their level. A kit has a sound when its row has a level for the kit.
 - Every sound is finished the same way (`finish` in [`dsp.ts`](dsp.ts)): an 18 Hz high-pass, a 0.5 ms fade-in from zero, a raised-cosine fade to zero at the end, and a peak of 0.89 (−1 dBFS). The kit level in the voice table then balances it.
 - All noise comes from a seeded generator (`seeded`, mulberry32) or from the shift registers of the chip models, so a sound is the same on every render.
+
+## Controls of the kick and the snare
+
+A kick has Tune, Length, Body and Fall, and a snare has Tune and Length ([ADR 0023](../../docs/adr/0023-kick-and-snare-controls.md)). `renderDrum` takes them as a fourth argument, a `DrumShape` in semitones, factors and decibels, and `shape.ts` turns it into a `Strike` of factors for the renderers. A shape that changes nothing gives the cached sound itself.
+
+- **Synthesised kits:** the renderer multiplies its pitches, decay times and the time of its pitch envelope. The Chip and SID kits still work in whole video frames, so their Length moves in steps of 1/60 and 1/50 s. The kick of the CR-78 has one pitch and no Fall.
+- **TR-808 and TR-909:** [`recorded.ts`](recorded.ts) takes the recording apart into a tone and a rest. The tone is the fundamental, its overtones up to the fourth and a slow offset, each with a level that moves over time, along a phase that was read from the file once and is in the code. The rest is what is left: the click and the noise. The tone is played again with another pitch, length and fall, and the rest is added as recorded. Tone and rest add up to the recording again.
+- **The noise of a recorded snare** is stretched with overlapping grains of 24 ms from scattered places. The first 12 ms stay whole.
+- **Body** is a gain on everything behind the click, of any kit. It rises from 4 to 24 ms after the start.
+
+Limits: the click and the noise of a recording are not tuned. After the first 10 ms the rest of the kicks is about 37 dB (TR-909) and 41 dB (TR-808) below the sound, and that much stays at its old pitch. A stretched snare is a texture made of its own noise and not a longer recording. A hit does not cut the last one, so long kicks overlap. The owner approved the prototype, and then the snare of the TR-909 with a correction: its stroke had grown by up to 7 dB when it was tuned.
 
 ## Pitch map
 
@@ -144,6 +155,7 @@ Playback loads every kit before it starts, so this is paid once per page load an
 - the SID kit switches waveform and pitch once per 50 Hz frame, its envelope follows the stepped decay curve, and each of its sounds differs in spectrum from the Chip sound of the same name;
 - the band-limited square and the downsampler suppress aliases;
 - the GM kit has a row for every key from 35 to 81, its borrowed sounds equal those of the kit they come from, and of each pair the long sound is longer than the short one (triangles, whistles, güiros, cuícas, congas);
+- the controls ([`shape.test.ts`](shape.test.ts)): a shape that changes nothing gives the same samples, the pitch and the length follow, the click stays under Body, a tuned recording keeps the level of its stroke, and the ends of the ranges are finite and end in silence;
 - the kit table: stored ids, `trackKit`, `drumRows`, distinct pitches, a renderer and a balanced level for every row, unchanged TR-808 and TR-909 rows, and `decodeKit` building buffers at the rate of the context.
 
 What they cannot tell: whether a sound is pleasant, whether it resembles the machine it is named after, and whether the kits sit well in a mix.

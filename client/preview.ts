@@ -6,7 +6,7 @@ import type { PlayedNote } from '../shared/articulation.js';
 import { sungLyrics } from '../shared/lyrics.js';
 import type { SungLyric } from '../shared/lyrics.js';
 import type { CompiledArrangement, ProjectTrack } from '../shared/project.js';
-import { drumSound, isHat } from './drum-kit.js';
+import { drumSound, isHat, shapeSample } from './drum-kit.js';
 import type { Samples } from './drum-kit.js';
 import { drumVoice, makeNoise, presets, synthVoice } from './instruments.js';
 import type { Instrument } from './instruments.js';
@@ -27,11 +27,9 @@ import type { ClipTiming } from './audio-track/clip-player.js';
 /** A TB-303 step is accented or not. The Accent switch of a note compiles to at least 115. */
 export const ACCENT_VELOCITY = 110;
 
-const NO_SAMPLES: Samples = new Map();
-
 export type Channel = Pick<ProjectTrack, 'muted' | 'solo' | 'gain' | 'pan'> &
   Instrument &
-  Pick<ProjectTrack, 'filter' | 'automation' | 'effects' | 'drumLevels'> & {
+  Pick<ProjectTrack, 'filter' | 'automation' | 'effects' | 'drumLevels' | 'drumShapes'> & {
     kit?: Kit;
     /** What the sampler of the track plays */
     sample?: EngineSample;
@@ -115,7 +113,7 @@ export function everHeard(channel: Channel, anySolo: boolean) {
 const panLane = (channel: Channel) => channel.automation?.pan ?? NO_POINTS;
 
 type Event = { track: number; note: PlayedNote; tick: number; lyric?: SungLyric };
-/** Controls that the lanes of a track move: a channel filter, or the knobs of a TB-303 */
+/** Controls that the lanes of a track move: a channel filter, or the knobs of a sound */
 type Lanes = { params: Partial<Record<ControlParameter, AudioParam>>; nextCycle?: number };
 const laneNames = (lanes: Lanes) => Object.keys(lanes.params) as ControlParameter[];
 type FilterBus = { node: BiquadFilterNode; wet: GainNode; lanes: Lanes };
@@ -135,7 +133,7 @@ type ChannelBus = {
   /** Plays every note of a TB-303 track as one voice */
   synth?: { voice: Tb303Voice; lanes: Lanes };
   /** Plays every note of a track whose sound is a synth engine */
-  engine?: { id: string; voice: EngineVoice };
+  engine?: { id: string; voice: EngineVoice; lanes?: Lanes };
   effects: ChannelEffects;
   meter?: AnalyserNode;
 };
@@ -256,6 +254,10 @@ export class Transport {
       const bus = this.buses[tap.track];
       (tap.raw ? bus?.input : bus?.pan)?.connect(context.destination);
     }
+    // Shaped drums are rendered before the clock is read, so that the first hit is not late.
+    for (const channel of mix.channels)
+      for (const pitch of Object.keys(channel.drumShapes ?? {}))
+        this.drumSample(channel, Number(pitch));
     const first = Math.max(range.start, Math.min(range.end - 1, at));
     const begin = context.currentTime + TRANSPORT_LEAD;
     this.anchor = begin - (first - range.start) * this.secondsPerTick;
@@ -447,12 +449,26 @@ export class Transport {
       const voice = sound.engine.create(this.context, sound.values, this.song.bpm);
       if (voice) {
         voice.node.connect(bus.input);
-        bus.engine = { id: sound.engine.id, voice };
+        const names = sound.engine.lanes;
+        bus.engine = {
+          id: sound.engine.id,
+          voice,
+          ...(names && {
+            lanes: { params: Object.fromEntries(names.map((name) => [name, voice.lane!(name)])) },
+          }),
+        };
         voice.sample?.(channel.sample);
       }
     } else if (sound && bus.engine) {
       if (sound.values !== old?.engine?.values) bus.engine.voice.set(sound.values);
       if (channel.sample !== old?.sample) bus.engine.voice.sample?.(channel.sample);
+      const { lanes } = bus.engine;
+      if (
+        lanes &&
+        (sound.values !== old?.engine?.values ||
+          laneNames(lanes).some((name) => channel.automation?.[name] !== old?.automation?.[name]))
+      )
+        this.resetLanes(lanes, now);
     }
     if (sound || channel.preset !== 'acid' || drum) {
       bus.synth?.voice.stop();
@@ -636,11 +652,12 @@ export class Transport {
     }
   }
 
-  /** The lanes of the filters and of the TB-303 are written again from here. */
+  /** The lanes of the filters and of the sounds are written again from here. */
   private resetFilters(now: number) {
-    for (const { filter, synth } of this.buses) {
+    for (const { filter, synth, engine } of this.buses) {
       if (filter) this.resetLanes(filter.lanes, now);
       if (synth) this.resetLanes(synth.lanes, now);
+      if (engine?.lanes) this.resetLanes(engine.lanes, now);
     }
   }
 
@@ -704,11 +721,16 @@ export class Transport {
     this.pump();
   }
 
+  /** The sound of a drum as the kit of the channel has it, with the shape of the channel */
+  private drumSample({ kit, drumShapes }: Channel, pitch: number) {
+    const sample = kit && this.mix.kits.get(kit)?.get(pitch);
+    return sample && shapeSample(this.context, kit, pitch, sample, drumShapes?.[drumSound(pitch)]);
+  }
+
   private schedule({ track, tick, note, lyric }: Event, when: number) {
     const drum = this.song.tracks[track].channel === 9;
     const channel = this.mix.channels[track];
     const { preset, automation } = channel;
-    const samples = (channel.kit && this.mix.kits.get(channel.kit)) ?? NO_SAMPLES;
     const remaining = (this.range.end - tick) * this.secondsPerTick;
     const { synth, engine } = this.buses[track];
     if (engine) {
@@ -741,8 +763,9 @@ export class Transport {
       });
       return;
     }
+    const sample = drum ? this.drumSample(channel, note.pitch) : undefined;
     const voice = drum
-      ? drumVoice(this.context, samples, this.noise, note.pitch, when)
+      ? drumVoice(this.context, sample, this.noise, note.pitch, when)
       : synthVoice(
           this.context,
           this.mix.channels[track],
@@ -759,7 +782,7 @@ export class Transport {
     );
     const volume = drum ? (channel.drumLevels?.[drumSound(note.pitch)] ?? 1) : 1;
     const peak = (level * volume * velocity) / 127;
-    const sampled = drum && samples.has(note.pitch);
+    const sampled = !!sample;
     const attack = Math.min(duration / 4, drum ? 0.001 : presets[preset].attack);
     envelope.gain.setValueAtTime(sampled ? peak : 0, when);
     envelope.gain.linearRampToValueAtTime(peak, when + attack);
@@ -819,12 +842,16 @@ export class Transport {
     Math.min(this.context.sampleRate * 0.45, 80 * 250 ** value);
 
   private scheduleFilters(now: number, horizon: number) {
-    this.buses.forEach(({ filter, synth }, index) => {
-      const { filter: setting, automation, acid = DEFAULT_TB303 } = this.mix.channels[index];
-      // The lanes of a TB-303 turn its own knobs and leave the channel filter alone.
-      if (synth) this.scheduleLanes(synth.lanes, automation, acid, now, horizon);
+    this.buses.forEach(({ filter, synth, engine }, index) => {
+      const channel = this.mix.channels[index];
+      const { filter: setting, automation, acid = DEFAULT_TB303 } = channel;
+      // The lanes of a TB-303, and of an engine that lists them, turn the knobs of the sound and
+      // leave the channel filter alone.
+      const own = synth?.lanes ?? engine?.lanes;
+      const knobs = synth ? acid : channel.engine?.values;
+      if (own) this.scheduleLanes(own, automation, knobs ?? {}, now, horizon);
       if (filter && setting?.enabled) {
-        const lanes = synth ? undefined : automation;
+        const lanes = own ? undefined : automation;
         this.scheduleLanes(filter.lanes, lanes, setting, now, horizon, {
           cutoff: (value) => filterFrequency(value, this.context.sampleRate * 0.45),
           resonance: (value) => value * MAX_RESONANCE_DB,
