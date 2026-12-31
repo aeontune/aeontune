@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.95 – 2026-12-31
+
+### Added
+
+- `npm run loudness` measures WAV files by ITU-R BS.1770-4: loudness in LUFS, the loudest 3 seconds, the true peak and the samples at full scale. The meter is `shared/loudness.ts`, for the studio and the tools alike.
+- `npm run render -- <song.aeon> --float` writes the mix with floats, which keep what is louder than full scale.
+- [WAV export](docs/WAV_EXPORT.md) has the baseline of the saved mix before the work on the master bus ([#158](https://github.com/aeontune/aeontune/issues/158)): the example songs are at −17.2 to −18.5 LUFS and peak at −4.8 dBTP without a clipped sample, and the limiter of the output adds 3.23 dB and a delay of 6 ms.
+
+The app does not change.
+
 ## 0.1.94 – 2026-12-31
 
 ### Added

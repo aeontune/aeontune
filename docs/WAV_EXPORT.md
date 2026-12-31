@@ -57,6 +57,33 @@ Two saves of the same project in the same browser have the same samples. This ne
 
 Another browser, another version of a browser or another computer may round differently. The ZIP archive of a multitrack save holds the time of the save for each file, so two archives differ in those bytes while the WAV files in them are the same.
 
+## Loudness of the saved mix
+
+`npm run loudness -- <file.wav> ...` measures WAV files by ITU-R BS.1770-4 with `shared/loudness.ts`: the loudness of the whole file in LUFS with both gates, the loudest 3 seconds, the true peak from four times the sample rate, the highest sample, and the samples at full scale with the longest row of them. `npm run render -- <song.aeon> --float` writes the mix with floats, which keep what the limiter lets through above full scale. The studio always saves 24 bits.
+
+The baseline of version 0.1.94, before any work on the master bus ([issue #158](https://github.com/aeontune/aeontune/issues/158)), rendered in the headless Chromium 1259 of Playwright on a Mac:
+
+| Example song | LUFS | Loudest 3 s | True peak | Samples at full scale |
+| --- | --- | --- | --- | --- |
+| Warehouse Sunrise | −17.9 | −15.2 | −4.79 dBTP | 0 |
+| Pocket Quest | −17.2 | −15.8 | −4.79 dBTP | 0 |
+| Clockwork Picnic | −18.5 | −16.7 | −4.84 dBTP | 0 |
+
+The `ebur128` filter of ffmpeg reads the same loudness and peaks for these files. The float and the 24-bit files measure alike, so nothing is above full scale.
+
+The limiter of the output is a `DynamicsCompressorNode`. Measured alone in the same browser with a sine of 1 kHz:
+
+| In (dBFS) | −60 | −20 | −8 | −6 | −3 | 0 | +6 | +12 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Out (dBFS) | −56.77 | −16.77 | −4.77 | −3.29 | −2.33 | −2.01 | −1.35 | −0.71 |
+
+- It raises everything below its threshold of −8 dBFS by 3.23 dB. This make-up gain follows from its settings and cannot be set.
+- It delays the sound by 6.02 ms.
+- A sine that starts at once at +12 dBFS peaks at −0.57 dBFS behind it, and a kick of 60 Hz at +6 dBFS over a quiet tone peaks at −0.84 dBFS. No sample passed full scale in these cases.
+- In the three example songs it does not work at all: at a quarter of the master gain their loudness and their peaks fall by the same 12.0 to 12.1 dB. Their mix peaks at −8.0 dBFS before the limiter, which is its threshold.
+
+So the saved mix of these songs does not clip. It is quiet: 3 to 4.5 LU below the −14 LUFS that streaming services play at, with 4.8 dB of unused room below full scale. Not measured: other browsers, and songs that drive the limiter hard.
+
 ## Verified and open
 
 Checked in Chromium on a Mac with the example songs: the stereo mix of Warehouse Sunrise (86 seconds, 14 tracks) rendered in about 6 seconds and its multitrack saves in 6 to 9 seconds. The first sound of each of its tracks was within a few samples of the tick of its first note, exactly so for the drum machines. A solo limited the save to its track, the three ways gave the expected levels and tails, and the dialog, its progress and the button of the note editor worked.

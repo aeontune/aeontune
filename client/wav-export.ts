@@ -2,6 +2,7 @@ import { sidechainSources } from '../shared/channel-effects.js';
 import { MIDI_INSTRUMENT_ID } from '../shared/midi-instrument.js';
 import type { CompiledArrangement } from '../shared/project.js';
 import { encodeWav } from './audio-track/wav.js';
+import type { WavFormat } from './audio-track/wav.js';
 import { loadEffects } from './effects/node.js';
 import { decodeKit, isHat } from './drum-kit.js';
 import type { Kit, Samples } from './drum-kit.js';
@@ -25,7 +26,8 @@ export const WAV_RATE = 48_000;
 export type StemMode = 'mixed' | 'dry' | 'raw';
 
 export type WavJob =
-  | { kind: 'mix' }
+  /** Floats keep what the limiter lets through above full scale, for measuring. Not in the studio. */
+  | { kind: 'mix'; format?: WavFormat }
   | { kind: 'stems'; mode: StemMode }
   /** The song of the source is one pattern, which is saved raw from the track at this place */
   | { kind: 'pattern'; track: number; name: string };
@@ -480,7 +482,7 @@ export async function renderWav(
   const sounding = Math.max(...rendered.map((sound) => soundingFrames(sound)));
   const frames = endFrame(sounding, songFrames(song), renderedFrames(song));
   if (job.kind === 'mix') {
-    const bytes = encodeWav(cutSound(rendered[0], frames), WAV_RATE, 'pcm24');
+    const bytes = encodeWav(cutSound(rendered[0], frames), WAV_RATE, job.format ?? 'pcm24');
     return { name: title, extension: '.wav', blob: new Blob([bytes], { type: 'audio/wav' }) };
   }
   // A track alone has no limiter behind it and can be louder than full scale. Floats keep that.

@@ -16,6 +16,8 @@ export interface RenderJob {
   /** Files for each track, and how. No tracks without it. */
   stems?: StemMode;
   mix: boolean;
+  /** The mix with floats, which keep what is louder than full scale */
+  float?: boolean;
   /** Only these tracks sound, by ID or name. All that are not muted without it. */
   only?: string[];
   /** Tracks that are silent, by ID or name */
@@ -133,7 +135,7 @@ async function run() {
   }, 1000);
 
   const mix = async () => {
-    const file = await renderWav({ kind: 'mix' }, source, {
+    const file = await renderWav({ kind: 'mix', format: job.float ? 'float32' : 'pcm24' }, source, {
       progress: (done) => progress.set('mix', done),
     });
     await save('mix', file.blob);

@@ -17,7 +17,10 @@ import type { RenderJob, RenderMessage } from './render-page.js';
  * Render an .aeon file to WAV without the studio, with the same code as Save WAV:
  *
  *   npm run render -- <song.aeon> [--out <mix.wav>] [--stems <folder>] [--mode mixed|dry|raw]
- *     [--only <track,...>] [--mute <track,...>] [--bars 9-16] [--no-mix] [--jobs 4]
+ *     [--only <track,...>] [--mute <track,...>] [--bars 9-16] [--no-mix] [--float] [--jobs 4]
+ *
+ * `--float` writes the mix with floats in place of 24 bits. They keep the peaks that the limiter
+ * lets through above full scale, which `npm run loudness` then measures.
  *
  * It serves a page on a free port of this computer and opens it in a browser without a window.
  * Both end with the tool, so several renders can run at the same time.
@@ -51,7 +54,7 @@ function findBrowser() {
 
 const { paths, options, flags } = arguments_(
   ['--out', '--stems', '--mode', '--only', '--mute', '--bars', '--jobs'],
-  ['--no-mix'],
+  ['--no-mix', '--float'],
 );
 if (paths.length !== 1) fail('Usage: npm run render -- <song.aeon> [--out mix.wav] [--stems dir]');
 const file = resolve(paths[0]);
@@ -69,6 +72,7 @@ const list = (name: string) =>
     .filter(Boolean);
 const job: RenderJob = {
   mix: !flags.has('--no-mix'),
+  float: flags.has('--float'),
   stems: stems === undefined ? undefined : mode,
   only: list('--only'),
   mute: list('--mute'),
