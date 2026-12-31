@@ -29,7 +29,7 @@
 - A change of the pitch, level or pan of a slice no longer writes the pattern of the loop again, so velocities that you changed stay.
 - The song conversion skill treats Sampo and drum machine patterns as equal choices for a breakbeat, and the closer one wins. Other drums are still patterns first.
 
-All of this is measured, and nobody has judged it by ear yet. An app from before this version drops the tone, the new lanes and the further loops when it opens such a project.
+The owner has approved the new sounds of Ukko and Vipunen from listening files. The rest is measured, and nobody has judged it by ear yet. An app from before this version drops the tone, the new lanes and the further loops when it opens such a project.
 
 ## 0.1.102 – 2026-12-31
 

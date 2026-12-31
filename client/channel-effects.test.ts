@@ -271,8 +271,8 @@ describe('sidechains in playback', () => {
   }
   /** The nodes that a detector listens to, found from the inside of the transport */
   const sources = (player: Transport, detector: FakeNode) =>
-    (player as unknown as { buses: { toned: FakeNode }[] }).buses.flatMap(({ toned }, index) =>
-      feeds(toned, detector) ? [index] : [],
+    (player as unknown as { buses: { strip: { toned: FakeNode } }[] }).buses.flatMap(
+      ({ strip: { toned } }, index) => (feeds(toned, detector) ? [index] : []),
     );
 
   it('hears a muted source before its fader, and two channels that hear each other make no loop', async () => {
@@ -289,8 +289,12 @@ describe('sidechains in playback', () => {
     expect(reaches(one, panners[1])).toBe(false);
     // Neither the inserts nor the fader of the source come before the tap.
     expect(reaches(room, two)).toBe(false);
-    const { buses } = player as unknown as { buses: { input: FakeNode; level: FakeNode }[] };
-    for (const { input, level } of buses) {
+    const { buses } = player as unknown as {
+      buses: { strip: { input: FakeNode; level: FakeNode } }[];
+    };
+    for (const {
+      strip: { input, level },
+    } of buses) {
       expect(loops(input)).toBe(false);
       expect(reaches(level, one) || reaches(level, two)).toBe(false);
     }

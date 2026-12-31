@@ -1,6 +1,6 @@
 # ADR 0027: Ukko gets a steady filter and wobble patterns that follow the bars
 
-Status: proposed, 2026-12-31 ([#191](https://github.com/aeontune/aeontune/issues/191)). Nobody has listened to the sounds yet.
+Status: accepted, 2026-12-31 ([#191](https://github.com/aeontune/aeontune/issues/191)). The owner has approved the sounds from a listening file.
 
 Context: a wobble bass on Ukko was hard to get to sound good, and turning its filter made the level jump. Measurements on low notes found three causes. The filter turns the phase of the oscillators, so that they cancel the sub when it closes near the note: the level fell by up to 25 dB. Resonance is linear and lifted a harmonic by 22 dB, up to full scale. The sub went through the distortion with the rest, so every opening of the filter pushed it down. With an LFO on sixteenths the fundamental swung by 10 to 44 dB. A wobble also had one rate and one depth, so its openings were all alike. Songs are saved with these programs and have to keep their sound.
 
