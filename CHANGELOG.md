@@ -1,20 +1,5 @@
 # Changelog
 
-## 0.1.103 – 2026-12-31
-
-### Added
-
-- **One Sampo track holds several loops** ([#190](https://github.com/aeontune/aeontune/issues/190), [ADR 0026](docs/adr/0026-several-loops-in-one-sampler.md)). The grooves, fills and endings of a break can be on one track, up to 32 loops, and each pattern plays its own. They share the controls of Sampo, the mixer channel, the effects and the lanes.
-- The panel of Sampo has a **Loops** section to choose, name, add and remove loops. Remove says how many patterns play a loop and asks before it takes them too, and Undo brings everything back in one step.
-- **Loop of the pattern** above the piano roll chooses the loop that a clip plays. Clips and patterns show the name of their loop on a track with several.
-- The song kit writes several loops on one track with `song.loop` and patterns of your own on them with `song.slices`. `npm run aeon` warns of a loop that no note plays and of notes without a slice.
-
-### Changed
-
-- Projects save further loops in an optional `moreLoops` of the track and an optional `loopId` of the pattern. The schema version stays 2, and a project with one loop sounds exactly as before. An older version of the app plays only the first loop.
-- A change of the pitch, level or pan of a slice no longer writes the pattern of the loop again, so velocities that you changed stay.
-- The song conversion skill treats Sampo and drum machine patterns as equal choices for a breakbeat, and the closer one wins. Other drums are still patterns first.
-
 ## 0.1.102 – 2026-12-31
 
 ### Changed
