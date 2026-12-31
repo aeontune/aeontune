@@ -1,17 +1,19 @@
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { voices } from '../client/drum-sounds.js';
+import { drumControls, voices } from '../client/drum-sounds.js';
 import type { Kit } from '../client/drum-sounds.js';
 import { renderDrum } from '../client/drum-synth/index.js';
+import { reshape } from '../client/drum-synth/recorded.js';
 import type { EngineNote } from '../client/engines/engine.js';
 import { Tb303 } from '../client/tb303.js';
+import type { DrumControl, DrumShape } from '../shared/drum-shapes.js';
 import { mono, readSound } from './audio-file.js';
 import { arguments_, bars, fail, numeric } from './cli.js';
 import { CATALOG_RATE, catalogValues, engineCatalog } from './engine-catalog.js';
 import { fullGrid, GRID_OPTIONS } from './song-grid.js';
 import { readTranscription } from './song-files.js';
-import { likeness, noteShape } from './sound-match.js';
+import { closestShape, likeness, noteShape } from './sound-match.js';
 import type { Likeness, NoteShape } from './sound-match.js';
 import { allNotes, TICKS_PER_BAR } from './transcription.js';
 
@@ -21,6 +23,9 @@ import { allNotes, TICKS_PER_BAR } from './transcription.js';
  *   npm run match -- <stem.wav> --notes <line.json> --bars 9-10 --structure <structure.json>
  *     [--engine ukko,kullervo] [--transpose 0] [--top 15]
  *   npm run match -- <stem.wav> --notes <drums.json> --drum kick --structure <structure.json>
+ *
+ * The kick and the snare of the kits that come closest are tried with their controls turned too, and
+ * the settings are listed as `drumShapes` takes them.
  *
  * The ranking is rough. A stem has its effects on, and the candidates are dry.
  */
@@ -51,6 +56,10 @@ const all = allNotes(transcription)
     return bar >= range.from && bar <= range.to;
   })
   .sort((a, b) => a.tick - b.tick);
+/** Kits whose controls are tried, from the closest on */
+const TURNED_KITS = 4;
+type Controls = readonly DrumControl[];
+type Play = (shape?: DrumShape) => Float32Array;
 const ranked: ({ name: string } & Likeness)[] = [];
 const add = (name: string, shape: NoteShape, wanted: NoteShape) =>
   ranked.push({ name, ...likeness(shape, wanted) });
@@ -97,16 +106,32 @@ if (drum) {
         ? [37, 38, 39, 40]
         : [pitch],
   );
+  const turnable: { name: string; plain: number; controls: Controls; play: Play }[] = [];
   for (const voice of voices) {
     if (!voice.pitches.some((item) => like.has(item))) continue;
     for (const [kit, level] of Object.entries(voice.levels)) {
       if (level === undefined) continue;
       const file = join(folder, kit.slice(3), `${voice.id}.wav`);
-      const shot = existsSync(file)
-        ? readSound(file, CATALOG_RATE, 1).channels[0]
-        : renderDrum(kit as Kit, voice.id as Parameters<typeof renderDrum>[1], CATALOG_RATE);
-      add(`${kit} ${voice.name}`, noteShape(shot, CATALOG_RATE, [0], shape), wanted);
+      const recording = existsSync(file) && readSound(file, CATALOG_RATE, 1).channels[0];
+      const play: Play = (turned) =>
+        recording
+          ? turned
+            ? reshape(kit, voice.id, recording, CATALOG_RATE, turned)
+            : recording
+          : renderDrum(kit, voice.id, CATALOG_RATE, turned);
+      const name = `${kit} ${voice.name}`;
+      add(name, noteShape(play(), CATALOG_RATE, [0], shape), wanted);
+      const controls = drumControls(kit as Kit, voice.pitches[0]);
+      const plain = ranked.at(-1)!.distance;
+      if (controls.length) turnable.push({ name, plain, controls, play });
     }
+  }
+  turnable.sort((a, b) => a.plain - b.plain);
+  for (const { name, controls, play } of turnable.slice(0, TURNED_KITS)) {
+    const heard = (turned: DrumShape) => noteShape(play(turned), CATALOG_RATE, [0], shape);
+    const turned = closestShape(controls, (tried) => likeness(heard(tried), wanted).distance);
+    const settings = Object.entries(turned).map(([control, amount]) => `${control}: ${amount}`);
+    if (settings.length) add(`${name} { ${settings.join(', ')} }`, heard(turned), wanted);
   }
 } else {
   if (!all.length) fail('No notes in these bars.');

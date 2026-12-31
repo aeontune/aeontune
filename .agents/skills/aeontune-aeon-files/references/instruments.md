@@ -4,39 +4,55 @@ Generated from the code of the studio by `npm run aeon -- --instruments`. Do not
 
 ## Drum machines
 
-The `presetId` of a track on channel 9, with the MIDI pitches that have a sound.
+The `presetId` of a track on channel 9, with the MIDI pitches that have a sound. The controls are those of `drumShapes`, whose ranges are in [format.md](format.md).
 
 ### `tr-808`
 
 36/35 Kick, 38/40 Snare, 39 Clap, 42/44 Closed hi-hat, 46 Open hi-hat, 37 Rim, 41/43 Low tom, 45/47 Mid tom, 48/50 High tom, 49/57 Crash, 56 Cowbell, 62 High conga, 63 Mid conga, 64 Low conga, 70 Maracas, 75 Claves.
 
+Controls: 36 `tune`, `length`, `body`, `fall`; 38 `tune`, `length`.
+
 ### `tr-909`
 
 36/35 Kick, 38/40 Snare, 39 Clap, 42/44 Closed hi-hat, 46 Open hi-hat, 37 Rim, 41/43 Low tom, 45/47 Mid tom, 48/50 High tom, 49/57 Crash, 51/53/59 Ride.
+
+Controls: 36 `tune`, `length`, `body`, `fall`; 38 `tune`, `length`.
 
 ### `cr-78`
 
 36/35 Kick, 38/40 Snare, 42/44 Closed hi-hat, 46 Open hi-hat, 37 Rim, 49/57 Crash, 56 Cowbell, 60 High bongo, 61 Low bongo, 64 Low conga, 70 Maracas, 75 Claves, 54 Tambourine, 73 Güiro, 81 Metallic beat.
 
+Controls: 36 `tune`, `length`, `body`; 38 `tune`, `length`.
+
 ### `tr-606`
 
 36/35 Kick, 38/40 Snare, 42/44 Closed hi-hat, 46 Open hi-hat, 41/43 Low tom, 48/50 High tom, 49/57 Crash.
+
+Controls: 36 `tune`, `length`, `body`, `fall`; 38 `tune`, `length`.
 
 ### `chip`
 
 36/35 Kick, 38/40 Snare, 39 Clap, 42/44 Closed hi-hat, 46 Open hi-hat, 37 Rim, 41/43 Low tom, 45/47 Mid tom, 48/50 High tom, 49/57 Crash, 51/53/59 Ride, 56 Cowbell, 75 Claves.
 
+Controls: 36 `tune`, `length`, `body`, `fall`; 38 `tune`, `length`.
+
 ### `sid`
 
 36/35 Kick, 38/40 Snare, 39 Clap, 42/44 Closed hi-hat, 46 Open hi-hat, 37 Rim, 41/43 Low tom, 45/47 Mid tom, 48/50 High tom, 49/57 Crash, 56 Cowbell.
+
+Controls: 36 `tune`, `length`, `body`, `fall`; 38 `tune`, `length`.
 
 ### `hex`
 
 36/35 Kick, 38/40 Snare, 39 Clap, 42/44 Closed hi-hat, 46 Open hi-hat, 37 Rim, 41/43 Low tom, 45/47 Mid tom, 48/50 High tom, 49/57 Crash.
 
+Controls: 36 `tune`, `length`, `body`, `fall`; 38 `tune`, `length`.
+
 ### `gm`
 
 36/35 Kick, 38/40 Snare, 39 Clap, 42/44 Closed hi-hat, 46 Open hi-hat, 37 Rim, 41/43 Low tom, 45/47 Mid tom, 48/50 High tom, 49/57 Crash, 51/53/59 Ride, 56 Cowbell, 60 High bongo, 61 Low bongo, 62 Mute high conga, 63 Open high conga, 64 Low conga, 70 Maracas, 75 Claves, 54 Tambourine, 73 Short güiro, 81 Open triangle, 52 Chinese cymbal, 55 Splash cymbal, 58 Vibraslap, 65 High timbale, 66 Low timbale, 67 High agogo, 68 Low agogo, 69 Cabasa, 71 Short whistle, 72 Long whistle, 74 Long güiro, 76 High wood block, 77 Low wood block, 78 Mute cuíca, 79 Open cuíca, 80 Mute triangle.
+
+Controls: 36 `tune`, `length`, `body`, `fall`; 38 `tune`, `length`.
 
 ## Instruments
 
