@@ -13,6 +13,7 @@ export const VOCAL_SCALES = {
   minorPentatonic: [0, 3, 5, 7, 10],
 } as const satisfies Readonly<Record<string, readonly number[]>>;
 export type VocalScale = keyof typeof VOCAL_SCALES;
+export const VOCAL_SCALE_IDS = Object.keys(VOCAL_SCALES) as VocalScale[];
 
 export interface VocalSettings {
   /** The root of the scale, from 0 for C to 11 for B */

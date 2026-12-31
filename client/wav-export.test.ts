@@ -6,6 +6,8 @@ import type { CompiledArrangement } from '../shared/project.js';
 import { measureLoudness, measurePeaks } from '../shared/loudness.js';
 import { encodeWav } from './audio-track/wav.js';
 import type { InstrumentEngine } from './engines/engine.js';
+import { limiterLatency } from './effects/limiter.js';
+import { vocalLatency } from './effects/vocal/latency.js';
 import type { Channel } from './preview.js';
 import {
   cutSound,
@@ -13,6 +15,7 @@ import {
   fileName,
   heardTracks,
   inTime,
+  lateFrames,
   measureMix,
   missingRecordings,
   mixPlan,
@@ -21,8 +24,10 @@ import {
   renderWav,
   soundingFrames,
   stemPlans,
+  WAV_RATE,
   WavExportError,
 } from './wav-export.js';
+import type { StemMode } from './wav-export.js';
 
 const note = (pitch: number, tick = 0) => ({ pitch, tick, duration: 120, velocity: 100 });
 const channel: Channel = { preset: 'pluck', gain: 0.6, pan: 0.25, muted: false, solo: false };
@@ -116,6 +121,23 @@ describe('WAV export plans', () => {
     const cut = stemPlans(song(open), [kick, drums, { ...pad, effects: [duck('open')] }], 'mixed');
     expect(ids(cut[1])).toEqual(['open', 'hats', 'pad']);
     expect(cut[1].song.tracks[1].notes).toEqual([note(42)]);
+  });
+
+  it('leaves the delay of a vocal processor out of the file', () => {
+    const sung = { ...channel, effects: [newEffect('vocal', 'voice')] };
+    const tracks = [track('keys'), track('voice')];
+    const mix = mixPlan(song(tracks), [channel, sung]);
+    const late = vocalLatency(WAV_RATE);
+    expect(lateFrames(mixPlan(song(tracks), [channel, channel]))).toBe(limiterLatency(WAV_RATE));
+    expect(lateFrames(mix)).toBe(limiterLatency(WAV_RATE) + late);
+    const frames = (mode: StemMode) =>
+      stemPlans(song(tracks), [channel, sung], mode).map(lateFrames);
+    expect(frames('mixed')).toEqual([0, late]);
+    expect(frames('dry')).toEqual([0, 0]);
+    expect(frames('raw')).toEqual([0, 0]);
+    // A muted voice is left out of the mix, and nothing waits for it.
+    const muted = mixPlan(song(tracks), [channel, { ...sung, muted: true }]);
+    expect(lateFrames(muted)).toBe(limiterLatency(WAV_RATE));
   });
 
   it('keeps the gain and fades of audio clips, also of a clip that only a sidechain hears', () => {

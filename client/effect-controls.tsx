@@ -7,8 +7,11 @@ import {
 } from '../shared/channel-effects.js';
 import type { ChannelEffect, EffectType } from '../shared/channel-effects.js';
 import { isMidiTrack } from '../shared/midi-instrument.js';
-import type { ProjectTrack } from '../shared/project.js';
+import type { Project, ProjectTrack } from '../shared/project.js';
+import { VOCAL_PRESETS, VOCAL_SCALE_IDS } from '../shared/vocal.js';
+import type { VocalPresetValues, VocalScale } from '../shared/vocal.js';
 import { Dropdown } from './dropdown.js';
+import { PITCH_NAMES } from './editor-controls.js';
 import { effectKnob } from './effect-values.js';
 import { Icon } from './icons.js';
 import { Knob } from './knob.js';
@@ -18,15 +21,91 @@ const effectNames = {
   overdrive: 'Overdrive',
   reverb: 'Reverb',
   compressor: 'Compressor',
+  vocal: 'Vocal',
 } satisfies Record<EffectType, string>;
 const effectSettings = {
   delay: ['timeMs', 'feedback', 'mix'],
   overdrive: ['driveDb', 'mix'],
   reverb: ['decayMs', 'damping', 'preDelayMs', 'mix'],
   compressor: ['thresholdDb', 'ratio', 'attackMs', 'releaseMs', 'makeupDb', 'mix'],
+  vocal: ['tune', 'speedMs', 'deEss', 'compress', 'double', 'mix'],
 } as const;
 
 type Settings = Partial<Record<keyof typeof EFFECT_SETTINGS, number>>;
+
+const scaleNames = {
+  chromatic: 'All notes',
+  major: 'Major',
+  minor: 'Minor',
+  harmonicMinor: 'Harmonic minor',
+  majorPentatonic: 'Major pentatonic',
+  minorPentatonic: 'Minor pentatonic',
+} satisfies Record<VocalScale, string>;
+
+type VocalEffect = Extract<ChannelEffect, { type: 'vocal' }>;
+
+/** The preset that the settings of a vocal processor are those of, if there is one */
+const presetOf = (effect: VocalEffect) =>
+  VOCAL_PRESETS.find(({ values }) =>
+    (Object.keys(values) as (keyof VocalPresetValues)[]).every(
+      (key) => values[key] === effect[key],
+    ),
+  );
+
+/** The preset of a vocal processor, and the notes that it tunes to */
+function VocalChoices({
+  name,
+  effect,
+  disabled,
+  change,
+}: {
+  name: string;
+  effect: VocalEffect;
+  disabled: boolean;
+  change: (patch: Partial<VocalEffect>) => void;
+}) {
+  const preset = presetOf(effect);
+  return (
+    <div className="channel-effect-vocal">
+      <label>
+        <span aria-hidden="true">Preset</span>
+        <Dropdown<string>
+          label={`Preset of ${name}`}
+          disabled={disabled}
+          value={preset?.id ?? ''}
+          options={[
+            ...(preset ? [] : [{ value: '', label: 'Own settings' }]),
+            ...VOCAL_PRESETS.map(({ id, name }) => ({ value: id, label: name })),
+          ]}
+          onChange={(id) => {
+            const chosen = VOCAL_PRESETS.find((item) => item.id === id);
+            if (chosen) change(chosen.values);
+          }}
+        />
+      </label>
+      <label>
+        <span aria-hidden="true">Scale</span>
+        <Dropdown<VocalScale>
+          label={`Scale of ${name}`}
+          disabled={disabled}
+          value={effect.scale}
+          options={VOCAL_SCALE_IDS.map((id) => ({ value: id, label: scaleNames[id] }))}
+          onChange={(scale) => change({ scale })}
+        />
+      </label>
+      <label>
+        <span aria-hidden="true">Key</span>
+        <Dropdown<string>
+          label={`Key of ${name}`}
+          disabled={disabled || effect.scale === 'chromatic'}
+          value={String(effect.root)}
+          options={PITCH_NAMES.map((label, root) => ({ value: String(root), label }))}
+          onChange={(root) => change({ root: Number(root) })}
+        />
+      </label>
+    </div>
+  );
+}
 
 /** The track that a compressor listens to */
 function Sidechain({
@@ -67,6 +146,7 @@ export function EffectControls({
   id,
   track,
   tracks,
+  songKey,
   preview,
   change,
 }: {
@@ -74,6 +154,8 @@ export function EffectControls({
   track: ProjectTrack;
   /** All tracks, which a compressor can listen to */
   tracks: readonly ProjectTrack[];
+  /** The key that a new vocal processor starts with, for when a scale is picked */
+  songKey: Project['key'];
   /** Lets a turning knob be heard before it is saved */
   preview: (effects: readonly ChannelEffect[]) => void;
   change: (effects: readonly ChannelEffect[]) => void;
@@ -83,7 +165,10 @@ export function EffectControls({
   useEffect(() => {
     panel.current?.focus();
   }, []);
-  const add = (type: EffectType) => change([...effects, newEffect(type, crypto.randomUUID())]);
+  const add = (type: EffectType) => {
+    const effect = newEffect(type, crypto.randomUUID());
+    change([...effects, effect.type === 'vocal' ? { ...effect, root: songKey.root } : effect]);
+  };
   const patched = (id: string, patch: Partial<ChannelEffect>) =>
     effects.map((item) => (item.id === id ? ({ ...item, ...patch } as ChannelEffect) : item));
   function move(from: number, to: number) {
@@ -173,6 +258,14 @@ export function EffectControls({
                       </button>
                     </div>
                   </div>
+                  {effect.type === 'vocal' && (
+                    <VocalChoices
+                      name={name}
+                      effect={effect}
+                      disabled={track.locked}
+                      change={(patch) => change(patched(effect.id, patch))}
+                    />
+                  )}
                   <div className="knobs">
                     {effectSettings[effect.type].map((setting) => {
                       const { label, step, format, turn, read } = effectKnob(setting);

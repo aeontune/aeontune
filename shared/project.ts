@@ -6,6 +6,7 @@ import {
   MAX_CHANNEL_EFFECTS,
   sidechainsResolve,
 } from './channel-effects.js';
+import { VOCAL_SCALE_IDS } from './vocal.js';
 import type { ChannelEffect } from './channel-effects.js';
 import { EQ_BANDS, isBell, LOW_CUT_SLOPES, TONE_LIMITS } from './channel-tone.js';
 import type { ChannelTone, EqBand } from './channel-tone.js';
@@ -486,6 +487,18 @@ function validateEffects(value: unknown, entityId: (value: unknown) => string): 
           ...(effect.sidechainTrackId === undefined
             ? {}
             : { sidechainTrackId: id(effect.sidechainTrackId) }),
+        };
+      case 'vocal':
+        return {
+          ...base,
+          type,
+          root: int(effect.root, 0, 11, 'vocal key'),
+          scale: option(effect.scale, VOCAL_SCALE_IDS, 'vocal scale'),
+          tune: setting('tune'),
+          speedMs: setting('speedMs'),
+          deEss: setting('deEss'),
+          compress: setting('compress'),
+          double: setting('double'),
         };
     }
   });

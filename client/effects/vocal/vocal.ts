@@ -1,6 +1,7 @@
 import type { VocalSettings } from '../../../shared/vocal.js';
 import { Compressor, gainReduction } from '../compressor.js';
-import { DeEsser, deEsserLatency } from './de-esser.js';
+import { DeEsser } from './de-esser.js';
+import { vocalLatency } from './latency.js';
 import { VocalShifter } from './shift.js';
 
 /** The peaks of a vocal that keep their level however hard it is compressed, in decibels */
@@ -39,7 +40,7 @@ export class VocalProcessor {
     this.compressor = new Compressor(rate);
     this.side = new Float32Array(block);
     this.change = new Float32Array(block);
-    this.latency = this.shifter.latency + deEsserLatency(rate);
+    this.latency = vocalLatency(rate);
   }
 
   /** The pitch that is sung now, as a MIDI note with its cents, or nothing */

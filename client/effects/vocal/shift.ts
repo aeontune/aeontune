@@ -1,9 +1,8 @@
 import { nearestScaleNote } from '../../../shared/vocal.js';
 import type { VocalScale } from '../../../shared/vocal.js';
+import { vocalDelays } from './latency.js';
 import { PitchDetector, ringFrames } from './pitch.js';
 
-/** Seconds from a sound to its corrected copy, for every pitch and setting */
-const LATENCY = 0.034;
 /** Seconds between the grains of a sound without a pitch, which plays as it came in */
 const UNVOICED = 0.005;
 /** A note is left when another one is nearer by this many semitones. */
@@ -79,6 +78,14 @@ class Copy {
   ) {
     this.sums = sound.map(() => new Float64Array(mask + 1));
     this.weights = new Float64Array(mask + 1);
+  }
+
+  reset() {
+    for (const sum of this.sums) sum.fill(0);
+    this.weights.fill(0);
+    this.at = -Infinity;
+    this.next = this.due = 0;
+    this.wasVoiced = false;
   }
 
   /** Lay down the grains that reach the frame that is played next. */
@@ -205,18 +212,21 @@ export class VocalShifter {
   private steady = NaN;
   private note = NaN;
   private silent = Infinity;
+  /** Frames of digital silence so far. With more than fit in the memory it rests. */
+  private quiet: number;
   private key = '';
 
   constructor(
     private readonly rate: number,
     block = 128,
   ) {
-    this.latency = Math.round(LATENCY * rate);
+    this.latency = vocalDelays(rate).shift;
     this.detector = new PitchDetector(rate);
     this.unvoiced = Math.round(UNVOICED * rate);
     this.markPeriod = this.unvoiced;
     const frames = ringFrames(rate, 0.12);
     this.mask = frames - 1;
+    this.quiet = frames;
     this.sound = [new Float32Array(frames), new Float32Array(frames)];
     this.middle = [new Float32Array(frames)];
     this.lead = new Copy(this.sound, this.mask, this.marks);
@@ -226,6 +236,25 @@ export class VocalShifter {
       side,
     }));
     this.voiced = new Uint8Array(block);
+  }
+
+  /**
+   * Start over after a silence. The readings and the grains then begin with the next sound, so it
+   * comes out the same wherever on the clock it begins, in playback and in a file.
+   */
+  private reset() {
+    this.detector.reset();
+    this.lead.reset();
+    for (const { copy } of this.doubles) copy.reset();
+    for (const ring of [...this.sound, ...this.middle]) ring.fill(0);
+    this.marks.count = 0;
+    this.frame = this.readings = this.nextMark = 0;
+    this.periods.fill(0);
+    this.markPeriod = this.unvoiced;
+    this.markVoiced = false;
+    this.silent = Infinity;
+    this.shift = 0;
+    this.note = this.steady = NaN;
   }
 
   /** The pitch that is heard now, in semitones as MIDI counts them, or nothing */
@@ -250,9 +279,16 @@ export class VocalShifter {
     const [inputLeft, inputRight = inputLeft] = input;
     const { sound, middle, mask, heard, doubled, detector } = this;
     for (let index = 0; index < left.length; index++) {
-      const { frame } = this;
       const l = inputLeft ? inputLeft[index] : 0;
       const r = inputLeft ? inputRight[index] : 0;
+      if (l || r) this.quiet = 0;
+      else if (++this.quiet > mask) {
+        // The first silent frame after that ends what was played, and the rest cost nothing.
+        if (this.frame) this.reset();
+        left[index] = right[index] = side[index] = this.voiced[index] = 0;
+        continue;
+      }
+      const { frame } = this;
       const mono = (l + r) / 2;
       sound[0][frame & mask] = l;
       sound[1][frame & mask] = r;

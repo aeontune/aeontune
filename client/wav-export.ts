@@ -4,6 +4,7 @@ import { MIDI_INSTRUMENT_ID } from '../shared/midi-instrument.js';
 import type { CompiledArrangement } from '../shared/project.js';
 import { encodeWav } from './audio-track/wav.js';
 import type { WavFormat } from './audio-track/wav.js';
+import { insertLatency } from './channel-effects.js';
 import { limiterLatency } from './effects/limiter.js';
 import { loadEffects } from './effects/node.js';
 import { decodeKit, isHat } from './drum-kit.js';
@@ -386,11 +387,22 @@ const leadFrames = () => Math.round(TRANSPORT_LEAD * WAV_RATE);
 const renderedFrames = (song: CompiledArrangement) =>
   songFrames(song) + Math.round(TAIL_SECONDS * WAV_RATE);
 
+/**
+ * The frames that the sound of a plan is late by. In the mix every channel waits for the one whose
+ * inserts are the latest, and a track alone is as late as its own. A raw track is heard before them.
+ */
+export function lateFrames({ tap, channels }: RenderPlan) {
+  const late = (channel: Channel) => insertLatency(channel.effects, WAV_RATE);
+  if (tap === 'master') return limiterLatency(WAV_RATE) + Math.max(0, ...channels.map(late));
+  return tap.raw ? 0 : late(channels[tap.track]);
+}
+
 /** The two channels of a plan, from the first tick of its song to the end of the tail */
 async function render(plan: RenderPlan, sounds: Sounds, options: RenderOptions) {
   const { song, channels } = plan;
-  // The limiter of the master bus delays the mix. The file leaves that out, like the lead.
-  const skipped = leadFrames() + (plan.tap === 'master' ? limiterLatency(WAV_RATE) : 0);
+  // The limiter of the master bus and some inserts delay the sound. The file leaves that out, like
+  // the lead.
+  const skipped = leadFrames() + lateFrames(plan);
   const context = new OfflineAudioContext({
     numberOfChannels: 2,
     length: skipped + renderedFrames(song),
@@ -418,7 +430,7 @@ async function render(plan: RenderPlan, sounds: Sounds, options: RenderOptions) 
     channels.some(
       ({ effects, tone }) =>
         !!activeWidth(tone) ||
-        effects?.some(({ type }) => type === 'reverb' || type === 'compressor'),
+        effects?.some(({ type }) => ['reverb', 'compressor', 'vocal'].includes(type)),
     )
   )
     loads.push(loadEffects(context));

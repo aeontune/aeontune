@@ -214,6 +214,21 @@ describe('vocal processor', () => {
     expect(treat([sound], settings, { block: 32 }).left).toEqual(whole.left);
   });
 
+  it('gives the same samples wherever on the clock a sound begins', () => {
+    const sound = join(
+      voice(0.25, (time) => 57.3 + time),
+      noise(0.05, 0.1),
+    );
+    const settings = { tune: 80, speedMs: 40, deEss: 60, compress: 50, double: 60 };
+    const { left } = treat([sound], settings);
+    const pause = new Float32Array(RATE * 0.3 + 77);
+    const later = treat([join(pause, sound, pause, sound)], settings).left;
+    expect(later.subarray(pause.length, pause.length + sound.length)).toEqual(left);
+    // The pitch starts anew after a pause. The compressor and the de-esser go on.
+    const tuned = treat([join(sound, pause, sound)], { tune: 80, speedMs: 40 }).left;
+    expect(tuned.subarray(sound.length + pause.length)).toEqual(tuned.subarray(0, sound.length));
+  });
+
   it('tunes a sung line of Ilmatar whose errors are known', () => {
     const errors = [0.35, -0.3, 0.4];
     const notes = [60, 62, 64].map((pitch, index) => ({

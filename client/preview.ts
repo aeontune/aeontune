@@ -11,8 +11,10 @@ import type { Samples } from './drum-kit.js';
 import { drumVoice, makeNoise, presets, synthVoice } from './instruments.js';
 import type { Instrument } from './instruments.js';
 import { filterFrequency, MAX_RESONANCE_DB } from './filter-values.js';
+import { ChannelAlign } from './channel-align.js';
 import { ChannelEffects } from './channel-effects.js';
 import { ChannelTone } from './channel-tone.js';
+import { setMasterDelay } from './master-delay.js';
 import { MasterBus } from './master-bus.js';
 import type { MasterReading } from './master-bus.js';
 import { stretches, writeLane } from './lane-schedule.js';
@@ -140,6 +142,8 @@ type ChannelBus = {
   /** Plays every note of a track whose sound is a synth engine */
   engine?: { id: string; voice: EngineVoice; lanes?: Lanes };
   effects: ChannelEffects;
+  /** Waits for the channels whose inserts are late */
+  align: ChannelAlign;
   meter?: AnalyserNode;
 };
 
@@ -217,6 +221,8 @@ export class Transport {
   private readonly ordered: boolean;
   /** Where the channels play into the master */
   private readonly channelSum: SumInput;
+  /** Seconds that the inserts of the latest channel need. All channels wait for it. */
+  private late = 0;
 
   constructor(
     private readonly context: BaseAudioContext,
@@ -316,7 +322,7 @@ export class Transport {
       level.gain.value = channelLevel(channel, solo);
       pan.pan.value = channel.pan;
       input.connect(dry).connect(postFilter);
-      level.connect(pan).connect(this.channelSum());
+      level.connect(pan);
       const effects = new ChannelEffects(this.context, toned, level, this.sidechainOf);
       effects.pan(channel.pan);
       const fader = [volumeTarget(level.gain)];
@@ -331,6 +337,7 @@ export class Transport {
         level,
         pan,
         effects,
+        align: new ChannelAlign(this.context, pan, this.channelSum()),
         volumeLane: new MixLane(
           () => fader,
           volumeLane(channel, solo),
@@ -348,31 +355,34 @@ export class Transport {
       bus.engine?.voice.stop();
       bus.tone.dispose();
       bus.effects.dispose();
-      bus.pan.disconnect();
+      bus.align.dispose();
     }
     this.audioClips.update(song, mix.audio);
     const now = this.context.currentTime;
     this.master.gain.setTargetAtTime(mix.master, now, 0.006);
+    // The inserts come first, because the lanes behind them are as late as they are.
+    const lateness = this.buses.map(({ effects }) => effects.latency);
+    this.buses.forEach((bus, index) => {
+      const { effects, tone } = mix.channels[index];
+      if (effects !== previous[index]?.effects || effects?.length || tone || previous[index]?.tone)
+        bus.effects.update(effects ?? [], undefined, tone, index < created);
+    });
+    this.alignChannels(created);
     this.buses.forEach((bus, index) => {
       const channel = mix.channels[index];
       const old = previous[index];
       const level = channelLevel(channel, solo);
       const automated = (lane: MixLane, points: readonly AutomationPoint[], base: number) =>
-        lane.follow(points, base, this.passes(), now, now + this.ahead());
+        lane.follow(points, base, this.passes(bus), now, now + this.ahead());
+      if (index < created && bus.effects.latency !== lateness[index])
+        for (const lane of [bus.volumeLane, bus.panLane])
+          lane.rewrite(this.passes(bus), now, now + this.ahead());
       if (!automated(bus.volumeLane, volumeLane(channel, solo), level))
         bus.level.gain.setTargetAtTime(level, now, FADER_SMOOTHING);
       bus.tone.update(channel.tone, channel.automation?.lowCut ?? NO_POINTS, now);
       // A channel that plays already hears the change now, and a new one from its first note on.
       if (index < created) bus.tone.schedule(this.passes(), now, now + this.ahead());
-      if (
-        channel.effects !== old?.effects ||
-        channel.effects?.length ||
-        channel.tone ||
-        old?.tone
-      ) {
-        bus.effects.update(channel.effects ?? [], undefined, channel.tone);
-      }
-      // After the inserts, because the pan also moves what they correct by it.
+      // The pan also moves what the inserts correct by it.
       if (!automated(bus.panLane, panLane(channel), laneOfPan(channel.pan))) {
         bus.pan.pan.setTargetAtTime(channel.pan, now, FADER_SMOOTHING);
         bus.effects.pan(channel.pan);
@@ -632,8 +642,9 @@ export class Transport {
     this.buses.forEach((bus, index) => {
       const { effects, tone } = this.mix.channels[index];
       bus.effects.reset(effects ?? [], now + JUMP_LEAD, tone);
-      bus.volumeLane.jump(now, this.entry.time);
-      bus.panLane.jump(now, this.entry.time);
+      const sounds = this.entry.time + bus.effects.latency / this.context.sampleRate;
+      bus.volumeLane.jump(now, sounds);
+      bus.panLane.jump(now, sounds);
     });
     this.audioClips.reset(now);
     this.sync?.located(this.timeline(), 'jump');
@@ -652,10 +663,27 @@ export class Transport {
     lanes.nextCycle = undefined;
   }
 
-  /** The passes of the range on the audio clock, for what is written ahead of it */
-  private passes(): ClipTiming {
+  /**
+   * Let every channel wait for the one whose inserts are the latest, and tell what counts with the
+   * delay of the master bus that the whole song is late by that.
+   */
+  private alignChannels(created: number) {
+    const { sampleRate } = this.context;
+    const latest = Math.max(0, ...this.buses.map(({ effects }) => effects.latency));
+    this.late = latest / sampleRate;
+    this.buses.forEach(({ align, effects }, index) =>
+      align.set((latest - effects.latency) / sampleRate, index < created),
+    );
+    if (this.bus) setMasterDelay(this.context, this.bus.delay + this.late);
+  }
+
+  /**
+   * The passes of the range on the audio clock, for what is written ahead of it. Behind the
+   * inserts of a channel they are as late as the inserts are.
+   */
+  private passes(behind?: ChannelBus): ClipTiming {
     return {
-      anchor: this.anchor,
+      anchor: this.anchor + (behind ? behind.effects.latency / this.context.sampleRate : 0),
       length: this.length,
       range: this.range,
       secondsPerTick: this.secondsPerTick,
@@ -664,9 +692,9 @@ export class Transport {
   }
 
   private rewriteMix(now: number) {
-    for (const { volumeLane, panLane } of this.buses) {
-      for (const lane of [volumeLane, panLane])
-        lane.rewrite(this.passes(), now, now + this.ahead());
+    for (const bus of this.buses) {
+      for (const lane of [bus.volumeLane, bus.panLane])
+        lane.rewrite(this.passes(bus), now, now + this.ahead());
     }
   }
 
@@ -938,6 +966,8 @@ export class Transport {
   }
 
   position() {
+    // Late inserts are heard for a moment after the last tick, where the playhead stays.
+    if (this.currentCycle() > this.lastCycle) return this.range.end - 1;
     return this.tickAt(this.context.currentTime);
   }
 
@@ -961,7 +991,8 @@ export class Transport {
   // Timers refill a short queue. Every onset and loop is anchored to the audio clock.
   private pump = () => {
     const now = this.context.currentTime;
-    if (now >= this.anchor + (this.lastCycle + 1) * this.length) {
+    // The end is heard when the latest channel has played it.
+    if (now >= this.anchor + (this.lastCycle + 1) * this.length + this.late) {
       this.stop();
       this.finished();
       return;
@@ -985,9 +1016,9 @@ export class Transport {
   queue(horizon: number) {
     const now = this.context.currentTime;
     this.scheduleFilters(now, horizon);
-    for (const { volumeLane, panLane } of this.buses) {
-      volumeLane.schedule(this.passes(), now, horizon);
-      panLane.schedule(this.passes(), now, horizon);
+    for (const bus of this.buses) {
+      bus.volumeLane.schedule(this.passes(bus), now, horizon);
+      bus.panLane.schedule(this.passes(bus), now, horizon);
     }
     this.audioClips.pump(this.passes(), now, horizon);
     // A render goes on behind the last pass for the tails, and nothing starts there.

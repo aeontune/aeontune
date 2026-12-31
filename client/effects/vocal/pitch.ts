@@ -40,6 +40,9 @@ class Biquad {
     this.a1 = (-2 * cos) / a0;
     this.a2 = (1 - alpha) / a0;
   }
+  reset() {
+    this.s1 = this.s2 = 0;
+  }
   next(x: number) {
     const y = this.b0 * x + this.s1;
     this.s1 = this.b1 * x - this.a1 * y + this.s2;
@@ -90,6 +93,14 @@ export class PitchDetector {
       new Biquad(rate, TREBLE_HZ, 0.5412, false),
       new Biquad(rate, TREBLE_HZ, 1.3066, false),
     ];
+  }
+
+  /** Forget what was heard. */
+  reset() {
+    this.fine.fill(0);
+    this.coarse.fill(0);
+    for (const filter of this.filters) filter.reset();
+    this.frame = this.last = 0;
   }
 
   /** Hear a frame. True every `hop` frames, when `read` has something new. */

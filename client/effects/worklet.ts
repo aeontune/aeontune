@@ -1,12 +1,14 @@
 /**
- * Runs the reverb, the detector of the compressor, the width of a channel and the limiter of the
- * master bus on the audio thread, as its own module.
+ * Runs the reverb, the detector of the compressor, the vocal processor, the width of a channel and
+ * the limiter of the master bus on the audio thread, as its own module.
  */
 import { LoudnessSteps } from '../../shared/loudness.js';
 import { Compressor } from './compressor.js';
 import { DEFAULT_CEILING_DB, Limiter } from './limiter.js';
 import type { LimiterReport } from './limiter.js';
 import { Reverb } from './reverb.js';
+import { VOCAL_SCALE_IDS } from '../../shared/vocal.js';
+import { VocalProcessor } from './vocal/vocal.js';
 import { Width } from './width.js';
 
 declare const sampleRate: number;
@@ -111,6 +113,36 @@ class CompressorProcessor extends EffectProcessor {
   }
 }
 
+/** Outputs: the treated voice in stereo, and 1 while a mono sound comes in, else 0. */
+class VocalInsertProcessor extends EffectProcessor {
+  static get parameterDescriptors() {
+    return [
+      parameter('root', 0, 0, 11),
+      parameter('scale', 0, 0, VOCAL_SCALE_IDS.length - 1),
+      ...['tune', 'deEss', 'compress', 'double'].map((name) => parameter(name, 0, 0, 100)),
+      parameter('speedMs', 0, 0, 1000),
+    ];
+  }
+  private readonly vocal = new VocalProcessor(sampleRate);
+  private readonly mono = new MonoInput();
+
+  process([input]: Float32Array[][], [[left, right], [mono]]: Float32Array[][], now: Parameters) {
+    // A knob that glides to its place never quite gets there.
+    const read = (name: string) => Math.round(now[name][0] * 100) / 100;
+    this.vocal.process(input, left, right, {
+      root: Math.round(now.root[0]),
+      scale: VOCAL_SCALE_IDS[Math.round(now.scale[0])],
+      tune: read('tune'),
+      speedMs: read('speedMs'),
+      deEss: read('deEss'),
+      compress: read('compress'),
+      double: read('double'),
+    });
+    mono.fill(this.mono.read(input));
+    return this.running;
+  }
+}
+
 /**
  * Input: the mix behind the master fader. Output: the mix behind the limiter, in stereo. With the
  * `meter` option it reports the loudness of its output and its lowest gain every 100 ms.
@@ -145,4 +177,5 @@ class MasterLimiterProcessor extends EffectProcessor {
 registerProcessor('channel-reverb', ReverbProcessor);
 registerProcessor('channel-compressor', CompressorProcessor);
 registerProcessor('channel-width', WidthProcessor);
+registerProcessor('channel-vocal', VocalInsertProcessor);
 registerProcessor('master-limiter', MasterLimiterProcessor);

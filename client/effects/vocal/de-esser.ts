@@ -1,9 +1,7 @@
+import { vocalDelays } from './latency.js';
+
 /** An S lies above this frequency, and nearly all of a vowel lies below it. */
 const SPLIT_HZ = 4500;
-/** Seconds of the filter on each side of its middle */
-const REACH = 0.00065;
-/** Seconds that the gain moves ahead of the sound */
-const AHEAD = 0.002;
 /** Seconds in which the level of the S is measured, and in which the gain falls and comes back */
 const RISE = 0.0007;
 const FALL = 0.006;
@@ -18,9 +16,6 @@ const VOWEL_SHARE = -12;
 const S_SHARE = -5;
 
 const decibels = (power: number) => 10 * Math.log10(power + 1e-12);
-
-/** Seconds that the de-esser is late by, in frames */
-export const deEsserLatency = (rate: number) => Math.round(REACH * rate) + Math.round(AHEAD * rate);
 
 /**
  * Turns the treble of an S down and leaves everything else as it is. The sound is split by a
@@ -48,8 +43,9 @@ export class DeEsser {
     private readonly rate: number,
     channels: number,
   ) {
-    this.reach = Math.round(REACH * rate);
-    this.ahead = Math.round(AHEAD * rate);
+    const { reach, ahead } = vocalDelays(rate);
+    this.reach = reach;
+    this.ahead = ahead;
     const taps = 2 * this.reach + 1;
     const cutoff = (2 * SPLIT_HZ) / rate;
     const low = Float64Array.from({ length: taps }, (_, index) => {
