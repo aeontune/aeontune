@@ -22,10 +22,14 @@ export interface Frame {
   readonly hissHz: number;
   /** Milliseconds that the formants take to arrive */
   readonly glide: number;
+  /** The sound that the frame belongs to, for an engine that has a mouth of its own */
+  readonly phone?: string;
+  /** Which frame of its sound it is: a stop closes in 0, bursts in 1 and breathes in 2. */
+  readonly step?: number;
 }
 
 type Formants = readonly [number, number, number];
-type Kind =
+export type PhoneKind =
   | 'vowel'
   | 'nasal vowel'
   | 'uvular'
@@ -39,7 +43,7 @@ type Kind =
   | 'breath';
 
 interface Phone {
-  readonly kind: Kind;
+  readonly kind: PhoneKind;
   readonly at: Formants;
   /** Where a diphthong ends */
   readonly to?: Formants;
@@ -50,7 +54,7 @@ interface Phone {
 }
 
 const phone = (
-  kind: Kind,
+  kind: PhoneKind,
   at: Formants,
   ms: number,
   voiced = true,
@@ -177,6 +181,10 @@ const PHONES: Readonly<Record<string, Phone>> = {
 /** Whether the instrument knows a sound by this name */
 export const isPhone = (name: string) => name === PAUSE || Object.hasOwn(PHONES, name);
 
+export const phoneKind = (name: string) =>
+  Object.hasOwn(PHONES, name) ? PHONES[name].kind : undefined;
+export const isVoiced = (name: string) => Object.hasOwn(PHONES, name) && PHONES[name].voiced;
+
 const REST: Formants = [500, 1500, 2500];
 /** How much longer a doubled sound lasts */
 const LONG = 1.9;
@@ -276,6 +284,14 @@ export function unitFrames(names: readonly string[], next?: string): Unit {
     }
   }
 
+  // Every frame knows its sound. A doubled sound is counted twice and has its frames once.
+  first.forEach((start, index) => {
+    const end = first[index + 1] ?? frames.length;
+    for (let at = start; at < end; at++) {
+      frames[at] = { ...frames[at], phone: phones[index], step: at - start };
+    }
+  });
+
   // The note holds its last vowel, and the first one of a diphthong that closes towards I, U or Y.
   let held = -1;
   for (let index = phones.length - 1; index >= 0 && held < 0; index--) {
@@ -296,7 +312,8 @@ export function unitFrames(names: readonly string[], next?: string): Unit {
 /** A vowel on its own, for a note without words */
 export function vowelUnit(name: string): Unit {
   const { at } = PHONES[isVowel(name) && Object.hasOwn(PHONES, name) ? name : 'AA'];
-  return { frames: [frame(120, at, closeGain(at), 60)], hold: 0, vowel: name };
+  const held = { ...frame(120, at, closeGain(at), 60), phone: name, step: 0 };
+  return { frames: [held], hold: 0, vowel: name };
 }
 
 /**

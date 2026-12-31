@@ -74,6 +74,17 @@ export const GLYPHS = {
     '.##.....',
     '........',
   ],
+  /** The bird that nests on the knee of Ilmatar, and sings */
+  bird: [
+    '..##....',
+    '.####...',
+    '##.##...',
+    '..###..#',
+    '..######',
+    '..#####.',
+    '...###..',
+    '...#.#..',
+  ],
   /** An acid line */
   squiggle: [
     '........',
@@ -197,6 +208,7 @@ const BADGES: Readonly<Record<string, GlyphName>> = {
   c64: 'chip',
   sampo: 'mill',
   vipunen: 'bubble',
+  ilmatar: 'bird',
   acid: 'squiggle',
   'tr-808': 'drum',
   'tr-909': 'drum',

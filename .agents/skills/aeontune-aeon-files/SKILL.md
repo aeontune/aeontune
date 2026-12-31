@@ -120,6 +120,7 @@ export default song.project();
 | `c64` | Sound of the SID chip: leads, basses, fast chords, effects | The Arp programs named `…-chord`, `chord-arp` and `arp-pluck` play a held chord at frame speed, and the shimmers and bubbles make their chord from one note. The chip has little sense of velocity. Drums programs are single sounds on a melodic track |
 | `general-midi` | Piano, acoustic guitar, winds, solo strings, and tracks for MIDI export | Programs are `gm-001-…` to `gm-128-…`. They only approximate the instruments |
 | `vipunen` | A machine voice that speaks and sings | Below |
+| `ilmatar` | A singing voice: hums, vowels, tuned and soft leads, backing choirs | Below |
 | `sampo` | A sliced loop | Needs `sampler` and a recording. Slice 1 is note 36, and each next slice a semitone up |
 | `midi` | External gear | Silent in the browser and in a WAV file. `patch` is `{ "program": "external", "values": { "channel": 1 } }` |
 | `audio` | Recordings | A track of `kind: "audio"` with `audioClips` and no patterns |
@@ -148,6 +149,17 @@ The guitar reads its playing from ordinary notes.
 - For a soft, feminine machine voice use the Soft programs, such as `silk-voice`. They sing an octave above their notes, except `night-voice`: set `octave` to 0 for a melody that is written where a woman sings.
 - Chords make the choir. Notes that start together say the same piece.
 - These words are apart from the `lyrics` of the project, which are timed lines for people to read.
+
+### Ilmatar
+
+- It sings the `lyric` of each note with the rules, languages and hyphens of Vipunen, above. Without words a track sings what `sound` says: 0 Mm, 1 Ooh, 2 Aah, 3 Oh, 4 Eh, 5 Ee. The Hum, Vowel and most Choir programs are made for that and need no `lyric`.
+- Write a sung line as connected notes, held to the full (`_` in the kit) or with gaps under 80 ms, so that the voice goes from one to the next. A longer rest ends the phrase and leaves room for a breath.
+- Every program sings its notes as they are written. Deep programs suit about E2 to E4, the others A2 to A4 and the High ones A3 to E5.
+- `tune` is the autotune: 1 steps hard from note to note, 0.5 is a tuned studio vocal and 0 sings freely. The Autotune programs have it at 1.
+- `color` makes held notes swell and fall. `turns` lets long notes visit a neighbour that is not in the notes: set it to 0 where the melody has to stay exactly as written.
+- The consonants come before the beat by themselves. Do not move the notes for them.
+- Chords are backing vocals: use the Choir programs. A lead has one note at a time.
+- `breath` above 0.5 is heard as air. Add reverb as a channel effect, because the voice is dry.
 
 ## When the studio changes
 

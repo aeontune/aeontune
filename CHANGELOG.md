@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.101 – 2026-12-31
+
+### Added
+
+- **Ilmatar**, a voice that hums and sings ([#180](https://github.com/aeontune/aeontune/issues/180)). It sings the words of its notes in English, Finnish, French and German, and without words it hums or holds a vowel. It is computed from vocal folds, a mouth and a nose, without recordings, a trained model or a service, and it imitates no singer. It has 21 controls and 24 programs, from Studio voice and Hard tune to Humming and Backing choir.
+- **Autotune** goes from hard steps between the notes to free singing with glides and vibrato. **Color** lets held notes swell and change, and **Turns** lets long notes visit a neighbour of the melody. Turns is 0 in the choirs and can be turned off anywhere.
+- A track that plays Ilmatar has the **Words** line above its piano roll, as Vipunen has.
+- Ilmatar has a skin and a badge of its own: a sky at dawn over the sea, and a singing bird.
+
+### Changed
+
+- `npm run aeon` no longer warns of missing words on a track of Ilmatar, which can hum.
+
+Vipunen shares its words with Ilmatar and sounds exactly as before. The owner has heard short examples in English and Finnish. Nobody has heard French or German yet.
+
 ## 0.1.100 – 2026-12-31
 
 ### Added

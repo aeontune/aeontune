@@ -441,6 +441,41 @@ Controls:
 - `compress`: 0 to 1 (0% to 100%)
 - `level`: -24 to 6 (-24.0 dB to +6.0 dB)
 
+### `ilmatar` (Ilmatar)
+
+Programs:
+
+- Lead: `studio-voice`, `high-studio-voice`, `deep-studio-voice`, `free-voice`, `high-free-voice`
+- Autotune: `hard-tune`, `high-hard-tune`, `deep-hard-tune`, `turning-tune`
+- Soft: `soft-voice`, `high-soft-voice`, `deep-soft-voice`
+- Hum: `humming`, `high-humming`, `deep-humming`, `tuned-humming`
+- Vowel: `ooh`, `aah`, `tuned-oh`
+- Choir: `backing-choir`, `high-choir`, `deep-choir`, `humming-choir`, `tuned-doubles`
+
+Controls:
+
+- `language`: 0 English, 1 Finnish, 2 French, 3 German
+- `sound`: 0 Mm, 1 Ooh, 2 Aah, 3 Oh, 4 Eh, 5 Ee
+- `speed`: 0.5 to 2 (×0.50 to ×2.00)
+- `sibilance`: 0 to 1 (0% to 100%)
+- `tune`: 0 to 1 (140 ms to 5 ms)
+- `vibrato`: 0 to 1 (0% to 100%)
+- `turns`: 0 to 1 (0% to 100%)
+- `octave`: -2 -2, -1 -1, 0 0, 1 +1, 2 +2
+- `size`: -6 to 8 (-6.0 st to +8.0 st)
+- `color`: 0 to 1 (0% to 100%)
+- `tension`: 0 to 1 (0% to 100%)
+- `breath`: 0 to 1 (0% to 100%)
+- `inhale`: 0 to 1 (0% to 100%)
+- `nose`: 0 to 1 (0% to 100%)
+- `bright`: 0 to 1 (0% to 100%)
+- `voices`: 0 1, 1 2, 2 3, 3 4
+- `spread`: 0 to 1 (0% to 100%)
+- `attack`: 0 to 1 (8 ms to 480 ms)
+- `release`: 0 to 1 (30 ms to 1.20 s)
+- `compress`: 0 to 1 (0% to 100%)
+- `level`: -24 to 6 (-24.0 dB to +6.0 dB)
+
 ### `general-midi` (General MIDI)
 
 Programs:

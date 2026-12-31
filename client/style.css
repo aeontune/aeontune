@@ -5333,6 +5333,30 @@ a {
     );
   }
 
+  /* Ilmatar: a blush of dawn low on the plate, and the sun over the sea at the end of the strip */
+  .rack-module[data-skin='ilmatar'] {
+    --skin-marks:
+      linear-gradient(to top, rgb(255 214 196 / 0.55), transparent 46%),
+      radial-gradient(ellipse 90px 9px, rgb(255 255 255 / 0.4) 0 60%, transparent 62%) 20px 26px /
+        310px 170px,
+      radial-gradient(ellipse 60px 6px, rgb(255 255 255 / 0.32) 0 60%, transparent 62%) 150px 96px /
+        310px 170px;
+    --skin-strip-marks:
+      radial-gradient(circle at 6px 9px, transparent 0 6px, #f3f8fb 6px 7.5px, #2b4f73 7.5px) right
+        0 bottom 0 / 12px 9px repeat-x,
+      radial-gradient(circle at 60px 100%, #ffd9a0 0 15px, #f7a07f 15px 21px, transparent 21.5px)
+        right 12px bottom 6px / 120px 30px no-repeat,
+      linear-gradient(to right, transparent, #f6c6b4 60%) right / 240px 100% no-repeat;
+    --skin-strip-room: 132px;
+  }
+  .rack-module[data-skin='ilmatar'] .rack-plate::after {
+    width: 14px;
+    background:
+      radial-gradient(circle at 0 9px, transparent 0 6px, #f3f8fb 6px 7.5px, transparent 8px) 0 0 /
+        14px 18px,
+      linear-gradient(to bottom, #f7a07f, #8fb4cb 45%, #2b4f73);
+  }
+
   /* General MIDI: the shapes of the 1990s along the plate, and a line of teal under the strip */
   .rack-module[data-skin='general-midi'] {
     --skin-strip-marks: linear-gradient(to top, #1f7a7a 0 4px, transparent 4px);
@@ -5458,7 +5482,8 @@ a {
     }
     :is(.workspace-panel[data-dock='side'] .rack-module, .rack-module[data-wide]):is(
         [data-skin='ilmarinen'],
-        [data-skin='vipunen']
+        [data-skin='vipunen'],
+        [data-skin='ilmatar']
       )
       .rack-plate::after {
       width: auto;

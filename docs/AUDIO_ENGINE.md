@@ -121,6 +121,10 @@ The track saves a patch: the program and the controls that were turned away from
 
 [Vipunen](../client/engines/vipunen/README.md) is a machine voice that speaks and sings the words of its notes. A formant synthesiser says the words in English, Finnish, French or German by rule, and a channel vocoder with 8 to 24 bands plays the notes of the track in its shape. A note holds the vowel of its syllable, a note without words carries the vowel on, and several words on one long note are a spoken sentence. The carrier mixes a saw or pulse with a triangle and pink noise, a low cut takes the bottom out of a voice that speaks over a track, and a compressor of one control evens out the syllables. It has 20 controls and 19 programs. It is a spike ([#124](https://github.com/aeontune/aeontune/issues/124), [ADR 0013](adr/0013-words-on-notes.md)).
 
+### Ilmatar
+
+[Ilmatar](../client/engines/ilmatar/README.md) is a voice that hums and sings ([ADR 0022](adr/0022-ilmatar-singing-voice.md)). It is modelled and not vocoded: vocal folds with irregular periods and breath, a mouth of eight formants and a nose of its own. The words, their syllables and four languages are the code of Vipunen, and a track without words hums or holds a vowel. One line of pitch runs through connected notes, and Autotune sets it from hard steps to free singing. Color lets every held note swell, fall and change its brightness. Notes that sound together are separate voices, up to six, with one to four singers each. It has 21 controls and 24 programs: leads, hard tuning, soft voices, hums, vowels and choirs. Consonants come before the beat, so the engine uses the time that notes arrive ahead.
+
 C-64 models the SID chip, and no other engine models a particular instrument. Their sound has been measured on offline renders for pitch, level, aliasing and timing, and the owner has not yet listened to the programs.
 
 ### General MIDI
