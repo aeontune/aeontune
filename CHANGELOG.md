@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.102 – 2026-12-31
+
+### Changed
+
+- **The song conversion skill has the lessons of the first accepted songs** ([#137](https://github.com/aeontune/aeontune/issues/137)): turning a kick before layering it, one Turso track for a bass whose filter moves, overtones that look like major thirds, levels of the vocals for each section, and what AeonTune cannot do yet. A new step describes the rounds with the owner, with one file that plays the original, the last and the new version in turn. The studio has not changed.
+
 ## 0.1.101 – 2026-12-31
 
 ### Added
