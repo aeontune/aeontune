@@ -15,7 +15,7 @@ features:
 
 ## Every note stays yours to edit
 
-AeonTune is a studio for Progressive House, Melodic House & Techno and Trance. Start from a blank project, or let the local generator write a first arrangement and change whatever you like. [See what the studio does](features/) or [make your first track](guide/).
+AeonTune is a studio for Progressive House, Melodic House & Techno and Trance. Start from a blank project, or let the local generator write a first arrangement and change whatever you like. [See what the studio does](features/), [meet its instruments](instruments/) or [make your first track](guide/).
 
 ## In development
 

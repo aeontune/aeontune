@@ -1,0 +1,72 @@
+---
+import type { ImageMetadata } from 'astro';
+import { Image } from 'astro:assets';
+import { getEntry, render } from 'astro:content';
+import Layout from '../layouts/Layout.astro';
+
+const entry = await getEntry('instruments', 'instruments');
+if (!entry) throw new Error('Missing site/src/content/instruments.md');
+const { title, description, lead, categories } = entry.data;
+const { Content } = await render(entry);
+
+const pictures = import.meta.glob<{ default: ImageMetadata }>('../assets/instruments/*.webp', {
+  eager: true,
+});
+function picture(id: string) {
+  const found = pictures[`../assets/instruments/${id}.webp`];
+  if (!found) throw new Error(`Missing site/src/assets/instruments/${id}.webp`);
+  return found.default;
+}
+---
+
+<Layout title={title} description={description}>
+  <div class="instruments">
+    <h1>{title}</h1>
+    <p class="lead">{lead}</p>
+    <nav class="instrument-categories" aria-label="Categories">
+      {categories.map(({ anchor, title }) => (
+        <a href={`#${anchor}`}>{title}</a>
+      ))}
+    </nav>
+    {categories.map(({ anchor, title, text, instruments }) => (
+      <section aria-labelledby={anchor} data-category={anchor}>
+        <h2 id={anchor}>{title}</h2>
+        <p>{text}</p>
+        <div class="instrument-list">
+          {instruments.map(({ id, name, text, programs, tags, alt }) => (
+            <article class="instrument">
+              <div>
+                <h3 id={id}>{name}</h3>
+                <p>{text}</p>
+                {(programs || tags.length > 0) && (
+                  <ul>
+                    {programs && (
+                      <li>
+                        <strong>{programs} programs</strong>
+                      </li>
+                    )}
+                    {tags.map((tag) => (
+                      <li>{tag}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              {alt && (
+                <Image
+                  src={picture(id)}
+                  alt={alt}
+                  width={Math.round(picture(id).width / 2)}
+                  densities={[1, 2]}
+                  quality={85}
+                />
+              )}
+            </article>
+          ))}
+        </div>
+      </section>
+    ))}
+  </div>
+  <div class="prose">
+    <Content />
+  </div>
+</Layout>
