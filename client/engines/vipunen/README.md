@@ -18,13 +18,14 @@ through one voice object, which renders every note of the track on the audio thr
 | ------------- | --------------------------------------------------------------------------------- |
 | `engine.ts`   | The `InstrumentEngine`: identity, controls, programs and the splitting of words   |
 | `params.ts`   | The controls, their groups and the curves from a knob position to a real value    |
-| `programs.ts` | 18 programs                                                                       |
+| `programs.ts` | 19 programs                                                                       |
 | `english.ts`  | English spelling to sounds: letter-to-sound rules and a list of common words      |
 | `french.ts`   | French spelling to sounds: letter-to-sound rules and a list of common words       |
 | `text.ts`     | Finnish spelling to sounds, syllables, and the sounds that a note says            |
 | `phones.ts`   | The sounds as frames of a formant synthesiser, and their timing on a note         |
 | `dsp.ts`      | The signal model: plain arithmetic that runs in the worklet and in Node           |
 | `pink.ts`     | Pink noise with a generator of its own                                            |
+| `lowcut.ts`   | The high-pass filter behind the Low cut control                                   |
 | `compressor.ts` | The compressor behind the Compress control                                      |
 | `worklet.ts`  | The audio worklet processor around the model                                      |
 | `node.ts`     | Loads the worklet and wraps the node as an `EngineVoice`                          |
@@ -89,8 +90,8 @@ words of the note ─► sounds ─► frames ─► inner voice (buzz, breath �
                                                │
                                                ▼ listens
 notes ─► up to 8 voices: 2 saws or pulses ─► tilt ─┐
-                         2 triangles ──────────────┴─► vocoder ─► compressor ─► level ─► soft clip
-         + noise where the voice hisses, pink noise    8 to 24 bands, stereo                 ─► out
+                         2 triangles ──────────────┴─► vocoder ─► low cut ─► compressor ─► level
+         + noise where the voice hisses, pink noise    8 to 24 bands, stereo      ─► soft clip ─► out
 ```
 
 **The inner voice** is a formant synthesiser that nobody hears unless Dry voice is turned up. A
@@ -142,6 +143,13 @@ makes the mouth smaller or larger without changing the pitch. Upper bands are li
 18 dB) because speech falls towards the treble. **Spread** sends alternate bands to the left and
 to the right.
 
+**Low cut** is a high-pass filter on the vocoder and the dry voice, before the compressor: 24 dB
+for each octave under its frequency, which the control moves from 50 Hz to 800 Hz. The lowest band
+of the vocoder is at 140 Hz and sounds the fundamental of the carrier in every vowel. That is the
+body of a singing voice, and it is in the way of a kick and a bass under a voice that speaks. With
+the fundamental cut, the ear still hears the pitch from the harmonics. At 0 the filter is not
+computed.
+
 **Compress** is one control for a compressor on the vocoder and the dry voice, before Level.
 Turning it up lowers the threshold from −12 to −36 dBFS and raises the ratio from 1:1 to 4:1. The
 make-up gain gives a syllable that peaks at −12 dBFS its level back, so quieter ones come up to
@@ -154,21 +162,22 @@ and then renders exact silence.
 
 ## Controls
 
-19 controls in four groups, in panel order.
+20 controls in four groups, in panel order.
 
 | Group   | Controls                                                                    |
 | ------- | --------------------------------------------------------------------------- |
 | Speech  | Language (English, Finnish, French), Speed (×0.5 to ×2), Sibilance, Dry voice       |
 | Carrier | Wave (Saw, Pulse), Triangle, Octave (±2), Detune (± cents), Vibrato (± cents), Noise, Pink noise |
 | Vocoder | Bands (8, 12, 16, 24), Formant (±12 semitones), Response (6 to 300 ms), Spread |
-| Amp     | Attack (1 ms to 1 s), Release (10 ms to 3 s), Compress, Level (dB)                    |
+| Amp     | Attack (1 ms to 1 s), Release (10 ms to 3 s), Low cut (off, 50 to 800 Hz), Compress, Level (dB) |
 
 ## Programs
 
-18 programs. They set the machine that speaks and not what it says. The first, Speaking machine,
+19 programs. They set the machine that speaks and not what it says. The first, Speaking machine,
 is the sound of a new track.
 
-- **Robot** (5): Speaking machine, Old computer, Deep machine, Small machine, Radio voice
+- **Robot** (6): Speaking machine, Old computer, Deep machine, Small machine, Radio voice, and
+  Announcer, a thin and bright voice for short phrases over a track
 - **Choir** (4): Machine choir, Glass choir, Air choir, Silk choir
 - **Effect** (2): Whisper, Slow tongue
 - **Lead** (3): Clear lead, for a voice that has to stand in a mix, Warm lead, with a triangle
@@ -178,6 +187,12 @@ is the sound of a new track.
 The Soft programs, High lead and Silk choir aim at a feminine machine: their formants are 2 to 3.5
 semitones up. All but Night voice also sing an octave above their notes. For a melody that is
 written where a woman sings, set Octave to 0.
+
+**Announcer** was tuned against a recording of a machine voice that speaks over a techno track
+([#160](https://github.com/aeontune/aeontune/issues/160)). The recording is not in the repository.
+Its voice stays on one flat pitch near C3 for most of a phrase, steps to a few other flat pitches
+and falls at the end, so the program has no detune and no vibrato, and its notes are written the
+same way: a syllable for each note, most of them on one pitch.
 
 ## Measured
 
@@ -192,7 +207,7 @@ On offline renders at 48 kHz, with the tests in `dsp.test.ts`:
   render and the same in blocks of 128 and of 37 frames.
 - Eight notes with 16 bands cost 8 ms for a second of sound in Node on the development machine,
   and 9 ms with 24 bands.
-- With Triangle, Pink noise and Compress at 0, the output is the same as in version 0.1.90 in
+- With Triangle, Pink noise, Low cut and Compress at 0, the output is the same as in version 0.1.90 in
   every sample: the nine programs of that version with five sets of controls at 44.1 and 48 kHz,
   24.9 million samples. The tests keep checksums of a phrase in each program.
 - The aliasing of a triangle is 54 dB under its harmonics at C7 and 46 dB at C8. An octave above
@@ -210,16 +225,31 @@ On offline renders at 48 kHz, with the tests in `dsp.test.ts`:
   figure above says 8, eight notes with 16 bands take 21 ms for a second of sound with the new
   controls at 0, 30 ms with Triangle, 22 ms with Pink noise, 24 ms with Compress and 34 ms with
   all three. With 24 bands the figures are 25 ms before, 26 ms at 0 and 38 ms with all three.
+- Low cut at 0.58 (250 Hz) takes 29 dB from the fundamental of a held "ah" at A2 and changes the
+  level from 1 to 3 kHz by less than 0.5 dB.
+- Seven phrases of the reference, said by Announcer with a syllable on each note, have these shares
+  of their energy against the voice that was separated from the recording, in octaves from 75 Hz to
+  4.8 kHz and from there to 8 kHz: −30, −7, −6, −6, −9, −12 and −12 dB, where the recording has −33,
+  −4, −8, −10, −7, −11 and −11 dB. The Speaking machine has −3 dB in the lowest of them and −17 dB in
+  the two highest. The centre of the spectrum is at 1215 Hz, 1275 Hz in the recording and 534 Hz in
+  the Speaking machine. The separation leaves marks of its own on the recording, so its figures are
+  not exact.
+- Low cut costs 0.3 ms for a second of sound in Node on the development machine: eight notes take
+  7.1 ms with it and 6.8 ms without, with 16 bands, and 8.2 and 7.9 ms with 24 bands.
 - The first French word takes 1.5 ms on the audio thread, measured in Node, and later ones less
   than 0.5 ms. A block of 128 frames lasts 2.7 ms at 48 kHz.
 - In Chrome, a song with a Vipunen track played without errors before the carrier mixer was added.
   With it, the worklet gives exactly the samples of the Node render in an `OfflineAudioContext`,
-  in the Speaking machine, Clear lead, Silk voice and Breath voice.
+  in the Speaking machine, Clear lead, Silk voice and Breath voice. With Low cut, it does so in
+  Announcer. The panel with the new control has not been looked at in the studio.
 
 ## Not measured, not done
 
 - The owner approved French from four short examples. No French speaker is known to have judged its
   pronunciation. Its formants are written by hand after published averages.
+- Announcer is matched to its reference by measurement only: the owner has not judged it yet. The
+  pitch of the reference is between C3 and C#3, and Vipunen has no fine tuning. Two of the phrases
+  are German, which Vipunen does not speak: they were spelled as they sound in English.
 - The owner approved the programs with the mixer from short examples, Silk voice above all.
   How well the words are understood in full songs is still open. A vocoded voice of this kind is at best robotic.
 - The rules for English are short. Unusual words, names and abbreviations come out wrong, and

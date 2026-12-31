@@ -412,7 +412,7 @@ Controls:
 
 Programs:
 
-- Robot: `speaking-machine`, `old-computer`, `deep-machine`, `small-machine`, `radio-voice`
+- Robot: `speaking-machine`, `old-computer`, `deep-machine`, `small-machine`, `radio-voice`, `announcer`
 - Choir: `machine-choir`, `glass-choir`, `air-choir`, `silk-choir`
 - Effect: `whisper`, `slow-tongue`
 - Lead: `clear-lead`, `warm-lead`, `high-lead`
@@ -437,6 +437,7 @@ Controls:
 - `spread`: 0 to 1 (0% to 100%)
 - `attack`: 0 to 1 (1.0 ms to 1.00 s)
 - `release`: 0 to 1 (10 ms to 3.00 s)
+- `lowcut`: 0 to 1 (Off to 800 Hz)
 - `compress`: 0 to 1 (0% to 100%)
 - `level`: -24 to 6 (-24.0 dB to +6.0 dB)
 

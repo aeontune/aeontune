@@ -19,6 +19,8 @@ export const releaseSeconds = (position: number) => 0.01 * 300 ** position;
 export const detuneCents = (position: number) => 35 * position;
 export const vibratoCents = (position: number) => 60 * position;
 export const decibelGain = (decibels: number) => 10 ** (decibels / 20);
+/** The frequency under which the Low cut control cuts, in hertz. At 0 the control is off. */
+export const lowCutHz = (position: number) => 50 * 16 ** position;
 
 /** The level that the make-up gain of the compressor brings back to where it was, in decibels */
 const COMPRESS_REFERENCE = -12;
@@ -82,6 +84,9 @@ export const VIPUNEN_PARAMS: readonly EngineParam[] = [
 
   knob('Amp', 'attack', 'Attack', 0.25, (value) => time(attackSeconds(value))),
   knob('Amp', 'release', 'Release', 0.4, (value) => time(releaseSeconds(value))),
+  knob('Amp', 'lowcut', 'Low cut', 0, (value) =>
+    value > 0 ? `${Math.round(lowCutHz(value))} Hz` : 'Off',
+  ),
   knob('Amp', 'compress', 'Compress', 0),
   knob('Amp', 'level', 'Level', 0, (value) => `${signed(value, 1)} dB`, -24, 6),
 ];

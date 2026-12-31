@@ -255,6 +255,7 @@ describe('Vipunen with every new control turned up', () => {
     const chord = [45, 52, 57, 60].map((pitch) => note(0, 1.2, 'silver stars', pitch));
     const added = VIPUNEN_PROGRAMS.filter(({ id }) => !(id in BEFORE));
     expect(added.map(({ id }) => id)).toEqual([
+      'announcer',
       'clear-lead',
       'warm-lead',
       'high-lead',
