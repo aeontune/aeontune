@@ -1,3 +1,5 @@
+import { masterDelay } from '../master-delay.js';
+
 /**
  * Web MIDI stamps a message with a time of `performance.now()`, and playback counts in seconds of
  * the audio clock. This maps one to the other, so that external gear plays in time with the sound
@@ -78,7 +80,9 @@ export function performanceTimeOf(clock: AudioClock, now: number): (seconds: num
       ? measured
       : known + (measured - known) * FOLLOW;
   offsets.set(clock, offset);
-  return (seconds) => offset + seconds * 1000;
+  // The song is heard later than its clock by the delay of the master bus.
+  const heard = offset + masterDelay(clock) * 1000;
+  return (seconds) => heard + seconds * 1000;
 }
 
 /**

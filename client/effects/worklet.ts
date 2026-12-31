@@ -1,9 +1,16 @@
-/** Runs the reverb and the detector of the compressor on the audio thread, as its own module. */
+/**
+ * Runs the reverb, the detector of the compressor and the limiter of the master bus on the audio
+ * thread, as its own module.
+ */
+import { LoudnessSteps } from '../../shared/loudness.js';
 import { Compressor } from './compressor.js';
+import { DEFAULT_CEILING_DB, Limiter } from './limiter.js';
+import type { LimiterReport } from './limiter.js';
 import { Reverb } from './reverb.js';
 
 declare const sampleRate: number;
 declare class AudioWorkletProcessor {
+  constructor(options?: { processorOptions?: Record<string, unknown> });
   readonly port: MessagePort;
 }
 declare function registerProcessor(name: string, processor: typeof AudioWorkletProcessor): void;
@@ -75,5 +82,37 @@ class CompressorProcessor extends EffectProcessor {
   }
 }
 
+/**
+ * Input: the mix behind the master fader. Output: the mix behind the limiter, in stereo. With the
+ * `meter` option it reports the loudness of its output and its lowest gain every 100 ms.
+ */
+class MasterLimiterProcessor extends EffectProcessor {
+  static get parameterDescriptors() {
+    return [parameter('gain', 0, -60, 60), parameter('ceiling', DEFAULT_CEILING_DB, -60, 0)];
+  }
+  private readonly limiter = new Limiter(sampleRate);
+  private readonly steps?: LoudnessSteps;
+  private lowest = 1;
+
+  constructor(options?: { processorOptions?: Record<string, unknown> }) {
+    super();
+    if (options?.processorOptions?.meter) this.steps = new LoudnessSteps(sampleRate);
+  }
+
+  process([input]: Float32Array[][], [output]: Float32Array[][], { gain, ceiling }: Parameters) {
+    this.limiter.process(input, output, { gainDb: gain[0], ceilingDb: ceiling[0] });
+    if (this.steps) {
+      this.lowest = Math.min(this.lowest, this.limiter.gain);
+      this.steps.add(output, (energy) => {
+        const report: LimiterReport = { energy, gain: this.lowest };
+        this.port.postMessage(report);
+        this.lowest = 1;
+      });
+    }
+    return this.running;
+  }
+}
+
 registerProcessor('channel-reverb', ReverbProcessor);
 registerProcessor('channel-compressor', CompressorProcessor);
+registerProcessor('master-limiter', MasterLimiterProcessor);

@@ -1360,6 +1360,28 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
 .wav-dialog [role='alert'] {
   color: var(--red);
 }
+.wav-dialog-result {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  background: var(--inset);
+  font-size: 14px;
+}
+.wav-dialog-result dl {
+  display: flex;
+  gap: 24px;
+  margin: 0;
+}
+.wav-dialog-result dt {
+  color: var(--quiet);
+  font-size: 12px;
+}
+.wav-dialog-result dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
 .wav-dialog-actions {
   display: flex;
   justify-content: end;
@@ -1536,6 +1558,27 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
 }
 .mixer-master .mixer-fader {
   grid-row: 3;
+}
+/* The numbers of the output stand where the channels have their pan knob. */
+.master-readout {
+  display: grid;
+  grid-row: 2;
+  align-content: center;
+  gap: 6px;
+  margin: 0;
+  text-align: center;
+}
+.master-readout dt {
+  color: var(--quiet);
+  font: 500 10px/1.3 var(--body);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.master-readout dd {
+  margin: 0;
+  font: 500 13px/1.3 var(--body);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .mix-switches {
   display: grid;

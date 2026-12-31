@@ -13,10 +13,9 @@ class FakeNode {
   readonly messages: unknown[] = [];
   readonly port = { postMessage: (message: unknown) => this.messages.push(message) };
   readonly parameters = new Map(
-    ['decay', 'damping', 'threshold', 'ratio', 'attack', 'release'].map((name) => [
-      name,
-      this.param(),
-    ]),
+    ['decay', 'damping', 'threshold', 'ratio', 'attack', 'release', 'gain', 'ceiling'].map(
+      (name) => [name, this.param()],
+    ),
   );
   readonly gain = this.param();
   readonly pan = this.param();

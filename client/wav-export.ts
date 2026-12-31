@@ -3,12 +3,14 @@ import { MIDI_INSTRUMENT_ID } from '../shared/midi-instrument.js';
 import type { CompiledArrangement } from '../shared/project.js';
 import { encodeWav } from './audio-track/wav.js';
 import type { WavFormat } from './audio-track/wav.js';
+import { limiterLatency } from './effects/limiter.js';
 import { loadEffects } from './effects/node.js';
 import { decodeKit, isHat } from './drum-kit.js';
 import type { Kit, Samples } from './drum-kit.js';
 import { everHeard, playbackEvents, Transport, TRANSPORT_LEAD } from './preview.js';
 import type { Channel, Tap } from './preview.js';
 import { loadTb303 } from './tb303-node.js';
+import { measureLoudness, measurePeaks } from '../shared/loudness.js';
 import { zip } from '../shared/zip.js';
 
 /**
@@ -44,10 +46,20 @@ export interface WavSource {
   loops?: readonly (string | undefined)[];
 }
 
+/** How loud a saved stereo mix is, by ITU-R BS.1770-4 */
+export interface MixLoudness {
+  /** The whole file in LUFS. -Infinity for a file that is silent or shorter than 400 ms. */
+  integrated: number;
+  /** The highest point of its wave in dBTP, between the samples too */
+  truePeak: number;
+}
+
 export interface WavFile {
   name: string;
   extension: '.wav' | '.zip';
   blob: Blob;
+  /** Of a stereo mix that was asked to be measured */
+  loudness?: MixLoudness;
 }
 
 /** A failure with a message for the user */
@@ -158,7 +170,7 @@ const shapes: Record<StemMode, (channel: Channel) => Channel> = {
   }),
 };
 
-/** The whole song as it plays, behind the master fader and the limiter */
+/** The whole song as it plays, behind the master fader and the limiter of the master bus */
 export function mixPlan(song: CompiledArrangement, channels: readonly Channel[]): RenderPlan {
   const cut = cutDown(song, channels, heardTracks(song, channels), same);
   return { name: song.title, song: cut.song, channels: cut.channels, tap: 'master' };
@@ -242,6 +254,8 @@ export interface RenderOptions {
   /** From 0 to 1 */
   progress?: (done: number) => void;
   signal?: AbortSignal;
+  /** Measure the loudness and the true peak of a stereo mix, which takes a moment */
+  measure?: boolean;
 }
 
 const aborted = () => new DOMException('The save was cancelled.', 'AbortError');
@@ -372,9 +386,11 @@ const renderedFrames = (song: CompiledArrangement) =>
 /** The two channels of a plan, from the first tick of its song to the end of the tail */
 async function render(plan: RenderPlan, sounds: Sounds, options: RenderOptions) {
   const { song, channels } = plan;
+  // The limiter of the master bus delays the mix. The file leaves that out, like the lead.
+  const skipped = leadFrames() + (plan.tap === 'master' ? limiterLatency(WAV_RATE) : 0);
   const context = new OfflineAudioContext({
     numberOfChannels: 2,
-    length: leadFrames() + renderedFrames(song),
+    length: skipped + renderedFrames(song),
     sampleRate: WAV_RATE,
   });
   const range = { start: 0, end: song.duration, loop: false };
@@ -392,8 +408,10 @@ async function render(plan: RenderPlan, sounds: Sounds, options: RenderOptions) 
   const loads: Promise<unknown>[] = [];
   if (channels.some(({ engine, preset }, index) => !engine && preset === 'acid' && !drums[index]))
     loads.push(loadTb303(context));
-  // Playback leaves out an insert that cannot load. A file must not.
+  // Playback leaves out an insert that cannot load, and falls back to another limiter. A file
+  // must not.
   if (
+    plan.tap === 'master' ||
     channels.some(({ effects }) =>
       effects?.some(({ type }) => type === 'reverb' || type === 'compressor'),
     )
@@ -436,7 +454,7 @@ async function render(plan: RenderPlan, sounds: Sounds, options: RenderOptions) 
       options,
       () => transport.stop(),
     );
-    return [0, 1].map((channel) => buffer.getChannelData(channel).subarray(leadFrames()));
+    return [0, 1].map((channel) => buffer.getChannelData(channel).subarray(skipped));
   } finally {
     transport.stop();
   }
@@ -445,11 +463,29 @@ async function render(plan: RenderPlan, sounds: Sounds, options: RenderOptions) 
 /** Let the page draw between two long steps. */
 const pause = () => new Promise((resolve) => setTimeout(resolve));
 
+/** Frames whose peaks are measured between two pauses */
+const MEASURED_FRAMES = WAV_RATE / 2;
+
+/** The loudness and the true peak of a sound, measured in parts so that the page stays alive */
+export async function measureMix(
+  channels: readonly Float32Array[],
+  signal?: AbortSignal,
+): Promise<MixLoudness> {
+  const { integrated } = measureLoudness(channels, WAV_RATE);
+  let truePeak = -Infinity;
+  for (let from = 0; from < (channels[0]?.length ?? 0); from += MEASURED_FRAMES) {
+    await pause();
+    if (signal?.aborted) throw aborted();
+    truePeak = Math.max(truePeak, measurePeaks(channels, from, from + MEASURED_FRAMES).truePeak);
+  }
+  return { integrated, truePeak };
+}
+
 /** Render a job and return its file: a WAV, or a ZIP archive with a WAV for each track. */
 export async function renderWav(
   job: WavJob,
   source: WavSource,
-  { progress, signal }: RenderOptions = {},
+  { progress, signal, measure }: RenderOptions = {},
 ): Promise<WavFile> {
   const { song, channels, title } = source;
   if (!(song.duration > 0)) throw new WavExportError('This song is empty.');
@@ -482,8 +518,14 @@ export async function renderWav(
   const sounding = Math.max(...rendered.map((sound) => soundingFrames(sound)));
   const frames = endFrame(sounding, songFrames(song), renderedFrames(song));
   if (job.kind === 'mix') {
-    const bytes = encodeWav(cutSound(rendered[0], frames), WAV_RATE, job.format ?? 'pcm24');
-    return { name: title, extension: '.wav', blob: new Blob([bytes], { type: 'audio/wav' }) };
+    const sound = cutSound(rendered[0], frames);
+    const bytes = encodeWav(sound, WAV_RATE, job.format ?? 'pcm24');
+    return {
+      name: title,
+      extension: '.wav',
+      blob: new Blob([bytes], { type: 'audio/wav' }),
+      ...(measure && { loudness: await measureMix(sound, signal) }),
+    };
   }
   // A track alone has no limiter behind it and can be louder than full scale. Floats keep that.
   if (job.kind === 'pattern') {

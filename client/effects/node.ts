@@ -4,8 +4,9 @@ const ready = new WeakSet<BaseAudioContext>();
 const loading = new WeakMap<BaseAudioContext, Promise<void>>();
 
 /**
- * Load the reverb and the compressor once for a context. Rejects where the browser has no audio
- * worklets. Without them those inserts pass the sound on as it is.
+ * Load the reverb, the compressor and the limiter of the master bus once for a context. Rejects
+ * where the browser has no audio worklets. Without them the inserts pass the sound on as it is,
+ * and the master bus falls back to a compressor node of the browser.
  */
 export function loadEffects(context: BaseAudioContext) {
   let load = loading.get(context);
@@ -35,6 +36,23 @@ export function effectNode(context: BaseAudioContext, effect: 'reverb' | 'compre
     numberOfInputs: inputs,
     numberOfOutputs: outputs.length,
     outputChannelCount: outputs,
+  });
+}
+
+/**
+ * The limiter of the master bus, which always hears and gives two channels. Undefined until the
+ * context has loaded the effects. With `meter` it reports its loudness and its gain to its port.
+ */
+export function limiterNode(context: BaseAudioContext, meter: boolean) {
+  if (!ready.has(context)) return undefined;
+  return new AudioWorkletNode(context, 'master-limiter', {
+    numberOfInputs: 1,
+    numberOfOutputs: 1,
+    outputChannelCount: [2],
+    channelCount: 2,
+    channelCountMode: 'explicit',
+    channelInterpretation: 'speakers',
+    processorOptions: { meter },
   });
 }
 

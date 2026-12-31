@@ -34,13 +34,25 @@ The channel has up to six serial inserts between the filter output and the fader
 - A jump of the playhead builds both anew. They open when the new place begins to sound, so no tail and no reduction of the old place is left. A loop goes on without a jump, and tails cross its boundary.
 - A mono channel becomes stereo behind a reverb, which the panner of Web Audio would play louder. The inserts correct that by the pan of the channel, also while the reverb is bypassed. A pan lane moves the correction with it.
 
-Peak meters tap the signal with analyser nodes that are created when the mixer first reads them. They do not change the audio path.
+### Master bus
+
+Behind the master fader the mix plays through the master bus (`client/master-bus.ts`, [ADR 0020](adr/0020-master-bus.md)): a fixed gain of 3.23 dB and a limiter, both in one processor of the worklet module above. The gain is the make-up gain of the compressor node that stood here up to version 0.1.95, so songs from before keep their level. It is a spike for [issue #158](https://github.com/aeontune/aeontune/issues/158), and nothing of it is saved with the project yet.
+
+- **The limiter** (`client/effects/limiter.ts`) is a brickwall with look-ahead and a ceiling of −1 dBTP. It finds the peaks of the wave from four times the sample rate, with the interpolation of the true-peak meter in `shared/loudness.ts`, and turns both sides down together. The gain that a peak needs is held across the samples that the peak is made of, it is reached over 1.5 ms without a corner, and it comes back with a time constant of 100 ms. A mix below the ceiling passes with the samples it came with. There is no randomness in it.
+- **It delays the sound by 2 ms**: 94 frames at 48 kHz and 88 at 44.1 kHz. `client/master-delay.ts` tells this delay to what follows the place of the song: the play marker, the place that lyrics are tapped to, the part that a recorded take leaves out, and the timestamps of MIDI notes and of the MIDI clock. A saved mix leaves the frames out. The meters of the channels read 21 ms at a time, so the 2 ms between them and the master meter are not shown.
+- **Meters**: with playback the processor reports the loudness of its output and its lowest gain ten times a second. The master strip shows the loudness of the last 3 seconds in LUFS, by ITU-R BS.1770 and from what has played if that is less, and the most that the limiter turned down in the last second.
+- **Without audio worklets** the compressor node from before stands in for the bus in playback, with its own gain and no numbers on the master strip. A WAV save stops with an error there.
+- A render of one track, for a multitrack save or a pattern, is heard before the master bus and does not make it. Note audition plays past it, as it did past the old node.
+
+Checked in Chromium on a Mac: the limiter alone gives −56.77, −16.77, −4.77 and −2.77 dBFS for a sine of 1 kHz at −60, −20, −8 and −6 dBFS, which is the gain alone, and −1.00 dBTP for −3, 0, +6 and +12 dBFS. Its first sample leaves 94 frames after it came. Not checked: listening, other browsers, phones, and the load on the audio thread, which was only timed in Node (under 1% of real time on an Apple M5 Max for noise that is always above the ceiling).
+
+Peak meters tap the signal with analyser nodes that are created when the mixer first reads them. They do not change the audio path. The master meter reads the output behind the limiter.
 
 Playback and note audition request a media audio session, so an iPhone or iPad with iOS 16.4 or newer also plays in silent mode. Starting playback can stop audio from other apps.
 
 ## Offline render
 
-**Save WAV** renders the song with an `OfflineAudioContext` through the same transport, without its timer: the context stops every second and the transport queues the next two. A tap chooses what is heard: the master, one channel or one instrument. The render waits at each stop until the voices have their notes, and adds sounds in a fixed order, so that a file is the same each time. See [WAV export](WAV_EXPORT.md).
+**Save WAV** renders the song with an `OfflineAudioContext` through the same transport, without its timer: the context stops every second and the transport queues the next two. A tap chooses what is heard: the master behind the [master bus](#master-bus), one channel or one instrument. The render waits at each stop until the voices have their notes, and adds sounds in a fixed order, so that a file is the same each time. See [WAV export](WAV_EXPORT.md).
 
 ## Audio tracks
 
@@ -56,7 +68,7 @@ The browser decodes a recording once with an OfflineAudioContext and keeps the b
 
 Recording asks the browser for the chosen input with echo cancellation, noise suppression and automatic gain switched off, so the input arrives as it is. An AudioWorklet on the playback AudioContext collects the samples, so the take and the song share one clock and one sample rate. The first block of the take carries its time on that clock, and the clip starts at the tick that the transport played then. If the song is stopped, recording starts it. The take ends with a second press of **Record**, when the song stops, or after 10 minutes, and is stored as a 24-bit WAV file in the browser.
 
-A take is late by the way out to the speakers and the way in from the input. The clip leaves out that much of its start: `baseLatency` and `outputLatency` of the AudioContext plus the `latency` that the input reports, limited to half a second. Browsers that report none get no allowance, and there is no manual latency setting yet. The input is not played back while recording, so use the direct monitoring of the audio interface. A take that runs over the end of a loop is placed where it began and is not cut into passes.
+A take is late by the way through the master bus, the way out to the speakers and the way in from the input. The clip leaves out that much of its start: the delay of the [limiter](#master-bus), `baseLatency` and `outputLatency` of the AudioContext plus the `latency` that the input reports, limited to half a second. Browsers that report none get no allowance, and there is no manual latency setting yet. The input is not played back while recording, so use the direct monitoring of the audio interface. A take that runs over the end of a loop is placed where it began and is not cut into passes.
 
 ## TB-303
 
@@ -123,7 +135,7 @@ One note of every program peaks at −12 dBFS at a typical pitch, by a measured 
 
 [MIDI](../client/engines/midi/README.md) is an engine without sound: its voice sends the notes of the track to a MIDI output through the Web MIDI API, as [ADR 0006](adr/0006-web-midi-instrument.md) decides. It is the only engine that also plays drum tracks. The notes are those that playback gives every engine, after the arpeggio or mono articulation of the track and with the velocity lane applied.
 
-Playback queues notes on the audio clock, and the voice keeps each until 100 ms before it is due, or 1.5 s on a hidden page. It then sends the note on with a timestamp: the `performance.now()` time at which the listener hears that moment of the audio, taken from `AudioContext.getOutputTimestamp()`. Where a browser does not pair the two clocks, the current time and the output latency of the context stand in. One reading of the clocks is off by up to a millisecond, so the offset follows new readings slowly and jumps only after a pause or a change of the output device. A 25 ms timer hands messages over and never decides when one sounds.
+Playback queues notes on the audio clock, and the voice keeps each until 100 ms before it is due, or 1.5 s on a hidden page. It then sends the note on with a timestamp: the `performance.now()` time at which the listener hears that moment of the audio, taken from `AudioContext.getOutputTimestamp()` and later by the delay of the [master bus](#master-bus). Where a browser does not pair the two clocks, the current time and the output latency of the context stand in. One reading of the clocks is off by up to a millisecond, so the offset follows new readings slowly and jumps only after a pause or a change of the output device. A 25 ms timer hands messages over and never decides when one sounds.
 
 A message that is sent cannot be taken back. A stop, a seek or an edit can therefore be heard up to 100 ms late on the gear, and a note whose note on is already out gets its note off at the same time. Nothing is left hanging: a note off goes to the port and channel of its note on, a sounding pitch ends before it is struck again, and stop, a removed track or another sound end every note and send All Notes Off. A seek and a moved loop end every note. Pause stops the audio clock, so sounding notes end and waiting ones play after resume. Mute, and solo on another track, end the notes and drop those that come. Leaving the page stops playback as before.
 

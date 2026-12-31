@@ -109,6 +109,84 @@ function windows(energy: Float64Array, steps: number, frames: number) {
   return result;
 }
 
+/** The frames of a step of 100 ms, which the windows of the loudness are counted in */
+export const stepFrames = (rate: number) => Math.round(STEP * rate);
+
+/** The loudness in LUFS of a row of steps, from the energy that `LoudnessSteps` gives for each */
+export function loudnessOfSteps(energy: ArrayLike<number>, frames: number) {
+  let sum = 0;
+  for (let step = 0; step < energy.length; step++) sum += energy[step];
+  return energy.length ? lufs(sum / (energy.length * frames)) : -Infinity;
+}
+
+/** The steps of the loudest 3 seconds: a short-term loudness is the loudness of the last 30 */
+export const SHORT_TERM_STEP_COUNT = SHORT_TERM_STEPS;
+
+/**
+ * Hears a sound as it comes, a block at a time, and gives the energy of each step of 100 ms behind
+ * the K-weighting, all channels together. A meter that runs with the sound keeps the last steps.
+ */
+export class LoudnessSteps {
+  readonly frames: number;
+  private readonly filters: readonly [Biquad, Biquad];
+  /**
+   * For each channel: the two inputs and the two outputs before, of both filters, and the energy
+   * of its step so far. Each channel adds up alone, so the size of the blocks changes no rounding.
+   */
+  private readonly state: Float64Array[];
+  private filled = 0;
+
+  constructor(rate: number, channels = 2) {
+    this.frames = stepFrames(rate);
+    this.filters = kWeighting(rate);
+    this.state = Array.from({ length: channels }, () => new Float64Array(7));
+  }
+
+  /** Add a block. `step` is called with the energy of every step that the block ends. */
+  add(channels: readonly Float32Array[], step: (energy: number) => void) {
+    const [[s0, s1, s2, sa1, sa2], [p0, p1, p2, pa1, pa2]] = this.filters;
+    const length = channels[0]?.length ?? 0;
+    for (let start = 0; start < length;) {
+      const end = Math.min(length, start + this.frames - this.filled);
+      for (let index = 0; index < this.state.length; index++) {
+        const channel = channels[index];
+        const state = this.state[index];
+        let [x1, x2, y1, y2, z1, z2, sum] = state;
+        for (let i = start; i < end; i++) {
+          const x = channel ? channel[i] : 0;
+          const y = s0 * x + s1 * x1 + s2 * x2 - sa1 * y1 - sa2 * y2;
+          const z = p0 * y + p1 * y1 + p2 * y2 - pa1 * z1 - pa2 * z2;
+          x2 = x1;
+          x1 = x;
+          y2 = y1;
+          y1 = y;
+          z2 = z1;
+          z1 = z;
+          sum += z * z;
+        }
+        state[0] = x1;
+        state[1] = x2;
+        state[2] = y1;
+        state[3] = y2;
+        state[4] = z1;
+        state[5] = z2;
+        state[6] = sum;
+      }
+      this.filled += end - start;
+      start = end;
+      if (this.filled === this.frames) {
+        let energy = 0;
+        for (const state of this.state) {
+          energy += state[6];
+          state[6] = 0;
+        }
+        this.filled = 0;
+        step(energy);
+      }
+    }
+  }
+}
+
 /**
  * The loudness of a sound whose channels are left and right, or one channel alone. A sound
  * shorter than 400 ms has no block and reads -Infinity.
@@ -144,47 +222,59 @@ export function measureLoudness(channels: readonly Float32Array[], rate: number)
 }
 
 /** Samples on each side of a point that the true peak is worked out from */
-const REACH = 12;
+export const TRUE_PEAK_REACH = 12;
+const REACH = TRUE_PEAK_REACH;
 const OVERSAMPLING = 4;
 
-/** The weights of the samples around a point between two samples, for each quarter of the way */
-const phases = Array.from({ length: OVERSAMPLING - 1 }, (_, index) => {
-  const offset = (index + 1) / OVERSAMPLING;
-  const bessel = (x: number) => {
-    let sum = 1;
-    for (let k = 1, term = 1; k < 32; k++) {
-      term *= (x / (2 * k)) ** 2;
-      sum += term;
-    }
-    return sum;
-  };
-  // A sinc under a Kaiser window. The window ends where the reach does.
-  const beta = 8;
-  const taps = Float64Array.from({ length: 2 * REACH }, (_, tap) => {
-    const distance = tap - REACH + 1 - offset;
-    const sinc = Math.sin(Math.PI * distance) / (Math.PI * distance);
-    return (sinc * bessel(beta * Math.sqrt(1 - (distance / REACH) ** 2))) / bessel(beta);
-  });
-  // A steady level stays the same level between the samples.
-  const sum = taps.reduce((a, b) => a + b, 0);
-  return taps.map((tap) => tap / sum);
-});
+/**
+ * The weights of the samples around a point between two samples, for each quarter of the way. A
+ * point behind sample `i` is the sum of the weights times the samples from `i - REACH + 1` on.
+ */
+export const truePeakPhases: readonly Float64Array[] = Array.from(
+  { length: OVERSAMPLING - 1 },
+  (_, index) => {
+    const offset = (index + 1) / OVERSAMPLING;
+    const bessel = (x: number) => {
+      let sum = 1;
+      for (let k = 1, term = 1; k < 32; k++) {
+        term *= (x / (2 * k)) ** 2;
+        sum += term;
+      }
+      return sum;
+    };
+    // A sinc under a Kaiser window. The window ends where the reach does.
+    const beta = 8;
+    const taps = Float64Array.from({ length: 2 * REACH }, (_, tap) => {
+      const distance = tap - REACH + 1 - offset;
+      const sinc = Math.sin(Math.PI * distance) / (Math.PI * distance);
+      return (sinc * bessel(beta * Math.sqrt(1 - (distance / REACH) ** 2))) / bessel(beta);
+    });
+    // A steady level stays the same level between the samples.
+    const sum = taps.reduce((a, b) => a + b, 0);
+    return taps.map((tap) => tap / sum);
+  },
+);
 
-/** The highest sample and the highest point of the wave of a sound */
-export function measurePeaks(channels: readonly Float32Array[]): Peaks {
+/**
+ * The highest sample and the highest point of the wave of a sound, or of its frames from `from`
+ * to before `to`: a long sound can be measured in parts, and the highest of them is the whole.
+ */
+export function measurePeaks(channels: readonly Float32Array[], from = 0, to = Infinity): Peaks {
   let sample = 0;
   let between = 0;
   for (const channel of channels) {
-    for (let i = 0; i < channel.length; i++) {
+    const end = Math.min(channel.length, to);
+    for (let i = Math.max(0, from); i < end; i++) {
       const level = Math.abs(channel[i]);
       if (level > sample) sample = level;
     }
-    for (const taps of phases) {
-      for (let i = -REACH; i < channel.length; i++) {
+    for (const taps of truePeakPhases) {
+      // The points before the first sample belong to the first part.
+      for (let i = from > 0 ? from : -REACH; i < end; i++) {
         let sum = 0;
-        const from = Math.max(0, -(i - REACH + 1));
-        const to = Math.min(2 * REACH, channel.length - (i - REACH + 1));
-        for (let tap = from; tap < to; tap++) sum += taps[tap] * channel[i - REACH + 1 + tap];
+        const first = Math.max(0, -(i - REACH + 1));
+        const last = Math.min(2 * REACH, channel.length - (i - REACH + 1));
+        for (let tap = first; tap < last; tap++) sum += taps[tap] * channel[i - REACH + 1 + tap];
         if (sum > between) between = sum;
         else if (-sum > between) between = -sum;
       }

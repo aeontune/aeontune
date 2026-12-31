@@ -12,6 +12,8 @@ import { drumVoice, makeNoise, presets, synthVoice } from './instruments.js';
 import type { Instrument } from './instruments.js';
 import { filterFrequency, MAX_RESONANCE_DB } from './filter-values.js';
 import { ChannelEffects } from './channel-effects.js';
+import { MasterBus } from './master-bus.js';
+import type { MasterReading } from './master-bus.js';
 import { stretches, writeLane } from './lane-schedule.js';
 import { FADER_SMOOTHING, MixLane, NO_POINTS, panTargets, volumeTarget } from './mix-lane.js';
 import { anyOrder, inOrder } from './ordered-sum.js';
@@ -47,8 +49,9 @@ export type Range = { start: number; end: number; loop: boolean };
 export const TRANSPORT_LEAD = 0.05;
 
 /**
- * What an offline render hears: the output behind the master fader and the limiter, or one track
- * alone. A track is heard behind its fader and pan, or raw, as its instrument gives it.
+ * What an offline render hears: the output behind the master fader and the master bus with its
+ * limiter, or one track alone. A track is heard behind its fader and pan, or raw, as its
+ * instrument gives it, and before the master bus.
  */
 export type Tap = 'master' | { track: number; raw?: boolean };
 
@@ -182,7 +185,8 @@ export function playbackEvents(song: CompiledArrangement, range: Range, channels
 export class Transport {
   private timer?: number;
   private readonly master: GainNode;
-  private readonly limiter: DynamicsCompressorNode;
+  /** What follows the master fader. A render of one track is heard before it and has none. */
+  private readonly bus?: MasterBus;
   private masterMeter?: AnalyserNode;
   private readonly meterSamples = new Float32Array(1024);
   private readonly buses: ChannelBus[];
@@ -236,16 +240,13 @@ export class Transport {
     this.maxVoices = tap ? Infinity : MAX_VOICES;
     this.master = context.createGain();
     this.master.gain.value = mix.master;
-    const limiter = context.createDynamicsCompressor();
-    this.limiter = limiter;
-    limiter.threshold.value = -8;
-    limiter.knee.value = 6;
-    limiter.ratio.value = 12;
-    limiter.attack.value = 0.003;
-    limiter.release.value = 0.12;
-    this.master.connect(limiter);
+    if (!tap || tap === 'master') {
+      // Only playback has meters to report to.
+      this.bus = new MasterBus(context, !tap);
+      this.master.connect(this.bus.input);
+      this.bus.output.connect(context.destination);
+    }
     this.channelSum = this.sum(this.master);
-    if (!tap || tap === 'master') limiter.connect(context.destination);
     this.buses = [];
     this.audioClips = new AudioClipPlayer(context, (track, from, until) =>
       this.buses[track]?.sounds(from, until),
@@ -864,9 +865,15 @@ export class Transport {
 
   /** Current peak of a channel after its fader and pan, or of the output after the limiter */
   peak(track: number | 'master') {
-    if (track === 'master') return this.readPeak((this.masterMeter ??= this.tap(this.limiter)));
+    if (track === 'master')
+      return this.bus ? this.readPeak((this.masterMeter ??= this.tap(this.bus.output))) : 0;
     const bus = this.buses[track];
     return bus ? this.readPeak((bus.meter ??= this.tap(bus.pan))) : 0;
+  }
+
+  /** The loudness of the output and the work of its limiter, once the limiter has reported */
+  loudness(): MasterReading | undefined {
+    return this.bus?.reading();
   }
 
   private tap(source: AudioNode) {
@@ -1006,7 +1013,7 @@ export class Transport {
     if (!this.ended) this.sync?.stopped();
     this.ended = true;
     this.master.disconnect();
-    this.limiter.disconnect();
+    this.bus?.dispose();
     this.audioClips.stop();
     for (const bus of this.buses) {
       bus.synth?.voice.stop();
