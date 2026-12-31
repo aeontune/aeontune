@@ -181,6 +181,14 @@ Rate is used when Sync is `Hz`. Every control can change while a note sounds. Co
 are smoothed over 8 ms. A new table fades the oscillator out and in over 5 ms, and a new filter type
 or distortion curve cross-fades.
 
+Seven controls have lanes, with the values of the controls
+([ADR 0025](../../../docs/adr/0025-lanes-for-controls-of-an-instrument.md)): `ukko.subLevel`,
+`ukko.cutoff`, `ukko.reso`, and of LFO 1 `ukko.l1Sync`, `ukko.l1Rate`, `ukko.l1Motion` and
+`ukko.l1Cut`. A lane named `cutoff` is the filter of the channel, which the sub goes through too. The
+Rate is heard only while Sync is `Hz`, and a Pattern takes the place of both. A knob moves over
+8 ms as from the panel, and the cutoff of the steady filter over 30 ms. The level of the sub is
+smoothed twice, because a fade that starts with a corner is heard as a tick under a dull sound.
+
 ## Programs
 
 58 programs. The Volume of each is calibrated so that one note at full velocity peaks at -12 dBFS.

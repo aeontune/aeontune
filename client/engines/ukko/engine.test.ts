@@ -212,7 +212,11 @@ describe('Ukko processor', () => {
     let registered: (new (options: unknown) => Processor) | undefined;
     interface Processor {
       port: { onmessage?: (event: { data: unknown }) => void };
-      process(inputs: unknown, outputs: Float32Array[][]): boolean;
+      process(
+        inputs: unknown,
+        outputs: Float32Array[][],
+        parameters: Record<string, Float32Array>,
+      ): boolean;
     }
     vi.stubGlobal(
       'AudioWorkletProcessor',
@@ -239,7 +243,7 @@ describe('Ukko processor', () => {
       for (let frame = Math.round(from * RATE); frame < to * RATE; frame += 128) {
         vi.stubGlobal('currentTime', frame / RATE);
         const outputs = block();
-        if (!processor.process([], outputs)) return { loudest, ended: frame / RATE };
+        if (!processor.process([], outputs, {})) return { loudest, ended: frame / RATE };
         for (const channel of outputs[0])
           for (const x of channel) loudest = Math.max(loudest, Math.abs(x));
       }
@@ -267,7 +271,7 @@ describe('Ukko processor', () => {
     mono.port.onmessage?.({ data: { type: 'notes', notes: [note(0, 1)] } });
     vi.stubGlobal('currentTime', 0);
     const single = [[new Float32Array(128)]];
-    expect(mono.process([], single)).toBe(true);
+    expect(mono.process([], single, {})).toBe(true);
     expect(single[0][0].some((x) => x !== 0)).toBe(true);
   });
 });

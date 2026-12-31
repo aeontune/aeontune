@@ -214,6 +214,20 @@ export const UKKO_PARAMS: readonly EngineParam[] = [
   knob('arpGate', 'Gate', 'Arp', 80, (v) => `${Math.round(v)} %`, 5, 100),
 ];
 
+/**
+ * The controls with a lane of their own, whose names have the engine in front (ADR 0025). The
+ * cutoff and the resonance here are those of the instrument, beside the filter of the channel.
+ */
+export const UKKO_AUTOMATED = [
+  'subLevel',
+  'cutoff',
+  'reso',
+  'l1Sync',
+  'l1Rate',
+  'l1Motion',
+  'l1Cut',
+] as const;
+
 /** The place of each control in the list, by its ID */
 export const P = Object.fromEntries(UKKO_PARAMS.map(({ id }, index) => [id, index])) as Readonly<
   Record<string, number>

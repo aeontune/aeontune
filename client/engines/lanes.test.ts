@@ -7,6 +7,7 @@ import { renderOffline as ilmarinen } from './ilmarinen/offline.js';
 import { renderOffline as ilmatar } from './ilmatar/offline.js';
 import { renderOffline as turso } from './turso/offline.js';
 import { note, sound } from './turso/test-helpers.js';
+import { note as ukkoNote, render as ukko } from './ukko/test-helpers.js';
 import { renderOffline as vipunen } from './vipunen/offline.js';
 
 const RATE = 48_000;
@@ -30,17 +31,30 @@ function corner(audio: Float32Array, from: number, to: number) {
 }
 /** A corner this small is about 95 dB below full scale. A sub alone is even smoother. */
 const INAUDIBLE = 2e-5;
+/** A wobble of Ukko with a sub under a filter that is nearly closed, which hides no click */
+const DULL = {
+  aLevel: 0.8,
+  subLevel: 0.5,
+  cutoff: 0.35,
+  reso: 0.3,
+  l1Sync: 4,
+  l1Cut: 0.3,
+  l1Rate: 0.6,
+  mode: 1,
+  fMode: 1,
+};
 const level = (audio: Float32Array, from: number, to: number) => {
   const part = audio.subarray(Math.round(from * RATE), Math.round(to * RATE));
   return 10 * Math.log10(part.reduce((sum, x) => sum + x * x, 0) / part.length);
 };
 
 describe('lanes of an engine', () => {
-  it('are on the four instruments that have them so far', () => {
+  it('are on the five instruments that have them so far', () => {
     expect(automated.map(({ id }) => id).sort()).toEqual([
       'ilmarinen',
       'ilmatar',
       'turso',
+      'ukko',
       'vipunen',
     ]);
   });
@@ -109,6 +123,7 @@ describe('lanes on the audio thread', () => {
     ['ilmatar', () => import('./ilmatar/worklet.js'), 'bright', 1],
     ['vipunen', () => import('./vipunen/worklet.js'), 'formant', 7],
     ['ilmarinen', () => import('./ilmarinen/worklet.js'), 'tone', 1],
+    ['ukko', () => import('./ukko/worklet.js'), 'cutoff', 0.25], // exact in the 32 bits of a parameter
   ] as const)('sound in %s as the control does', async (id, load, control, value) => {
     let Voice!: Processor & { parameterDescriptors: { name: string; defaultValue: number }[] };
     vi.stubGlobal(
@@ -176,6 +191,23 @@ describe('lanes in the sound', () => {
     });
   });
 
+  it('let each note of Ukko wobble at its own rate, with either filter', () => {
+    const rates = [4, 9, 6];
+    const notes = rates.map((_, i) => ukkoNote(i, i + 0.7, 33));
+    for (const fMode of [0, 1]) {
+      const wobble = (l1Sync: number) => ({ ...DULL, l1Retrig: 1, fMode, l1Sync });
+      const moved = ukko(wobble(rates[0]), notes, 3, {
+        before: (synth, now) =>
+          synth.turn('l1Sync', rates[Math.floor(now + 128 / RATE + 1e-9)] ?? 6),
+      }).left;
+      rates.forEach((rate, i) => {
+        const steady = ukko(wobble(rate), notes, 3).left;
+        const part = (audio: Float32Array) => audio.slice(i * RATE, (i + 0.65) * RATE);
+        expect(part(moved), `filter ${fMode}, note ${i + 1}`).toEqual(part(steady));
+      });
+    }
+  });
+
   const word = { lyric: { word: 'ah', part: 0 } };
   const held = { start: 0, end: 2, pitch: 45, velocity: 1 };
   /** A held note whose control is turned at one second, all at once */
@@ -185,6 +217,12 @@ describe('lanes in the sound', () => {
     const initial = values(id, undefined, { [control]: from });
     if (id === 'turso')
       return turso(sound('rolling-tide', { [control]: from }), [note(0, 2)], 2, { before }).left;
+    if (id === 'ukko') {
+      // The rate of the knob is heard where the LFO is free of the tempo.
+      const free = control === 'l1Rate' && { l1Sync: 0 };
+      const sound = { ...DULL, ...free, [control]: from };
+      return ukko(sound, [ukkoNote(0, 2, 33)], 2, { before }).left;
+    }
     if (id === 'ilmatar') return ilmatar(initial, [{ ...held, ...word }], 2, { before }).left;
     if (id === 'vipunen') return vipunen(initial, [{ ...held, ...word }], 2, { before }).left;
     return ilmarinen(initial, [held], 2, { before }).left;

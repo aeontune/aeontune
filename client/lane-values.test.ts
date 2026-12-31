@@ -32,7 +32,12 @@ describe('lanes of the controls of an instrument', () => {
   it('name the control that they turn, and the other way round', () => {
     const rate = laneControl(track('turso'), 'turso.wobbleRate')!;
     expect(rate.id).toBe('wobbleRate');
-    expect(controlName(rate)).toBe('Wobble rate');
+    expect(controlName(track('turso'), 'turso.wobbleRate')).toBe('Wobble rate');
+    expect(controlName(track('turso'), 'cutoff')).toBeUndefined();
+    // The channel has a filter of its own, whose lane is called Filter cutoff.
+    expect(controlName(track('ukko'), 'ukko.cutoff')).toBe('Ukko cutoff');
+    expect(controlName(track('ukko'), 'ukko.subLevel')).toBe('Sub');
+    expect(controlName(track('ukko'), 'ukko.l1Cut')).toBe('LFO 1 to cutoff');
     expect(laneControl(track('ilmatar'), 'turso.wobbleRate')).toBeUndefined();
     expect(laneControl(track('turso'), 'cutoff')).toBeUndefined();
     const turso = engineOf('turso')!;
