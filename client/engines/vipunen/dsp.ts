@@ -5,6 +5,7 @@
  * browser and in Node for tests and measurements. README.md describes the signal path.
  */
 import type { SungLyric } from '../../../shared/lyrics.js';
+import { Compressor } from './compressor.js';
 import {
   attackSeconds,
   BAND_COUNTS,
@@ -17,6 +18,7 @@ import {
 } from './params.js';
 import { frameTimes, unitFrames, vowelUnit } from './phones.js';
 import type { Frame, Unit } from './phones.js';
+import { PinkNoise } from './pink.js';
 import { LANGUAGES, lyricSounds } from './text.js';
 
 /** A note on the audio clock, in seconds */
@@ -66,6 +68,9 @@ const WHISPER_GAIN = 1;
 /** How much of the sample before is taken from a sample of the carrier */
 const CARRIER_TILT = 0.85;
 const BUZZ_GAIN = 4;
+/** Bring a triangle and pink noise at full to the loudness of a saw, in a held AA at A3 */
+const TRIANGLE_GAIN = 1.84;
+const PINK_GAIN = 1.19;
 
 class Tone {
   active = false;
@@ -95,6 +100,21 @@ function blep(phase: number, step: number) {
 }
 
 const saw = (phase: number, step: number) => 2 * phase - 1 - blep(phase, step);
+
+/** How much of the corner of a triangle falls on a sample at this distance from it, in phase */
+function corner(distance: number, step: number) {
+  const t = 1 - Math.abs(distance) / step;
+  return t > 0 ? t * t * t : 0;
+}
+
+/**
+ * A triangle from -1 to 1 with its top at phase 0. Its corners are rounded over the two samples
+ * around them, which holds its aliasing down as `blep` does for a jump.
+ */
+export function triangle(phase: number, step: number) {
+  const top = corner(phase, step) + corner(phase - 1, step);
+  return 4 * Math.abs(phase - 0.5) - 1 + (corner(phase - 0.5, step) - top) * step * (4 / 3);
+}
 
 export class Vipunen {
   private values: Record<string, number>;
@@ -157,6 +177,13 @@ export class Vipunen {
   private vibratoPhase = 0;
   private carrierLast = 0;
   private level = 1;
+  /** Where the controls of the carrier mixer and the compressor are on their way to their aim */
+  private triangle = 0;
+  private pink = 0;
+  private compress = 0;
+  private readonly pinkNoise: PinkNoise;
+  private readonly compressor: Compressor;
+  private readonly soft = new Float64Array(CHUNK);
   private readonly carrier = new Float64Array(CHUNK);
   private readonly modulator = new Float64Array(CHUNK);
   private readonly gates = new Float64Array(CHUNK);
@@ -173,8 +200,13 @@ export class Vipunen {
     for (let index = 0; index < 4; index++) {
       this.formantC[index] = -Math.exp((-2 * Math.PI * FORMANT_WIDTHS[index]) / rate);
     }
+    this.pinkNoise = new PinkNoise(rate);
+    this.compressor = new Compressor(rate);
     this.set(values);
     this.level = decibelGain(this.values.level);
+    this.triangle = this.approach(0, 'triangle', 1);
+    this.pink = this.approach(0, 'pink', 1);
+    this.compress = this.approach(0, 'compress', 1);
   }
 
   /** Turn the controls. Knobs move smoothly; the switches take effect at the next chunk. */
@@ -236,6 +268,12 @@ export class Vipunen {
     return this.voices.filter(({ active }) => active).length;
   }
 
+  /** A control from 0 to 1 on its way to where it was turned. It arrives, so 0 is really off. */
+  private approach(from: number, id: string, share: number) {
+    const aim = Math.min(1, Math.max(0, this.values[id]));
+    return Math.abs(aim - from) < 1e-4 ? aim : from + (aim - from) * share;
+  }
+
   private random() {
     let x = this.seed;
     x ^= x << 13;
@@ -256,6 +294,8 @@ export class Vipunen {
     this.formantState.fill(0);
     this.hissState.fill(0);
     this.carrierLast = 0;
+    this.pinkNoise.reset();
+    this.compressor.reset();
     this.analysisState.fill(0);
     this.synthesisState.fill(0);
     this.envelope.fill(0);
@@ -438,14 +478,20 @@ export class Vipunen {
   }
 
   private block(left: Float32Array, right: Float32Array, position: number, length: number) {
-    const { rate, values, voices, carrier, modulator, gates, sumLeft, sumRight } = this;
+    const { rate, values, voices, carrier, soft, modulator, gates, sumLeft, sumRight } = this;
     // The mouth and the bands move on a grid of the clock, whatever blocks the caller asks for.
     if (this.clock % CHUNK === 0) {
       this.mouth(CHUNK);
       this.tune(CHUNK);
     }
 
-    // The carrier: the notes as saws or pulses, and noise where the voice hisses.
+    const glide = 1 - Math.exp(-length / (0.005 * rate));
+    this.triangle = this.approach(this.triangle, 'triangle', glide);
+    this.pink = this.approach(this.pink, 'pink', glide);
+    this.compress = this.approach(this.compress, 'compress', glide);
+
+    // The carrier: the notes as saws or pulses, and noise where the voice hisses. The triangles
+    // are kept apart, because they do not pass the tilt.
     const attack = 1 / (attackSeconds(values.attack) * rate);
     const release = Math.exp(-3 / (releaseSeconds(values.release) * rate));
     const pulse = Math.round(values.wave) === 1;
@@ -454,7 +500,11 @@ export class Vipunen {
     const vibrato = vibratoCents(values.vibrato) / 1200;
     this.vibratoPhase = (this.vibratoPhase + (VIBRATO_HZ * length) / rate) % 1;
     const wobble = Math.sin(2 * Math.PI * this.vibratoPhase) * vibrato;
+    const triangles = this.triangle > 0;
+    // Where a triangle has its top, so that it adds to the wave beside it and does not cancel it
+    const top = pulse ? PULSE_WIDTH / 2 : 0.5;
     carrier.fill(0, 0, length);
+    soft.fill(0, 0, length);
     gates.fill(0, 0, length);
     let active = 0;
     for (const voice of voices) {
@@ -470,6 +520,7 @@ export class Vipunen {
         if (voice.gate) env = Math.min(1, env + attack);
         else env *= release;
         let sample = 0;
+        let round = 0;
         for (let osc = 0; osc < 2; osc++) {
           const by = steps[osc];
           let phase = voice.phase[osc] + by;
@@ -478,9 +529,11 @@ export class Vipunen {
           sample += pulse
             ? (saw(phase, by) - saw((phase + PULSE_WIDTH) % 1, by)) * PULSE_GAIN
             : saw(phase, by);
+          if (triangles) round += triangle((phase + top) % 1, by);
         }
         const gain = env * voice.level;
         carrier[i] += sample * gain * 0.5;
+        soft[i] += round * gain * 0.5;
         gates[i] += gain;
       }
       voice.env = env;
@@ -494,6 +547,10 @@ export class Vipunen {
     const sibilance = Math.min(1, Math.max(0, values.sibilance)) * unvoiced;
     const tone = (1 - noise) * (1 - 0.85 * sibilance);
     const air = noise * WHISPER_GAIN + sibilance * (1 - noise) * NOISE_GAIN;
+    // The triangle is a sound of the notes and gives way to noise as they do. Pink noise is
+    // added to whatever the carrier is.
+    const body = this.triangle * TRIANGLE_GAIN * tone;
+    const haze = this.pink * PINK_GAIN;
     const voiceStep = this.voiceHz / rate;
     const { formantState: state, formantGain, formantB, formantC, hissState } = this;
     const w = (2 * Math.PI * Math.min(this.hissHz, rate * 0.45)) / rate;
@@ -510,6 +567,9 @@ export class Vipunen {
       const buzz = (raw - CARRIER_TILT * this.carrierLast) * BUZZ_GAIN;
       this.carrierLast = raw;
       carrier[i] = buzz * tone + this.random() * gate * air;
+      // The sources of the mixer join after the tilt, which would brighten both.
+      if (triangles) carrier[i] += soft[i] * body;
+      if (haze > 0) carrier[i] += this.pinkNoise.next() * gate * haze;
       this.voicePhase += voiceStep;
       if (this.voicePhase >= 1) this.voicePhase -= 1;
       let sample =
@@ -595,14 +655,16 @@ export class Vipunen {
 
     const dry = Math.min(1, Math.max(0, values.speech)) * DRY_GAIN;
     const aim = decibelGain(Math.min(6, Math.max(-24, values.level)));
-    const glide = 1 - Math.exp(-length / (0.005 * rate));
     this.level += (aim - this.level) * glide;
     for (let i = 0; i < length; i++) {
       let gain = this.level;
       if (this.cut > 0) gain *= (this.cut - i) / this.cutSamples;
       const voice = modulator[i] * gates[i] * dry;
-      left[position + i] = Math.tanh((sumLeft[i] * VOCODER_GAIN + voice) * gain);
-      right[position + i] = Math.tanh((sumRight[i] * VOCODER_GAIN + voice) * gain);
+      const outLeft = sumLeft[i] * VOCODER_GAIN + voice;
+      const outRight = sumRight[i] * VOCODER_GAIN + voice;
+      if (this.compress > 0) gain *= this.compressor.next(outLeft, outRight, this.compress);
+      left[position + i] = Math.tanh(outLeft * gain);
+      right[position + i] = Math.tanh(outRight * gain);
     }
 
     if (this.cut > 0) {

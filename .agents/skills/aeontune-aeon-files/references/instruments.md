@@ -413,8 +413,9 @@ Controls:
 Programs:
 
 - Robot: `speaking-machine`, `old-computer`, `deep-machine`, `small-machine`, `radio-voice`
-- Choir: `machine-choir`, `glass-choir`
+- Choir: `machine-choir`, `glass-choir`, `air-choir`
 - Effect: `whisper`, `slow-tongue`
+- Lead: `clear-lead`, `warm-lead`
 
 Controls:
 
@@ -423,16 +424,19 @@ Controls:
 - `sibilance`: 0 to 1 (0% to 100%)
 - `speech`: 0 to 1 (0% to 100%)
 - `wave`: 0 Saw, 1 Pulse
+- `triangle`: 0 to 1 (0% to 100%)
 - `octave`: -2 -2, -1 -1, 0 0, 1 +1, 2 +2
 - `detune`: 0 to 1 (±0.0 ct to ±35.0 ct)
 - `vibrato`: 0 to 1 (±0 ct to ±60 ct)
 - `noise`: 0 to 1 (0% to 100%)
+- `pink`: 0 to 1 (0% to 100%)
 - `bands`: 0 8, 1 12, 2 16, 3 24
 - `formant`: -12 to 12 (-12.0 st to +12.0 st)
 - `response`: 0 to 1 (6.0 ms to 300 ms)
 - `spread`: 0 to 1 (0% to 100%)
 - `attack`: 0 to 1 (1.0 ms to 1.00 s)
 - `release`: 0 to 1 (10 ms to 3.00 s)
+- `compress`: 0 to 1 (0% to 100%)
 - `level`: -24 to 6 (-24.0 dB to +6.0 dB)
 
 ### `general-midi` (General MIDI)

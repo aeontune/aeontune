@@ -2,7 +2,8 @@ import type { EngineProgram } from '../engine.js';
 
 /*
  * The programs set the machine that speaks, not what it says: the words are on the notes. One
- * note at full velocity peaks between -8 and -17 dBFS in each of them, without a trim of `level`.
+ * note at full velocity peaks between -8 and -17 dBFS in each of them. Only Clear lead trims
+ * `level`: its compressor leaves room under the peaks, and the voice takes it.
  */
 
 const SAW = 0;
@@ -81,5 +82,37 @@ export const VIPUNEN_PROGRAMS: readonly EngineProgram[] = [
     response: 0.8,
     detune: 0.4,
     release: 0.6,
+  }),
+  program('clear-lead', 'Clear lead', 'Lead', {
+    triangle: 0.2,
+    pink: 0.35,
+    detune: 0.15,
+    vibrato: 0.1,
+    sibilance: 1,
+    bands: BANDS[24],
+    response: 0.15,
+    spread: 0.15,
+    compress: 0.7,
+    level: 4,
+  }),
+  program('warm-lead', 'Warm lead', 'Lead', {
+    triangle: 0.8,
+    pink: 0.1,
+    detune: 0.15,
+    response: 0.3,
+    spread: 0.2,
+    compress: 0.5,
+  }),
+  program('air-choir', 'Air choir', 'Choir', {
+    triangle: 0.4,
+    pink: 0.7,
+    detune: 0.5,
+    vibrato: 0.25,
+    bands: BANDS[24],
+    response: 0.5,
+    spread: 0.9,
+    attack: 0.45,
+    release: 0.65,
+    compress: 0.25,
   }),
 ];
