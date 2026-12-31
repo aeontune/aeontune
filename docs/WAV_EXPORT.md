@@ -40,7 +40,7 @@ A track that is not saved still plays unheard in the render if a compressor of a
 - Notes for a synth engine and the TB-303 travel to the audio thread as messages, and a browser takes no message while it renders. So the render starts, and goes on after each stop, only when every voice has answered that it has its notes (`client/worklet-sync.ts`). An instrument that does not answer within 10 seconds stops the save.
 - Firefox cannot stop an offline context. There everything is scheduled before the start, which is slower, and a track of a synth engine with more than 4096 notes is refused, because the voice of an engine keeps no more waiting. If no voice answers before the start there, the render starts after the 10 seconds all the same, because it is not known whether Firefox takes messages that early.
 - A render starts 50 ms before the first tick, as playback does, so that the mixer has settled. The file leaves those 50 ms out.
-- The limiter of the master bus delays the mix by 94 frames. The stereo mix leaves them out too, so it starts on the first tick, as the files of a multitrack save do. Up to version 0.1.95 the mix was 288 frames late, which is the delay of the compressor node that stood there.
+- The limiter of the master bus delays the mix by 94 frames. The stereo mix leaves them out too, so it starts on the first tick, as the files of a multitrack save do. Up to version 0.1.96 the mix was 288 frames late, which is the delay of the compressor node that stood there.
 - The render goes on for 12 seconds behind the end of the song for echoes and releases. The file ends 0.1 seconds behind the last sample above -80 dBFS and never before the end of the song. A sound that still rings after the 12 seconds fades out over 50 ms.
 - Each track of a multitrack save is rendered alone, with only its own instrument and those of its sidechains in the context. The hi-hats of the other drum machines play along muted where the track has hi-hats, because a hat cuts the hat before it across tracks.
 - The floats of all tracks are in memory until the archive is made, so a multitrack save is refused above 1.5 GB of them: about 70 minutes of audio over all tracks, with their tails. The archive stores the files without compression, with a ZIP writer of the project in `shared/zip.ts`.
@@ -89,7 +89,7 @@ So the saved mix of these songs does not clip. It is quiet: 3 to 4.5 LU below th
 
 ### With the limiter of the master bus
 
-The spike of phase 1 ([ADR 0020](adr/0020-master-bus.md)) puts a fixed gain of 3.23 dB and a true-peak limiter with a ceiling of −1 dBTP in place of that node. The same songs, rendered in the same browser on the same day before and after the change:
+Since version 0.1.97, phase 1 of the master bus ([ADR 0020](adr/0020-master-bus.md)) puts a fixed gain of 3.23 dB and a true-peak limiter with a ceiling of −1 dBTP in place of that node. The same songs, rendered in the same browser on the same day before and after the change:
 
 | Example song | LUFS before | LUFS after | Loudest 3 s before | after | True peak before | after |
 | --- | --- | --- | --- | --- | --- | --- |

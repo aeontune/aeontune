@@ -1,6 +1,6 @@
 # ADR 0020: The master bus is plain code in an AudioWorklet, and its first stage is a true-peak limiter
 
-Status: proposed, 2026-12-31 ([#158](https://github.com/aeontune/aeontune/issues/158)). This is the draft of a spike: phase 1 of the issue is built on the branch `spike/master-bus` for the owner to listen to, and the owner has not chosen between the alternatives of the issue yet.
+Status: implemented for phase 1 of [#158](https://github.com/aeontune/aeontune/issues/158), 2026-12-31. The owner merged it in [#164](https://github.com/aeontune/aeontune/pull/164), and it is in the app since version 0.1.97. Nobody has judged it by ear yet, and the owner has not chosen between the alternatives of the issue for the later phases.
 
 Context: behind the master fader the mix went through a `DynamicsCompressorNode` that the docs called the limiter. It has no stated ceiling, it adds a make-up gain of 3.23 dB that cannot be set, it delays the sound by 6 ms that nothing counted, and it cannot be tested in Node. The saved mix does not clip, but it is quiet, and nothing in the studio measured its loudness. A finalizing chain is planned on this place: tape, noise reduction, a glue and a multiband compressor, an enhancer, and a loudness target on save. Every one of them is judged against the ceiling and the meters of the limiter, so the limiter comes first.
 
