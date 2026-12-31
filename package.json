@@ -27,6 +27,7 @@
     "social-cards": "tsx tools/render-social-cards.ts",
     "compare": "tsx tools/compare-sounds.ts",
     "loudness": "tsx tools/measure-loudness.ts",
+    "voices": "tsx tools/measure-voices.ts",
     "transcribe": "tsx tools/transcribe.ts",
     "match": "tsx tools/match-sounds.ts",
     "auth:db": "node tools/auth-database.mjs",

@@ -22,6 +22,11 @@ export const decibelGain = (decibels: number) => 10 ** (decibels / 20);
 /** The frequency under which the Low cut control cuts, in hertz. At 0 the control is off. */
 export const lowCutHz = (position: number) => 50 * 16 ** position;
 
+/** How the bands of the vocoder lean towards the treble, in decibels for each octave from 1 kHz */
+export const brightSlope = (position: number) => 3 * position;
+/** How far De-ess lowers a hiss, in decibels */
+export const deessDecibels = (position: number) => 18 * position;
+
 /** The level that the make-up gain of the compressor brings back to where it was, in decibels */
 const COMPRESS_REFERENCE = -12;
 /**
@@ -67,6 +72,9 @@ export const VIPUNEN_PARAMS: readonly EngineParam[] = [
   choice('Speech', 'language', 'Language', LANGUAGE_NAMES),
   knob('Speech', 'speed', 'Speed', 1, (value) => `×${value.toFixed(2)}`, 0.5, 2),
   knob('Speech', 'sibilance', 'Sibilance', 0.8),
+  knob('Speech', 'deess', 'De-ess', 0, (value) =>
+    value > 0 ? `${(-deessDecibels(value)).toFixed(1)} dB` : 'Off',
+  ),
   knob('Speech', 'speech', 'Dry voice', 0),
 
   choice('Carrier', 'wave', 'Wave', WAVES),
@@ -79,7 +87,9 @@ export const VIPUNEN_PARAMS: readonly EngineParam[] = [
 
   choice('Vocoder', 'bands', 'Bands', BAND_COUNTS.map(String), 2),
   knob('Vocoder', 'formant', 'Formant', 0, (value) => `${signed(value, 1)} st`, -12, 12),
+  knob('Vocoder', 'bright', 'Bright', 0, (value) => `${signed(brightSlope(value), 1)} dB/oct`, -1),
   knob('Vocoder', 'response', 'Response', 0.35, (value) => time(responseSeconds(value))),
+  knob('Vocoder', 'smooth', 'Smooth', 0),
   knob('Vocoder', 'spread', 'Spread', 0.4),
 
   knob('Amp', 'attack', 'Attack', 0.25, (value) => time(attackSeconds(value))),

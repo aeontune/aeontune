@@ -196,8 +196,8 @@ categories:
             name: Silk voice, in French
           - file: vipunen-machine-choir
             name: Machine choir
-        programs: 19
-        tags: [Robot, Choir, Lead, Soft, Effect]
+        programs: 23
+        tags: [Robot, Choir, Lead, Soft, House, Effect]
         alt: Vipunen on a moss green panel with gold strips and knobs for speech, carrier, vocoder and amp
       - id: ilmatar
         name: Ilmatar
