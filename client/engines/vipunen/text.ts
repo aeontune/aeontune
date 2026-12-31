@@ -16,13 +16,21 @@ import {
   frenchSounds,
   isFrenchVowel,
 } from './french.js';
+import {
+  GERMAN_DIGITS,
+  germanCapitals,
+  germanLetters,
+  germanOnset,
+  germanSounds,
+  isGermanVowel,
+} from './german.js';
 
 /**
  * From words to the sounds of notes. A word becomes sounds by the rules of its language, the
  * sounds fall into syllables, and a syllable is what one note says.
  */
 
-export const LANGUAGES = ['en', 'fi', 'fr'] as const;
+export const LANGUAGES = ['en', 'fi', 'fr', 'de'] as const;
 export type Language = (typeof LANGUAGES)[number];
 
 /** A silence between the words of a phrase, after a comma or at the end of a sentence */
@@ -96,7 +104,15 @@ const FINNISH_DIPHTHONGS = new Set(
 export const isVowel = (phone: string) =>
   isEnglishVowel(phone) ||
   isFrenchVowel(phone) ||
+  isGermanVowel(phone) ||
   (phone.length === 1 && FINNISH_VOWELS.includes(phone));
+
+const ONSETS: Readonly<Record<Language, (cluster: readonly string[]) => number>> = {
+  en: englishOnset,
+  fi: () => 1,
+  fr: frenchOnset,
+  de: germanOnset,
+};
 
 /** Where the syllables of a word start, as indexes of its sounds. The first is always 0. */
 function syllableStarts(phones: readonly string[], language: Language) {
@@ -110,10 +126,7 @@ function syllableStarts(phones: readonly string[], language: Language) {
       return;
     }
     if (cluster && nucleus.length) {
-      const before = phones.slice(index - cluster, index);
-      const onset =
-        language === 'fi' ? 1 : language === 'fr' ? frenchOnset(before) : englishOnset(before);
-      starts.push(index - onset);
+      starts.push(index - ONSETS[language](phones.slice(index - cluster, index)));
       nucleus = [];
     } else if (!cluster && nucleus.length) {
       const last = nucleus.at(-1)!;
@@ -133,22 +146,29 @@ function syllableStarts(phones: readonly string[], language: Language) {
 }
 
 const LETTERS = /[\p{L}]/u;
-const isLetterVowel = (letter: string) => 'AEIOUY'.includes(letter);
+const isLetterVowel = (letter: string) => 'AEIOUYÄÖÜ'.includes(letter);
 
 /** A word in the capital letters that its syllables are written in */
 const capitals = (word: string, language: Language) =>
   language === 'fr'
     ? frenchLetters(word)
-    : [...word.toUpperCase()].filter((letter) => LETTERS.test(letter)).join('');
+    : language === 'de'
+      ? germanLetters(word)
+      : [...word.toUpperCase()].filter((letter) => LETTERS.test(letter)).join('');
 
 /** The word as its syllables have to spell it for a line of words to be split there */
 const spelled = (word: string, language: Language) =>
-  language === 'fr' ? word.toUpperCase().replace(/[’ʼ]/g, "'") : word.toUpperCase();
+  language === 'fr'
+    ? word.toUpperCase().replace(/[’ʼ]/g, "'")
+    : language === 'de'
+      ? germanCapitals(word)
+      : word.toUpperCase();
 
 const SOUNDS: Readonly<Record<Language, (letters: string, sung: boolean) => Sound[]>> = {
   en: englishSounds,
   fi: finnishSounds,
   fr: frenchSounds,
+  de: germanSounds,
 };
 
 /**
@@ -172,8 +192,16 @@ export function wordSyllables(word: string, language: Language, sung = false): S
     if (!index) return 0;
     const { at } = sounds[start];
     // An H that is not said goes with the vowel after it, as in "ca-hier".
-    if (language === 'fr' && letters[at - 1] === 'H' && isFrenchVowel(sounds[start - 1].phone)) {
-      return at - 1;
+    const last = sounds[start - 1].phone;
+    if (language === 'fr' && letters[at - 1] === 'H' && isFrenchVowel(last)) return at - 1;
+    // So does the German H that makes a vowel long, and the G of NG: "ge-hen", "sin-gen".
+    if (language === 'de' && isGermanVowel(sounds[start].phone)) {
+      const before = letters[at - 1];
+      if (before === 'H' ? isGermanVowel(last) : before === 'G' && last === 'NG') return at - 1;
+    }
+    // CK ends the syllable of the short vowel before it, as in "glück-lich".
+    if (language === 'de' && letters.startsWith('CK', at) && !isLetterVowel(letters[at + 2])) {
+      return at + 2;
     }
     // A doubled letter that is one sound is split in the middle, as in "but-ter".
     return language !== 'fi' && letters[at] === letters[at + 1] && !isLetterVowel(letters[at])
@@ -192,6 +220,7 @@ const DIGITS: Readonly<Record<Language, readonly string[]>> = {
   en: ENGLISH_DIGITS,
   fi: FINNISH_DIGITS,
   fr: FRENCH_DIGITS,
+  de: GERMAN_DIGITS,
 };
 
 /** Digits as the words that name them, one by one */
@@ -206,7 +235,7 @@ const spellDigits = (text: string, language: Language) =>
 export function lyricPieces(text: string, language: Language): string[] {
   const pieces: string[] = [];
   // An accent that is written as a mark of its own would count as a letter.
-  if (language === 'fr') text = text.normalize('NFC');
+  if (language === 'fr' || language === 'de') text = text.normalize('NFC');
   for (const token of spellDigits(text, language).split(/\s+/).filter(Boolean)) {
     if (token === HELD) pieces.push(HELD);
     else if (token.includes(JOINED) || !LETTERS.test(token)) pieces.push(token);

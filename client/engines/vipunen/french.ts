@@ -1,14 +1,13 @@
 import type { Sound } from './english.js';
+import { parseRules, readByRules } from './rules.js';
 
 /**
- * French spelling to sounds, by rule. A rule turns the letters between `<` and `>` into sounds
- * where the letters before and after them fit, and the first rule that fits wins. The set is
- * written for this instrument, and a list of common words covers what the rules get wrong.
+ * French spelling to sounds, by rules in the form that `rules.ts` reads. The set is written for
+ * this instrument, and a list of common words covers what the rules get wrong.
  *
- * What stands before and after the letters is a regular expression, in which a space is the edge
- * of the word and three signs have a meaning of their own: `v` a vowel, `c` a consonant, and `~`
- * consonants at the end of a word that are not said. `!` after an N or M says that it only makes
- * the vowel before it nasal, because no vowel, H, N or M follows.
+ * Three signs have a meaning of their own: `v` a vowel, `c` a consonant, and `~` consonants at
+ * the end of a word that are not said. `!` after an N or M says that it only makes the vowel
+ * before it nasal, because no vowel, H, N or M follows.
  *
  * `*` is the E at the end of a word that is silent in speech and may be sung, as in "lu-ne".
  */
@@ -163,42 +162,12 @@ A<T>IES? =S
 `;
 
 const VOWEL_LETTERS = 'AEIOUYÀÂÄÆÉÈÊËÎÏÔÖŒÙÛÜŸ';
-const SIGNS: Readonly<Record<string, string>> = {
+const RULED = parseRules(RULES, {
   v: `[${VOWEL_LETTERS}]`,
   c: '[BCDFGHJKLMNPQRSTVWXZÇ]',
   '~': '[DTPSXZ]*',
   '!': `(?![${VOWEL_LETTERS}HNM])`,
-};
-const pattern = (signs: string) => signs.replace(/[vc~!]/g, (sign) => SIGNS[sign]);
-
-interface Rule {
-  readonly left?: RegExp;
-  /** The letters of the rule at the place that is read, with what has to follow them */
-  readonly here: RegExp;
-  readonly phones: readonly string[];
-}
-
-/**
- * The rules by the letter that they start with, which keeps the search short: words are read on
- * the audio thread.
- */
-const BY_LETTER = new Map<string, Rule[]>();
-for (const line of RULES.split('\n')) {
-  const parsed = /^(.*)<(.+)>(.*)=(.*)$/.exec(line);
-  if (!parsed) continue;
-  const [, left, letters, right, phones] = parsed;
-  const rule: Rule = {
-    ...(left && { left: new RegExp(`(?:${pattern(left)})$`) }),
-    here: new RegExp(`(${letters})(?=${pattern(right)})`, 'y'),
-    phones: phones.split(' ').filter(Boolean),
-  };
-  // A rule starts with a letter, with one of the letters in `[]` or with one of the words in `()`.
-  const [, some, words] = /^(?:\[(.+?)\]|\((.+?)\))/.exec(letters) ?? [];
-  const first = some ?? words?.split('|').map((word) => word[0]) ?? letters[0];
-  for (const letter of new Set(first)) {
-    BY_LETTER.set(letter, [...(BY_LETTER.get(letter) ?? []), rule]);
-  }
-}
+});
 
 /**
  * Words that the rules get wrong, with the letters and the sounds split in the same places. The
@@ -360,32 +329,11 @@ export function frenchLetters(word: string) {
   return letters !== bare && bare in ELIDED ? `${bare}'` : bare;
 }
 
-function ruled(word: string): Sound[] {
-  const text = ` ${word} `;
-  const sounds: Sound[] = [];
-  let at = 1;
-  while (at <= word.length) {
-    const before = text.slice(0, at);
-    let length = 1;
-    for (const { left, here, phones } of BY_LETTER.get(text[at]) ?? []) {
-      here.lastIndex = at;
-      const letters = here.exec(text)?.[1];
-      if (!letters || (left && !left.test(before))) continue;
-      length = letters.length;
-      phones.forEach((phone, index) => {
-        // The first sound of a rule comes from its first letter and the last from its last. The
-        // Y that I makes before a vowel belongs to the vowel, as in "cri-er".
-        const share = phones.length > 1 ? index / (phones.length - 1) : 0;
-        const offset =
-          length === 1 && index && phone === 'Y' ? 1 : Math.round(share * (length - 1));
-        sounds.push({ phone, at: at - 1 + offset });
-      });
-      break;
-    }
-    at += length;
-  }
-  return sounds;
-}
+/** The Y that I makes before a vowel belongs to the vowel, as in "cri-er". */
+const ruled = (word: string) =>
+  readByRules(RULED, word, (phone, index, letters) =>
+    letters === 1 && index && phone === 'Y' ? 1 : undefined,
+  );
 
 /**
  * The sounds of a word from `frenchLetters`, with the letter that each comes from. The silent E

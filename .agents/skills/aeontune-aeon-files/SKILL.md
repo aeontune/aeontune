@@ -140,8 +140,9 @@ The guitar reads its playing from ordinary notes.
 
 - The words are the `lyric` of each note: one syllable for each note, with a hyphen at its end where the word goes on, as in `ma-` and `chine`. A note without words holds the last vowel, and a track without any words sings "ah".
 - Several words on one long note are spoken as a sentence.
-- `language` in the values is 0 for English, 1 for Finnish and 2 for French. Words that it says wrong can be spelled as they sound.
+- `language` in the values is 0 for English, 1 for Finnish, 2 for French and 3 for German. Words that it says wrong can be spelled as they sound.
 - In French the E at the end of a word is silent, unless it has a note of its own: `lu-` and `ne`. Liaison is not made: write `lé zamis` for "les amis".
+- In German write the umlauts and ß as they are: `schön`, `Straße`. A long word made of several is read as one word, which can shorten a vowel or change an ST: where it sounds wrong, spell it as it sounds.
 - For a voice that has to stand in a full mix, start from the program `clear-lead`. `compress` evens out the syllables, `pink` gives the consonants and vowels more to sound with, and `triangle` adds body more than clarity. It is meant to replace a second track with `whisper`.
 - For a voice that speaks short phrases over a track, as in techno, use the program `announcer`: thin and bright, with nothing under 250 Hz. Write a syllable for each note and keep most of them on one pitch near C3, with a step down at the end of a phrase. `lowcut` is the control that thins a voice, from 50 Hz at just above 0 to 800 Hz at 1, and 0 is off.
 - For a soft, feminine machine voice use the Soft programs, such as `silk-voice`. They sing an octave above their notes, except `night-voice`: set `octave` to 0 for a melody that is written where a woman sings.

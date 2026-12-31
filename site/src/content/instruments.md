@@ -171,7 +171,7 @@ categories:
     instruments:
       - id: vipunen
         name: Vipunen
-        text: A machine voice that speaks and sings through a vocoder in English, Finnish and French. Write a syllable on each note for a melody, or a whole sentence on one long note. Chords make a choir. It is made by rule, without recordings of anyone.
+        text: A machine voice that speaks and sings through a vocoder in English, Finnish, French and German. Write a syllable on each note for a melody, or a whole sentence on one long note. Chords make a choir. It is made by rule, without recordings of anyone.
         samples:
           - file: vipunen-speaking-machine
             name: Speaking machine, in English

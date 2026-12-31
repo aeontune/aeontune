@@ -21,6 +21,8 @@ through one voice object, which renders every note of the track on the audio thr
 | `programs.ts` | 19 programs                                                                       |
 | `english.ts`  | English spelling to sounds: letter-to-sound rules and a list of common words      |
 | `french.ts`   | French spelling to sounds: letter-to-sound rules and a list of common words       |
+| `german.ts`   | German spelling to sounds: letter-to-sound rules and a list of common words       |
+| `rules.ts`    | Reads the rules of French and German and applies them to a word                   |
 | `text.ts`     | Finnish spelling to sounds, syllables, and the sounds that a note says            |
 | `phones.ts`   | The sounds as frames of a formant synthesiser, and their timing on a note         |
 | `dsp.ts`      | The signal model: plain arithmetic that runs in the worklet and in Node           |
@@ -76,12 +78,30 @@ apostrophe is read as it would be alone, with the consonant before it: "l'eau", 
 The E at the end of a French word is silent, so "lune" is one piece. Written "lu-ne" on two notes,
 it is sung. A hyphen in "dis-moi" or "est-ce" keeps two words apart.
 
+**German** (`german.ts`) uses about 150 rules of the same form, written for this instrument, and a
+list of about 95 words. A vowel is long before one consonant, before ß and before H, and short
+before two consonants: "Tag" and "Nacht", "Straße" and "Wasser". The endings of a verb keep the
+length of its stem ("sagt", "lebst"). The rules know the umlauts, the diphthongs EI, AU and EU,
+the two sounds of CH ("ich", "ach"), SCH, ST and SP at the start of a word and after a prefix
+("verstehen"), Z, V and W, QU, NG, and the S that is voiced before a vowel. B, D, G and S lose
+their voice at the end of a word, and -IG ends as "ich" does. The E without stress is a sound of
+its own in endings, in the prefixes GE- and BE- and between the parts of a long word
+("Sonnenschein"); the ending -ER is one vowel, and R after a vowel is a short glide towards A.
+Capital letters do not matter, and ß stays one letter.
+
+German words are read as one word. A long word made of several is read well where its parts are
+joined by -EN-, -ER-, -EL- or -ES-, and may come out wrong elsewhere: a vowel is too short
+("Flugzeug"), or an ST inside is read as in "Fenster". Stress is not marked.
+
 Sounds fall into **syllables** around their vowels. In English the consonants before a vowel
 start its syllable as far as they can start a word ("com-pu-ter", "ye-ster-day"). In Finnish the
 last consonant before a vowel starts the syllable, and two vowels stay together when they are a
 long vowel or one of the 18 diphthongs ("lau-an-tai", "ko-e"). In French one consonant starts the
 syllable, or a stop with R or L, or a consonant with a glide ("es-prit", "at-ten-tion"), and every
-vowel has a syllable of its own.
+vowel has a syllable of its own. In German one consonant starts the syllable, as the language is
+written ("Fens-ter", "Mut-ter", "Kat-ze", "sin-gen"). A stop or SCH takes the R or L after it, and
+SCH and QU start a syllable with what follows them ("be-trach-ten", "ge-spro-chen", "be-quem"),
+so "wirklich" is split as "wir-klich". It sounds the same.
 
 ## Signal path
 
@@ -108,7 +128,9 @@ the consonants follow the tables of Klatt (1980) in outline. A stop is a closed 
 and, when it is voiceless, a breath; a stop before the same stop on the next note is held and
 let go there, as in the Finnish "kuk-ka". A French nasal vowel is held open and ends in a short
 murmur, and the French R is a weak voice with breath, which loses its voice beside a voiceless
-consonant. A vowel with a low first formant is raised by up to
+consonant. German has long and short vowels with places of their own, and uses the French R before
+a vowel. Its CH is a hiss at 4.2 kHz after a front vowel ("ich") and breath at the back of the
+mouth after A, O and U ("ach"). Its Z is a closed mouth and a hiss. A vowel with a low first formant is raised by up to
 6 dB, because it comes out of the bands quieter than an open one.
 
 **The carrier** is what the notes play: two band-limited saws or 20% pulses for each note, a few
@@ -166,7 +188,7 @@ and then renders exact silence.
 
 | Group   | Controls                                                                    |
 | ------- | --------------------------------------------------------------------------- |
-| Speech  | Language (English, Finnish, French), Speed (×0.5 to ×2), Sibilance, Dry voice       |
+| Speech  | Language (English, Finnish, French, German), Speed (×0.5 to ×2), Sibilance, Dry voice       |
 | Carrier | Wave (Saw, Pulse), Triangle, Octave (±2), Detune (± cents), Vibrato (± cents), Noise, Pink noise |
 | Vocoder | Bands (8, 12, 16, 24), Formant (±12 semitones), Response (6 to 300 ms), Spread |
 | Amp     | Attack (1 ms to 1 s), Release (10 ms to 3 s), Low cut (off, 50 to 800 Hz), Compress, Level (dB) |
@@ -237,7 +259,9 @@ On offline renders at 48 kHz, with the tests in `dsp.test.ts`:
 - Low cut costs 0.3 ms for a second of sound in Node on the development machine: eight notes take
   7.1 ms with it and 6.8 ms without, with 16 bands, and 8.2 and 7.9 ms with 24 bands.
 - The first French word takes 1.5 ms on the audio thread, measured in Node, and later ones less
-  than 0.5 ms. A block of 128 frames lasts 2.7 ms at 48 kHz.
+  than 0.5 ms. A block of 128 frames lasts 2.7 ms at 48 kHz. The first German word takes 0.7 ms
+  and later ones less than 0.1 ms.
+- With the rules of French read by `rules.ts`, the tests of French pass unchanged.
 - In Chrome, a song with a Vipunen track played without errors before the carrier mixer was added.
   With it, the worklet gives exactly the samples of the Node render in an `OfflineAudioContext`,
   in the Speaking machine, Clear lead, Silk voice and Breath voice. With Low cut, it does so in
@@ -247,9 +271,16 @@ On offline renders at 48 kHz, with the tests in `dsp.test.ts`:
 
 - The owner approved French from four short examples. No French speaker is known to have judged its
   pronunciation. Its formants are written by hand after published averages.
+- Nobody has heard German yet. Its rules are checked against a list of about 400 words that were
+  read by eye, and its formants are written by hand after published averages. No German speaker
+  has judged it.
+- **German does not take long words apart.** See above for what that costs. Also left out: the
+  stop of the throat before a vowel that starts a word, stress, UE, AE and OE written for Ü, Ä and
+  Ö, and most names and loanwords. "Weg" is always the noun, with a long E. Write a word as it
+  sounds where the rules get it wrong.
 - Announcer is matched to its reference by measurement only: the owner has not judged it yet. The
   pitch of the reference is between C3 and C#3, and Vipunen has no fine tuning. Two of the phrases
-  are German, which Vipunen does not speak: they were spelled as they sound in English.
+  are German, which Vipunen did not speak then: they were spelled as they sound in English.
 - The owner approved the programs with the mixer from short examples, Silk voice above all.
   How well the words are understood in full songs is still open. A vocoded voice of this kind is at best robotic.
 - The rules for English are short. Unusual words, names and abbreviations come out wrong, and

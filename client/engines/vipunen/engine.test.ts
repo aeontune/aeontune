@@ -29,6 +29,7 @@ describe('Vipunen panel', () => {
   it('shows the controls in real units', () => {
     expect(shown('language', 1)).toBe('Finnish');
     expect(shown('language', 2)).toBe('French');
+    expect(shown('language', 3)).toBe('German');
     expect(shown('speed', 0.5)).toBe('×0.50');
     expect(shown('bands', 3)).toBe('24');
     expect(shown('octave', -2)).toBe('-2');

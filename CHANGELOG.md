@@ -4,24 +4,21 @@
 
 ### Added
 
-- **The guide shows how to write songs with Claude or Codex** ([#170](https://github.com/aeontune/aeontune/issues/170)): how to set up the agent with the skill for .aeon files, prompts for a new song and for changes, and how to move the file to the studio and back. It says that prompting in the studio itself is planned and not available yet. The features page links to it.
-
-### Changed
-
-- The guide matches the studio again: the Instruments panel with its modules and programs, the drum sequencer, the dice button, the effects and the WAV button. Its pictures are new, and the features page shares them.
-
+- **Vipunen speaks and sings German** ([#163](https://github.com/aeontune/aeontune/issues/163)). Choose it with the Language switch. It knows long and short vowels, the umlauts and ß, the two sounds of CH, SCH, ST and SP, Z, the E without stress and the consonants that lose their voice at the end of a word, and the Words line splits German words into syllables. A long word made of several is read as one word, which can come out wrong: spell it as it sounds. Nobody has heard German yet.
 - **The Instruments page can be heard** ([#171](https://github.com/aeontune/aeontune/issues/171)). Every instrument that makes a sound of its own has samples to play, 39 in all: a beat for each drum machine, and lines, chords and words for the others, named by their programs. The music is original, and each sample is the instrument alone. Nothing is loaded before the first press, and one sample plays at a time.
 - `npm run site:samples` renders the samples with the sound of the studio from the notes in `tools/instrument-samples.ts`. Run it for an instrument whose sound changes. A test fails when an instrument has no sample or a file is missing.
-
-The app does not change.
-
+- **The guide shows how to write songs with Claude or Codex** ([#170](https://github.com/aeontune/aeontune/issues/170)): how to set up the agent with the skill for .aeon files, prompts for a new song and for changes, and how to move the file to the studio and back. It says that prompting in the studio itself is planned and not available yet. The features page links to it.
 - **A shared link shows a picture of its page** ([#174](https://github.com/aeontune/aeontune/issues/174)). Every page of the site and the studio has a card of its own with its name, a line of text and a picture from the studio, and `npm run social-cards` draws them.
 - Every page names itself for search results and has its canonical address, Open Graph tags and schema.org data. The site has an icon for the home screen of a phone and a `robots.txt`.
 - A sitemap is ready and is written once search engines are let in. The pages keep their `noindex` until the owner clears the product name.
 
 ### Changed
 
+- French and German share one reader of rules. French sounds as before.
+- The guide matches the studio again: the Instruments panel with its modules and programs, the drum sequencer, the dice button, the effects and the WAV button. Its pictures are new, and the features page shares them.
 - The front page, Features, Instruments, Guide and About have more telling names in the browser tab, and Features, Guide and About have new descriptions.
+
+In the studio itself only Vipunen changes. The rest is on the site.
 
 ## 0.1.99 – 2026-12-31
 
