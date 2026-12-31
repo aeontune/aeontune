@@ -1,25 +1,40 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { download } from './download.js';
-import { heardTracks, missingRecordings, renderWav, WavExportError } from './wav-export.js';
+import {
+  heardGroups,
+  heardTracks,
+  missingRecordings,
+  renderWav,
+  WavExportError,
+} from './wav-export.js';
 import type { MixLoudness, StemMode, WavSource } from './wav-export.js';
 import { formatLevel } from './level-meter.js';
 
-const STEM_MODES: readonly { mode: StemMode; label: string; hint: string }[] = [
+const STEM_MODES: readonly {
+  mode: StemMode;
+  label: string;
+  hint: string;
+  /** Shown in a project with groups */
+  groupHint: string;
+}[] = [
   {
     mode: 'mixed',
     label: 'As in the mix',
     hint: 'With the filter, the effects, the fader and the pan of the track.',
+    groupHint: 'The file of a group is its tracks through its channel, as the mix has it.',
   },
   {
     mode: 'dry',
     label: 'Without effects',
     hint: 'Without the effects of the track. Its filter, automation, fader and pan stay.',
+    groupHint: 'The file of a group has neither its own effects nor those of its tracks.',
   },
   {
     mode: 'raw',
     label: 'Raw',
     hint: 'The instrument alone, without automation, filter, effects, fader and pan.',
+    groupHint: 'Groups get no files.',
   },
 ];
 
@@ -42,7 +57,9 @@ export function WavDialog({ source, close }: { source: WavSource; close: () => v
     return () => job.current?.abort();
   }, []);
 
-  const heard = heardTracks(source.song, source.channels).filter(Boolean).length;
+  const { song, channels, groups } = source;
+  const heard = heardTracks(song, channels, groups).filter(Boolean).length;
+  const heardGroupCount = heardGroups(song, channels, groups).length;
   const all = source.song.tracks.length;
   const missing = missingRecordings(source);
 
@@ -125,15 +142,16 @@ export function WavDialog({ source, close }: { source: WavSource; close: () => v
             <span>
               <strong>Multitrack</strong>
               <small>
-                A ZIP archive with one file for each track, all of the same length. 32-bit float, 48
-                kHz.
+                {groups?.length
+                  ? 'A ZIP archive with one file for each track without its group, and one for each group after them, all of the same length. 32-bit float, 48 kHz.'
+                  : 'A ZIP archive with one file for each track, all of the same length. 32-bit float, 48 kHz.'}
               </small>
             </span>
           </label>
         </fieldset>
         {kind === 'stems' && (
           <fieldset disabled={busy}>
-            <legend>Each track</legend>
+            <legend>{groups?.length ? 'Each track and group' : 'Each track'}</legend>
             {STEM_MODES.map((item) => (
               <label key={item.mode}>
                 <input
@@ -144,7 +162,10 @@ export function WavDialog({ source, close }: { source: WavSource; close: () => v
                 />
                 <span>
                   <strong>{item.label}</strong>
-                  <small>{item.hint}</small>
+                  <small>
+                    {item.hint}
+                    {!!groups?.length && ` ${item.groupHint}`}
+                  </small>
                 </span>
               </label>
             ))}
@@ -154,6 +175,10 @@ export function WavDialog({ source, close }: { source: WavSource; close: () => v
           {heard === all
             ? `All ${all} tracks are saved.`
             : `${heard} of ${all} tracks are saved. Muted tracks, tracks outside the solo, empty tracks and MIDI tracks are left out.`}
+          {kind === 'stems' &&
+            mode !== 'raw' &&
+            heardGroupCount > 0 &&
+            ` ${heardGroupCount} ${heardGroupCount === 1 ? 'group is' : 'groups are'} saved as well. For the mix, use the files of the groups and of the tracks outside them.`}
           {missing > 0 &&
             ` ${missing} ${missing === 1 ? 'recording is' : 'recordings are'} not in this browser and will be silent.`}
         </p>

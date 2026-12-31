@@ -1,6 +1,8 @@
 import { automationValue, steppedValue } from '../shared/automation.js';
-import { automationParameters, ownLanes } from '../shared/project.js';
-import type { AutomationPoint, LaneName, ProjectTrack } from '../shared/project.js';
+import { automationParameters, GROUP_LANES } from '../shared/project.js';
+import type { AutomationPoint, LaneName, ProjectGroup, ProjectTrack } from '../shared/project.js';
+import { isTrack, lanePoints, soundLanes } from './channel-owner.js';
+import type { ChannelOwner } from './channel-owner.js';
 import { controlLane, formatValue } from './engines/engine.js';
 import type { EngineParam, InstrumentEngine } from './engines/engine.js';
 import { engineOf } from './engines/registry.js';
@@ -12,10 +14,11 @@ import { knobPosition, knobValue } from './rack/patch.js';
  * curve and the knobs of the studio have positions from 0 to 1.
  */
 
-type Sound = Pick<ProjectTrack, 'presetId' | 'channel'>;
+/** A group has no instrument, so it has the lanes of its channel alone. */
+type Sound = Pick<ProjectTrack, 'presetId' | 'channel'> | ProjectGroup;
 
-const instrumentOf = ({ presetId, channel }: Sound) =>
-  channel === 9 ? undefined : engineOf(presetId);
+const instrumentOf = (sound: Sound) =>
+  isTrack(sound) && sound.channel !== 9 ? engineOf(sound.presetId) : undefined;
 
 /** The lanes of the controls that an engine offers beside its own filter */
 export const controlLanes = (engine: InstrumentEngine | undefined) =>
@@ -27,9 +30,9 @@ export function laneOfControl(engine: InstrumentEngine, id: string): LaneName | 
   return engine.lanes?.find((name) => name === id);
 }
 
-/** Every lane that the sound of a track plays */
+/** Every lane that the sound of a track plays, or the channel of a group */
 export const trackLanes = (track: Sound): readonly LaneName[] => [
-  ...automationParameters(track),
+  ...(isTrack(track) ? automationParameters(track) : GROUP_LANES),
   ...controlLanes(instrumentOf(track)),
 ];
 
@@ -96,16 +99,16 @@ export function controlName(track: Sound, lane: LaneName) {
 }
 
 /** The lanes of a track for a menu. Those of an engine with lanes of its own stand apart. */
-export function laneChoices(track: ProjectTrack, nameOf: (lane: LaneName) => string) {
+export function laneChoices(track: ChannelOwner, nameOf: (lane: LaneName) => string) {
   const engine = instrumentOf(track);
-  const own: readonly LaneName[] = [...(ownLanes(track) ?? []), ...controlLanes(engine)];
+  const own: readonly LaneName[] = [...(soundLanes(track) ?? []), ...controlLanes(engine)];
   const grouped = !!engine?.automated?.length;
   const lanes = trackLanes(track);
   const ordered = grouped ? [...lanes.filter((lane) => !own.includes(lane)), ...own] : lanes;
   return ordered.map((value) => ({
     value,
     label: nameOf(value),
-    marked: !!track.automation?.[value]?.length,
+    marked: !!lanePoints(track, value)?.length,
     ...(grouped && { group: own.includes(value) ? engine!.label : 'Channel' }),
   }));
 }

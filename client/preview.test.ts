@@ -8,7 +8,7 @@ import { compileProject } from '../shared/project.js';
 import type { ChannelEffect } from '../shared/channel-effects.js';
 import { defaultPreset, makeNoise } from './instruments.js';
 import { drumRows, trackKit, voices } from './drum-kit.js';
-import { channelLevel, playbackEvents, Transport, TRANSPORT_LEAD } from './preview.js';
+import { playbackEvents, Transport, TRANSPORT_LEAD } from './preview.js';
 import type { Tap } from './preview.js';
 import { engineValues, formatValue } from './engines/engine.js';
 import type { EngineNote, EngineVoice, InstrumentEngine } from './engines/engine.js';
@@ -73,11 +73,7 @@ describe('Web Audio playback', () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
-  it('respects mixer levels, mute priority and saved preset IDs', () => {
-    expect(channelLevel(channel, false)).toBe(0.6);
-    expect(channelLevel(channel, true)).toBe(0);
-    expect(channelLevel({ ...channel, solo: true }, true)).toBe(0.6);
-    expect(channelLevel({ ...channel, solo: true, muted: true }, true)).toBe(0);
+  it('respects saved preset IDs', () => {
     expect(defaultPreset(null)).toBe('pluck');
     expect(defaultPreset('otava')).toBe('pluck');
     expect(defaultPreset('acid')).toBe('acid');

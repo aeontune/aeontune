@@ -1,3 +1,6 @@
+import type { ProjectTrack } from '../../shared/project.js';
+import { movedTrack } from '../../shared/track-groups.js';
+
 /** A module of the rack on the screen */
 export interface ModuleBox {
   readonly left: number;
@@ -46,4 +49,23 @@ export function dropPlace(
   const before = row.modules.find((index) => !passed(index));
   const place = before ?? row.modules[row.modules.length - 1] + 1;
   return place - (dragged < place ? 1 : 0);
+}
+
+/**
+ * The module that a track lands before when it moves to a place, or the one that it lands after at
+ * the end. Beyond its group a track takes the group along, and it passes other groups as a whole.
+ */
+export function landing(
+  tracks: readonly ProjectTrack[],
+  { id, place }: { id: string; place: number },
+): { before?: string; after?: string } {
+  const from = tracks.findIndex((track) => track.id === id);
+  if (from < 0 || from === place || !tracks[place]) return {};
+  const { groupId } = tracks[from];
+  const together = groupId !== undefined && tracks[place].groupId !== groupId;
+  const order = movedTrack(tracks, from, place);
+  const moves = order.map((track) => track.id === id || (together && track.groupId === groupId));
+  const next = order[moves.lastIndexOf(true) + 1];
+  if (next) return { before: next.id };
+  return { after: order[moves.indexOf(true) - 1]?.id };
 }

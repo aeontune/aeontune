@@ -7,9 +7,12 @@ import {
 } from '../shared/channel-effects.js';
 import type { ChannelEffect, EffectType } from '../shared/channel-effects.js';
 import { isMidiTrack } from '../shared/midi-instrument.js';
-import type { Project, ProjectTrack } from '../shared/project.js';
+import type { Project } from '../shared/project.js';
+import { canListen } from '../shared/track-groups.js';
 import { VOCAL_PRESETS, VOCAL_SCALE_IDS } from '../shared/vocal.js';
 import type { VocalPresetValues, VocalScale } from '../shared/vocal.js';
+import { isLocked } from './channel-owner.js';
+import type { ChannelOwner } from './channel-owner.js';
 import { Dropdown } from './dropdown.js';
 import { PITCH_NAMES } from './editor-controls.js';
 import { effectKnob } from './effect-values.js';
@@ -107,34 +110,40 @@ function VocalChoices({
   );
 }
 
-/** The track that a compressor listens to */
+/** The track or the group that a compressor listens to */
 function Sidechain({
   name,
   effect,
   track,
-  tracks,
+  project,
   change,
 }: {
   name: string;
   effect: Extract<ChannelEffect, { type: 'compressor' }>;
-  track: ProjectTrack;
-  tracks: readonly ProjectTrack[];
+  track: ChannelOwner;
+  project: Project;
   change: (sidechainTrackId: string | undefined) => void;
 }) {
   const current = effect.sidechainTrackId;
+  // A compressor cannot hear itself, alone or through a group.
+  const heard = ({ id }: { id: string }) =>
+    id === current || (id !== track.id && canListen(project, track.id, id));
   return (
     <label className="channel-effect-sidechain">
       <span aria-hidden="true">Sidechain</span>
       <Dropdown<string>
         label={`Sidechain of ${name}`}
-        disabled={track.locked}
+        disabled={isLocked(track)}
         value={current ?? ''}
         options={[
           { value: '', label: 'This channel' },
           // A MIDI track plays external gear, so there is nothing in the browser to listen to.
-          ...tracks
-            .filter((item) => item.id !== track.id && (item.id === current || !isMidiTrack(item)))
+          ...project.tracks
+            .filter((item) => heard(item) && (item.id === current || !isMidiTrack(item)))
             .map(({ id, name }) => ({ value: id, label: name })),
+          ...(project.groups ?? [])
+            .filter(heard)
+            .map(({ id, name }) => ({ value: id, label: `${name} (group)` })),
         ]}
         onChange={(id) => change(id || undefined)}
       />
@@ -145,29 +154,27 @@ function Sidechain({
 export function EffectControls({
   id,
   track,
-  tracks,
-  songKey,
+  project,
   preview,
   change,
 }: {
   id: string;
-  track: ProjectTrack;
-  /** All tracks, which a compressor can listen to */
-  tracks: readonly ProjectTrack[];
-  /** The key that a new vocal processor starts with, for when a scale is picked */
-  songKey: Project['key'];
+  track: ChannelOwner;
+  /** Has the tracks and groups that a compressor can listen to, and the key for a vocal processor */
+  project: Project;
   /** Lets a turning knob be heard before it is saved */
   preview: (effects: readonly ChannelEffect[]) => void;
   change: (effects: readonly ChannelEffect[]) => void;
 }) {
   const panel = useRef<HTMLFieldSetElement>(null);
   const effects = track.effects ?? [];
+  const locked = isLocked(track);
   useEffect(() => {
     panel.current?.focus();
   }, []);
   const add = (type: EffectType) => {
     const effect = newEffect(type, crypto.randomUUID());
-    change([...effects, effect.type === 'vocal' ? { ...effect, root: songKey.root } : effect]);
+    change([...effects, effect.type === 'vocal' ? { ...effect, root: project.key.root } : effect]);
   };
   const patched = (id: string, patch: Partial<ChannelEffect>) =>
     effects.map((item) => (item.id === id ? ({ ...item, ...patch } as ChannelEffect) : item));
@@ -180,11 +187,7 @@ export function EffectControls({
   return (
     <fieldset ref={panel} tabIndex={-1} id={id} className="channel-effects">
       <legend>{track.name} effects</legend>
-      <fieldset
-        className="channel-effect-controls"
-        disabled={track.locked}
-        aria-label="Effect controls"
-      >
+      <fieldset className="channel-effect-controls" disabled={locked} aria-label="Effect controls">
         <div className="editor-actions">
           {EFFECT_TYPES.map((type) => (
             <button
@@ -262,7 +265,7 @@ export function EffectControls({
                     <VocalChoices
                       name={name}
                       effect={effect}
-                      disabled={track.locked}
+                      disabled={locked}
                       change={(patch) => change(patched(effect.id, patch))}
                     />
                   )}
@@ -279,7 +282,7 @@ export function EffectControls({
                           initial={turn(initial[setting] ?? 0)}
                           format={format}
                           brief
-                          disabled={track.locked}
+                          disabled={locked}
                           change={(value) => preview(set(value))}
                           commit={(value) => change(set(value))}
                         />
@@ -291,7 +294,7 @@ export function EffectControls({
                       name={name}
                       effect={effect}
                       track={track}
-                      tracks={tracks}
+                      project={project}
                       change={(sidechainTrackId) =>
                         change(patched(effect.id, { sidechainTrackId }))
                       }

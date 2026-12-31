@@ -31,6 +31,7 @@ import {
 } from './sampler.js';
 import type { FurtherLoop, SamplerLoop, SamplerSlice } from './sampler.js';
 import { validateLyrics } from './song-lyrics.js';
+import { groupsStandTogether, sidechainCircle } from './track-groups.js';
 import type { LyricLine } from './song-lyrics.js';
 
 export const PROJECT_SCHEMA_VERSION = 2;
@@ -116,6 +117,10 @@ export function automationParameters(track: {
   const own = ownLanes(track);
   return own ? ['volume', 'pan', 'lowCut', ...own, 'velocity'] : TRACK_PARAMETERS;
 }
+
+/** Lanes of a group: its fader, its pan, its low cut and its filter */
+export const GROUP_LANES = ['volume', 'pan', 'lowCut', 'cutoff', 'resonance'] as const;
+export type GroupLane = (typeof GROUP_LANES)[number];
 
 /** Bass lines that are written in steps: an empty track of notes opens the step sequencer. */
 export const playsInSteps = (presetId: string | null | undefined) =>
@@ -276,7 +281,27 @@ export interface ProjectTrack {
   readonly gain: number;
   readonly pan: number;
   readonly locked: boolean;
+  /** The group whose channel the track plays through. Without it, it plays into the master. */
+  readonly groupId?: string;
 }
+
+/**
+ * Several tracks behind one channel, such as the parts of a bass or the layers of a drum kit. The
+ * tracks name it, and keep channels of their own in front of it. Its lanes come on top of theirs.
+ */
+export interface ProjectGroup {
+  readonly id: string;
+  readonly name: string;
+  readonly muted: boolean;
+  readonly solo: boolean;
+  readonly gain: number;
+  readonly pan: number;
+  readonly automation?: Partial<Record<GroupLane, readonly AutomationPoint[]>>;
+  readonly filter?: TrackFilter;
+  readonly tone?: ChannelTone;
+  readonly effects?: readonly ChannelEffect[];
+}
+export const MAX_GROUPS = 64;
 
 /** What a section is in the song: a part of a song with words, or a part of a dance track */
 export const SECTION_ROLES = [
@@ -330,6 +355,8 @@ export interface Project {
   readonly key: { readonly root: number; readonly mode: 'major' | 'minor' };
   readonly sections: readonly ProjectSection[];
   readonly tracks: readonly ProjectTrack[];
+  /** The groups that tracks play through. Projects without leave them out. */
+  readonly groups?: readonly ProjectGroup[];
   readonly patterns: readonly Pattern[];
   readonly clips: readonly Clip[];
   readonly harmony: readonly HarmonyEvent[];
@@ -653,6 +680,59 @@ function validateTone(value: unknown): ChannelTone {
   };
 }
 
+function validateFilter(value: unknown): TrackFilter {
+  const filter = record(value, 'channel filter');
+  return {
+    enabled: boolean(filter.enabled, 'filter enabled'),
+    mode: option(filter.mode, FILTER_MODES, 'filter mode'),
+    cutoff: number(filter.cutoff, 0, 1, 'filter cutoff'),
+    resonance: number(filter.resonance, 0, 1, 'filter resonance'),
+  };
+}
+
+/** The points of a lane, in the order of their ticks */
+function validateLane(value: unknown, parameter: LaneName, durationTicks: number) {
+  const [least, most] = isControlLane(parameter) ? [-1e6, 1e6] : [0, 1];
+  let last = -1;
+  return list(value, parameter, 4096).map((value): AutomationPoint => {
+    const point = record(value, 'automation point');
+    const tick = int(point.tick, last + 1, durationTicks - 1, 'automation tick');
+    last = tick;
+    return { tick, value: number(point.value, least, most, 'automation value') };
+  });
+}
+
+function validateGroup(
+  value: unknown,
+  entityId: (value: unknown) => string,
+  durationTicks: number,
+): ProjectGroup {
+  const group = record(value, 'group');
+  const lanes = group.automation === undefined ? {} : record(group.automation, 'group automation');
+  const automation = Object.fromEntries(
+    Object.keys(lanes).flatMap((name) => {
+      if (lanes[name] === undefined) return [];
+      // A group has no notes and no instrument, so other lanes would do nothing.
+      const lane = option(name, GROUP_LANES, 'group lane');
+      return [[lane, validateLane(lanes[lane], lane, durationTicks)]];
+    }),
+  );
+  const tone = group.tone === undefined ? {} : validateTone(group.tone);
+  const effects = group.effects === undefined ? [] : validateEffects(group.effects, entityId);
+  return {
+    id: entityId(group.id),
+    name: text(group.name, 'group name'),
+    muted: boolean(group.muted, 'group mute'),
+    solo: boolean(group.solo, 'group solo'),
+    gain: number(group.gain, 0, 1, 'group gain'),
+    pan: number(group.pan, -1, 1, 'group pan'),
+    ...(Object.keys(automation).length ? { automation } : {}),
+    ...(group.filter === undefined ? {} : { filter: validateFilter(group.filter) }),
+    ...(Object.keys(tone).length ? { tone } : {}),
+    ...(effects.length ? { effects } : {}),
+  };
+}
+
 /** Validate an untrusted snapshot and return only the fields supported by this schema. */
 export function validateProject(value: unknown): Project {
   const input = record(value, 'snapshot');
@@ -706,7 +786,7 @@ export function validateProject(value: unknown): Project {
     if (moreLoops.length && track.sampler === undefined) invalid('sampler loops');
     const drumShapes = track.drumShapes === undefined ? {} : validateDrumShapes(track.drumShapes);
     const automation: TrackAutomation = {};
-    const filter = track.filter === undefined ? undefined : record(track.filter, 'channel filter');
+    const filter = track.filter === undefined ? undefined : validateFilter(track.filter);
     const tone = track.tone === undefined ? {} : validateTone(track.tone);
     const effects = track.effects === undefined ? [] : validateEffects(track.effects, entityId);
     if (track.automation !== undefined) {
@@ -715,14 +795,7 @@ export function validateProject(value: unknown): Project {
       if (controls.length > MAX_CONTROL_LANES) invalid('automation lanes');
       for (const parameter of [...AUTOMATION_PARAMETERS, ...controls]) {
         if (lanes[parameter] === undefined) continue;
-        const [least, most] = isControlLane(parameter) ? [-1e6, 1e6] : [0, 1];
-        let last = -1;
-        automation[parameter] = list(lanes[parameter], parameter, 4096).map((value) => {
-          const point = record(value, 'automation point');
-          const tick = int(point.tick, last + 1, durationTicks - 1, 'automation tick');
-          last = tick;
-          return { tick, value: number(point.value, least, most, 'automation value') };
-        });
+        automation[parameter] = validateLane(lanes[parameter], parameter, durationTicks);
       }
     }
     return {
@@ -759,17 +832,22 @@ export function validateProject(value: unknown): Project {
         : { drumLevels: validateDrumLevels(track.drumLevels) }),
       ...(Object.keys(drumShapes).length ? { drumShapes } : {}),
       ...(Object.keys(tone).length ? { tone } : {}),
-      ...(filter && {
-        filter: {
-          enabled: boolean(filter.enabled, 'filter enabled'),
-          mode: option(filter.mode, FILTER_MODES, 'filter mode'),
-          cutoff: number(filter.cutoff, 0, 1, 'filter cutoff'),
-          resonance: number(filter.resonance, 0, 1, 'filter resonance'),
-        },
-      }),
+      ...(filter && { filter }),
+      ...(track.groupId === undefined ? {} : { groupId: id(track.groupId) }),
     };
   });
-  if (!sidechainsResolve(tracks)) invalid('sidechain track');
+  const groups =
+    input.groups === undefined
+      ? []
+      : list(input.groups, 'groups', MAX_GROUPS).map((value) =>
+          validateGroup(value, entityId, durationTicks),
+        );
+  const groupIds = new Set(groups.map(({ id }) => id));
+  if (tracks.some(({ groupId }) => groupId !== undefined && !groupIds.has(groupId)))
+    invalid('track group');
+  if (!groupsStandTogether(tracks)) invalid('order of the tracks of a group');
+  if (!sidechainsResolve([...tracks, ...groups])) invalid('sidechain track');
+  if (sidechainCircle(tracks, groups)) invalid('sidechain circle through groups');
   const loopIds = new Set(tracks.flatMap(({ moreLoops }) => moreLoops?.map(({ id }) => id) ?? []));
   let storedNotes = 0;
   const patterns = list(input.patterns, 'patterns').map((value): Pattern => {
@@ -943,6 +1021,7 @@ export function validateProject(value: unknown): Project {
       mode: option(key.mode, ['major', 'minor'] as const, 'key mode'),
     },
     tracks,
+    ...(groups.length ? { groups } : {}),
     patterns,
     clips,
     sections,

@@ -6,7 +6,8 @@ import {
   repeatPattern,
   resizePattern,
 } from './pattern-workflow.js';
-import { playsInSteps, TRACK_COLOR_COUNT, validateProject } from './project.js';
+import { playsInSteps, validateProject } from './project.js';
+import { canJoin, movedTrack, regrouped, withOwnColors } from './track-groups.js';
 import { withFittingFades } from './clip-level.js';
 import type { AudioClipLevel } from './clip-level.js';
 import { replaceChords, replaceRange } from './range-edits.js';
@@ -42,6 +43,7 @@ import type {
   HarmonyEvent,
   Pattern,
   Project,
+  ProjectGroup,
   ProjectNote,
   ProjectTrack,
 } from './project.js';
@@ -88,7 +90,10 @@ export type NoteTarget =
 
 export type ProjectChange =
   | { type: 'add-track'; track: ProjectTrack }
-  /** Give a track a new place, counted from 0, in the order that every view shows */
+  /**
+   * Give a track a new place, counted from 0, in the order that every view shows. The tracks of a
+   * group stay side by side: one that moves beyond its group takes the group along.
+   */
   | { type: 'move-track'; trackId: string; index: number }
   /**
    * Take a track away with its clips and the patterns that no other track plays. A compressor that
@@ -96,6 +101,17 @@ export type ProjectChange =
    */
   | { type: 'delete-track'; trackId: string }
   | { type: 'rename-track'; trackId: string; name: string }
+  /** Add a group and let tracks play through it, those of another group too */
+  | { type: 'add-group'; group: ProjectGroup; trackIds: readonly string[] }
+  /** Change the name or the channel of a group. What is not named stays. */
+  | { type: 'set-group'; groupId: string; changes: Partial<Omit<ProjectGroup, 'id'>> }
+  /**
+   * Take a group away. Its tracks play into the master again as they are, and a compressor that
+   * listens to the group loses its sidechain and is bypassed.
+   */
+  | { type: 'delete-group'; groupId: string }
+  /** Let a track join a group, or leave its group without `groupId`. It moves next to the others. */
+  | { type: 'set-track-group'; trackId: string; groupId?: string }
   | { type: 'set-track-editor'; trackId: string; editor: TrackEditor }
   | { type: 'set-song-end'; tick: number }
   | {
@@ -217,6 +233,7 @@ function collectIds(project: Project): Set<string> {
   return new Set([
     project.projectId,
     ...project.tracks.flatMap(({ id, moreLoops = [] }) => [id, ...moreLoops.map(({ id }) => id)]),
+    ...(project.groups ?? []).map(({ id }) => id),
     ...project.clips.map(({ id }) => id),
     ...(project.audio ?? []).map(({ id }) => id),
     ...(project.audioClips ?? []).map(({ id }) => id),
@@ -275,13 +292,49 @@ function withKnownLoops(
 }
 
 /**
+ * The channels after a track or a group that compressors listen to is gone. They lose their
+ * sidechain and are bypassed.
+ */
+function withoutSource(
+  { tracks, groups }: Pick<Project, 'tracks' | 'groups'>,
+  sourceId: string,
+  what: 'track' | 'group',
+): Pick<Project, 'tracks' | 'groups'> {
+  const listens = ({ effects }: Pick<ProjectTrack, 'effects'>) =>
+    sidechainSources(effects).includes(sourceId);
+  if (tracks.some((track) => track.locked && track.id !== sourceId && listens(track)))
+    throw new Error(`A compressor of a locked track listens to this ${what}`);
+  const deaf = <T extends Pick<ProjectTrack, 'effects'>>(channel: T): T =>
+    listens(channel)
+      ? { ...channel, effects: withoutSidechain(channel.effects!, sourceId) }
+      : channel;
+  return { tracks: tracks.map(deaf), groups: groups?.map(deaf) };
+}
+
+function requireGroup(project: Project, groupId: string) {
+  const group = project.groups?.find(({ id }) => id === groupId);
+  if (!group) throw new Error('Unknown group');
+  return group;
+}
+
+/** Let tracks join a group of the project, or leave theirs */
+function regroup(project: Project, trackIds: readonly string[], groupId: string | undefined) {
+  for (const trackId of trackIds) {
+    requireEditableTrack(project, trackId);
+    if (groupId !== undefined && !canJoin(project, trackId, groupId))
+      throw new Error('A compressor of this track would listen to its own group');
+  }
+  return regrouped(project.tracks, trackIds, groupId);
+}
+
+/**
  * A track leaves with its clips and recordings, and with the patterns that nothing else plays.
  * A pattern of its bank that another track plays stays with that track.
  */
 function removeTrack(
   project: Project,
   trackId: string,
-): Pick<Project, 'tracks' | 'clips' | 'patterns' | 'audio' | 'audioClips'> {
+): Pick<Project, 'tracks' | 'groups' | 'clips' | 'patterns' | 'audio' | 'audioClips'> {
   requireEditableTrack(project, trackId);
   const clips = project.clips.filter((clip) => clip.trackId !== trackId);
   const stillPlayed = new Set(clips.map(({ patternId }) => patternId));
@@ -292,21 +345,13 @@ function removeTrack(
     !stillPlayed.has(id) && (owner === trackId || (owner === undefined && played.has(id)));
   if (project.patterns.some((pattern) => leaves(pattern) && pattern.notes.some((n) => n.locked)))
     throw new Error('The track contains locked notes');
-  const listens = ({ effects }: ProjectTrack) => sidechainSources(effects).includes(trackId);
-  if (project.tracks.some((track) => track.locked && track.id !== trackId && listens(track)))
-    throw new Error('A compressor of a locked track listens to this track');
   const audioClips = project.audioClips?.filter((clip) => clip.trackId !== trackId);
-  const tracks = project.tracks
-    .map((track, index) =>
-      // A track without a color of its own takes one from its place, which the others keep.
-      track.color === undefined ? { ...track, color: index % TRACK_COLOR_COUNT } : track,
-    )
-    .filter(({ id }) => id !== trackId)
-    .map((track) =>
-      listens(track) ? { ...track, effects: withoutSidechain(track.effects!, trackId) } : track,
-    );
+  const left = withoutSource(project, trackId, 'track');
+  // A track without a color of its own takes one from its place, which the others keep.
+  const tracks = withOwnColors(left.tracks).filter(({ id }) => id !== trackId);
   return {
     tracks,
+    groups: left.groups,
     clips,
     patterns: withKnownLoops(
       project.patterns
@@ -783,22 +828,53 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
   const source = validateProject(project);
   const revised = { ...source, revisionId };
   switch (edit.type) {
-    case 'add-track':
-      return validateProject({ ...revised, tracks: [...source.tracks, edit.track] });
+    case 'add-track': {
+      const { groupId, ...track } = edit.track;
+      const added = { ...source, tracks: [...source.tracks, track] };
+      // A new track of a group stands behind the others there.
+      const tracks = groupId === undefined ? added.tracks : regroup(added, [track.id], groupId);
+      return validateProject({ ...revised, tracks });
+    }
+    case 'add-group': {
+      const groups = [...(source.groups ?? []), edit.group];
+      const tracks = regroup({ ...source, groups }, edit.trackIds, edit.group.id);
+      return validateProject({ ...revised, groups, tracks });
+    }
+    case 'set-group':
+      requireGroup(source, edit.groupId);
+      return validateProject({
+        ...revised,
+        groups: source.groups!.map((group) =>
+          group.id === edit.groupId ? { ...group, ...edit.changes, id: group.id } : group,
+        ),
+      });
+    case 'delete-group': {
+      requireGroup(source, edit.groupId);
+      if (source.tracks.some(({ locked, groupId }) => locked && groupId === edit.groupId))
+        throw new Error('Edit would affect a locked track');
+      const { tracks, groups } = withoutSource(source, edit.groupId, 'group');
+      return validateProject({
+        ...revised,
+        tracks: tracks.map((track) =>
+          track.groupId === edit.groupId ? { ...track, groupId: undefined } : track,
+        ),
+        groups: groups!.filter(({ id }) => id !== edit.groupId),
+      });
+    }
+    case 'set-track-group': {
+      const track = source.tracks.find(({ id }) => id === edit.trackId);
+      if (edit.groupId !== undefined) requireGroup(source, edit.groupId);
+      if (track && track.groupId === edit.groupId) throw new Error('The track is already there');
+      return validateProject({ ...revised, tracks: regroup(source, [edit.trackId], edit.groupId) });
+    }
     case 'move-track': {
       const from = source.tracks.findIndex(({ id }) => id === edit.trackId);
       if (from < 0) throw new Error('Unknown track');
       if (!Number.isInteger(edit.index) || edit.index < 0 || edit.index >= source.tracks.length)
         throw new Error('Unknown place for the track');
       if (edit.index === from) throw new Error('The track is already there');
-      // A track without a color of its own takes one from its place, so a move would repaint it.
-      const tracks = source.tracks.map((track, index) =>
-        track.color === undefined ? { ...track, color: index % TRACK_COLOR_COUNT } : track,
-      );
-      const [moved] = tracks.splice(from, 1);
-      tracks.splice(edit.index, 0, moved);
       // The order is a property of the project, so a locked track can move with its music intact.
-      return validateProject({ ...revised, tracks });
+      return validateProject({ ...revised, tracks: movedTrack(source.tracks, from, edit.index) });
     }
     case 'delete-track':
       return validateProject({ ...revised, ...removeTrack(source, edit.trackId) });

@@ -1,7 +1,9 @@
-import { DEFAULT_TRACK_FILTER, ownLanes } from '../shared/project.js';
-import type { ProjectTrack, TrackFilter } from '../shared/project.js';
+import { DEFAULT_TRACK_FILTER } from '../shared/project.js';
+import type { TrackFilter } from '../shared/project.js';
 import { BackToAutomation, hasFilterLanes, TAKE_OVER_HINT } from './automation-lanes.js';
 import type { Lanes } from './automation-lanes.js';
+import { isLocked, soundLanes } from './channel-owner.js';
+import type { ChannelOwner } from './channel-owner.js';
 import { formatCutoff, formatResonance, openCutoff, withMode } from './filter-values.js';
 import { Knob } from './knob.js';
 
@@ -12,14 +14,15 @@ export function FilterControls({
   preview,
   change,
 }: {
-  track: ProjectTrack;
+  track: ChannelOwner;
   filter: TrackFilter | undefined;
   lanes: Lanes;
   preview: (filter: TrackFilter) => void;
   change: (filter: TrackFilter) => void;
 }) {
   // The lanes of a TB-303 and of Turso turn their own knobs.
-  const own = !ownLanes(track);
+  const own = !soundLanes(track);
+  const locked = isLocked(track);
   // A track with automation and no saved filter plays through a filter in each voice.
   const voiced = own && !!(track.automation?.cutoff?.length || track.automation?.resonance?.length);
   const filter = saved ?? { ...DEFAULT_TRACK_FILTER, enabled: voiced };
@@ -35,7 +38,7 @@ export function FilterControls({
   return (
     <details>
       <summary>Filter</summary>
-      <fieldset className="mixer-filter" aria-label="Channel filter" disabled={track.locked}>
+      <fieldset className="mixer-filter" aria-label="Channel filter" disabled={locked}>
         <label className="mixer-filter-switch">
           <input
             type="checkbox"
@@ -65,7 +68,7 @@ export function FilterControls({
             value={filter.cutoff}
             format={formatCutoff}
             initial={openCutoff(filter.mode)}
-            disabled={track.locked}
+            disabled={locked}
             {...knob('cutoff')}
           />
           <Knob
@@ -73,7 +76,7 @@ export function FilterControls({
             value={filter.resonance}
             format={formatResonance}
             initial={0}
-            disabled={track.locked}
+            disabled={locked}
             {...knob('resonance')}
           />
         </div>

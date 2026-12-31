@@ -1,7 +1,14 @@
 import { isKitId, kitId, KITS, trackKit } from './drum-kit.js';
 import { engineOf, engines } from './engines/registry.js';
 import { AUDIO_PRESET_ID, playsInSteps } from '../shared/project.js';
-import type { Project, ProjectTrack, TrackEditor, Workflow } from '../shared/project.js';
+import type {
+  Project,
+  ProjectGroup,
+  ProjectTrack,
+  TrackEditor,
+  Workflow,
+} from '../shared/project.js';
+import { canJoin } from '../shared/track-groups.js';
 import { editorId } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
 import { emptyTrack, freeChannel, trackKindOf } from '../shared/project-edits.js';
@@ -79,29 +86,89 @@ export function trackEditor(track: ProjectTrack): TrackEditor {
   );
 }
 
-/** The name of a track among its settings. Enter or leaving the field saves it. */
-export function TrackName({ track, edit }: { track: ProjectTrack; edit: EditProject }) {
+/** The name of a track or a group among its settings. Enter or leaving the field saves it. */
+export function NameField({
+  name: current,
+  disabled,
+  save,
+}: {
+  name: string;
+  disabled?: boolean;
+  save: (name: string) => void;
+}) {
   return (
     <input
       className="track-rename"
-      aria-label={`Name of ${track.name}`}
-      defaultValue={track.name}
+      aria-label={`Name of ${current}`}
+      defaultValue={current}
       maxLength={100}
-      disabled={track.locked}
+      disabled={disabled}
       onBlur={(event) => {
         const name = event.target.value.trim();
-        if (name && name !== track.name) edit({ type: 'rename-track', trackId: track.id, name });
-        else event.target.value = track.name;
+        if (name && name !== current) save(name);
+        else event.target.value = current;
       }}
       onKeyDown={(event) => {
         if (event.key === 'Enter') event.currentTarget.blur();
         if (event.key === 'Escape') {
-          event.currentTarget.value = track.name;
+          event.currentTarget.value = current;
           event.currentTarget.blur();
         }
       }}
     />
   );
+}
+
+const NO_GROUP = '';
+const NEW_GROUP = 'new';
+
+/** The group that a track plays through, or a new one that starts with this track */
+export function TrackGroup({
+  project,
+  track,
+  edit,
+}: {
+  project: Project;
+  track: ProjectTrack;
+  edit: EditProject;
+}) {
+  const groups = project.groups ?? [];
+  return (
+    <Dropdown<string>
+      className="track-editor-select"
+      label={`Group of ${track.name}`}
+      disabled={track.locked}
+      value={track.groupId ?? NO_GROUP}
+      options={[
+        { value: NO_GROUP, label: 'No group' },
+        // A compressor of the track must not listen to its own group.
+        ...groups
+          .filter(({ id }) => id === track.groupId || canJoin(project, track.id, id))
+          .map(({ id, name }) => ({ value: id, label: name })),
+        { value: NEW_GROUP, label: 'New group' },
+      ]}
+      onChange={(value) => {
+        if (value === NEW_GROUP)
+          edit({ type: 'add-group', group: newGroup(project), trackIds: [track.id] });
+        else edit({ type: 'set-track-group', trackId: track.id, groupId: value || undefined });
+      }}
+    />
+  );
+}
+
+/** A group that changes nothing until its channel is turned */
+export function newGroup(project: Project): ProjectGroup {
+  const names = new Set(project.groups?.map(({ name }) => name));
+  let number = names.size + 1;
+  while (names.has(`Group ${number}`)) number++;
+  return {
+    id: editorId('group'),
+    name: `Group ${number}`,
+    muted: false,
+    solo: false,
+    gain: 1,
+    pan: 0,
+  };
 }
 
 /** The synth engines, then the simple sounds */

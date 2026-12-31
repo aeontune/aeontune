@@ -35,7 +35,7 @@ const panPoints = ({ automation }: StripSettings) => automation?.pan ?? NO_POINT
 /**
  * The chain of a channel: filter, low cut, equalizer, inserts, width, fader and pan, with their
  * settings and lanes. It takes whatever is connected to `input` and does not know its source, so
- * it can serve anything that sums sounds, not only the instrument of a track.
+ * it serves the instrument of a track and a group, which takes the outputs of other strips.
  */
 export class ChannelStrip {
   readonly input: GainNode;
@@ -62,10 +62,10 @@ export class ChannelStrip {
     private readonly context: BaseAudioContext,
     settings: StripSettings,
     state: StripState,
-    /** What the strip plays into */
-    destination: SumInput,
+    /** What the strip plays into, until `playInto` names another place */
+    private destination: SumInput,
     sum: (node: AudioNode) => SumInput,
-    sidechainOf: (trackId: string) => AudioNode | undefined,
+    sidechainOf: (id: string) => AudioNode | undefined,
   ) {
     this.input = context.createGain();
     this.dry = context.createGain();
@@ -104,11 +104,13 @@ export class ChannelStrip {
   }
 
   /**
-   * Let the strip be as late as the latest one that is heard with it. A new strip is there at
-   * once, and one that plays already fades to its new place in time.
+   * Play into a place, as late as the latest one of the strips that play into it. A new strip is
+   * there at once, and one that plays already fades from its old place to the new one.
    */
-  waitFor(latest: number) {
-    this.align.set(latest - this.late, this.placed);
+  playInto(destination: SumInput, latest: number) {
+    const moves = destination !== this.destination;
+    this.destination = destination;
+    this.align.set(latest - this.late, this.placed, moves ? destination() : undefined);
     this.placed = true;
   }
 
@@ -249,6 +251,13 @@ export class ChannelStrip {
     this.effects.reset(this.settings?.effects ?? [], opens, this.settings?.tone);
     this.volumeLane.jump(now, entry + this.late);
     this.panLane.jump(now, entry + this.late);
+  }
+
+  /** Fade out for good, tails included. `dispose` follows when it is silent. */
+  close(window: LaneWindow) {
+    const { passes, now, horizon } = window;
+    if (!this.volumeLane.follow(NO_POINTS, 0, passes, now, horizon))
+      this.level.gain.setTargetAtTime(0, now, FADER_SMOOTHING);
   }
 
   dispose() {

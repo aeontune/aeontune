@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { newEffect } from '../shared/channel-effects.js';
 import type { ChannelEffect } from '../shared/channel-effects.js';
 import { MIDI_INSTRUMENT_ID } from '../shared/midi-instrument.js';
-import type { CompiledArrangement } from '../shared/project.js';
+import type { CompiledArrangement, ProjectGroup } from '../shared/project.js';
 import { measureLoudness, measurePeaks } from '../shared/loudness.js';
 import { encodeWav } from './audio-track/wav.js';
 import type { InstrumentEngine } from './engines/engine.js';
@@ -304,6 +304,143 @@ describe('WAV export plans', () => {
     await expect(
       renderWav({ kind: 'mix' }, { ...source, song: { ...song([track('a')]), duration: 0 } }),
     ).rejects.toThrow('empty');
+  });
+});
+
+describe('WAV export of groups', () => {
+  const bus = (changes: Partial<ProjectGroup> = {}): ProjectGroup => ({
+    id: 'bus',
+    name: 'Bass',
+    muted: false,
+    solo: false,
+    gain: 0.8,
+    pan: 0,
+    ...changes,
+  });
+  const grouped: Channel = { ...worn, groupId: 'bus' };
+  const tracks = ['sub', 'top', 'keys', 'kick'].map((id) => track(id));
+  const channels = [grouped, { ...channel, groupId: 'bus' }, channel, channel];
+  const duck = (sidechainTrackId: string) =>
+    ({ ...newEffect('compressor', `duck-${sidechainTrackId}`), sidechainTrackId }) as ChannelEffect;
+  const ids = (plan: { song: CompiledArrangement }) => plan.song.tracks.map(({ id }) => id);
+  const names = (plans: { name: string }[]) => plans.map(({ name }) => name);
+
+  it('keeps the groups in the mix, with their mute and solo resolved', () => {
+    const mix = mixPlan(song(tracks), channels, [bus()]);
+    expect(mix.channels).toEqual(channels);
+    expect(mix.groups).toEqual([bus()]);
+
+    const muted = mixPlan(song(tracks), channels, [bus({ muted: true })]);
+    expect(ids(muted)).toEqual(['keys', 'kick']);
+    expect(muted.groups).toEqual([]);
+
+    const solo = mixPlan(song(tracks), channels, [bus({ solo: true })]);
+    expect(ids(solo)).toEqual(['sub', 'top']);
+    expect(solo.groups).toEqual([bus()]);
+
+    // A track that plays solo is heard through its group.
+    const one = [{ ...grouped, solo: true }, ...channels.slice(1)];
+    const alone = mixPlan(song(tracks), one, [bus()]);
+    expect(ids(alone)).toEqual(['sub']);
+    expect(alone.channels).toEqual([grouped]);
+    expect(alone.groups).toEqual([bus()]);
+
+    // A group whose fader is down, and no lane opens it
+    expect(ids(mixPlan(song(tracks), channels, [bus({ gain: 0 })]))).toEqual(['keys', 'kick']);
+  });
+
+  it('saves the tracks without the group, and the group in a file of its own', () => {
+    const effects = [delay as ChannelEffect];
+    const plans = stemPlans(song(tracks), channels, 'mixed', [bus({ effects })]);
+    expect(names(plans)).toEqual(['sub', 'top', 'keys', 'kick', 'Bass (group)']);
+    const [sub, , , , group] = plans;
+    expect(sub.channels).toEqual([worn]);
+    expect(sub.groups).toEqual([]);
+    expect(ids(group)).toEqual(['sub', 'top']);
+    expect(group.channels).toEqual(channels.slice(0, 2));
+    expect(group.groups).toEqual([bus({ effects })]);
+    expect(group.tap).toEqual({ group: 'bus' });
+
+    const dry = stemPlans(song(tracks), channels, 'dry', [bus({ effects })]).at(-1)!;
+    expect(dry.channels[0].effects).toEqual([]);
+    expect(dry.groups).toEqual([bus({ effects: [] })]);
+
+    expect(names(stemPlans(song(tracks), channels, 'raw', [bus()]))).toEqual([
+      'sub',
+      'top',
+      'keys',
+      'kick',
+    ]);
+    // The pattern of a track in a group is the instrument alone too.
+    expect(patternPlan(song(tracks), channels, 0, 'x').channels[0].groupId).toBeUndefined();
+  });
+
+  it('saves one track or one group of the song as it is among the others', () => {
+    const only = (id: string) => stemPlans(song(tracks), channels, 'mixed', [bus()], id);
+    const all = stemPlans(song(tracks), channels, 'mixed', [bus()]);
+    expect(only('top')).toEqual([all[1]]);
+    expect(only('bus')).toEqual([all[4]]);
+    expect(only('gone')).toEqual([]);
+  });
+
+  it('plays a group that only a compressor hears, muted and with all that it hears itself', () => {
+    const listening = [
+      { ...grouped, effects: [duck('kick')] },
+      { ...channel, groupId: 'bus', muted: true },
+      { ...channel, effects: [duck('bus')] },
+      channel,
+    ];
+    const group = bus({ effects: [duck('keys')], gain: 0.4 });
+    const keys = stemPlans(song(tracks), listening, 'mixed', [group]).find(
+      ({ name }) => name === 'keys',
+    )!;
+    // The kick turns the sub down, and the group is heard with that.
+    expect(ids(keys)).toEqual(['sub', 'keys', 'kick']);
+    expect(keys.channels[0]).toEqual(listening[0]);
+    expect(keys.channels[2]).toEqual({ ...channel, muted: true, effects: [] });
+    expect(keys.groups).toEqual([{ ...group, muted: true, effects: [] }]);
+    expect(keys.tap).toEqual({ track: 1, raw: false });
+
+    // The same where the group is muted in the mixer. Its tracks still play into it.
+    const mix = mixPlan(song(tracks), listening, [{ ...group, muted: true }]);
+    expect(ids(mix)).toEqual(['sub', 'keys', 'kick']);
+    expect(mix.groups).toEqual([{ ...group, muted: true, effects: [] }]);
+    expect(mix.channels[0]).toEqual(listening[0]);
+  });
+
+  it('counts the delay of a group behind that of its latest track', () => {
+    const vocal = newEffect('vocal', 'voice');
+    const late = vocalLatency(WAV_RATE);
+    const sung = [{ ...grouped, effects: [vocal] }, ...channels.slice(1)];
+    const group = bus({ effects: [{ ...vocal, id: 'both' }] });
+    expect(lateFrames(mixPlan(song(tracks), sung, [group]))).toBe(
+      limiterLatency(WAV_RATE) + 2 * late,
+    );
+    expect(stemPlans(song(tracks), sung, 'mixed', [group]).map(lateFrames)).toEqual([
+      late,
+      0,
+      0,
+      0,
+      2 * late,
+    ]);
+    expect(stemPlans(song(tracks), sung, 'dry', [group]).map(lateFrames)).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  it('misses no recording of a muted group, unless a compressor hears it', () => {
+    const clip = { id: 'c', audioId: 'take', tick: 0, duration: 480, offset: 0 };
+    const recorded = [{ ...track('sub', []), audio: [clip] }, ...tracks.slice(1)];
+    const missing = (channels: Channel[]) =>
+      missingRecordings({
+        title: 'Song',
+        song: song(recorded),
+        channels,
+        groups: [bus({ muted: true })],
+        master: 1,
+        audio: new Map(),
+      });
+    expect(missing(channels)).toBe(0);
+    const heard = [...channels.slice(0, 2), { ...channel, effects: [duck('bus')] }, channel];
+    expect(missing(heard)).toBe(1);
   });
 });
 

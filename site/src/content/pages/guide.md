@@ -66,7 +66,7 @@ For an acid bass line, choose **TB-303** on the bass track. Turn **Cutoff** and 
 
 ![The TB-303 module with its waveform, tuning, cutoff, resonance, envelope modulation, decay and accent](../../assets/instruments/acid.webp)
 
-Balance the volumes in the mixer, then try **Filter**, **Tone** and **Effects** on one channel at a time. Tone has a low cut, an equalizer and the stereo width. The effects are delay, overdrive, reverb, compressor and vocal, which tunes a voice, softens its S sounds and evens its level.
+Balance the volumes in the mixer, then try **Filter**, **Tone** and **Effects** on one channel at a time. Tone has a low cut, an equalizer and the stereo width. The effects are delay, overdrive, reverb, compressor and vocal, which tunes a voice, softens its S sounds and evens its level. To shape several tracks at once, open the settings of a track with the arrow at the end of its row and choose **New group**, then let the other tracks join it.
 
 ![Mixer with channels for drums, bass, chords, lead and master](../../assets/studio/mixer.webp)
 

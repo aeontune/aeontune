@@ -5,7 +5,8 @@ import { arpeggiate, monophonic } from '../shared/articulation.js';
 import type { PlayedNote } from '../shared/articulation.js';
 import { sungLyrics } from '../shared/lyrics.js';
 import type { SungLyric } from '../shared/lyrics.js';
-import type { CompiledArrangement, ProjectTrack } from '../shared/project.js';
+import type { CompiledArrangement, ProjectGroup, ProjectTrack } from '../shared/project.js';
+import { silences } from '../shared/track-groups.js';
 import { drumSound, isHat, shapeSample } from './drum-kit.js';
 import type { Samples } from './drum-kit.js';
 import { drumVoice, makeNoise, presets, synthVoice } from './instruments.js';
@@ -18,7 +19,6 @@ import { MasterBus } from './master-bus.js';
 import type { MasterReading } from './master-bus.js';
 import { ControlLanes } from './control-lanes.js';
 import { stretches, writeLane } from './lane-schedule.js';
-import { NO_POINTS } from './mix-lane.js';
 import { anyOrder, inOrder } from './ordered-sum.js';
 import type { SumInput } from './ordered-sum.js';
 import { Tb303Voice } from './tb303-node.js';
@@ -30,7 +30,7 @@ import type { ClipTiming } from './audio-track/clip-player.js';
 /** A TB-303 step is accented or not. The Accent switch of a note compiles to at least 115. */
 export const ACCENT_VELOCITY = 110;
 
-export type Channel = Pick<ProjectTrack, 'muted' | 'solo' | 'gain' | 'pan'> &
+export type Channel = Pick<ProjectTrack, 'muted' | 'solo' | 'gain' | 'pan' | 'groupId'> &
   Instrument &
   Pick<ProjectTrack, 'filter' | 'automation' | 'tone' | 'effects' | 'drumLevels' | 'drumShapes'> & {
     kit?: Kit;
@@ -39,6 +39,8 @@ export type Channel = Pick<ProjectTrack, 'muted' | 'solo' | 'gain' | 'pan'> &
   };
 export type Mix = {
   channels: Channel[];
+  /** The groups that channels play through, each as `groupChannel` gives it */
+  groups?: readonly ProjectGroup[];
   master: number;
   kits: ReadonlyMap<Kit, Samples>;
   /** The recordings of the audio clips that are at hand, by their ID */
@@ -51,10 +53,14 @@ export const TRANSPORT_LEAD = 0.05;
 
 /**
  * What an offline render hears: the output behind the master fader and the master bus with its
- * limiter, or one track alone. A track is heard behind its fader and pan, or raw, as its
- * instrument gives it, and before the master bus.
+ * limiter, or one track or group alone. A track is heard behind its fader and pan and before its
+ * group, or raw, as its instrument gives it. A group is heard behind its fader and pan. Neither
+ * goes through the master bus.
  */
-export type Tap = 'master' | { track: number; raw?: boolean };
+export type Tap = 'master' | { track: number; raw?: boolean } | { group: string };
+
+/** Whose level a meter shows: a track by its place, a group by its ID, or the output */
+export type Metered = number | { group: string } | 'master';
 
 /** Voices that play or wait at once. The limit guards the audio thread, so a render has none. */
 const MAX_VOICES = 256;
@@ -93,24 +99,13 @@ const JUMP_LEAD = 0.025;
  */
 const CHASE_SECONDS = 1;
 
-export function channelLevel(channel: Channel, anySolo: boolean) {
-  return silenced(channel, anySolo) ? 0 : channel.gain;
-}
-
-/** A muted channel, and one that another solo silences, is silent whatever its lane says. */
-const silenced = (channel: Channel, anySolo: boolean) =>
-  channel.muted || (anySolo && !channel.solo);
-
-/** The lane that moves the fader of a channel in place of its volume */
-export const volumeLane = (channel: Channel, anySolo: boolean) =>
-  silenced(channel, anySolo) ? NO_POINTS : (channel.automation?.volume ?? NO_POINTS);
-
-/** Whether a channel is loud at any place of the song */
-export function everHeard(channel: Channel, anySolo: boolean) {
-  const lane = volumeLane(channel, anySolo);
-  const base = channelLevel(channel, anySolo) > 0;
+/** Whether the fader of a channel, or the lane that moves it, is open at any place of the song */
+export function everOpen({ gain, automation }: Pick<Channel, 'gain' | 'automation'>) {
+  const lane = automation?.volume;
   // The volume of the channel counts only before the first point of its lane.
-  return lane.length ? lane.some(({ value }) => value > 0) || (base && lane[0].tick > 0) : base;
+  return lane?.length
+    ? lane.some(({ value }) => value > 0) || (gain > 0 && lane[0].tick > 0)
+    : gain > 0;
 }
 
 type Event = { track: number; note: PlayedNote; tick: number; lyric?: SungLyric };
@@ -128,11 +123,24 @@ type ChannelBus = {
   hat?: AudioScheduledSourceNode;
   meter?: AnalyserNode;
 };
+/** The channel of a group, which the strips of its tracks play into */
+type GroupBus = {
+  readonly strip: ChannelStrip;
+  readonly input: SumInput;
+  /** Seconds that its latest track is late by, and with it all that reaches the group */
+  late: number;
+  /** What its compressors listen to, waiting until the tracks of the group are there */
+  readonly heard: Map<string, { source: AudioNode; seconds: number; wait: DelayNode }>;
+  meter?: AnalyserNode;
+};
+/** Seconds after which no track plays into a group any more that is gone, and in which it fades */
+const GROUP_LEAVES = 0.04;
+const GROUP_FADES = 0.1;
 
-/** Whether the engine of a track plays its chords as an arpeggio */
 /** Seconds that a note must still sound to start late, after the page stalled past its start */
 const LATE_NOTE_SECONDS = 0.1;
 
+/** Whether the engine of a track plays its chords as an arpeggio */
 function arpeggiated(channel: Channel | undefined) {
   const { engine, values } = channel?.engine ?? {};
   return !!engine?.arpeggio?.(values!);
@@ -179,6 +187,11 @@ export class Transport {
   private masterMeter?: AnalyserNode;
   private readonly meterSamples = new Float32Array(1024);
   private readonly buses: ChannelBus[];
+  private readonly groups = new Map<string, GroupBus>();
+  /** Groups that were taken away and still fade out */
+  private readonly leaving = new Set<GroupBus>();
+  /** Which channels mute and solo silence */
+  private silent = silences([]);
   private readonly sources = new Map<
     AudioScheduledSourceNode,
     { when: number; end: number; hat: boolean; track: number; gain: AudioParam }
@@ -243,8 +256,9 @@ export class Transport {
     );
     this.update(mix);
     if (tap && tap !== 'master') {
-      const bus = this.buses[tap.track];
-      (tap.raw ? bus?.strip.input : bus?.strip.output)?.connect(context.destination);
+      const strip =
+        'group' in tap ? this.groups.get(tap.group)?.strip : this.buses[tap.track]?.strip;
+      ('track' in tap && tap.raw ? strip?.input : strip?.output)?.connect(context.destination);
     }
     // Shaped drums are rendered before the clock is read, so that the first hit is not late.
     for (const channel of mix.channels)
@@ -288,15 +302,18 @@ export class Transport {
       });
     this.song = song;
     this.mix = mix;
-    const solo = mix.channels.some((channel) => channel.solo);
+    const groups = mix.groups ?? [];
+    this.silent = silences(mix.channels, groups);
+    const made = this.makeGroups(groups);
+    this.dropGroups(groups);
     // The editor appends tracks and undo can remove them from the end.
     while (this.buses.length < song.tracks.length) {
       const channel = mix.channels[this.buses.length];
       const strip = new ChannelStrip(
         this.context,
         channel,
-        { silent: silenced(channel, solo) },
-        this.channelSum,
+        { silent: this.silent.tracks[this.buses.length] },
+        this.destinationOf(channel),
         (node) => this.sum(node),
         this.sidechainOf,
       );
@@ -313,11 +330,14 @@ export class Transport {
     this.buses.forEach((bus, index) => {
       const channel = mix.channels[index];
       const old = previous[index];
-      bus.strip.update(channel, { silent: silenced(channel, solo) }, this.window(now));
+      bus.strip.update(channel, { silent: this.silent.tracks[index] }, this.window(now));
       this.updateSynth(bus, index, old, now);
-      bus.engine?.voice.level?.(channelLevel(channel, solo));
+      bus.engine?.voice.level?.(this.silent.unheard[index] ? 0 : channel.gain);
     });
+    this.updateGroups(groups, now);
     this.alignChannels();
+    // Tracks that play already are heard through a new group at once.
+    if (this.entry.time) for (const bus of made) bus.strip.schedule(this.groupWindow(bus, now));
     if (changed) {
       try {
         this.events = playbackEvents(song, this.range, mix.channels);
@@ -331,13 +351,109 @@ export class Transport {
   }
 
   /**
-   * What the sidechain of a compressor hears of a track: its instrument behind the channel filter,
-   * the low cut and the equalizer, before its inserts and its fader. So a muted or a turned down
-   * kick still ducks, and as no insert is heard here, two channels that listen to each other make
-   * no loop.
+   * What the sidechain of a compressor hears of a track or a group: what plays into its channel,
+   * behind the filter, the low cut and the equalizer, before its inserts and its fader. So a muted
+   * or a turned down kick still ducks, and as no insert is heard here, two tracks that listen to
+   * each other make no loop. A project has no loop through its groups.
    */
-  private readonly sidechainOf = (trackId: string): AudioNode | undefined =>
-    this.buses[this.song.tracks.findIndex(({ id }) => id === trackId)]?.strip.toned;
+  private readonly sidechainOf = (id: string): AudioNode | undefined =>
+    (this.groups.get(id) ?? this.buses[this.song.tracks.findIndex((track) => track.id === id)])
+      ?.strip.toned;
+
+  /** Where a channel plays into: its group, or the master */
+  private destinationOf({ groupId }: Pick<Channel, 'groupId'>): SumInput {
+    return (groupId !== undefined && this.groups.get(groupId)?.input) || this.channelSum;
+  }
+
+  /** Make the channels of new groups, before the tracks that play into them. */
+  private makeGroups(groups: readonly ProjectGroup[]) {
+    return groups.flatMap((group) => {
+      if (this.groups.has(group.id)) return [];
+      const heard: GroupBus['heard'] = new Map();
+      const strip = new ChannelStrip(
+        this.context,
+        group,
+        { silent: this.silent.groups.get(group.id)! },
+        this.channelSum,
+        (node) => this.sum(node),
+        (id) => this.heardByGroup(group.id, heard, id),
+      );
+      const bus: GroupBus = { strip, input: this.sum(strip.input), late: 0, heard };
+      this.groups.set(group.id, bus);
+      return [bus];
+    });
+  }
+
+  /**
+   * What the sidechain of a group hears. The tracks of the group can be late, and then the kick
+   * that ducks them has to wait as long.
+   */
+  private heardByGroup(group: string, heard: GroupBus['heard'], id: string) {
+    const source = this.sidechainOf(id);
+    const seconds = (this.groups.get(group)?.late ?? 0) - (this.groups.get(id)?.late ?? 0);
+    const known = heard.get(id);
+    if (known && known.source === source && known.seconds === seconds) return known.wait;
+    if (known) {
+      heard.delete(id);
+      known.source.disconnect(known.wait);
+    }
+    if (!source || seconds <= 0) return source;
+    const wait = this.context.createDelay(1);
+    wait.delayTime.value = seconds;
+    source.connect(wait);
+    heard.set(id, { source, seconds, wait });
+    return wait;
+  }
+
+  /** The tracks have their inserts, so it is known how late each group hears them. */
+  private updateGroups(groups: readonly ProjectGroup[], now: number) {
+    const moved = groups.filter(({ id }) => {
+      const bus = this.groups.get(id)!;
+      const before = bus.late;
+      bus.late = this.latestInto(bus.input);
+      return bus.late !== before;
+    });
+    for (const group of groups) {
+      const bus = this.groups.get(group.id)!;
+      const window = this.groupWindow(bus, now);
+      bus.strip.update(group, { silent: this.silent.groups.get(group.id)! }, window);
+      if (!this.entry.time || !moved.includes(group)) continue;
+      // All that the group hears comes at another time now, so its lanes do too.
+      bus.strip.resetSound(now);
+      bus.strip.rewriteMix(window);
+      bus.strip.schedule(window);
+    }
+  }
+
+  /** Seconds that the latest of the tracks that play into a place is late by */
+  private latestInto(input: SumInput) {
+    const { channels } = this.mix;
+    return Math.max(
+      0,
+      ...this.buses.flatMap(({ strip }, index) =>
+        this.destinationOf(channels[index]) === input ? strip.late : [],
+      ),
+    );
+  }
+
+  /** Let groups that are gone fade out once their tracks have faded to another place. */
+  private dropGroups(groups: readonly ProjectGroup[]) {
+    const kept = new Set(groups.map(({ id }) => id));
+    for (const [id, bus] of this.groups) {
+      if (kept.has(id)) continue;
+      this.groups.delete(id);
+      this.leaving.add(bus);
+      setTimeout(() => {
+        if (!this.leaving.has(bus)) return;
+        bus.strip.close(this.window(this.context.currentTime));
+        setTimeout(() => {
+          if (!this.leaving.delete(bus)) return;
+          bus.strip.dispose();
+          for (const { source, wait } of bus.heard.values()) source.disconnect(wait);
+        }, GROUP_FADES * 1000);
+      }, GROUP_LEAVES * 1000);
+    }
+  }
 
   /**
    * Tracks that only changed their order keep their buses, so sounding notes, filters and inserts
@@ -549,6 +665,8 @@ export class Transport {
     }
     this.resetFilters(now);
     for (const { strip } of this.buses) strip.jump(now, now + JUMP_LEAD, this.entry.time);
+    for (const { strip, late } of this.groups.values())
+      strip.jump(now, now + JUMP_LEAD + late, this.entry.time + late);
     this.audioClips.reset(now);
     this.sync?.located(this.timeline(), 'jump');
     this.pump();
@@ -568,12 +686,21 @@ export class Transport {
 
   /**
    * Let every channel wait for the one whose inserts are the latest, and tell what counts with the
-   * delay of the master bus that the whole song is late by that.
+   * delay of the master bus that the whole song is late by that. The tracks of a group wait for
+   * each other in front of it, and the group waits with the tracks that have none.
    */
   private alignChannels() {
-    const latest = Math.max(0, ...this.buses.map(({ strip }) => strip.late));
-    this.late = latest;
-    for (const { strip } of this.buses) strip.waitFor(latest);
+    const groups = [...this.groups.values()];
+    this.late = Math.max(
+      this.latestInto(this.channelSum),
+      ...groups.map(({ strip, late }) => late + strip.late),
+    );
+    for (const { strip, late } of groups) strip.playInto(this.channelSum, this.late - late);
+    this.buses.forEach(({ strip }, index) => {
+      const place = this.destinationOf(this.mix.channels[index]);
+      const group = groups.find(({ input }) => input === place);
+      strip.playInto(place, group ? group.late : this.late);
+    });
     if (this.bus) setMasterDelay(this.context, this.bus.delay + this.late);
   }
 
@@ -593,8 +720,15 @@ export class Transport {
     return { passes: this.passes(), now, horizon };
   }
 
+  /** The same for a group, which hears its tracks as late as the latest of them is */
+  private groupWindow({ late }: GroupBus, now: number, horizon?: number): LaneWindow {
+    const window = this.window(now, horizon);
+    return { ...window, passes: { ...window.passes, anchor: window.passes.anchor + late } };
+  }
+
   private rewriteMix(now: number) {
     for (const { strip } of this.buses) strip.rewriteMix(this.window(now));
+    for (const bus of this.groups.values()) bus.strip.rewriteMix(this.groupWindow(bus, now));
   }
 
   /** The lanes of the filters and of the sounds are written again from here. */
@@ -605,6 +739,7 @@ export class Transport {
       if (engine?.lanes) this.resetLanes(engine.lanes, now);
       engine?.controls.reset(this.mix.channels[index].automation, now);
     });
+    for (const { strip } of this.groups.values()) strip.resetSound(now);
   }
 
   private currentCycle() {
@@ -808,6 +943,7 @@ export class Transport {
       if (own) this.scheduleLanes(own, automation, knobs ?? {}, now, horizon);
       strip.schedule(this.window(now, horizon), !own);
     });
+    for (const bus of this.groups.values()) bus.strip.schedule(this.groupWindow(bus, now, horizon));
   }
 
   private scheduleLanes(
@@ -837,11 +973,15 @@ export class Transport {
     }
   }
 
-  /** Current peak of a channel after its fader and pan, or of the output after the limiter */
-  peak(track: number | 'master') {
-    if (track === 'master')
+  /**
+   * Current peak of a channel after its fader and pan, or of the output after the limiter. A track
+   * whose group is silent is not heard, so it shows nothing.
+   */
+  peak(place: Metered) {
+    if (place === 'master')
       return this.bus ? this.readPeak((this.masterMeter ??= this.tap(this.bus.output))) : 0;
-    const bus = this.buses[track];
+    if (typeof place === 'number' && this.silent.unheard[place]) return 0;
+    const bus = typeof place === 'number' ? this.buses[place] : this.groups.get(place.group);
     return bus ? this.readPeak((bus.meter ??= this.tap(bus.strip.output))) : 0;
   }
 
@@ -993,6 +1133,8 @@ export class Transport {
       bus.engine?.voice.stop();
       bus.strip.dispose();
     }
+    for (const { strip } of [...this.groups.values(), ...this.leaving]) strip.dispose();
+    this.leaving.clear();
     for (const source of this.sources.keys()) source.stop();
     this.sources.clear();
   }

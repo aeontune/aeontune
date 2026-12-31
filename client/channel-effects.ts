@@ -9,8 +9,8 @@ import { vocalLatency } from './effects/vocal/latency.js';
 const driveCurve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * 2));
 const level = (decibels: number) => 10 ** (decibels / 20);
 
-/** Finds the signal of the track that a sidechain names, or nothing where it does not play */
-export type SidechainOf = (trackId: string) => AudioNode | undefined;
+/** Finds the signal of the track or group that a sidechain names, or nothing where none plays */
+export type SidechainOf = (id: string) => AudioNode | undefined;
 
 /** The width of the channel, which stands behind the inserts and works as one more of them */
 interface WidthStage {

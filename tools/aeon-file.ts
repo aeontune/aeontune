@@ -6,6 +6,7 @@ import { MIDI_INSTRUMENT_ID } from '../shared/midi-instrument.js';
 import { AUDIO_PRESET_ID, automationParameters, compileProject } from '../shared/project.js';
 import type { LaneName, Project, ProjectTrack } from '../shared/project.js';
 import { FIRST_LOOP, SAMPLER_ID, sliceOfPitch, trackLoops } from '../shared/sampler.js';
+import { groupTracks } from '../shared/track-groups.js';
 
 /*
  * What `npm run aeon` knows about a song: whether the studio has its sounds, what each track
@@ -38,6 +39,8 @@ export function checkSounds(project: Project, sounds: StudioSounds): Findings {
   const problems: string[] = [];
   const warnings: string[] = [];
   const compiled = new Map(compileProject(project).tracks.map((track) => [track.id, track]));
+  for (const { id } of project.groups ?? [])
+    if (!groupTracks(project.tracks, id).length) warnings.push(`${id}: the group has no tracks`);
   for (const track of project.tracks) {
     const { notes, audio } = compiled.get(track.id)!;
     const say = (list: string[], text: string) => list.push(`${track.id}: ${text}`);
@@ -127,7 +130,10 @@ export function describeProject(project: Project, table = true): string[] {
   const seconds = (song.duration / song.ppq) * (60 / song.bpm);
   const rows = [
     `${song.title}: ${song.duration / bar} bars at ${song.bpm} BPM, ` +
-      `${Math.round(seconds)} s, ${project.tracks.length} tracks`,
+      `${Math.round(seconds)} s, ${project.tracks.length} tracks` +
+      (project.groups?.length
+        ? `, ${project.groups.length} group${project.groups.length === 1 ? '' : 's'}`
+        : ''),
   ];
   if (!table) return rows;
   for (const [index, track] of song.tracks.entries()) {
@@ -145,6 +151,10 @@ export function describeProject(project: Project, table = true): string[] {
         `bars ${spans(events.map(({ tick }) => Math.floor(tick / bar) + 1))}`,
       ].join('  '),
     );
+  }
+  for (const { id, name } of project.groups ?? []) {
+    const names = groupTracks(project.tracks, id).map((track) => track.name);
+    rows.push(`  Group ${name}: ${names.join(', ') || 'no tracks'}`);
   }
   return rows;
 }

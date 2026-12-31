@@ -10,9 +10,10 @@ import {
   toneTurned,
 } from '../shared/channel-tone.js';
 import type { ChannelTone, EqBand, EqBandName, LowCut } from '../shared/channel-tone.js';
-import type { ProjectTrack } from '../shared/project.js';
 import { BackToAutomation, TAKE_OVER_HINT } from './automation-lanes.js';
 import type { Lanes } from './automation-lanes.js';
+import { isLocked } from './channel-owner.js';
+import type { ChannelOwner } from './channel-owner.js';
 import { Dropdown } from './dropdown.js';
 import { Knob } from './knob.js';
 import { formatLowCut, toneDb, toneKnobs } from './tone-values.js';
@@ -68,7 +69,7 @@ export function ToneControls({
   change,
 }: {
   id: string;
-  track: ProjectTrack;
+  track: ChannelOwner;
   /** The tone as it is heard, also while a knob turns */
   tone: ChannelTone | undefined;
   lanes: Lanes;
@@ -76,6 +77,7 @@ export function ToneControls({
   change: (tone: ChannelTone) => void;
 }) {
   const panel = useRef<HTMLFieldSetElement>(null);
+  const locked = isLocked(track);
   useEffect(() => {
     panel.current?.focus();
   }, []);
@@ -102,7 +104,7 @@ export function ToneControls({
         value={turn(value)}
         initial={turn(initial)}
         format={(turned) => format.call(toneKnobs[key], turned)}
-        disabled={track.locked}
+        disabled={locked}
         change={(turned) => preview(changed(read(turned)))}
         commit={(turned) => change(changed(read(turned)))}
       />
@@ -112,11 +114,7 @@ export function ToneControls({
   return (
     <fieldset ref={panel} tabIndex={-1} id={id} className="channel-effects">
       <legend>{track.name} tone</legend>
-      <fieldset
-        className="channel-effect-controls"
-        disabled={track.locked}
-        aria-label="Tone controls"
-      >
+      <fieldset className="channel-effect-controls" disabled={locked} aria-label="Tone controls">
         <div className="editor-actions">
           <button
             type="button"
@@ -145,7 +143,7 @@ export function ToneControls({
                 value={lowCut.cutoff}
                 initial={0}
                 format={formatLowCut}
-                disabled={track.locked}
+                disabled={locked}
                 {...lanes.knob(
                   track,
                   'lowCut',
@@ -157,7 +155,7 @@ export function ToneControls({
                 <span aria-hidden="true">Slope</span>
                 <Dropdown<string>
                   label="Slope of the low cut"
-                  disabled={track.locked}
+                  disabled={locked}
                   value={String(lowCut.slope)}
                   options={LOW_CUT_SLOPES.map((slope) => ({
                     value: String(slope),
@@ -204,7 +202,7 @@ export function ToneControls({
 }
 
 /** What the button of the tone panel says about a channel */
-export function toneState(track: ProjectTrack) {
+export function toneState(track: ChannelOwner) {
   if (!toneTurned(track.tone) && !track.automation?.lowCut?.length) return '';
   return track.tone?.bypass ? ' (off)' : ' (on)';
 }

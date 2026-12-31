@@ -3,7 +3,12 @@ import type { ChannelEffect, EffectType } from '../shared/channel-effects.js';
 import type { ChannelTone } from '../shared/channel-tone.js';
 import { audioTicks } from '../shared/clip-level.js';
 import type { DrumShapes } from '../shared/drum-shapes.js';
-import { AUDIO_PRESET_ID, PROJECT_SCHEMA_VERSION, validateProject } from '../shared/project.js';
+import {
+  AUDIO_PRESET_ID,
+  GROUP_LANES,
+  PROJECT_SCHEMA_VERSION,
+  validateProject,
+} from '../shared/project.js';
 import type {
   AudioAsset,
   AudioClip,
@@ -13,6 +18,7 @@ import type {
   LaneName,
   Pattern,
   Project,
+  ProjectGroup,
   ProjectNote,
   ProjectSection,
   ProjectTrack,
@@ -34,6 +40,7 @@ import { roleOfName } from '../shared/section-roles.js';
 import type { LyricLine } from '../shared/song-lyrics.js';
 import { readSrt, srtLyrics } from '../shared/srt.js';
 import type { Tb303Settings } from '../shared/tb303-settings.js';
+import { regrouped } from '../shared/track-groups.js';
 
 /*
  * A small notation for writing songs by hand: the example songs, and songs that are converted
@@ -184,7 +191,7 @@ export interface TrackOptions {
   filter?: TrackFilter;
   /** Low cut, equalizer and width. `lowCutAt` gives the cutoff for a frequency. */
   tone?: ChannelTone;
-  /** Inserts in their order. `sidechainTrackId` of a compressor names a track of the song. */
+  /** Inserts in their order. `sidechainTrackId` of a compressor names a track or a group. */
   effects?: readonly Effect[];
   muted?: boolean;
   solo?: boolean;
@@ -195,6 +202,11 @@ export interface TrackOptions {
   /** The editor of a melodic track. A mono track plays one note at a time and slides. */
   editor?: 'piano' | 'mono';
 }
+
+/** The channel of a group, which its tracks play through */
+export type GroupOptions = Partial<
+  Pick<TrackOptions, 'gain' | 'pan' | 'filter' | 'tone' | 'effects' | 'muted' | 'solo'>
+>;
 
 /** Where a clip of a recording plays, and how */
 export interface ClipOptions {
@@ -314,7 +326,8 @@ export function voicing(name: string, lowest: string | number): number[] {
 
 /** A song under construction. `project` returns it as a validated project. */
 export class Song {
-  private readonly tracks: ProjectTrack[] = [];
+  private tracks: ProjectTrack[] = [];
+  private readonly groups: ProjectGroup[] = [];
   private readonly patterns: Pattern[] = [];
   private readonly clips: Clip[] = [];
   private readonly sections: Omit<ProjectSection, 'chordIds'>[] = [];
@@ -378,6 +391,28 @@ export class Song {
       ...(options.tone && { tone: options.tone }),
       ...(options.effects && { effects: inserts(id, options.effects) }),
     });
+  }
+
+  /**
+   * Send tracks through one channel. They move next to each other, to the first of them. A track
+   * is in one group at most. The fader of the group is at 0 dB without a gain.
+   */
+  group(id: string, name: string, trackIds: readonly string[], options: GroupOptions = {}) {
+    for (const trackId of trackIds)
+      if (this.find(trackId).groupId) throw new Error(`${trackId} is in a group already`);
+    const { gain = 1, pan = 0, muted = false, solo = false, filter, tone, effects } = options;
+    this.groups.push({
+      id,
+      name,
+      muted,
+      solo,
+      gain,
+      pan,
+      ...(filter && { filter }),
+      ...(tone && { tone }),
+      ...(effects && { effects: inserts(id, effects) }),
+    });
+    this.tracks = regrouped(this.tracks, trackIds, id);
   }
 
   /** Play a part of a recording on an audio track. `readRecording` makes the recording. */
@@ -654,20 +689,19 @@ export class Song {
    * lane that turns a control of the instrument, such as `turso.wobbleRate`, has the values of
    * the control.
    */
-  automate(
-    trackId: string,
-    parameter: LaneName,
-    ...points: (readonly [bar: number, value: number])[]
-  ) {
-    const index = this.tracks.indexOf(this.find(trackId));
-    const track = this.tracks[index];
-    this.tracks[index] = {
-      ...track,
-      automation: {
-        ...track.automation,
-        [parameter]: points.map(([bar, value]) => ({ tick: Math.round((bar - 1) * BAR), value })),
-      },
-    };
+  automate(id: string, parameter: LaneName, ...points: (readonly [bar: number, value: number])[]) {
+    const lane = points.map(([bar, value]) => ({ tick: Math.round((bar - 1) * BAR), value }));
+    const moved = <T extends ProjectTrack | ProjectGroup>(owner: T): T => ({
+      ...owner,
+      automation: { ...owner.automation, [parameter]: lane },
+    });
+    const group = this.groups.findIndex((group) => group.id === id);
+    if (group < 0) {
+      const index = this.tracks.indexOf(this.find(id));
+      this.tracks[index] = moved(this.tracks[index]);
+    } else if (GROUP_LANES.some((name) => name === parameter))
+      this.groups[group] = moved(this.groups[group]);
+    else throw new Error(`A group has no lane ${parameter}`);
   }
 
   project(): Project {
@@ -685,6 +719,7 @@ export class Song {
       meterMap: [{ startTick: 0, numerator: 4, denominator: 4 }],
       key: { root, mode: quality === 'minor' ? 'minor' : 'major' },
       tracks: this.tracks,
+      ...(this.groups.length && { groups: this.groups }),
       patterns: this.patterns,
       clips: this.clips,
       sections: this.sections.map((section) => ({
