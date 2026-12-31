@@ -27,6 +27,7 @@ import { useDragScroll } from './drag-scroll.js';
 import { useTimelineZoom } from './timeline-zoom.js';
 import { TimelineOverview } from './timeline-overview.js';
 import { AutomationCurve } from './automation-curve.js';
+import { trackLanes } from './lane-values.js';
 import type { TimelineAudio } from './playback.js';
 import { Dropdown } from './dropdown.js';
 import { markerTick, PlayMarker } from './play-marker.js';
@@ -34,6 +35,7 @@ import { AudioLane } from './audio-track/audio-lane.js';
 import { LyricsLane } from './song-lyrics/lyrics-lane.js';
 import type { SongLyrics } from './song-lyrics/use-song-lyrics.js';
 import { SECTION_ROLES } from '../shared/project.js';
+import { patternLoopName } from '../shared/sampler.js';
 import { roleOfName, SECTION_ROLE_NAMES } from '../shared/section-roles.js';
 import type { SectionRole } from '../shared/section-roles.js';
 
@@ -92,10 +94,13 @@ const PatternArtwork = memo(function PatternArtwork({
   pattern,
   clip,
   number,
+  loop,
 }: {
   pattern: Pattern;
   clip: Clip;
   number: number;
+  /** The loop of a slice sampler that has several */
+  loop?: string;
 }) {
   const size = clip.durationTicks;
   const preview = new Map<string, { left: number; top: number; width: number }>();
@@ -110,7 +115,7 @@ const PatternArtwork = memo(function PatternArtwork({
   }
   return (
     <span className="pattern-art" aria-hidden="true">
-      <small>{number}</small>
+      <small>{loop ? `${number} ${loop}` : number}</small>
       {[...preview].map(([key, { left, top, width }]) => (
         <i key={key} style={{ left: `${left}%`, top: `${top}%`, width: `${width}%` }} />
       ))}
@@ -263,16 +268,19 @@ function Timeline({
   const inView = ({ startTick, durationTicks }: { startTick: number; durationTicks: number }) =>
     startTick < viewport.end * bar && startTick + durationTicks > viewport.start * bar;
   const widthTicks = canvasBars * bar;
-  /** How many lanes of a track have points. Its curve button shows that it has automation. */
+  /**
+   * How many lanes that the sound of a track plays have points. Its curve button shows that it has
+   * automation.
+   */
   const lanesOf = (track: ProjectTrack) =>
-    Object.values(track.automation ?? {}).filter((points) => points?.length).length;
+    trackLanes(track).filter((lane) => track.automation?.[lane]?.length).length;
   const laneCount = (lanes: number) => (lanes === 1 ? '1 lane' : `${lanes} lanes`);
   function curve(track: ProjectTrack) {
-    const { parameter, points, base, bypassed, format } = audio.lane(track);
+    const { parameter, label, points, base, bypassed, steps, format, store } = audio.lane(track);
     return (
       <AutomationCurve
         key={parameter}
-        label={`${track.name} ${parameter}`}
+        label={`${track.name} ${label}`}
         points={points}
         base={base}
         bypassed={bypassed}
@@ -281,12 +289,13 @@ function Timeline({
         duration={project.durationTicks}
         ticksPerPixel={bar / barWidth}
         view={{ start: viewport.start * bar, end: viewport.end * bar }}
+        steps={steps}
         format={format}
         commit={(next) =>
           edit({
             type: 'set-track-automation',
             trackId: track.id,
-            automation: { ...track.automation, [parameter]: next.length ? next : undefined },
+            automation: { ...track.automation, [parameter]: next.length ? store(next) : undefined },
           })
         }
       />
@@ -931,6 +940,7 @@ function Timeline({
                             );
                             if (!pattern) return null;
                             const number = patternIndexes.get(pattern.id) ?? 1;
+                            const loop = patternLoopName(project, track, pattern);
                             const readonly =
                               track.locked || pattern.notes.some(({ locked }) => locked);
                             const preview =
@@ -964,7 +974,8 @@ function Timeline({
                                   type="button"
                                   className="lane-clip"
                                   aria-pressed={clipId === item.id}
-                                  aria-label={`Select ${track.name} clip at ${barPosition(item.startTick, project.ppq)}`}
+                                  title={loop}
+                                  aria-label={`Select ${track.name} clip at ${barPosition(item.startTick, project.ppq)}${loop ? `, loop ${loop}` : ''}`}
                                   onClick={() => {
                                     if (performance.now() - suppressClipClick.current > 400)
                                       openNotes(item.id, track);
@@ -1045,7 +1056,12 @@ function Timeline({
                                     }
                                   }}
                                 >
-                                  <PatternArtwork pattern={pattern} clip={item} number={number} />
+                                  <PatternArtwork
+                                    pattern={pattern}
+                                    clip={item}
+                                    number={number}
+                                    loop={loop}
+                                  />
                                 </button>
                                 <button
                                   type="button"
@@ -1243,16 +1259,16 @@ function Timeline({
                   ref={patternSelect}
                   options={[
                     { value: '', label: 'New empty pattern' },
-                    ...project.patterns.flatMap((pattern, i) =>
-                      compatible(project, pattern, destination)
-                        ? [
-                            {
-                              value: pattern.id,
-                              label: `Pattern ${i + 1} (${pattern.notes.length} notes)`,
-                            },
-                          ]
-                        : [],
-                    ),
+                    ...project.patterns.flatMap((pattern, i) => {
+                      if (!compatible(project, pattern, destination)) return [];
+                      const loop = patternLoopName(project, destination, pattern);
+                      return [
+                        {
+                          value: pattern.id,
+                          label: `Pattern ${i + 1}${loop ? ` · ${loop}` : ''} (${pattern.notes.length} notes)`,
+                        },
+                      ];
+                    }),
                   ]}
                 />
               </label>

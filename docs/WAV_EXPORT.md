@@ -14,9 +14,9 @@ The stereo mix is the song as it plays, behind the master fader and the [master 
 
 A multitrack save has a stereo file for each track that sounds in the mix, named with its place and the name of the track, such as `03 TB-303.wav`. All files have the same length and start at the first tick of the song, so they line up in a DAW. The master fader and the limiter are not in them. Each track is saved in one of three ways:
 
-- **As in the mix**: behind the channel filter, the insert effects, the fader and the pan, with their automation.
-- **Without effects**: without the insert effects. The filter, the automation, the fader and the pan stay.
-- **Raw**: the instrument alone. No automation lane plays, and the track has no filter, no effects, no fader and no pan. Effects that are part of an instrument, such as the echo of Otava, stay.
+- **As in the mix**: behind the channel filter, the tone, the insert effects, the fader and the pan, with their automation.
+- **Without effects**: without the insert effects. The filter, the tone, the automation, the fader and the pan stay.
+- **Raw**: the instrument alone. No automation lane plays, and the track has no filter, no tone, no effects, no fader and no pan. Effects that are part of an instrument, such as the echo of Otava, stay.
 
 The pattern of the note editor is saved raw in the same way, once and not as a loop, also from a muted track.
 
@@ -28,7 +28,7 @@ A track is saved when it sounds in the mix: it is not muted, it is in the solo i
 
 The save uses the project as it is, without what a held knob or a bypassed lane changes for the session.
 
-A clip or a slice sampler whose recording is not in this browser is silent in the file, as in playback. The dialog says how many recordings are missing.
+A clip or a slice sampler whose recording is not in this browser is silent in the file, as in playback. The dialog says how many recordings are missing. A loop that no note plays does not count.
 
 A track that is not saved still plays unheard in the render if a compressor of a saved track listens to it. So the pad of a multitrack save ducks under the kick as it does in the mix, also when the kick is muted or not in the solo.
 
@@ -41,6 +41,7 @@ A track that is not saved still plays unheard in the render if a compressor of a
 - Firefox cannot stop an offline context. There everything is scheduled before the start, which is slower, and a track of a synth engine with more than 4096 notes is refused, because the voice of an engine keeps no more waiting. If no voice answers before the start there, the render starts after the 10 seconds all the same, because it is not known whether Firefox takes messages that early.
 - A render starts 50 ms before the first tick, as playback does, so that the mixer has settled. The file leaves those 50 ms out.
 - The limiter of the master bus delays the mix by 94 frames. The stereo mix leaves them out too, so it starts on the first tick, as the files of a multitrack save do. Up to version 0.1.96 the mix was 288 frames late, which is the delay of the compressor node that stood there.
+- A [vocal processor](AUDIO_ENGINE.md#vocal-processor) delays its channel by 36.6 ms, and the mix by as much, because the other channels wait. The mix leaves out the delay of the slowest channel that is in it, and a file of one track that of its own, so all files start on the first tick. A dry or raw save has no inserts and no such delay.
 - The render goes on for 12 seconds behind the end of the song for echoes and releases. The file ends 0.1 seconds behind the last sample above -80 dBFS and never before the end of the song. A sound that still rings after the 12 seconds fades out over 50 ms.
 - Each track of a multitrack save is rendered alone, with only its own instrument and those of its sidechains in the context. The hi-hats of the other drum machines play along muted where the track has hi-hats, because a hat cuts the hat before it across tracks.
 - The floats of all tracks are in memory until the archive is made, so a multitrack save is refused above 1.5 GB of them: about 70 minutes of audio over all tracks, with their tails. The archive stores the files without compression, with a ZIP writer of the project in `shared/zip.ts`.

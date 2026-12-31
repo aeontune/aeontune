@@ -8,13 +8,17 @@
  * computed once per chunk of at most 16 samples, and everything that could be heard as a step is
  * interpolated from sample to sample.
  */
+import { motionAt, MOTIONS } from './motion.js';
+import type { MotionPlace } from './motion.js';
 import {
   attackSeconds,
   decaySeconds,
   detuneCents,
   DISTORTION_DB,
   ENV_CUTOFF_OCTAVES,
+  EVEN_VELOCITY,
   FILTER_DRIVE_DB,
+  FILTER_STEADY,
   filterQ,
   glideSeconds,
   levelGain,
@@ -29,6 +33,7 @@ import {
   spaceSeconds,
   SYNC_BEATS,
   UKKO_PARAMS,
+  VELOCITY_CUTOFF_OCTAVES,
 } from './params.js';
 import { levelFor, SINE, SINE_SIZE, SIZES, TABLE_SCALE, wavetables } from './tables.js';
 import type { Wavetable } from './tables.js';
@@ -42,6 +47,8 @@ export interface UkkoNote {
   readonly velocity: number;
   /** The pitch that a legato note glides from */
   readonly slideFrom?: number;
+  /** The beat of the song on which it starts. Without one its patterns start with the note. */
+  readonly beat?: number;
 }
 
 /** Modulation is computed once for this many samples. */
@@ -58,6 +65,23 @@ const SWITCH_SECONDS = 0.005;
 const GAIN_SLEW_SECONDS = 0.0015;
 const POSITION_SLEW_SECONDS = 0.002;
 const CUTOFF_SLEW_SECONDS = 0.001;
+/*
+ * The steady filter. The knob glides over the steps in which a panel sends it, and the cutoff takes
+ * a jump of an LFO slowly enough not to click.
+ */
+const STEADY_KNOB_SECONDS = 0.03;
+const STEADY_SLEW_SECONDS = 0.003;
+/** The highest cutoff that modulation reaches, in octaves above 20 Hz: 12.8 kHz */
+const STEADY_TOP = Math.log2(640);
+/** The cutoff knob presses its last octaves together below the top. */
+const STEADY_KNEE = 3;
+/** The movement stays above this many times the frequency of the sub. The sub alone is below it. */
+const STEADY_SPLIT = 1.8;
+/** What resonance leaves of the damping at least, at full resonance */
+const STEADY_LEAST_DAMPING = 0.16;
+/** Damping that grows with the level at the cutoff, and how fast it follows that level */
+const STEADY_DAMPING = 6;
+const STEADY_DAMPING_SECONDS = 0.004;
 const CUTOFF_RANGE_OCTAVES = Math.log2(1000);
 const NOISE_GAIN = 0.85;
 const SUB_GAIN = Math.SQRT1_2;
@@ -85,6 +109,8 @@ const CUTOFF = index('cutoff');
 const RESO = index('reso');
 const F_DRIVE = index('fDrive');
 const KEY_FOLLOW = index('keyFollow');
+const F_MODE = index('fMode');
+const VEL_CUT = index('velCut');
 const D_CURVE = index('dCurve');
 const D_AMOUNT = index('dAmount');
 const AMP = [index('ampA'), index('ampD'), index('ampS'), index('ampR')] as const;
@@ -92,6 +118,7 @@ const MOD = [index('modA'), index('modD'), index('modS'), index('modR')] as cons
 const MOD_CUT = index('modCut');
 const MOD_POS = index('modPos');
 const L1 = [index('l1Shape'), index('l1Sync'), index('l1Rate'), index('l1Retrig')] as const;
+const L1_MOTION = index('l1Motion');
 const L1_POS = index('l1Pos');
 const L1_CUT = index('l1Cut');
 const L1_LEVEL = index('l1Level');
@@ -217,6 +244,15 @@ class Lfo {
       this.phase -= Math.floor(this.phase);
       this.draw();
     }
+    return this.read(shape, offset);
+  }
+  /** Take the phase from a pattern. A phase that falls has begun a new cycle. */
+  follow(phase: number, shape: number) {
+    if (phase < this.phase) this.draw();
+    this.phase = phase;
+    return this.read(shape, 0);
+  }
+  private read(shape: number, offset: number) {
     if (shape === SINE_SHAPE) return -Math.cos(2 * Math.PI * (this.phase + offset));
     if (shape === TRIANGLE_SHAPE) {
       const p = this.phase + offset;
@@ -324,6 +360,23 @@ class Oscillator {
   }
 }
 
+/** The integral of the drive curve of the filter: a cubic that is flat from 1.5 on */
+const driveIntegral = (x: number) => {
+  const size = Math.abs(x);
+  return size >= 1.5 ? size - 0.5625 : 0.5 * x * x - 0.037037037037037035 * x * x * x * x;
+};
+/**
+ * The drive curve as its mean between two samples. It folds far less back into the audible band
+ * than the curve at each sample does.
+ */
+function smoothDrive(from: number, to: number) {
+  const step = to - from;
+  if (Math.abs(step) > 1e-4) return (driveIntegral(to) - driveIntegral(from)) / step;
+  const middle = 0.5 * (from + to);
+  const x = middle > 1.5 ? 1.5 : middle < -1.5 ? -1.5 : middle;
+  return x - 0.14814814814814814 * x * x * x;
+}
+
 class Voice {
   active = false;
   /** Set until the first chunk is rendered: nothing to interpolate from yet */
@@ -337,6 +390,10 @@ class Voice {
   target = 60;
   pitch = 60;
   velocity = 1;
+  /** Velocity as it was played, from 0 to 1, for the cutoff */
+  touch = EVEN_VELOCITY;
+  /** The beat of the song that the voice has reached, for the patterns */
+  beat = 0;
   /** Seconds since the note was struck, for the ramp */
   time = 0;
   readonly amp = new Envelope();
@@ -355,6 +412,13 @@ class Voice {
   /** Slewed level, and the gain at the end of the last chunk */
   slew = 0;
   out = 0;
+  /** The same for the sub of the steady filter, which no LFO moves */
+  subSlew = 0;
+  subOut = 0;
+  /** Level at the cutoff of the steady filter, for the left and the right channel */
+  readonly ring = new Float64Array(2);
+  /** The last input of its drive, for both channels */
+  readonly drive = new Float64Array(2);
   wide = false;
   /** Two states for each of two filter stages, for the left and then the right channel */
   readonly state = new Float64Array(8);
@@ -373,6 +437,10 @@ class Voice {
     this.noiseSeed = (0x9e3779b9 ^ Math.imul(this.number + 1, 0x85ebca6b)) | 1;
     this.slew = 0;
     this.out = 0;
+    this.subSlew = 0;
+    this.subOut = 0;
+    this.ring.fill(0);
+    this.drive.fill(0);
     this.wide = false;
     this.state.fill(0);
   }
@@ -474,6 +542,43 @@ function shape(curve: number, x: number, gain: number) {
   }
   // Crush: the gain is the number of levels on each side of zero.
   return Math.round(x * gain) / gain;
+}
+
+/** A high-pass of 24 dB per octave whose corner may move. It parts the movement from the sub. */
+class Split {
+  private g = 0;
+  private readonly state = new Float64Array(4);
+
+  process(buffer: Float64Array, count: number, gEnd: number) {
+    const { state } = this;
+    let g = this.g || gEnd;
+    const dG = (gEnd - g) / count;
+    this.g = gEnd;
+    for (let i = 0; i < count; i++) {
+      buffer[i] = this.stage(1, g, this.stage(0, g, buffer[i]));
+      g += dG;
+    }
+    for (let i = 0; i < 4; i++) if (Math.abs(state[i]) < 1e-30) state[i] = 0;
+  }
+
+  /** The two stages have the damping of a Butterworth filter. */
+  private stage(which: number, g: number, x: number) {
+    const { state } = this;
+    const k = which ? 0.7653668647 : 1.847759065;
+    const at = 2 * which;
+    const a1 = 1 / (1 + g * (g + k));
+    const v3 = x - state[at + 1];
+    const v1 = a1 * (state[at] + g * v3);
+    const v2 = state[at + 1] + g * v1;
+    state[at] = 2 * v1 - state[at];
+    state[at + 1] = 2 * v2 - state[at + 1];
+    return x - k * v1 - v2;
+  }
+
+  reset() {
+    this.g = 0;
+    this.state.fill(0);
+  }
 }
 
 /** Distortion of one channel at four times the sample rate */
@@ -667,6 +772,8 @@ export class Ukko {
   private readonly mixR = new Float64Array(CHUNK);
   private readonly busL = new Float64Array(CHUNK);
   private readonly busR = new Float64Array(CHUNK);
+  /** The subs of the steady filter, which go around the distortion */
+  private readonly busSub = new Float64Array(CHUNK);
 
   private readonly a = new OscillatorBank();
   private readonly b = new OscillatorBank();
@@ -699,6 +806,20 @@ export class Ukko {
   private gainSlew = 1;
   private positionSlew = 1;
   private cutoffSlew = 1;
+
+  /** The behavior of the filter. It changes where `modeFade` has closed the output. */
+  private steady = false;
+  private modeFade = 1;
+  private readonly splitL = new Split();
+  private readonly splitR = new Split();
+  /** Frequency of the lowest sub, as a part of the sample rate */
+  private lowest = 0;
+  private corner = 0;
+  private ringFollow = 1;
+  /** Swing of the cutoff to each side that the controls allow, in octaves */
+  private swingUp = 0;
+  private swingDown = 0;
+  private readonly place: MotionPlace = { phase: 0, depth: 0, middle: 0 };
 
   private readonly shaperL = new Shaper();
   private readonly shaperR = new Shaper();
@@ -742,14 +863,16 @@ export class Ukko {
 
   /** Turn controls, by their IDs. They move to the new values over a few milliseconds. */
   set(values: Readonly<Record<string, number>>) {
-    for (const id in values) {
-      const at = P[id];
-      const value = values[id];
-      if (at === undefined || !Number.isFinite(value)) continue;
-      const { min, max, options } = UKKO_PARAMS[at];
-      const limited = Math.min(max, Math.max(min, value));
-      this.target[at] = options ? Math.round(limited) : limited;
-    }
+    for (const id in values) this.turn(id, values[id]);
+  }
+
+  /** Turn one control. A lane of the track does it for every block. */
+  turn(id: string, value: number) {
+    const at = P[id];
+    if (at === undefined || !Number.isFinite(value)) return;
+    const { min, max, options } = UKKO_PARAMS[at];
+    const limited = Math.min(max, Math.max(min, value));
+    this.target[at] = options ? Math.round(limited) : limited;
   }
 
   /** Add notes. They need not be in time order. */
@@ -813,6 +936,8 @@ export class Ukko {
     voice.end = note.end;
     voice.target = note.pitch;
     voice.velocity = 0.2 + 0.8 * clamp01(note.velocity);
+    voice.touch = clamp01(note.velocity);
+    voice.beat = note.beat ?? 0;
     voice.time = 0;
     voice.order = ++this.order;
     // A sounding voice glides from where it is, a new one from the pitch of the note before.
@@ -837,6 +962,8 @@ export class Ukko {
         if (mode === 0 && voice.gate && note.slideFrom !== undefined) {
           voice.target = note.pitch;
           voice.end = note.end;
+          voice.touch = clamp01(note.velocity);
+          if (note.beat !== undefined) voice.beat = note.beat;
         } else this.start(voice, note);
         return;
       }
@@ -907,20 +1034,33 @@ export class Ukko {
     const snap = this.settle;
     this.settle = false;
     const smoothing = 1 - Math.exp(-count / (SMOOTH_SECONDS * rate));
+    const mode = t[F_MODE] === FILTER_STEADY;
+    if (snap) {
+      this.steady = mode;
+      this.modeFade = 1;
+    }
+    const knob = v[CUTOFF];
     for (let i = 0; i < v.length; i++) {
       const rest = t[i] - v[i];
       v[i] = snap || DISCRETE[i] || Math.abs(rest) < 1e-7 ? t[i] : v[i] + smoothing * rest;
     }
     const seconds = count / rate;
     const switching = seconds / SWITCH_SECONDS;
+    if (this.steady && !snap) {
+      const follow = 1 - Math.exp(-seconds / STEADY_KNOB_SECONDS);
+      v[CUTOFF] = knob + follow * (t[CUTOFF] - knob);
+    }
 
     const spread = v[SPREAD];
     this.spreadNow = spread;
     this.wide = spread > 0 || t[SPREAD] > 0;
     this.a.update(v, t, A, spread, smoothing, switching, snap);
     this.b.update(v, t, B, spread, smoothing, switching, snap);
-    this.sub = snap ? levelGain(v[SUB_LEVEL]) * SUB_GAIN : this.nextSub;
-    this.nextSub = levelGain(v[SUB_LEVEL]) * SUB_GAIN;
+    // A sub under a dull sound hides nothing, so its level is smoothed twice: a fade without a corner.
+    const sub = levelGain(v[SUB_LEVEL]) * SUB_GAIN;
+    this.sub = snap ? sub : this.nextSub;
+    const way = sub - this.sub;
+    this.nextSub = Math.abs(way) < 1e-7 ? sub : this.sub + smoothing * way;
     this.subTune = 2 ** v[SUB_OCT];
 
     const mix = FILTER_MIX[t[F_TYPE]];
@@ -940,6 +1080,7 @@ export class Ukko {
     // Without drive the stage is exactly linear, so that it adds no harmonics to a high note.
     this.driveBlend = Math.min(1, v[F_DRIVE] * 8);
     this.cutoffBase = v[CUTOFF] * CUTOFF_RANGE_OCTAVES;
+    if (this.steady) this.steadyFilter();
 
     const envelope = (steps: Float64Array, ids: typeof AMP) => {
       steps[0] = seconds / attackSeconds(v[ids[0]]);
@@ -959,8 +1100,44 @@ export class Ukko {
     this.glide = glide < 0.0005 ? 1 : 1 - Math.exp((-3 * seconds) / glide);
     this.gainSlew = 1 - Math.exp(-seconds / GAIN_SLEW_SECONDS);
     this.positionSlew = 1 - Math.exp(-seconds / POSITION_SLEW_SECONDS);
-    this.cutoffSlew = 1 - Math.exp(-seconds / CUTOFF_SLEW_SECONDS);
+    this.cutoffSlew =
+      1 - Math.exp(-seconds / (this.steady ? STEADY_SLEW_SECONDS : CUTOFF_SLEW_SECONDS));
     return snap;
+  }
+
+  /** What the steady filter needs beyond the classic one */
+  private steadyFilter() {
+    const { value: v } = this;
+    const sway = (Math.abs(v[L1_CUT]) + Math.abs(v[L2_CUT])) * LFO_CUTOFF_OCTAVES;
+    const env = v[MOD_CUT] * ENV_CUTOFF_OCTAVES;
+    const ramp = v[R_CUT] * RAMP_CUTOFF_OCTAVES;
+    this.swingUp = sway + Math.max(0, env) + Math.max(0, ramp);
+    this.swingDown = sway + Math.max(0, -env) + Math.max(0, -ramp);
+    this.ringFollow = 1 - Math.exp(-1 / (STEADY_DAMPING_SECONDS * this.rate));
+    const k = 1 / filterQ(v[RESO]) + STEADY_LEAST_DAMPING * v[RESO];
+    this.k1 = k + this.filterTo[3] * (Math.sqrt(k) - k);
+    this.k2 = Math.sqrt(k);
+    this.bandGain = Math.sqrt(this.k1);
+    // Drive adds harmonics and no level: the loss is what a saw gains from it.
+    const drive = v[F_DRIVE];
+    this.driveOut *= 1 / (1 + 1.62 * drive * (1 - 0.8 * drive));
+  }
+
+  /**
+   * The cutoff of the steady filter in octaves above 20 Hz. The knob keeps its value until the
+   * swing would pass the top. From there its last octaves are pressed together, so that the
+   * movement is as wide with the knob at its end as in the middle.
+   */
+  private steadyCutoff(middle: number, swing: number, floor: number) {
+    const highest = Math.max(1, STEADY_TOP - this.swingUp);
+    const knee = Math.max(0, highest - STEADY_KNEE);
+    let centre = middle;
+    if (centre > knee)
+      centre = knee + ((centre - knee) * (highest - knee)) / (CUTOFF_RANGE_OCTAVES - knee);
+    // Downwards the swing ends where the sub is left alone, in place of staying there for a while.
+    if (swing < 0 && this.swingDown > 0)
+      return centre + swing * clamp01((centre - floor) / this.swingDown);
+    return Math.min(STEADY_TOP, centre + swing);
   }
 
   /** Add one oscillator of a voice to the mix buffers. */
@@ -1108,8 +1285,78 @@ export class Ukko {
     state[at + 3] = Math.abs(s4) < 1e-30 ? 0 : s4;
   }
 
+  /**
+   * The same for the steady filter. Its damping grows with the level at the cutoff, so that no
+   * harmonic passes far above the rest.
+   */
+  private filterSteady(
+    buffer: Float64Array,
+    voice: Voice,
+    channel: 0 | 1,
+    g: number,
+    gEnd: number,
+    count: number,
+  ) {
+    const { k1, k2, driveIn, driveOut, driveBlend, filterGain, filterFrom, filterTo } = this;
+    const { state, ring, drive } = voice;
+    const follow = this.ringFollow;
+    const at = 4 * channel;
+    const dG = (gEnd - g) / count;
+    let low = filterFrom[0];
+    let band = filterFrom[1] * this.bandGain;
+    let high = filterFrom[2];
+    let second = filterFrom[3];
+    const dLow = (filterTo[0] - low) / count;
+    const dBand = (filterTo[1] * this.bandGain - band) / count;
+    const dHigh = (filterTo[2] - high) / count;
+    const dSecond = (filterTo[3] - second) / count;
+    const twoStages = second > 0 || filterTo[3] > 0;
+    let s1 = state[at];
+    let s2 = state[at + 1];
+    let s3 = state[at + 2];
+    let s4 = state[at + 3];
+    let level = ring[channel];
+    let before = drive[channel];
+    for (let i = 0; i < count; i++) {
+      const clean = buffer[i] * filterGain;
+      const pushed = buffer[i] * driveIn;
+      const driven = smoothDrive(before, pushed);
+      before = pushed;
+      const x = clean + driveBlend * (driven * driveOut - clean);
+      const k = k1 + STEADY_DAMPING * level;
+      const a1 = 1 / (1 + g * (g + k));
+      const v3 = x - s2;
+      const v1 = a1 * (s1 + g * v3);
+      const v2 = s2 + g * v1;
+      s1 = 2 * v1 - s1;
+      s2 = 2 * v2 - s2;
+      level += follow * (v1 * v1 - level);
+      let y = low * v2 + band * v1 + high * (x - k * v1 - v2);
+      if (twoStages) {
+        const b1 = 1 / (1 + g * (g + k2 + STEADY_DAMPING * level));
+        const w1 = b1 * (s3 + g * (y - s4));
+        const w2 = s4 + g * w1;
+        s3 = 2 * w1 - s3;
+        s4 = 2 * w2 - s4;
+        y += second * (w2 - y);
+      }
+      buffer[i] = y;
+      g += dG;
+      low += dLow;
+      band += dBand;
+      high += dHigh;
+      second += dSecond;
+    }
+    state[at] = Math.abs(s1) < 1e-30 ? 0 : s1;
+    state[at + 1] = Math.abs(s2) < 1e-30 ? 0 : s2;
+    state[at + 2] = Math.abs(s3) < 1e-30 ? 0 : s3;
+    state[at + 3] = Math.abs(s4) < 1e-30 ? 0 : s4;
+    ring[channel] = level < 1e-30 ? 0 : level;
+    drive[channel] = before;
+  }
+
   private renderVoice(voice: Voice, count: number) {
-    const { value: v, target: t, rate, mixL, mixR, busL, busR, wide } = this;
+    const { value: v, target: t, rate, mixL, mixR, busL, busR, busSub, wide } = this;
     const seconds = count / rate;
     const { fresh } = voice;
     voice.fresh = false;
@@ -1120,7 +1367,15 @@ export class Ukko {
     if (t[R_DIR]) ramp = 1 - ramp;
     const faster = v[R_RATE] ? 2 ** (v[R_RATE] * RAMP_RATE_OCTAVES * ramp) : 1;
     // The first LFO starts at the bottom of its shape, the second one in the middle.
-    const lfo1 = voice.lfo1.step(this.lfo1Rate * faster * seconds, t[L1[0]], 0);
+    const motion = t[L1_MOTION] ? MOTIONS[t[L1_MOTION] - 1] : undefined;
+    voice.beat += (seconds * this.bpm) / 60;
+    let lfo1: number;
+    if (motion) {
+      const { place } = this;
+      motionAt(motion, voice.beat, place);
+      const wave = voice.lfo1.follow(place.phase, t[L1[0]]);
+      lfo1 = Math.max(-1, Math.min(1, place.middle + place.depth * wave));
+    } else lfo1 = voice.lfo1.step(this.lfo1Rate * faster * seconds, t[L1[0]], 0);
     const lfo2 = voice.lfo2.step(this.lfo2Rate * seconds, t[L2[0]], 0.25);
     const amp = voice.amp.step(this.ampSteps[0], this.ampSteps[1], v[AMP[2]], this.ampSteps[2]);
     const mod = voice.mod.step(this.modSteps[0], this.modSteps[1], v[MOD[2]], this.modSteps[2]);
@@ -1140,13 +1395,24 @@ export class Ukko {
       ? positionB
       : voice.b.position + this.positionSlew * (positionB - voice.b.position);
 
-    const octaves =
+    const { steady } = this;
+    // The frequency that the sub has, or would have, as a part of the sample rate
+    const subStep = Math.min(0.45, base * this.subTune);
+    if (this.lowest === 0 || subStep < this.lowest) this.lowest = subStep;
+    let octaves =
       this.cutoffBase +
       (v[KEY_FOLLOW] * (voice.pitch - 60)) / 12 +
       v[MOD_CUT] * ENV_CUTOFF_OCTAVES * mod +
       v[L1_CUT] * LFO_CUTOFF_OCTAVES * lfo1 +
       v[L2_CUT] * LFO_CUTOFF_OCTAVES * lfo2 +
       v[R_CUT] * RAMP_CUTOFF_OCTAVES * ramp;
+    // Harder notes open the filter.
+    const touch = v[VEL_CUT] * VELOCITY_CUTOFF_OCTAVES * (voice.touch - EVEN_VELOCITY);
+    if (touch) octaves += touch;
+    if (steady) {
+      const middle = this.cutoffBase + (v[KEY_FOLLOW] * (voice.pitch - 60)) / 12 + touch;
+      octaves = this.steadyCutoff(middle, octaves - middle, Math.log2((subStep * rate) / 20));
+    }
     voice.cutoff = fresh ? octaves : voice.cutoff + this.cutoffSlew * (octaves - voice.cutoff);
     const hz = Math.min(this.maxHz, Math.max(16, 20 * 2 ** voice.cutoff));
     const g = Math.tan((Math.PI * hz) / rate);
@@ -1154,22 +1420,32 @@ export class Ukko {
     voice.g = g;
 
     let level = amp * voice.velocity;
+    // The sub of the steady filter keeps its level: velocity moves it half as far, the LFO not.
+    let subLevelTo = amp * Math.sqrt(voice.velocity);
     const tremolo = v[L1_LEVEL];
     if (tremolo > 0) level *= 1 - tremolo * (0.5 - 0.5 * lfo1);
     else if (tremolo < 0) level *= 1 + tremolo * (0.5 + 0.5 * lfo1);
     const swell = v[R_LEVEL];
     if (swell > 0) level *= (1 - swell + swell * ramp) ** 2;
     else if (swell < 0) level *= (1 + swell * ramp) ** 2;
+    if (swell > 0) subLevelTo *= (1 - swell + swell * ramp) ** 2;
+    else if (swell < 0) subLevelTo *= (1 + swell * ramp) ** 2;
+    voice.subSlew += this.gainSlew * (subLevelTo - voice.subSlew);
     voice.slew += this.gainSlew * (level - voice.slew);
     // The envelope has ended: let the last of the slew out and free the voice.
-    const ended = voice.amp.stage === IDLE && voice.slew < 1e-4;
-    if (ended) voice.slew = 0;
+    const ended =
+      voice.amp.stage === IDLE && voice.slew < 1e-4 && (!steady || voice.subSlew < 1e-4);
+    if (ended) voice.slew = voice.subSlew = 0;
     if (voice.dying) voice.kill = Math.max(0, voice.kill - seconds / KILL_SECONDS);
 
     mixL.fill(0, 0, count);
     if (wide) {
       mixR.fill(0, 0, count);
-      if (!voice.wide) voice.state.copyWithin(4, 0, 4);
+      if (!voice.wide) {
+        voice.state.copyWithin(4, 0, 4);
+        voice.ring[1] = voice.ring[0];
+        voice.drive[1] = voice.drive[0];
+      }
     }
     voice.wide = wide;
     this.oscillate(this.a, voice.a, Math.min(0.45, base * this.a.tune), fresh, count);
@@ -1200,11 +1476,18 @@ export class Ukko {
       voice.noiseSeed = seed;
     }
 
-    this.filter(mixL, voice.state, 0, gFrom, g, count);
-    if (wide) this.filter(mixR, voice.state, 4, gFrom, g, count);
+    if (steady) {
+      this.filterSteady(mixL, voice, 0, gFrom, g, count);
+      if (wide) this.filterSteady(mixR, voice, 1, gFrom, g, count);
+    } else {
+      this.filter(mixL, voice.state, 0, gFrom, g, count);
+      if (wide) this.filter(mixR, voice.state, 4, gFrom, g, count);
+    }
 
     // The sub goes around the filter, so that the bass stays whole under any filter type.
-    const subStep = Math.min(0.45, base * this.subTune);
+    const subGain = voice.subOut;
+    const subGainEnd = voice.subSlew * voice.kill;
+    voice.subOut = subGainEnd;
     if (this.sub > 0 || this.nextSub > 0) {
       let inc = fresh ? subStep : voice.subStep;
       const dInc = (subStep - inc) / count;
@@ -1217,8 +1500,11 @@ export class Ukko {
         const x = p * SINE_SIZE;
         const j = x | 0;
         const sample = (SINE[j] + (x - j) * (SINE[j + 1] - SINE[j])) * subLevel;
-        mixL[i] += sample;
-        if (wide) mixR[i] += sample;
+        if (steady) busSub[i] += sample * (subGain + ((subGainEnd - subGain) * i) / count);
+        else {
+          mixL[i] += sample;
+          if (wide) mixR[i] += sample;
+        }
         inc += dInc;
         subLevel += dLevel;
       }
@@ -1256,6 +1542,9 @@ export class Ukko {
     const snap = this.prepare(count);
     busL.fill(0, 0, count);
     busR.fill(0, 0, count);
+    const { steady, busSub } = this;
+    if (steady) busSub.fill(0, 0, count);
+    this.lowest = 0;
     let live = 0;
     for (const voice of voices) {
       if (!voice.active) continue;
@@ -1287,6 +1576,8 @@ export class Ukko {
     this.driveGain = gain;
     this.driveTrim = trim;
 
+    if (steady) this.join(count);
+
     let ringing = false;
     const spaceFrom = (snap ? v[SPACE_MIX] : this.spaceMix) * this.spaceFade;
     if (this.spaceCut) this.spaceFade = Math.max(0, this.spaceFade - count / rate / KILL_SECONDS);
@@ -1305,6 +1596,12 @@ export class Ukko {
       ringing = false;
     }
 
+    // A change of the behavior of the filter closes the output for a moment.
+    const fade = this.modeFade;
+    if (steady !== (t[F_MODE] === FILTER_STEADY)) {
+      this.modeFade = Math.max(0, fade - switching);
+      if (this.modeFade === 0) this.changeMode(!steady);
+    } else if (fade < 1) this.modeFade = Math.min(1, fade + switching);
     const volumeEnd = 10 ** (v[VOLUME] / 20);
     const open = (live > 0 || ringing) && !this.cut;
     const gateEnd = snap ? 1 : approach(this.gate, open ? 1 : 0, count / rate / KILL_SECONDS);
@@ -1324,7 +1621,36 @@ export class Ukko {
       right[offset + i] = clip(r * volume);
       volume += dVolume;
     }
+    if (fade < 1 || this.modeFade < 1) {
+      for (let i = 0; i < count; i++) {
+        const part = fade + ((this.modeFade - fade) * i) / count;
+        left[offset + i] *= part;
+        right[offset + i] *= part;
+      }
+    }
     if (live === 0 && gateEnd === 0) this.rest();
+  }
+
+  /** Take the lows out of the movement and put the sub in their place. */
+  private join(count: number) {
+    const { busL, busR, busSub, rate } = this;
+    // As the sub is turned down, the lows of the oscillators come back in its place.
+    const share = clamp01(this.nextSub / (0.3 * SUB_GAIN));
+    const step = Math.max(10 / rate, STEADY_SPLIT * this.lowest * share);
+    if (this.lowest > 0) this.corner = Math.tan(Math.PI * Math.min(0.45, step));
+    this.splitL.process(busL, count, this.corner);
+    this.splitR.process(busR, count, this.corner);
+    for (let i = 0; i < count; i++) {
+      busL[i] += busSub[i];
+      busR[i] += busSub[i];
+    }
+  }
+
+  private changeMode(steady: boolean) {
+    this.steady = steady;
+    this.splitL.reset();
+    this.splitR.reset();
+    for (const voice of this.voices) voice.ring.fill(0);
   }
 
   private rest() {
@@ -1332,6 +1658,8 @@ export class Ukko {
     this.settle = true;
     this.shaperL.reset();
     this.shaperR.reset();
+    this.splitL.reset();
+    this.splitR.reset();
     this.space.clear();
     this.spaceCut = false;
     this.spaceFade = 1;

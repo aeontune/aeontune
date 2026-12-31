@@ -154,7 +154,10 @@ function play(
     vi.fn(),
     at,
   );
-  const [bus] = (player as unknown as { buses: Bus[] }).buses;
+  const [{ strip }] = (
+    player as unknown as { buses: { strip: Omit<Bus, 'pan'> & { output: FakeNode } }[] }
+  ).buses;
+  const bus = { level: strip.level, pan: strip.output, effects: strip.effects };
   return {
     player,
     clock: context,

@@ -12,6 +12,7 @@ import { channelLevel, playbackEvents, Transport, TRANSPORT_LEAD } from './previ
 import type { Tap } from './preview.js';
 import { engineValues, formatValue } from './engines/engine.js';
 import type { EngineNote, EngineVoice, InstrumentEngine } from './engines/engine.js';
+import { NO_LANE } from './engines/lane-controls.js';
 
 describe('compact drum kits', () => {
   it('shows the sounds of the drum machine first and keeps other notes', () => {
@@ -122,6 +123,7 @@ describe('Web Audio playback', () => {
     const sourceNodes: ReturnType<typeof node>[] = [];
     function node() {
       const stopTimes: number[] = [];
+      const connected = new Set<unknown>();
       const parameter = {
         cancelScheduledValues: vi.fn(),
         setTargetAtTime: vi.fn(),
@@ -140,8 +142,15 @@ describe('Web Audio playback', () => {
         ratio: {},
         attack: {},
         release: {},
-        connect: vi.fn((destination: unknown) => destination),
-        disconnect: vi.fn(),
+        connect: vi.fn((destination: unknown) => {
+          connected.add(destination);
+          return destination;
+        }),
+        disconnect: vi.fn((destination?: unknown) => {
+          if (destination === undefined) connected.clear();
+          else if (!connected.delete(destination))
+            throw new Error('Not connected, as in a browser');
+        }),
         start: (when: number) => {
           starts.push(when);
           stops.push(stopTimes);
@@ -223,6 +232,31 @@ describe('Web Audio playback', () => {
       shapers,
     };
   }
+
+  it('ends a song when the studio stops it again as it hears of the end', () => {
+    const { clock, song, mix } = fixture();
+    const tone = {
+      lowCut: { cutoff: 0.4, slope: 24 },
+      eq: { low: { hz: 100, gainDb: 3 } },
+    } as const;
+    const channels = [channel, { ...channel, tone }];
+    let ended = 0;
+    const player: Transport = new Transport(
+      clock as unknown as AudioContext,
+      song,
+      { start: 0, end: song.ppq, loop: false },
+      { ...mix, channels },
+      vi.fn(),
+      () => {
+        player.stop();
+        ended++;
+      },
+    );
+    player.start();
+    clock.currentTime += 2;
+    vi.advanceTimersByTime(100);
+    expect(ended).toBe(1);
+  });
 
   it('queues an offline render without a timer and starts nothing behind the end', () => {
     const { clock, song, mix, starts } = fixture();
@@ -348,8 +382,8 @@ describe('Web Audio playback', () => {
         made: made as unknown as { gain: Node[]; pan: { pan: { value?: number } }[] },
       };
     }
-    // The master, and five gains of each of the two channels: input, dry, behind the filter, level
-    // and the place in the sum. This clock has not loaded the limiter, so the compressor node of
+    // The master, and six gains of each of the two channels: input, dry, behind the filter, level,
+    // behind the tone and the place in the sum. This clock has not loaded the limiter, so the compressor node of
     // the browser stands in for it. `master-bus.test.ts` has the limiter.
     const master = heard('master');
     expect(master.limiter).toEqual([true]);
@@ -358,7 +392,7 @@ describe('Web Audio playback', () => {
     // New channels start at their settings and do not fade to them from unity.
     expect(master.made.gain[0].gain.value).toBe(0.7);
     expect(master.made.gain[4].gain.value).toBe(0.6);
-    expect(master.made.gain[9].gain.value).toBe(0);
+    expect(master.made.gain[10].gain.value).toBe(0);
     expect(master.made.pan[1].pan.value).toBe(-0.5);
 
     // One track is heard before the master bus, so its render makes no limiter.
@@ -371,7 +405,7 @@ describe('Web Audio playback', () => {
     expect(raw.limiter).toEqual([]);
     expect(raw.pans).toEqual([false, false]);
     // The input of the second channel
-    expect(raw.gains.indexOf(true)).toBe(6);
+    expect(raw.gains.indexOf(true)).toBe(7);
     expect(raw.gains.filter(Boolean)).toHaveLength(1);
   });
 
@@ -395,7 +429,8 @@ describe('Web Audio playback', () => {
     vi.advanceTimersByTime(30);
     type Node = (typeof sourceNodes)[number];
     const latest = (node: Node) => node.connect.mock.lastCall?.[0] as Node;
-    const filterOutput = latest(latest(filters[0]));
+    // The low cut and the equalizer, which are not used here, are a plain connection.
+    const filterOutput = latest(latest(latest(filters[0])));
     const delayInput = latest(filterOutput);
     const delayWet = delays[0].connect.mock.calls[0][0] as Node;
     const feedback = latest(delays[0]);
@@ -404,7 +439,7 @@ describe('Web Audio playback', () => {
     const driveInput = latest(latest(delayWet));
     expect(latest(latest(driveInput))).toBe(shapers[0]);
     const secondTrackInput = latest(latest(sourceNodes[1]));
-    expect(latest(latest(secondTrackInput))).not.toBe(filterOutput);
+    expect(latest(latest(latest(secondTrackInput)))).not.toBe(filterOutput);
 
     const notesBefore = starts.length;
     update([drive, { ...delay, bypass: true }]);
@@ -651,6 +686,85 @@ describe('Web Audio playback', () => {
     player.stop();
   });
 
+  it('turns controls of an engine with lanes in their own values', () => {
+    const { player, clock, song, mix } = fixture();
+    const params = new Map(
+      ['depth', 'rate'].map((name) => [
+        name,
+        {
+          setValueAtTime: vi.fn(),
+          cancelScheduledValues: vi.fn(),
+          linearRampToValueAtTime: vi.fn(),
+        },
+      ]),
+    );
+    const voice = {
+      node: { connect: vi.fn(), disconnect: vi.fn() },
+      lane: (name: string) => params.get(name),
+      ...Object.fromEntries(
+        ['set', 'add', 'clear', 'silence', 'finish', 'stop'].map((name) => [name, vi.fn()]),
+      ),
+    } as unknown as EngineVoice;
+    const engine = {
+      id: 'own',
+      params: [
+        { id: 'depth', label: 'Depth', group: 'Wobble', min: 0, max: 1, initial: 0 },
+        {
+          id: 'rate',
+          label: 'Rate',
+          group: 'Wobble',
+          min: 0,
+          max: 3,
+          initial: 0,
+          options: ['1/2', '1/4', '1/8', '1/16'],
+        },
+      ],
+      programs: [],
+      automated: ['depth', 'rate'],
+      create: () => voice,
+    } as unknown as InstrumentEngine;
+    const values = { depth: 0.4, rate: 1 };
+    const sound = { ...channel, engine: { engine, values } };
+    const written = (name: string) => params.get(name)!.setValueAtTime;
+    // The voice reads a parameter once in 128 samples, so a lane is that much ahead of the notes.
+    const early = (seconds: number) => expect.closeTo(seconds - 128 / 48_000, 6) as number;
+
+    // Without a lane nothing is written, and the voice keeps the values of the panel.
+    player.start();
+    player.update({ ...mix, channels: [sound, channel] }, song);
+    clock.currentTime = 3.1;
+    vi.advanceTimersByTime(30);
+    for (const name of params.keys()) expect(written(name)).not.toHaveBeenCalled();
+
+    const automation = {
+      'own.rate': [
+        { tick: 0, value: 2 },
+        { tick: song.ppq / 2, value: 3 },
+      ],
+      'own.gone': [{ tick: 0, value: 1 }],
+    };
+    player.update({ ...mix, channels: [{ ...sound, automation }, channel] }, song);
+    expect(written('rate').mock.calls).toEqual([
+      [2, 3.1],
+      [3, early(3.3)],
+    ]);
+    expect(params.get('rate')!.linearRampToValueAtTime).not.toHaveBeenCalled();
+    expect(written('depth')).not.toHaveBeenCalled();
+    // The next pass starts over.
+    clock.currentTime = 3.5;
+    vi.advanceTimersByTime(30);
+    expect(written('rate')).toHaveBeenCalledWith(2, early(3.55));
+
+    // Without its lane the control goes back to the panel.
+    written('rate').mockClear();
+    player.update({ ...mix, channels: [sound, channel] }, song);
+    expect(params.get('rate')!.cancelScheduledValues).toHaveBeenLastCalledWith(3.5);
+    expect(written('rate').mock.calls).toEqual([[NO_LANE, 3.5]]);
+    vi.advanceTimersByTime(30);
+    expect(written('rate')).toHaveBeenCalledTimes(1);
+    player.stop();
+  });
+
   it('waits in an offline render until every voice has its notes', async () => {
     const { clock, song, mix } = fixture();
     let arrive = () => {};
@@ -811,6 +925,8 @@ describe('Web Audio playback', () => {
       { start: 3.05, pitch: 60, velocity: 1 },
       { pitch: 64, velocity: 64 / 127 },
     ]);
+    // Each note says where in the song it starts, for patterns that follow the bars.
+    expect(notes[1].beat).toBe(q / song.ppq);
     // Polyphonic: the first note keeps its length under the second.
     expect(notes[0].end).toBeGreaterThan(notes[1].start);
     expect(starts).toHaveLength(1); // the drum hit from before the change

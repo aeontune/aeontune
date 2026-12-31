@@ -6,6 +6,8 @@ import type { CompiledArrangement } from '../shared/project.js';
 import { measureLoudness, measurePeaks } from '../shared/loudness.js';
 import { encodeWav } from './audio-track/wav.js';
 import type { InstrumentEngine } from './engines/engine.js';
+import { limiterLatency } from './effects/limiter.js';
+import { vocalLatency } from './effects/vocal/latency.js';
 import type { Channel } from './preview.js';
 import {
   cutSound,
@@ -13,6 +15,7 @@ import {
   fileName,
   heardTracks,
   inTime,
+  lateFrames,
   measureMix,
   missingRecordings,
   mixPlan,
@@ -21,8 +24,10 @@ import {
   renderWav,
   soundingFrames,
   stemPlans,
+  WAV_RATE,
   WavExportError,
 } from './wav-export.js';
+import type { StemMode } from './wav-export.js';
 
 const note = (pitch: number, tick = 0) => ({ pitch, tick, duration: 120, velocity: 100 });
 const channel: Channel = { preset: 'pluck', gain: 0.6, pan: 0.25, muted: false, solo: false };
@@ -31,6 +36,7 @@ const delay = { id: 'echo', type: 'delay', timeMs: 200, mix: 50, feedback: 40, b
 const worn: Channel = {
   ...channel,
   filter: { mode: 'lowpass', enabled: true, cutoff: 0.5, resonance: 0.2 },
+  tone: { lowCut: { cutoff: 0.3, slope: 24 }, spread: 30 },
   effects: [delay as NonNullable<Channel['effects']>[number]],
   automation: { cutoff: [{ tick: 0, value: 0.3 }], velocity: [{ tick: 0, value: 0.8 }] },
 };
@@ -117,6 +123,23 @@ describe('WAV export plans', () => {
     expect(cut[1].song.tracks[1].notes).toEqual([note(42)]);
   });
 
+  it('leaves the delay of a vocal processor out of the file', () => {
+    const sung = { ...channel, effects: [newEffect('vocal', 'voice')] };
+    const tracks = [track('keys'), track('voice')];
+    const mix = mixPlan(song(tracks), [channel, sung]);
+    const late = vocalLatency(WAV_RATE);
+    expect(lateFrames(mixPlan(song(tracks), [channel, channel]))).toBe(limiterLatency(WAV_RATE));
+    expect(lateFrames(mix)).toBe(limiterLatency(WAV_RATE) + late);
+    const frames = (mode: StemMode) =>
+      stemPlans(song(tracks), [channel, sung], mode).map(lateFrames);
+    expect(frames('mixed')).toEqual([0, late]);
+    expect(frames('dry')).toEqual([0, 0]);
+    expect(frames('raw')).toEqual([0, 0]);
+    // A muted voice is left out of the mix, and nothing waits for it.
+    const muted = mixPlan(song(tracks), [channel, { ...sung, muted: true }]);
+    expect(lateFrames(muted)).toBe(limiterLatency(WAV_RATE));
+  });
+
   it('keeps the gain and fades of audio clips, also of a clip that only a sidechain hears', () => {
     const level = { gain: 0.5, fadeIn: 120, fadeOut: 240, fadeEnd: 960 };
     const clip = { id: 'c', audioId: 'take', tick: 0, duration: 480, offset: 0, ...level };
@@ -149,7 +172,15 @@ describe('WAV export plans', () => {
     const [raw] = stemPlans(song(tracks), channels, 'raw');
     expect(raw.tap).toEqual({ track: 0, raw: true });
     expect(raw.channels).toEqual([
-      { ...worn, gain: 1, pan: 0, filter: undefined, effects: [], automation: {} },
+      {
+        ...worn,
+        gain: 1,
+        pan: 0,
+        filter: undefined,
+        tone: undefined,
+        effects: [],
+        automation: {},
+      },
     ]);
   });
 
@@ -217,6 +248,7 @@ describe('WAV export plans', () => {
       automation: {},
     });
     expect(plan.channels[0].filter).toBeUndefined();
+    expect(plan.channels[0].tone).toBeUndefined();
     const gear = [channel, { ...channel, engine: external }];
     expect(() => patternPlan(song(tracks), gear, 1, 'x')).toThrow(WavExportError);
     expect(() => patternPlan(song(tracks), channels, 0, 'x')).toThrow('no notes');
@@ -242,23 +274,34 @@ describe('WAV export plans', () => {
       master: 1,
       song: song([track('a'), track('b'), track('c')]),
       channels: [channel, channel, { ...channel, muted: true }],
-      loops: ['one', undefined, 'two'],
+      loops: [
+        new Map([
+          ['', 'one'],
+          ['fill', 'three'],
+        ]),
+        new Map(),
+        new Map([['', 'two']]),
+      ],
     };
     expect(missingRecordings(source)).toBe(1);
     const audio = new Map([['one', {} as AudioBuffer]]);
     expect(missingRecordings({ ...source, audio })).toBe(0);
+    // A loop beside the first one counts once a note plays it.
+    const one = track('a');
+    const filled = { ...one, notes: [...one.notes, { ...one.notes[0], loop: 'fill' }] };
+    expect(missingRecordings({ ...source, song: song([filled, track('b'), track('c')]) })).toBe(2);
   });
 
   it('keeps the sound of a slice sampler in every kind of render', () => {
-    const sample = { buffer: {} as AudioBuffer, sampleRate: 44_100, slices: [] };
-    const channels = [{ ...channel, sample }];
+    const loops = new Map([['', { buffer: {} as AudioBuffer, sampleRate: 44_100, slices: [] }]]);
+    const channels = [{ ...channel, loops }];
     const one = song([track('a')]);
     const plans = [
       mixPlan(one, channels),
       ...(['mixed', 'dry', 'raw'] as const).flatMap((mode) => stemPlans(one, channels, mode)),
       patternPlan(one, channels, 0, 'Pattern'),
     ];
-    for (const plan of plans) expect(plan.channels[0].sample).toBe(sample);
+    for (const plan of plans) expect(plan.channels[0].loops).toBe(loops);
   });
 
   it('refuses a song that makes no sound before it renders', async () => {

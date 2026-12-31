@@ -1,11 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { slicesAt } from '../../../shared/sampler.js';
 import type { SamplerSlice } from '../../../shared/sampler.js';
 import { engineValues } from '../engine.js';
 import { MAX_VOICES, Sampo } from './dsp.js';
 import type { SampoNote } from './dsp.js';
 import sampo from './engine.js';
-import { decodedSlices } from './node.js';
+import { decodedSlices, loadSampo, SampoVoice } from './node.js';
 import { renderOffline } from './offline.js';
 
 const RATE = 48_000;
@@ -162,6 +162,170 @@ describe('Sampo', () => {
       expect(level, program.id).toBeGreaterThan(0.02);
       expect(level, program.id).toBeLessThan(1.5);
     }
+  });
+});
+
+describe('several loops', () => {
+  /** Drums by a seeded generator: a decaying tone with noise on every hit */
+  function drums(seed: number, hits: readonly number[]) {
+    let state = seed;
+    const noise = () => {
+      state = (Math.imul(state, 1_103_515_245) + 12_345) >>> 0;
+      return state / 2 ** 31 - 1;
+    };
+    const channels = [0, 1].map(() => {
+      const out = new Float32Array(RATE);
+      for (const [index, at] of hits.entries())
+        for (let frame = Math.round(at * RATE); frame < RATE; frame++) {
+          const time = frame / RATE - at;
+          const tone = Math.sin(2 * Math.PI * (60 + 90 * index) * time);
+          out[frame] += 0.3 * (tone + 0.5 * noise()) * Math.exp(-time * 14);
+        }
+      return out;
+    });
+    return {
+      sound: { channels, sampleRate: RATE },
+      slices: slicesAt(
+        hits.map((at) => at * RATE),
+        RATE,
+        2,
+      ),
+    };
+  }
+  const groove = drums(1, [0, 0.25, 0.5, 0.75]);
+  const fill = drums(2, [0, 0.125, 0.25, 0.375, 0.5]);
+  const ending = drums(3, [0, 0.4]);
+  const parts = [
+    { ...groove, loop: undefined },
+    { ...fill, loop: 'fill' },
+    { ...ending, loop: 'ending' },
+  ];
+  const values = { filterType: 1, cutoff: 0.8, resonance: 0.4, tail: 0.5, transpose: 1 };
+  /** Every slice of each part, one part after another at a distance in seconds */
+  const notes = (distance: number) =>
+    parts.map(({ slices, loop }, part) =>
+      slices.map(({ start }, index): SampoNote => {
+        const at = part * distance + start / RATE;
+        return { ...note(36 + index, at, at + 0.15), ...(loop && { loop }) };
+      }),
+    );
+  const together = (distance: number) =>
+    renderOffline(groove.sound, groove.slices, values, notes(distance).flat(), 5, {
+      more: { fill, ending },
+    });
+  const apart = (distance: number) =>
+    notes(distance).map((own, part) =>
+      renderOffline(
+        parts[part].sound,
+        parts[part].slices,
+        values,
+        own.map((note) => ({ ...note, loop: undefined })),
+        5,
+      ),
+    );
+
+  it('sound on one track as they do on three, sample for sample', () => {
+    const one = together(1.5);
+    const three = apart(1.5);
+    for (const side of ['left', 'right'] as const) {
+      expect(peak(one[side])).toBeGreaterThan(0.1);
+      expect(one[side]).toEqual(
+        three[0][side].map(
+          (sample, frame) => sample + three[1][side][frame] + three[2][side][frame],
+        ),
+      );
+    }
+  });
+
+  it('sound at once as they do on three tracks', () => {
+    const one = together(0.05);
+    const three = apart(0.05);
+    let error = 0;
+    one.left.forEach((sample, frame) => {
+      const sum = three.reduce((sum, { left }) => sum + left[frame], 0);
+      error = Math.max(error, Math.abs(sample - sum));
+    });
+    // The sums are rounded in another order.
+    expect(error).toBeLessThan(1e-6);
+  });
+
+  it('are loaded, cut and taken away without a change to the others', () => {
+    const block = () => [new Float32Array(128), new Float32Array(128)] as const;
+    const sampler = new Sampo(RATE);
+    sampler.load(groove.sound, groove.slices);
+    sampler.load(fill.sound, fill.slices, 'fill');
+    sampler.add([note(36), { ...note(36), loop: 'fill' }]);
+    sampler.render(...block(), 0);
+    const alone = new Sampo(RATE);
+    alone.load(groove.sound, groove.slices);
+    alone.add([note(36)]);
+    alone.render(...block(), 0);
+    sampler.load(undefined, [], 'fill');
+    const [heard, expected] = [block(), block()];
+    sampler.render(...heard, 128 / RATE);
+    alone.render(...expected, 128 / RATE);
+    expect(heard).toEqual(expected);
+    // A note of a loop that is not there is silent.
+    const silent = new Sampo(RATE);
+    silent.load(groove.sound, groove.slices);
+    silent.add([{ ...note(36), loop: 'fill' }]);
+    const quiet = block();
+    silent.render(...quiet, 0);
+    expect(peak(quiet[0])).toBe(0);
+    expect(silent.finished).toBe(true);
+  });
+});
+
+describe('the voice of a track', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('sends a recording once for all of its loops, and then only what changes', async () => {
+    const sent: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      'AudioWorkletNode',
+      class {
+        port = { postMessage: (message: Record<string, unknown>) => sent.push(message) };
+      },
+    );
+    const context = {
+      audioWorklet: { addModule: () => Promise.resolve() },
+    } as unknown as BaseAudioContext;
+    await loadSampo(context);
+    const voice = SampoVoice.create(context, {})!;
+    const buffer = (length: number) =>
+      ({
+        length,
+        sampleRate: RATE,
+        numberOfChannels: 1,
+        getChannelData: () => new Float32Array(length),
+      }) as unknown as AudioBuffer;
+    const [first, second] = [buffer(RATE), buffer(RATE)];
+    const loop = (buffer: AudioBuffer) => ({
+      buffer,
+      sampleRate: RATE,
+      slices: slicesAt([0], RATE, 2),
+    });
+    const types = () =>
+      sent.splice(0).map(({ type, loop, id }) => [type, loop ?? id].join(' ').trim());
+    const loops = new Map([
+      ['', loop(first)],
+      ['a', loop(first)],
+      ['b', loop(second)],
+    ]);
+    voice.sample(loops);
+    expect(types()).toEqual(['sound 0', 'load', 'load a', 'sound 1', 'load b']);
+    voice.sample(new Map(loops));
+    expect(types()).toEqual([]);
+    voice.sample(new Map(loops).set('a', loop(first)));
+    expect(types()).toEqual(['cut a']);
+    voice.sample(new Map([['', loops.get('')!]]));
+    expect(types()).toEqual(['load a', 'load b', 'forget 1']);
+    voice.sample(undefined);
+    expect(types()).toEqual(['load', 'forget 0']);
+    voice.add({ start: 0, end: 1, pitch: 36, velocity: 1, loop: 'a' });
+    expect(sent).toEqual([
+      { type: 'notes', notes: [{ start: 0, end: 1, pitch: 36, velocity: 1, loop: 'a' }] },
+    ]);
   });
 });
 

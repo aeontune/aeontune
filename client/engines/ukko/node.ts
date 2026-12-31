@@ -39,16 +39,32 @@ export class UkkoVoice implements EngineVoice {
     });
   }
 
+  /** The parameter of a control with a lane. It keeps the value of `set` while no lane moves it. */
+  lane(name: string) {
+    const param = this.node.parameters.get(name);
+    if (!param) throw new Error('Unknown lane of Ukko');
+    return param;
+  }
+
   private send(message: UkkoMessage) {
     this.node.port.postMessage(message);
   }
   set(values: EngineValues) {
     this.send({ type: 'set', values: { ...values } });
   }
-  add({ start, end, pitch, velocity, slideFrom }: EngineNote) {
+  add({ start, end, pitch, velocity, slideFrom, beat }: EngineNote) {
     this.send({
       type: 'notes',
-      notes: [{ start, end, pitch, velocity, ...(slideFrom !== undefined && { slideFrom }) }],
+      notes: [
+        {
+          start,
+          end,
+          pitch,
+          velocity,
+          ...(slideFrom !== undefined && { slideFrom }),
+          ...(beat !== undefined && { beat }),
+        },
+      ],
     });
   }
   clear() {

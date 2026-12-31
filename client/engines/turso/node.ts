@@ -2,7 +2,6 @@ import workletUrl from './worklet.ts?worker&url';
 import type { TursoMessage, TursoOptions } from './worklet.js';
 import type { EngineNote, EngineValues, EngineVoice } from '../engine.js';
 import { TURSO_LANES } from './params.js';
-import type { ControlParameter } from '../../../shared/project.js';
 import { synced } from '../../worklet-sync.js';
 
 const ready = new WeakSet<BaseAudioContext>();
@@ -44,10 +43,11 @@ export class TursoVoice implements EngineVoice {
   }
 
   /**
-   * The lanes and the knobs that they turn go one way, as parameters on the audio clock. The
-   * transport writes the value of the knob where a lane has no points.
+   * The lanes of the filter and the knobs that they turn go one way, as parameters on the audio
+   * clock. The transport writes the value of the knob where such a lane has no points. The other
+   * controls with lanes keep the values of `set` while no lane moves them.
    */
-  lane(name: ControlParameter) {
+  lane(name: string) {
     const param = this.node.parameters.get(name);
     if (!param) throw new Error('Unknown lane of Turso');
     return param;

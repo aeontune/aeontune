@@ -6,7 +6,10 @@ import {
   MAX_CHANNEL_EFFECTS,
   sidechainsResolve,
 } from './channel-effects.js';
+import { VOCAL_SCALE_IDS } from './vocal.js';
 import type { ChannelEffect } from './channel-effects.js';
+import { EQ_BANDS, isBell, LOW_CUT_SLOPES, TONE_LIMITS } from './channel-tone.js';
+import type { ChannelTone, EqBand } from './channel-tone.js';
 import { DRUM_SETTINGS, SHAPED_DRUMS, turnedShapes } from './drum-shapes.js';
 import type { DrumShape, DrumShapes } from './drum-shapes.js';
 import { replacedSound } from './replaced-sounds.js';
@@ -17,13 +20,16 @@ import type { InstrumentPatch } from './instrument-patch.js';
 import {
   LOOP_PPQ,
   MAX_LOOP_BEATS,
+  MAX_LOOPS,
   MAX_SLICE_LEVEL,
   MAX_SLICES,
+  patternLoop,
   SAMPLER_ID,
   SLICE_PITCH_RANGE,
   SLICE_SOURCES,
+  trackLoops,
 } from './sampler.js';
-import type { SamplerLoop, SamplerSlice } from './sampler.js';
+import type { FurtherLoop, SamplerLoop, SamplerSlice } from './sampler.js';
 import { validateLyrics } from './song-lyrics.js';
 import type { LyricLine } from './song-lyrics.js';
 
@@ -63,16 +69,29 @@ export const AUTOMATION_PARAMETERS = [
   'accent',
   'volume',
   'pan',
+  'lowCut',
 ] as const;
 export type AutomationParameter = (typeof AUTOMATION_PARAMETERS)[number];
 /** Lanes that move the fader and the pan of a channel */
 export type MixParameter = 'volume' | 'pan';
 /** Lanes that move a control of the sound. The velocity lane scales the notes instead. */
-export type ControlParameter = Exclude<AutomationParameter, 'velocity' | MixParameter>;
-/** Lanes of every track: the fader, the pan, the filter and the velocity of the notes */
+export type ControlParameter = Exclude<AutomationParameter, 'velocity' | 'lowCut' | MixParameter>;
+/**
+ * A lane that turns a control of a synth engine: the ID of the engine and of the control, such as
+ * `turso.wobble`. Its values are those of the control, as in the patch of the track. The engines
+ * say which controls have one, so the shared code knows only the form of the name.
+ */
+export type ControlLane = `${string}.${string}`;
+export type LaneName = AutomationParameter | ControlLane;
+const CONTROL_LANE = /^[a-z0-9]+(-[a-z0-9]+)*\.[A-Za-z][A-Za-z0-9]{0,31}$/;
+export const isControlLane = (name: string): name is ControlLane => CONTROL_LANE.test(name);
+/** Lanes of engine controls that a track can keep, those of its earlier sounds included */
+const MAX_CONTROL_LANES = 64;
+/** Lanes of every track: the fader, the pan, the low cut, the filter and the velocity of the notes */
 const TRACK_PARAMETERS: readonly AutomationParameter[] = [
   'volume',
   'pan',
+  'lowCut',
   'cutoff',
   'resonance',
   'velocity',
@@ -95,7 +114,7 @@ export function automationParameters(track: {
   presetId: string | null;
 }): readonly AutomationParameter[] {
   const own = ownLanes(track);
-  return own ? ['volume', 'pan', ...own, 'velocity'] : TRACK_PARAMETERS;
+  return own ? ['volume', 'pan', 'lowCut', ...own, 'velocity'] : TRACK_PARAMETERS;
 }
 
 /** Bass lines that are written in steps: an empty track of notes opens the step sequencer. */
@@ -104,10 +123,13 @@ export const playsInSteps = (presetId: string | null | undefined) =>
 
 export interface AutomationPoint {
   readonly tick: number;
-  /** From 0 to 1. A volume is the gain of the fader, and a pan goes from left at 0 to right at 1. */
+  /**
+   * From 0 to 1. A volume is the gain of the fader, and a pan goes from left at 0 to right at 1.
+   * In a `ControlLane` it is a value of the control.
+   */
   readonly value: number;
 }
-export type TrackAutomation = Partial<Record<AutomationParameter, readonly AutomationPoint[]>>;
+export type TrackAutomation = Partial<Record<LaneName, readonly AutomationPoint[]>>;
 
 const FILTER_MODES = ['lowpass', 'highpass'] as const;
 export interface TrackFilter {
@@ -138,6 +160,8 @@ export interface Pattern {
   readonly type?: PatternType;
   /** The track whose pattern bank keeps this pattern while it is not placed */
   readonly trackId?: string;
+  /** The loop of a slice sampler that the notes play. The first loop of the track without it. */
+  readonly loopId?: string;
   readonly notes: readonly ProjectNote[];
 }
 
@@ -229,6 +253,8 @@ export interface ProjectTrack {
   readonly workflow?: Workflow;
   readonly automation?: TrackAutomation;
   readonly filter?: TrackFilter;
+  /** Low cut, equalizer and width of the channel */
+  readonly tone?: ChannelTone;
   readonly drumLevels?: DrumLevels;
   /** Tune, length, body and fall of the kick and the snare of a drum machine */
   readonly drumShapes?: DrumShapes;
@@ -239,6 +265,8 @@ export interface ProjectTrack {
   readonly patch?: InstrumentPatch;
   /** The sliced loop of a slice sampler, which plays a recording of the project */
   readonly sampler?: SamplerLoop;
+  /** The loops of a slice sampler beside its first one, for patterns that name them */
+  readonly moreLoops?: readonly FurtherLoop[];
   /** Tracks without it get a color from their place in the project. */
   readonly color?: number;
   readonly presetId: string | null;
@@ -350,6 +378,8 @@ export interface CompiledArrangement {
       slide?: boolean;
       /** The words of the note, for an instrument that speaks */
       lyric?: string;
+      /** The loop of a slice sampler that the note plays, unless it is the first one */
+      loop?: string;
     }[];
   }[];
 }
@@ -481,6 +511,18 @@ function validateEffects(value: unknown, entityId: (value: unknown) => string): 
             ? {}
             : { sidechainTrackId: id(effect.sidechainTrackId) }),
         };
+      case 'vocal':
+        return {
+          ...base,
+          type,
+          root: int(effect.root, 0, 11, 'vocal key'),
+          scale: option(effect.scale, VOCAL_SCALE_IDS, 'vocal scale'),
+          tune: setting('tune'),
+          speedMs: setting('speedMs'),
+          deEss: setting('deEss'),
+          compress: setting('compress'),
+          double: setting('double'),
+        };
     }
   });
 }
@@ -557,6 +599,7 @@ function validateSampler(value: unknown): SamplerLoop {
   });
   if (!slices.length) invalid('slices');
   return {
+    ...(loop.name === undefined ? {} : { name: text(loop.name, 'loop name') }),
     audioId: id(loop.audioId),
     start: int(loop.start, 0, MAX_AUDIO_FRAMES, 'loop start'),
     frames: int(loop.frames, 1, MAX_AUDIO_FRAMES, 'loop frames'),
@@ -576,6 +619,37 @@ function validateSoundFile(value: unknown): SoundFile {
     sha256: file.sha256,
     bytes: int(file.bytes, 1, MAX_SOUND_BYTES[format], 'recording size'),
     format,
+  };
+}
+
+/** The tone of a channel. Parts that are left out stay out. */
+function validateTone(value: unknown): ChannelTone {
+  const tone = record(value, 'channel tone');
+  const within = (value: unknown, key: keyof typeof TONE_LIMITS) =>
+    number(value, TONE_LIMITS[key].min, TONE_LIMITS[key].max, `channel ${key}`);
+  const lowCut = tone.lowCut === undefined ? undefined : record(tone.lowCut, 'low cut');
+  const bands = tone.eq === undefined ? {} : record(tone.eq, 'equalizer');
+  if (Object.keys(bands).some((name) => !EQ_BANDS.some((band) => band === name)))
+    invalid('equalizer band');
+  const eq = Object.fromEntries(
+    EQ_BANDS.flatMap((name): [string, EqBand][] => {
+      if (bands[name] === undefined) return [];
+      const band = record(bands[name], 'equalizer band');
+      const shape = { hz: within(band.hz, 'hz'), gainDb: within(band.gainDb, 'gainDb') };
+      return [[name, isBell(name) ? { ...shape, q: within(band.q, 'q') } : shape]];
+    }),
+  );
+  return {
+    ...(tone.bypass !== undefined && boolean(tone.bypass, 'tone bypass') && { bypass: true }),
+    ...(lowCut && {
+      lowCut: {
+        cutoff: number(lowCut.cutoff, 0, 1, 'low cut'),
+        slope: option(lowCut.slope, LOW_CUT_SLOPES, 'low cut slope'),
+      },
+    }),
+    ...(Object.keys(eq).length && { eq }),
+    ...(tone.width !== undefined && { width: within(tone.width, 'width') }),
+    ...(tone.spread !== undefined && { spread: within(tone.spread, 'spread') }),
   };
 }
 
@@ -621,20 +695,33 @@ export function validateProject(value: unknown): Project {
     // A loop belongs to the slice sampler. The sampler may still wait for its loop.
     if (track.sampler !== undefined && (presetId !== SAMPLER_ID || track.channel === 9))
       invalid('sampler track');
+    const moreLoops =
+      track.moreLoops === undefined
+        ? []
+        : list(track.moreLoops, 'sampler loops', MAX_LOOPS - 1).map((value): FurtherLoop => ({
+            id: entityId(record(value, 'sampler loop').id),
+            ...validateSampler(value),
+          }));
+    // The further loops come after a first one.
+    if (moreLoops.length && track.sampler === undefined) invalid('sampler loops');
     const drumShapes = track.drumShapes === undefined ? {} : validateDrumShapes(track.drumShapes);
     const automation: TrackAutomation = {};
     const filter = track.filter === undefined ? undefined : record(track.filter, 'channel filter');
+    const tone = track.tone === undefined ? {} : validateTone(track.tone);
     const effects = track.effects === undefined ? [] : validateEffects(track.effects, entityId);
     if (track.automation !== undefined) {
       const lanes = record(track.automation, 'track automation');
-      for (const parameter of AUTOMATION_PARAMETERS) {
+      const controls = Object.keys(lanes).filter(isControlLane);
+      if (controls.length > MAX_CONTROL_LANES) invalid('automation lanes');
+      for (const parameter of [...AUTOMATION_PARAMETERS, ...controls]) {
         if (lanes[parameter] === undefined) continue;
+        const [least, most] = isControlLane(parameter) ? [-1e6, 1e6] : [0, 1];
         let last = -1;
         automation[parameter] = list(lanes[parameter], parameter, 4096).map((value) => {
           const point = record(value, 'automation point');
           const tick = int(point.tick, last + 1, durationTicks - 1, 'automation tick');
           last = tick;
-          return { tick, value: number(point.value, 0, 1, 'automation value') };
+          return { tick, value: number(point.value, least, most, 'automation value') };
         });
       }
     }
@@ -666,10 +753,12 @@ export function validateProject(value: unknown): Project {
         ? { patch: validatePatch(track.patch) }
         : replaced && { patch: replaced.patch }),
       ...(track.sampler === undefined ? {} : { sampler: validateSampler(track.sampler) }),
+      ...(moreLoops.length ? { moreLoops } : {}),
       ...(track.drumLevels === undefined
         ? {}
         : { drumLevels: validateDrumLevels(track.drumLevels) }),
       ...(Object.keys(drumShapes).length ? { drumShapes } : {}),
+      ...(Object.keys(tone).length ? { tone } : {}),
       ...(filter && {
         filter: {
           enabled: boolean(filter.enabled, 'filter enabled'),
@@ -681,12 +770,14 @@ export function validateProject(value: unknown): Project {
     };
   });
   if (!sidechainsResolve(tracks)) invalid('sidechain track');
+  const loopIds = new Set(tracks.flatMap(({ moreLoops }) => moreLoops?.map(({ id }) => id) ?? []));
   let storedNotes = 0;
   const patterns = list(input.patterns, 'patterns').map((value): Pattern => {
     const pattern = record(value, 'pattern');
     const lengthTicks = int(pattern.lengthTicks, 1, MAX_TICK, 'pattern length');
     const notes = list(pattern.notes, 'notes', MAX_EVENTS - storedNotes);
     storedNotes += notes.length;
+    if (pattern.loopId !== undefined && !loopIds.has(id(pattern.loopId))) invalid('pattern loop');
     return {
       id: entityId(pattern.id),
       lengthTicks,
@@ -697,6 +788,7 @@ export function validateProject(value: unknown): Project {
         ? {}
         : { type: option(pattern.type, PATTERN_TYPES, 'pattern type') }),
       ...(pattern.trackId === undefined ? {} : { trackId: id(pattern.trackId) }),
+      ...(pattern.loopId === undefined ? {} : { loopId: id(pattern.loopId) }),
       notes: notes.map((value): ProjectNote => {
         const note = record(value, 'note');
         return {
@@ -776,11 +868,10 @@ export function validateProject(value: unknown): Project {
           };
         });
   const audioIndex = new Map(audio.map((asset) => [asset.id, asset]));
-  for (const { sampler } of tracks) {
-    if (!sampler) continue;
-    const asset = audioIndex.get(sampler.audioId);
+  for (const loop of tracks.flatMap((track) => [...trackLoops(track).values()])) {
+    const asset = audioIndex.get(loop.audioId);
     if (!asset) invalid('sampler recording');
-    if ([sampler, ...sampler.slices].some(({ start, frames }) => start + frames > asset.frames))
+    if ([loop, ...loop.slices].some(({ start, frames }) => start + frames > asset.frames))
       invalid('slice outside its recording');
   }
   const audioClips =
@@ -887,7 +978,7 @@ export function compileProject(project: Project): CompiledArrangement {
       notes: [],
     }),
   );
-  const trackTypes = new Map(source.tracks.map(({ id, editor }) => [id, editor]));
+  const sources = new Map(source.tracks.map((track) => [track.id, track]));
   const trackIndex = new Map(tracks.map((track) => [track.id, track]));
   const patternIndex = new Map(source.patterns.map((pattern) => [pattern.id, pattern]));
   for (const clip of source.clips) {
@@ -896,6 +987,7 @@ export function compileProject(project: Project): CompiledArrangement {
     const track = trackIndex.get(clip.trackId)!;
     const pattern = patternIndex.get(clip.patternId)!;
     if (!pattern.notes.length) continue;
+    const loop = patternLoop(sources.get(clip.trackId)!, pattern);
     const notes: CompiledArrangement['tracks'][number]['notes'] = [];
     for (
       let repetition = 0;
@@ -913,11 +1005,12 @@ export function compileProject(project: Project): CompiledArrangement {
           velocity: note.accent ? Math.max(115, note.velocity) : note.velocity,
           ...(note.slide ? { slide: true } : {}),
           ...(note.lyric ? { lyric: note.lyric } : {}),
+          ...(loop ? { loop } : {}),
         });
       }
     }
     const rendered =
-      (trackTypes.get(track.id) ?? pattern.type) === 'mono'
+      (sources.get(track.id)!.editor ?? pattern.type) === 'mono'
         ? monophonic(
             notes.sort((a, b) => a.tick - b.tick),
             clip.startTick + clip.durationTicks,

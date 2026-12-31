@@ -6,7 +6,9 @@ import {
   panOfLane,
   putAutomationPoint,
   recordAutomation,
+  recordSteps,
   simplifyAutomation,
+  steppedValue,
 } from './automation.js';
 import { composeProject, DEFAULT_BRIEF } from './music.js';
 import {
@@ -338,6 +340,40 @@ describe('timeline patterns and track automation', () => {
       expect(automationValue(full, 500, 1)).toBe(0.3);
       const ticks = full.map(({ tick }) => tick);
       expect(ticks).toEqual([...new Set(ticks)].sort((a, b) => a - b));
+    });
+  });
+
+  describe('of a switch', () => {
+    const lane = [
+      { tick: 100, value: 2 },
+      { tick: 300, value: 5 },
+    ];
+    const at = (tick: number, value: number, cycle = 0) => ({ cycle, tick, value });
+
+    it('holds a value from its point to the next one', () => {
+      expect([0, 99, 100, 299, 300, 9999].map((tick) => steppedValue(lane, tick, 1))).toEqual([
+        1, 1, 2, 2, 5, 5,
+      ]);
+      expect(steppedValue([], 10, 3)).toBe(3);
+    });
+
+    it('records turns on the grid and replaces what is between them', () => {
+      const options = { grid: 120, end: 960 };
+      expect(recordSteps(lane, [at(130, 3), at(350, 4)], options)).toEqual([
+        { tick: 100, value: 2 },
+        { tick: 120, value: 3 },
+        { tick: 360, value: 4 },
+      ]);
+      // A turn right before the end stays inside the range, and the last of two on a line counts.
+      expect(recordSteps([], [at(910, 1), at(950, 2)], options)).toEqual([{ tick: 840, value: 2 }]);
+    });
+
+    it('keeps the points of a pass that the turns did not cover', () => {
+      expect(recordSteps(lane, [at(720, 6), at(0, 1, 1)], { grid: 120, end: 960 })).toEqual([
+        { tick: 0, value: 1 },
+        ...lane,
+        { tick: 720, value: 6 },
+      ]);
     });
   });
 });

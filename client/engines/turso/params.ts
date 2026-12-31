@@ -150,3 +150,6 @@ export const TURSO_PARAMS: readonly EngineParam[] = [
 
 /** The controls that the lanes of the track with the same names turn */
 export const TURSO_LANES = ['cutoff', 'resonance', 'envMod', 'decay', 'accent'] as const;
+
+/** The controls with a lane of their own, whose names have the engine in front (ADR 0025) */
+export const TURSO_AUTOMATED = ['sub', 'wobble', 'wobbleRate'] as const;

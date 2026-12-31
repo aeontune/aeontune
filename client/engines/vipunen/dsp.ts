@@ -10,7 +10,9 @@ import { LowCut } from './lowcut.js';
 import {
   attackSeconds,
   BAND_COUNTS,
+  brightSlope,
   decibelGain,
+  deessDecibels,
   detuneCents,
   lowCutHz,
   releaseSeconds,
@@ -67,6 +69,17 @@ const DRY_GAIN = 0.8;
 /** The level of the noise that takes the place of the notes in a hiss, and of the Noise control */
 const NOISE_GAIN = 0.25;
 const WHISPER_GAIN = 1;
+/** Seconds over which De-ess listens to the carrier, and the part of its knob that brings it in */
+const DEESS_SECONDS = 0.01;
+const DEESS_ONSET = 0.1;
+/** The notes have higher peaks than noise of the same power, so they get less of it in a hiss */
+const DEESS_MATCH = 0.6;
+/**
+ * Brings the mean level of a band to the level that the follower finds without Smooth. A narrow
+ * band hears one harmonic of the inner voice, and a wide one hears its pulses, which have high
+ * peaks over their mean.
+ */
+const smoothGain = (width: number) => 1.5 + Math.min(1, Math.max(0, Math.log2(width / 75) / 1.7));
 /** How much of the sample before is taken from a sample of the carrier */
 const CARRIER_TILT = 0.85;
 const BUZZ_GAIN = 4;
@@ -174,6 +187,8 @@ export class Vipunen {
   private bands = 0;
   private shift = 0;
   private formantShift = NaN;
+  private bright = 0;
+  private brightSet = 0;
   private readonly analysis = new Float64Array(MAX_BANDS * 3);
   private readonly synthesis = new Float64Array(MAX_BANDS * 3);
   private readonly analysisState = new Float64Array(MAX_BANDS * 4);
@@ -181,6 +196,12 @@ export class Vipunen {
   private readonly envelope = new Float64Array(MAX_BANDS);
   private readonly weight = new Float64Array(MAX_BANDS);
   private readonly side = new Float64Array(MAX_BANDS);
+  /** Running sums of what the bands hear, from which Smooth takes means over a period */
+  private readonly sums: Float64Array;
+  private readonly sumSize: number;
+  private readonly total = new Float64Array(MAX_BANDS);
+  private readonly lift = new Float64Array(MAX_BANDS);
+  private sumAt = 0;
 
   private vibratoPhase = 0;
   private carrierLast = 0;
@@ -188,8 +209,14 @@ export class Vipunen {
   /** Where the controls of the carrier mixer, the low cut and the compressor are on their way */
   private triangle = 0;
   private pink = 0;
+  private noise = 0;
   private lowCut = 0;
   private compress = 0;
+  private deess = 0;
+  private smooth = 0;
+  /** What De-ess hears: the last sample of the buzz and the power of its treble */
+  private buzzLast = 0;
+  private treble = 0;
   private readonly pinkNoise: PinkNoise;
   private readonly lowCutFilter: LowCut;
   private readonly compressor: Compressor;
@@ -210,13 +237,14 @@ export class Vipunen {
     for (let index = 0; index < 4; index++) {
       this.formantC[index] = -Math.exp((-2 * Math.PI * FORMANT_WIDTHS[index]) / rate);
     }
+    this.sumSize = 2 ** Math.ceil(Math.log2(rate / VOICE_LOW + 2));
+    this.sums = new Float64Array(this.sumSize * MAX_BANDS);
     this.pinkNoise = new PinkNoise(rate);
     this.lowCutFilter = new LowCut(rate);
     this.compressor = new Compressor(rate);
     this.set(values);
     this.level = decibelGain(this.values.level);
-    this.triangle = this.approach(0, 'triangle', 1);
-    this.pink = this.approach(0, 'pink', 1);
+    this.settle();
     this.lowCut = this.approach(0, 'lowcut', 1);
     this.compress = this.approach(0, 'compress', 1);
   }
@@ -229,6 +257,20 @@ export class Vipunen {
     }
     // A word sounds different in another language.
     if (this.values.language !== language) this.units.clear();
+  }
+
+  /** Turn one knob. A lane of the track does it for every block. */
+  turn(id: string, value: number) {
+    if (id in VIPUNEN_INITIAL && Number.isFinite(value)) this.values[id] = value;
+  }
+
+  /** Put the carrier mixer, De-ess and Smooth where they are turned to, while nothing sounds. */
+  private settle() {
+    this.triangle = this.approach(0, 'triangle', 1);
+    this.pink = this.approach(0, 'pink', 1);
+    this.noise = this.approach(0, 'noise', 1);
+    this.deess = this.approach(0, 'deess', 1);
+    this.smooth = this.approach(0, 'smooth', 1);
   }
 
   /** Add notes. A note that already sounds only takes its new end. */
@@ -305,7 +347,9 @@ export class Vipunen {
     this.onset = -Infinity;
     this.formantState.fill(0);
     this.hissState.fill(0);
-    this.carrierLast = 0;
+    this.carrierLast = this.buzzLast = this.treble = 0;
+    this.sums.fill(0);
+    this.total.fill(0);
     this.pinkNoise.reset();
     this.lowCutFilter.reset();
     this.compressor.reset();
@@ -354,6 +398,7 @@ export class Vipunen {
     if (this.asleep) {
       this.asleep = false;
       this.quiet = 0;
+      this.settle();
     }
     if (Math.abs(note.start - this.onset) > ONSET_SECONDS) {
       this.onset = note.start;
@@ -459,7 +504,12 @@ export class Vipunen {
     const bands = BAND_COUNTS[Math.round(values.bands)] ?? 16;
     this.shift += (values.formant - this.shift) * (1 - Math.exp(-length / (0.002 * rate)));
     if (Math.abs(values.formant - this.shift) < 0.01) this.shift = values.formant;
-    if (bands === this.bands && this.shift === this.formantShift) return;
+    this.bright += (values.bright - this.bright) * (1 - Math.exp(-length / (0.005 * rate)));
+    if (Math.abs(values.bright - this.bright) < 1e-3) this.bright = values.bright;
+    const { bright } = this;
+    if (bands === this.bands && this.shift === this.formantShift && bright === this.brightSet) {
+      return;
+    }
     if (bands !== this.bands) {
       this.analysisState.fill(0);
       this.synthesisState.fill(0);
@@ -467,6 +517,7 @@ export class Vipunen {
     }
     this.bands = bands;
     this.formantShift = this.shift;
+    this.brightSet = bright;
     const ratio = (BAND_HIGH / BAND_LOW) ** (1 / (bands - 1));
     // Two filters in a row narrow a band, so each is a little wider than the band.
     const q = (0.75 * Math.sqrt(ratio)) / (ratio - 1);
@@ -486,6 +537,8 @@ export class Vipunen {
       coefficients(this.synthesis, band, audible ? sounds : hz);
       // Speech and a saw both fall towards the treble, so the upper bands are lifted.
       this.weight[band] = audible ? Math.min(8, Math.max(0.7, (hz / 500) ** 0.9)) : 0;
+      this.weight[band] *= decibelGain(brightSlope(bright) * Math.log2(hz / 1000));
+      this.lift[band] = smoothGain(hz * (ratio - 1));
       this.side[band] = band % 2 ? 0.6 : -0.6;
     }
   }
@@ -501,10 +554,18 @@ export class Vipunen {
     const glide = 1 - Math.exp(-length / (0.005 * rate));
     this.triangle = this.approach(this.triangle, 'triangle', glide);
     this.pink = this.approach(this.pink, 'pink', glide);
+    this.noise = this.approach(this.noise, 'noise', glide);
     // A filter that is turned on starts from rest and not from where it was left.
     if (this.lowCut === 0) this.lowCutFilter.reset();
     this.lowCut = this.approach(this.lowCut, 'lowcut', glide);
     this.compress = this.approach(this.compress, 'compress', glide);
+    this.deess = this.approach(this.deess, 'deess', glide);
+    // Smooth starts from rest too, and not from sums that stopped when it was turned off.
+    if (this.smooth === 0 && this.values.smooth > 0) {
+      this.sums.fill(0);
+      this.total.fill(0);
+    }
+    this.smooth = this.approach(this.smooth, 'smooth', glide);
 
     // The carrier: the notes as saws or pulses, and noise where the voice hisses. The triangles
     // are kept apart, because they do not pass the tilt.
@@ -559,10 +620,20 @@ export class Vipunen {
     // The inner voice, which the vocoder listens to: a buzz and breath through the formants,
     // and hiss through a band of its own.
     const unvoiced = Math.min(1, 1.2 * (this.breath + this.hiss));
-    const noise = Math.min(1, Math.max(0, values.noise));
+    const { noise } = this;
     const sibilance = Math.min(1, Math.max(0, values.sibilance)) * unvoiced;
     const tone = (1 - noise) * (1 - 0.85 * sibilance);
     const air = noise * WHISPER_GAIN + sibilance * (1 - noise) * NOISE_GAIN;
+    // Without De-ess the notes are louder in the treble than the noise that takes their place, so
+    // a hiss gets louder where Sibilance is turned down. De-ess lets no more of the notes into a
+    // hiss than the noise would be, and then lowers the hiss.
+    const even = Math.min(1, this.deess / DEESS_ONSET);
+    const listen = 1 - Math.exp(-1 / (DEESS_SECONDS * rate));
+    const kept = (1 - noise) * (1 - unvoiced);
+    const share = Math.sqrt(1 - Math.min(1, Math.max(0, values.sibilance)) ** 2);
+    const hissing = (1 - noise) * unvoiced * share;
+    const hissGain =
+      this.deess > 0 ? HISS_GAIN * decibelGain(-deessDecibels(this.deess)) : HISS_GAIN;
     // The triangle is a sound of the notes and gives way to noise as they do. Pink noise is
     // added to whatever the carrier is.
     const body = this.triangle * TRIANGLE_GAIN * tone;
@@ -582,7 +653,18 @@ export class Vipunen {
       const raw = carrier[i];
       const buzz = (raw - CARRIER_TILT * this.carrierLast) * BUZZ_GAIN;
       this.carrierLast = raw;
-      carrier[i] = buzz * tone + this.random() * gate * air;
+      // The steps from sample to sample are mostly treble, in the notes and in the noise alike.
+      // De-ess hears them while it is off too, so that it knows the level when a lane turns it on.
+      const step = buzz - this.buzzLast;
+      this.buzzLast = buzz;
+      this.treble += (step * step - this.treble) * listen;
+      let played = tone;
+      if (even > 0) {
+        const limit = (NOISE_GAIN * DEESS_MATCH * gate) ** 2 * (2 / 3);
+        const match = this.treble > limit ? Math.sqrt(limit / this.treble) : 1;
+        played += (kept + hissing * match - tone) * even;
+      }
+      carrier[i] = buzz * played + this.random() * gate * air;
       // The sources of the mixer join after the tilt, which would brighten both.
       if (triangles) carrier[i] += soft[i] * body;
       if (haze > 0) carrier[i] += this.pinkNoise.next() * gate * haze;
@@ -600,7 +682,7 @@ export class Vipunen {
         state[index * 2] = out;
         sample = out;
       }
-      const rush = this.random() * this.hiss * HISS_GAIN;
+      const rush = this.random() * this.hiss * hissGain;
       const hissed = hissB * rush + hissState[0];
       hissState[0] = -hissA1 * hissed + hissState[1];
       hissState[1] = -hissB * rush - hissA2 * hissed;
@@ -614,6 +696,11 @@ export class Vipunen {
     const { analysis, synthesis, analysisState, synthesisState, envelope } = this;
     sumLeft.fill(0, 0, length);
     sumRight.fill(0, 0, length);
+    // A band hears the pulses of the inner voice, and a fast Response follows each of them, which
+    // is heard as an undertone between the notes. The mean over one period has no pulses left.
+    const { smooth, sums, total, sumSize, sumAt } = this;
+    const mask = sumSize - 1;
+    const period = Math.min(mask, Math.round(rate / this.voiceHz));
     for (let band = 0; band < this.bands; band++) {
       const c = band * 3;
       const s = band * 4;
@@ -632,6 +719,9 @@ export class Vipunen {
       let s3 = synthesisState[s + 2];
       let s4 = synthesisState[s + 3];
       let level = envelope[band];
+      const row = band * sumSize;
+      const lift = this.lift[band];
+      let sum = total[band];
       const gain = this.weight[band];
       const gainLeft = gain * (1 - spread * this.side[band]);
       const gainRight = gain * (1 + spread * this.side[band]);
@@ -644,7 +734,14 @@ export class Vipunen {
         y = aB * x + a3;
         a3 = -aA1 * y + a4;
         a4 = -aB * x - aA2 * y;
-        const heard = y < 0 ? -y : y;
+        let heard = y < 0 ? -y : y;
+        if (smooth > 0) {
+          const now = sumAt + i;
+          sum += heard;
+          sums[row + (now & mask)] = sum;
+          const before = sums[row + ((now - period) & mask)];
+          heard += (((sum - before) / period) * lift - heard) * smooth;
+        }
         level += (heard - level) * (heard > level ? rise : fall);
         x = carrier[i];
         y = sB * x + s1;
@@ -667,7 +764,9 @@ export class Vipunen {
       synthesisState[s + 2] = s3;
       synthesisState[s + 3] = s4;
       envelope[band] = level < 1e-12 ? 0 : level;
+      total[band] = sum;
     }
+    this.sumAt = (sumAt + length) % sumSize;
 
     const dry = Math.min(1, Math.max(0, values.speech)) * DRY_GAIN;
     const aim = decibelGain(Math.min(6, Math.max(-24, values.level)));

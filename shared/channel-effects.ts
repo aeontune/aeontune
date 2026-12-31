@@ -1,7 +1,13 @@
+import { VOCAL_LIMITS, VOCAL_PRESETS } from './vocal.js';
+import type { VocalSettings } from './vocal.js';
+
 export const MAX_CHANNEL_EFFECTS = 6;
 
-export const EFFECT_TYPES = ['delay', 'overdrive', 'reverb', 'compressor'] as const;
+export const EFFECT_TYPES = ['delay', 'overdrive', 'reverb', 'compressor', 'vocal'] as const;
 export type EffectType = (typeof EFFECT_TYPES)[number];
+
+/** A vocal processor starts as the first preset. */
+const vocal = VOCAL_PRESETS[0].values;
 
 /** Every setting is a whole number in its unit. */
 export const EFFECT_SETTINGS = {
@@ -18,6 +24,11 @@ export const EFFECT_SETTINGS = {
   attackMs: { label: 'Attack', unit: ' ms', min: 1, max: 200, step: 1, initial: 10 },
   releaseMs: { label: 'Release', unit: ' ms', min: 10, max: 1000, step: 5, initial: 150 },
   makeupDb: { label: 'Make-up', unit: ' dB', min: 0, max: 24, step: 1, initial: 0 },
+  tune: { ...VOCAL_LIMITS.tune, initial: vocal.tune },
+  speedMs: { ...VOCAL_LIMITS.speedMs, initial: vocal.speedMs },
+  deEss: { ...VOCAL_LIMITS.deEss, initial: vocal.deEss },
+  compress: { ...VOCAL_LIMITS.compress, initial: vocal.compress },
+  double: { ...VOCAL_LIMITS.double, initial: vocal.double },
 };
 
 interface EffectSettings {
@@ -47,6 +58,7 @@ export type ChannelEffect = EffectSettings &
         /** The other track that the compressor listens to. Without it, its own channel. */
         readonly sidechainTrackId?: string;
       }
+    | ({ readonly type: 'vocal' } & VocalSettings)
   );
 
 /** An effect as it is when it is added to a channel */
@@ -78,6 +90,9 @@ export function newEffect(type: EffectType, id: string): ChannelEffect {
         releaseMs: initial('releaseMs'),
         makeupDb: initial('makeupDb'),
       };
+    case 'vocal':
+      // The song may be in any key, so no note is wrong until the user picks a scale.
+      return { ...base, type, mix: 100, root: 0, scale: 'chromatic', ...vocal };
   }
 }
 

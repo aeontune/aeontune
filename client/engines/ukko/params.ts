@@ -3,6 +3,7 @@
  * cutoff and times, are stored from 0 to 1 and mapped here, so that they turn evenly on the panel.
  */
 import type { EngineParam } from '../engine.js';
+import { MOTION_NAMES } from './motion.js';
 import { TABLE_NAMES } from './tables.js';
 
 export const cutoffHz = (x: number) => 20 * 1000 ** x;
@@ -24,6 +25,9 @@ export const ENV_CUTOFF_OCTAVES = 8;
 export const LFO_CUTOFF_OCTAVES = 5;
 export const RAMP_CUTOFF_OCTAVES = 10;
 export const RAMP_RATE_OCTAVES = 5;
+/** Octaves between the cutoff of the softest and the hardest note, around `EVEN_VELOCITY` */
+export const VELOCITY_CUTOFF_OCTAVES = 6;
+export const EVEN_VELOCITY = 96 / 127;
 
 /** Length of one LFO cycle in beats. The first position leaves the rate to the Rate knob. */
 export const SYNC_NAMES = [
@@ -82,6 +86,13 @@ export const FILTER_TYPES = ['LP 12', 'LP 24', 'Band', 'High', 'Notch'] as const
 export const CURVES = ['Soft', 'Hard', 'Fold', 'Rectify', 'Crush'] as const;
 export const MODES = ['Legato', 'Mono', 'Poly'] as const;
 export const MODE_POLY = 2;
+/** What the filter does with resonance, the sub and wide swings. See the README. */
+export const FILTER_MODES = ['Classic', 'Steady'] as const;
+export const FILTER_STEADY = 1;
+export const ARP_MODES = ['Off', 'Up', 'Down', 'Up-down', 'Random'] as const;
+export const ARP_RATES = ['1/4', '1/8', '1/8T', '1/16', '1/16T', '1/32'] as const;
+/** Steps in a whole note, by position of the arpeggiator Rate switch */
+export const ARP_DIVISIONS = [4, 8, 12, 16, 24, 32] as const;
 
 const percent = (value: number) => `${Math.round(value * 100)} %`;
 const signedPercent = (value: number) => `${value > 0 ? '+' : ''}${Math.round(value * 100)} %`;
@@ -147,10 +158,12 @@ export const UKKO_PARAMS: readonly EngineParam[] = [
   knob('noiseLevel', 'Noise', 'Sub/Noise', 0, (v) => decibels(levelGain(v))),
 
   choice('fType', 'Type', 'Filter', FILTER_TYPES, 1),
+  choice('fMode', 'Behavior', 'Filter', FILTER_MODES),
   knob('cutoff', 'Cutoff', 'Filter', 1, (v) => hertz(cutoffHz(v))),
   knob('reso', 'Resonance', 'Filter', 0.1, (v) => `Q ${filterQ(v).toFixed(1)}`),
   knob('fDrive', 'Drive', 'Filter', 0, (v) => signed(v * FILTER_DRIVE_DB, 1, 'dB')),
   knob('keyFollow', 'Key follow', 'Filter', 0),
+  knob('velCut', 'Velocity', 'Filter', 0, octaves(VELOCITY_CUTOFF_OCTAVES)),
 
   choice('dCurve', 'Curve', 'Drive', CURVES),
   knob('dAmount', 'Amount', 'Drive', 0, (v) => signed(v * DISTORTION_DB, 1, 'dB')),
@@ -168,6 +181,7 @@ export const UKKO_PARAMS: readonly EngineParam[] = [
   knob('modPos', 'To position', 'Mod env', 0, signedPercent, -1),
 
   ...lfo('l1', 'LFO 1', 0.55),
+  choice('l1Motion', 'Pattern', 'LFO 1', MOTION_NAMES),
   knob('l1Pos', 'To position', 'LFO 1', 0, signedPercent, -1),
   knob('l1Cut', 'To cutoff', 'LFO 1', 0, octaves(LFO_CUTOFF_OCTAVES), -1),
   knob('l1Level', 'To level', 'LFO 1', 0, signedPercent, -1),
@@ -193,7 +207,26 @@ export const UKKO_PARAMS: readonly EngineParam[] = [
 
   knob('spaceMix', 'Mix', 'Space', 0),
   knob('spaceSize', 'Size', 'Space', 0.4, (v) => seconds(spaceSeconds(v))),
+
+  choice('arpMode', 'Mode', 'Arp', ARP_MODES),
+  choice('arpRate', 'Rate', 'Arp', ARP_RATES, 3),
+  choice('arpOctaves', 'Octaves', 'Arp', ['1', '2', '3', '4'], 1, 1),
+  knob('arpGate', 'Gate', 'Arp', 80, (v) => `${Math.round(v)} %`, 5, 100),
 ];
+
+/**
+ * The controls with a lane of their own, whose names have the engine in front (ADR 0025). The
+ * cutoff and the resonance here are those of the instrument, beside the filter of the channel.
+ */
+export const UKKO_AUTOMATED = [
+  'subLevel',
+  'cutoff',
+  'reso',
+  'l1Sync',
+  'l1Rate',
+  'l1Motion',
+  'l1Cut',
+] as const;
 
 /** The place of each control in the list, by its ID */
 export const P = Object.fromEntries(UKKO_PARAMS.map(({ id }, index) => [id, index])) as Readonly<

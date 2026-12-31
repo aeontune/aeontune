@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { sliceRows } from '../note-editors.js';
 import { loopFileProblem } from './loop-file.js';
+import { engineLoops, loopRecordings } from './loops.js';
 import { outlinePath } from './sampler-panel.js';
+import type { AudioAsset, ProjectTrack } from '../../shared/project.js';
+import type { FurtherLoop } from '../../shared/sampler.js';
 
 describe('the sampler in the studio', () => {
   it('names a row for each slice and keeps rows for notes without one', () => {
@@ -10,6 +13,29 @@ describe('the sampler in the studio', () => {
       [38, 'Slice 3'],
       [37, 'Slice 2'],
       [36, 'Slice 1'],
+    ]);
+  });
+
+  it('plays the loops whose sound is at hand', () => {
+    const slices = [{ start: 0, frames: 10, tick: 0 }];
+    const loop = (audioId: string) => ({ audioId, slices }) as unknown as FurtherLoop;
+    const track = {
+      sampler: loop('one'),
+      moreLoops: [
+        { ...loop('two'), id: 'fill' },
+        { ...loop('one'), id: 'end' },
+      ],
+    } as unknown as ProjectTrack;
+    const assets = ['one', 'two'].map((id) => ({ id, sampleRate: 44_100 }) as AudioAsset);
+    const buffer = {} as AudioBuffer;
+    const loops = engineLoops(track, assets, new Map([['one', buffer]]));
+    expect([...loops!.keys()]).toEqual(['', 'end']);
+    expect(loops!.get('end')).toEqual({ buffer, sampleRate: 44_100, slices });
+    expect(engineLoops(track, assets, new Map())).toBeUndefined();
+    expect([...loopRecordings(track)]).toEqual([
+      ['', 'one'],
+      ['fill', 'two'],
+      ['end', 'one'],
     ]);
   });
 

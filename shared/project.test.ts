@@ -13,7 +13,7 @@ import {
   serializeProject,
   validateProject,
 } from './project.js';
-import type { Project, ProjectTrack } from './project.js';
+import type { Project, ProjectTrack, TrackAutomation } from './project.js';
 import {
   applyProjectEdit,
   commitProjectEdit,
@@ -335,6 +335,22 @@ describe('reverb and compressor', () => {
       effects,
     });
     expect(undoProjectEdit(history, 1).current.tracks).toEqual(base.tracks);
+  });
+
+  it('saves a vocal processor with its key and refuses what it does not know', () => {
+    const vocal = { ...newEffect('vocal', 'voice'), root: 9, scale: 'minor' } as ChannelEffect;
+    const saved = withEffects([vocal]);
+    expect(parseProjectJson(serializeProject(saved)).tracks[1].effects).toEqual([vocal]);
+    for (const [patch, message] of [
+      [{ root: 12 }, /vocal key/],
+      [{ scale: 'blues' }, /vocal scale/],
+      [{ tune: 101 }, /Tune/],
+      [{ speedMs: -5 }, /Speed/],
+      [{ deEss: 0.5 }, /De-ess/],
+      [{ compress: undefined }, /Compress/],
+      [{ double: 200 }, /Double/],
+    ] as [object, RegExp][])
+      expect(() => withEffects([{ ...vocal, ...patch } as ChannelEffect])).toThrow(message);
   });
 
   it('refuses settings outside their range and sidechains that lead nowhere', () => {
@@ -751,6 +767,7 @@ describe('project transactions', () => {
     expect(automationParameters({ presetId: 'acid' })).toEqual([
       'volume',
       'pan',
+      'lowCut',
       'cutoff',
       'resonance',
       'envMod',
@@ -761,14 +778,84 @@ describe('project transactions', () => {
     expect(automationParameters({ presetId: 'turso' })).toEqual(
       automationParameters({ presetId: 'acid' }),
     );
-    expect(automationParameters({ presetId: 'toString' })).toHaveLength(5);
+    expect(automationParameters({ presetId: 'toString' })).toHaveLength(6);
     expect(automationParameters({ presetId: 'otava' })).toEqual([
       'volume',
       'pan',
+      'lowCut',
       'cutoff',
       'resonance',
       'velocity',
     ]);
+  });
+
+  it('saves and validates the tone of a channel, and a track without one has no field', () => {
+    const project = projectFixture();
+    const trackId = project.tracks[0].id;
+    const tone = {
+      lowCut: { cutoff: 0.3, slope: 48 },
+      eq: { lowMid: { hz: 300, gainDb: -4.5, q: 2 }, high: { hz: 9000, gainDb: 2 } },
+      width: 140,
+      spread: 20,
+    } as const;
+    const change = { type: 'set-track-tone', expectedRevision: 0, trackId, tone } as const;
+    const toned = applyProjectEdit(project, change);
+    expect(parseProjectJson(serializeProject(toned)).tracks[0].tone).toEqual(tone);
+    expect(toned.tracks[1]).toEqual(project.tracks[1]);
+    const cleared = applyProjectEdit(toned, { ...change, expectedRevision: 1, tone: {} });
+    expect(cleared.tracks[0]).toEqual(project.tracks[0]);
+    expect('tone' in cleared.tracks[0]).toBe(false);
+    const wrong = (value: object) => () =>
+      applyProjectEdit(project, { ...change, tone: value as typeof tone });
+    expect(wrong({ lowCut: { cutoff: 0.3, slope: 18 } })).toThrow(/slope/);
+    expect(wrong({ lowCut: { cutoff: 1.1, slope: 12 } })).toThrow(/low cut/);
+    expect(wrong({ eq: { lowMid: { hz: 300, gainDb: 1 } } })).toThrow(/channel q/);
+    expect(wrong({ eq: { low: { hz: 10, gainDb: 1 } } })).toThrow(/channel hz/);
+    expect(wrong({ eq: { middle: { hz: 300, gainDb: 1, q: 1 } } })).toThrow(/equalizer band/);
+    expect(wrong({ width: 250 })).toThrow(/channel width/);
+  });
+
+  it('saves lanes with the values of the controls of an engine', () => {
+    const project = projectFixture();
+    const trackId = project.tracks[0].id;
+    const edit = (automation: unknown) =>
+      applyProjectEdit(project, {
+        type: 'set-track-automation',
+        expectedRevision: 0,
+        trackId,
+        automation: automation as TrackAutomation,
+      });
+    const automation = {
+      cutoff: [{ tick: 0, value: 0.5 }],
+      'turso.wobbleRate': [
+        { tick: 0, value: 6 },
+        { tick: 480, value: 0 },
+      ],
+      // The shared code does not know the engines, so a lane of another sound stays in the file.
+      'general-midi.shift': [{ tick: 0, value: -12.5 }],
+    };
+    const saved = (project: Project) =>
+      parseProjectJson(serializeProject(project)).tracks[0].automation;
+    expect(saved(edit(automation))).toEqual(automation);
+    for (const name of [
+      'wobble',
+      'turso.',
+      '.wobble',
+      'Turso.wobble',
+      'turso.wobble.rate',
+      'a b.c',
+    ])
+      expect(saved(edit({ [name]: [{ tick: 0, value: 0 }] })), name).toBeUndefined();
+    const point = (value: unknown, tick = 0) => ({ 'turso.wobble': [{ tick, value }] });
+    expect(() => edit(point(1e7))).toThrow(/automation value/);
+    expect(() => edit(point('1'))).toThrow(/automation value/);
+    expect(() => edit(point(1, 0.5))).toThrow(/automation tick/);
+    const many = (count: number) =>
+      Object.fromEntries(
+        Array.from({ length: count }, (_, i) => [`turso.knob${i}`, [{ tick: 0, value: 0 }]]),
+      );
+    expect(Object.keys(saved(edit(many(64)))!)).toHaveLength(64);
+    expect(() => edit(many(65))).toThrow(/automation lanes/);
   });
 
   it('saves and validates channel filters without changing existing automation or other tracks', () => {

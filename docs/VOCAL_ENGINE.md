@@ -8,4 +8,6 @@ The local DSP route has a first spike: [Vipunen](../client/engines/vipunen/READM
 
 The second step on that route is [Ilmatar](../client/engines/ilmatar/README.md), a voice that hums and sings with modelled vocal folds, mouth and nose in place of the vocoder ([ADR 0022](adr/0022-ilmatar-singing-voice.md)). It takes its words from Vipunen and needs no service, weights or voice of a person. It covers hums, held vowels, backing vocals and tuned leads. A neural singer stays a candidate for natural lead vocals.
 
+The [vocal processor](AUDIO_ENGINE.md#vocal-processor) is an insert that treats a voice after it is made or recorded: pitch, S, level and doubles ([ADR 0028](adr/0028-vocal-processor.md)). It makes no voice of its own.
+
 Run GPU synthesis outside the ordinary Render Node service via a separate Python worker or authorized inference endpoint. Use job IDs, cancellation, progress, signed asset access and explicit cost limits. Never clone a voice without appropriate permission. WAV stem exports should preserve song/section alignment, sample rate and source metadata. Future audio tracks must not alter MIDI-only project behavior.

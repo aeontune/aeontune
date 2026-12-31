@@ -1,12 +1,15 @@
 /**
- * Runs the reverb, the detector of the compressor and the limiter of the master bus on the audio
- * thread, as its own module.
+ * Runs the reverb, the detector of the compressor, the vocal processor, the width of a channel and
+ * the limiter of the master bus on the audio thread, as its own module.
  */
 import { LoudnessSteps } from '../../shared/loudness.js';
 import { Compressor } from './compressor.js';
 import { DEFAULT_CEILING_DB, Limiter } from './limiter.js';
 import type { LimiterReport } from './limiter.js';
 import { Reverb } from './reverb.js';
+import { VOCAL_SCALE_IDS } from '../../shared/vocal.js';
+import { VocalProcessor } from './vocal/vocal.js';
+import { Width } from './width.js';
 
 declare const sampleRate: number;
 declare class AudioWorkletProcessor {
@@ -35,6 +38,17 @@ class EffectProcessor extends AudioWorkletProcessor {
   }
 }
 
+/** Whether a mono sound comes in. A silent input says nothing, so the last answer stays. */
+class MonoInput {
+  private mono = 0;
+
+  read(input: Float32Array[]) {
+    // Between two sounds the input is one silent channel or none.
+    if (input.some((channel) => channel.some(Boolean))) this.mono = Number(input.length === 1);
+    return this.mono;
+  }
+}
+
 /**
  * Inputs: the channel behind the pre-delay, and the channel as it plays now. Outputs: the tail in
  * stereo, and 1 while the channel plays a mono sound, else 0.
@@ -44,17 +58,34 @@ class ReverbProcessor extends EffectProcessor {
     return [parameter('decay', 1.8, 0.05, 20), parameter('damping', 0.5, 0, 1)];
   }
   private readonly reverb = new Reverb(sampleRate);
-  private mono = 0;
+  private readonly mono = new MonoInput();
 
   process(
     [input, now]: Float32Array[][],
     [[left, right], [mono]]: Float32Array[][],
     { decay, damping }: Parameters,
   ) {
-    // Between two sounds the input is one silent channel or none, which says nothing about it.
-    if (now.some((channel) => channel.some(Boolean))) this.mono = Number(now.length === 1);
     this.reverb.process(input, left, right, decay[0], damping[0]);
-    mono.fill(this.mono);
+    mono.fill(this.mono.read(now));
+    return this.running;
+  }
+}
+
+/** Outputs: the channel in stereo with its new width, and 1 while it plays a mono sound, else 0. */
+class WidthProcessor extends EffectProcessor {
+  static get parameterDescriptors() {
+    return [parameter('width', 1, 0, 2), parameter('spread', 0, 0, 1)];
+  }
+  private readonly width = new Width(sampleRate);
+  private readonly mono = new MonoInput();
+
+  process(
+    [input]: Float32Array[][],
+    [[left, right], [mono]]: Float32Array[][],
+    { width, spread }: Parameters,
+  ) {
+    this.width.process(input, left, right, width[0], spread[0]);
+    mono.fill(this.mono.read(input));
     return this.running;
   }
 }
@@ -78,6 +109,36 @@ class CompressorProcessor extends EffectProcessor {
       attack: parameters.attack[0],
       release: parameters.release[0],
     });
+    return this.running;
+  }
+}
+
+/** Outputs: the treated voice in stereo, and 1 while a mono sound comes in, else 0. */
+class VocalInsertProcessor extends EffectProcessor {
+  static get parameterDescriptors() {
+    return [
+      parameter('root', 0, 0, 11),
+      parameter('scale', 0, 0, VOCAL_SCALE_IDS.length - 1),
+      ...['tune', 'deEss', 'compress', 'double'].map((name) => parameter(name, 0, 0, 100)),
+      parameter('speedMs', 0, 0, 1000),
+    ];
+  }
+  private readonly vocal = new VocalProcessor(sampleRate);
+  private readonly mono = new MonoInput();
+
+  process([input]: Float32Array[][], [[left, right], [mono]]: Float32Array[][], now: Parameters) {
+    // A knob that glides to its place never quite gets there.
+    const read = (name: string) => Math.round(now[name][0] * 100) / 100;
+    this.vocal.process(input, left, right, {
+      root: Math.round(now.root[0]),
+      scale: VOCAL_SCALE_IDS[Math.round(now.scale[0])],
+      tune: read('tune'),
+      speedMs: read('speedMs'),
+      deEss: read('deEss'),
+      compress: read('compress'),
+      double: read('double'),
+    });
+    mono.fill(this.mono.read(input));
     return this.running;
   }
 }
@@ -115,4 +176,6 @@ class MasterLimiterProcessor extends EffectProcessor {
 
 registerProcessor('channel-reverb', ReverbProcessor);
 registerProcessor('channel-compressor', CompressorProcessor);
+registerProcessor('channel-width', WidthProcessor);
+registerProcessor('channel-vocal', VocalInsertProcessor);
 registerProcessor('master-limiter', MasterLimiterProcessor);

@@ -18,7 +18,7 @@ through one voice object, which renders every note of the track on the audio thr
 | ------------- | --------------------------------------------------------------------------------- |
 | `engine.ts`   | The `InstrumentEngine`: identity, controls, programs and the splitting of words   |
 | `params.ts`   | The controls, their groups and the curves from a knob position to a real value    |
-| `programs.ts` | 19 programs                                                                       |
+| `programs.ts` | 23 programs                                                                       |
 | `english.ts`  | English spelling to sounds: letter-to-sound rules and a list of common words      |
 | `french.ts`   | French spelling to sounds: letter-to-sound rules and a list of common words       |
 | `german.ts`   | German spelling to sounds: letter-to-sound rules and a list of common words       |
@@ -157,13 +157,29 @@ flatten the slope of pink noise. At full, pink noise is as loud as the Saw in a 
 A3, and the triangle is 8 dB weaker. The owner heard a louder triangle and found it muddy: nearly
 all of it is the fundamental, which fills the lowest bands in every vowel.
 
+**De-ess** holds a hiss under the vowels. Without it the notes that Sibilance leaves in an S are
+louder in the treble than the noise that takes their place, more so in a chord, so an S gets
+louder where Sibilance is turned down ([#187](https://github.com/aeontune/aeontune/issues/187)).
+Songs are saved with that, so it stays at 0. From there on, over the first tenth of the knob, the
+notes in a hiss come down to the level of the noise, and Sibilance changes what an S is made of
+and not how loud it is. The rest of the knob lowers S, SH and the bursts of the stops by up to
+18 dB.
+
 **The vocoder** has 8, 12, 16 or 24 bands from 140 Hz to 8.6 kHz at equal ratios. Each band is
 two band-pass filters in a row on the inner voice, a follower of their level (2 ms up, Response
 down) and the same two filters on the carrier, which sounds at the level that was followed.
 **Formant** moves the bands that sound by up to an octave against the bands that listen, which
 makes the mouth smaller or larger without changing the pitch. Upper bands are lifted (up to
-18 dB) because speech falls towards the treble. **Spread** sends alternate bands to the left and
+18 dB) because speech falls towards the treble. **Bright** leans all bands around 1 kHz, by up to
+3 dB for each octave to either side of its middle. **Spread** sends alternate bands to the left and
 to the right.
+
+**Smooth** takes away the undertone of the inner voice. The inner voice is a buzz between E2 and
+E3, and a band that listens to it rises with each of its pulses. Under a higher note, and under
+the notes of a chord, those pulses put a tone of their own between the partials, which a long
+Response lowers and a short one does not. Smooth gives each follower the mean of what the band
+heard over exactly one period of the inner voice, which has no pulses left in it. At 1 the bands
+follow only that mean, at 0 nothing is computed.
 
 **Low cut** is a high-pass filter on the vocoder and the dry voice, before the compressor: 24 dB
 for each octave under its frequency, which the control moves from 50 Hz to 800 Hz. The lowest band
@@ -184,18 +200,22 @@ and then renders exact silence.
 
 ## Controls
 
-20 controls in four groups, in panel order.
+23 controls in four groups, in panel order.
 
 | Group   | Controls                                                                    |
 | ------- | --------------------------------------------------------------------------- |
-| Speech  | Language (English, Finnish, French, German), Speed (×0.5 to ×2), Sibilance, Dry voice       |
+| Speech  | Language (English, Finnish, French, German), Speed (×0.5 to ×2), Sibilance, De-ess (off, to −18 dB), Dry voice |
 | Carrier | Wave (Saw, Pulse), Triangle, Octave (±2), Detune (± cents), Vibrato (± cents), Noise, Pink noise |
-| Vocoder | Bands (8, 12, 16, 24), Formant (±12 semitones), Response (6 to 300 ms), Spread |
+| Vocoder | Bands (8, 12, 16, 24), Formant (±12 semitones), Bright (±3 dB for each octave), Response (6 to 300 ms), Smooth, Spread |
 | Amp     | Attack (1 ms to 1 s), Release (10 ms to 3 s), Low cut (off, 50 to 800 Hz), Compress, Level (dB) |
+
+Formant, Noise, Pink noise, Triangle, De-ess, Smooth and Bright have lanes: `vipunen.formant`,
+`vipunen.noise`, `vipunen.pink`, `vipunen.triangle`, `vipunen.deess`, `vipunen.smooth` and
+`vipunen.bright`, with the values of the controls ([ADR 0025](../../../docs/adr/0025-lanes-for-controls-of-an-instrument.md)).
 
 ## Programs
 
-19 programs. They set the machine that speaks and not what it says. The first, Speaking machine,
+23 programs. They set the machine that speaks and not what it says. The first, Speaking machine,
 is the sound of a new track.
 
 - **Robot** (6): Speaking machine, Old computer, Deep machine, Small machine, Radio voice, and
@@ -205,6 +225,9 @@ is the sound of a new track.
 - **Lead** (3): Clear lead, for a voice that has to stand in a mix, Warm lead, with a triangle
   under the saw, and High lead, a clear voice an octave up
 - **Soft** (4): Silk voice, Velvet voice, Breath voice, Night voice
+- **House** (4): clean machines that sing over a beat. House lead is for one line, House chord for
+  full chords spread to both sides, Chrome voice leans to the treble to cut through a mix, and
+  Satin voice is soft and dark
 
 The Soft programs, High lead and Silk choir aim at a feminine machine: their formants are 2 to 3.5
 semitones up. All but Night voice also sing an octave above their notes. For a melody that is
@@ -215,6 +238,62 @@ written where a woman sings, set Octave to 0.
 Its voice stays on one flat pitch near C3 for most of a phrase, steps to a few other flat pitches
 and falls at the end, so the program has no detune and no vibrato, and its notes are written the
 same way: a syllable for each note, most of them on one pitch.
+
+**The House programs** ([#193](https://github.com/aeontune/aeontune/issues/193)) are made after what
+clean means in the figures below. They have no noise and no vibrato, a long Response that keeps a
+word whole, Smooth at full and a light compressor. Write their notes without gaps inside a
+phrase, a syllable for each note. The owner approved the four programs after a first
+listening round.
+
+## What clean means
+
+`npm run voices` measures the programs, and `tools/voice-measure.ts` has the figures:
+
+- **Dips**: how often the level falls by 10 dB or more inside a voiced word, in 48 sung words: one
+  line, a low line and chords, at 0.25 and 0.4 s for each syllable. An S and a stop are measured
+  apart, because they are quiet by nature. A stop has to dip to be heard.
+- **Between the notes**: the sound between the partials of a held vowel against the partials, the
+  worst of four pitches and the worst of two chords. The measure itself ends at −41 dB.
+- **Consonants**: how many of 16 words that differ in their first sound, such as "tie" and "my",
+  are nearest to themselves among the same words where nothing blurs them. It is a sign of how
+  clear they are and does not tell whether a listener understands them.
+- **S**: its peak against the peak of its vowel, the median of 15 words and chords.
+- **Chord**: the weakest note against the strongest, by the partials that no other note shares.
+- **Bright**: the level from 2 to 8 kHz against the level from 200 Hz to 2 kHz.
+
+The programs at version 0.1.102 and the four new ones, in dB:
+
+| Program | Dips (deepest) | Between: line | Between: chord | Consonants | S | Chord | Bright |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Speaking machine | 15 (13) | −20 | −23 | 72 % | −3 | −10 | −10 |
+| Old computer | 11 (15) | −18 | −22 | 66 % | 2 | −14 | −8 |
+| Deep machine | 7 (13) | −19 | −21 | 78 % | −2 | −24 | −11 |
+| Small machine | 30 (21) | −18 | −21 | 81 % | −1 | −22 | −8 |
+| Radio voice | 13 (13) | −8 | −26 | 91 % | −3 | −11 | −10 |
+| Announcer | 27 (16) | −3 | −10 | 91 % | 0 | −32 | −9 |
+| Machine choir | 1 (13) | −19 | −23 | 78 % | −2 | −12 | −10 |
+| Glass choir | 1 (10) | −18 | −23 | 81 % | −1 | −19 | −9 |
+| Whisper | 30 (16) | 8 | 4 | 81 % | 9 | −7 | −2 |
+| Slow tongue | 0 (9) | −20 | −25 | 84 % | −4 | −14 | −7 |
+| Clear lead | 11 (15) | −5 | −10 | 84 % | −2 | −15 | −9 |
+| Warm lead | 13 (13) | −8 | −13 | 91 % | −2 | −16 | −10 |
+| High lead | 28 (16) | −1 | −7 | 78 % | −1 | −23 | −8 |
+| Silk voice | 22 (19) | −2 | −9 | 81 % | 0 | −22 | −9 |
+| Velvet voice | 30 (17) | −8 | −14 | 78 % | 2 | −16 | −10 |
+| Breath voice | 17 (16) | 6 | −1 | 88 % | 1 | −21 | −7 |
+| Night voice | 9 (13) | −2 | −6 | 91 % | 0 | −15 | −8 |
+| Air choir | 8 (13) | 3 | −2 | 84 % | −2 | −13 | −10 |
+| Silk choir | 10 (13) | −1 | −6 | 81 % | −1 | −19 | −8 |
+| House lead | 1 (10) | −32 | −32 | 78 % | −4 | −17 | −10 |
+| House chord | 0 (9) | −32 | −31 | 75 % | −5 | −13 | −10 |
+| Chrome voice | 4 (11) | −33 | −32 | 81 % | −5 | −22 | −7 |
+| Satin voice | 0 (9) | −34 | −33 | 81 % | −10 | −15 | −14 |
+
+The aim was no dip over 12 dB and few over 10, −30 dB between the notes, an S under its vowel and
+no worse consonants than the Speaking machine. The House programs reach it. Programs alone did
+not: with the same settings and without Smooth, −28 dB was left under a
+line, and without Bright they were all within 2 dB of each other in the last column. What they do not improve is the consonants:
+eight older programs, Announcer among them, tell more of the 16 words apart.
 
 ## Measured
 
@@ -256,6 +335,16 @@ On offline renders at 48 kHz, with the tests in `dsp.test.ts`:
   the two highest. The centre of the spectrum is at 1215 Hz, 1275 Hz in the recording and 534 Hz in
   the Speaking machine. The separation leaves marks of its own on the recording, so its figures are
   not exact.
+- With De-ess, Bright and Smooth at 0, the 19 programs of version 0.1.102 give the same samples as
+  before: as they are and with four other sets of controls, one note and chords, at 44.1 and
+  48 kHz, 210 million samples. The tests keep checksums of a phrase in each program.
+- The S of "see" in Clear lead peaks 3.6 dB higher at a Sibilance of 0 than at 1. With De-ess at
+  10% the two are within 1 dB, and within 2 dB at every setting between.
+- In a held vowel of A3, Smooth takes what is between the partials from −19 to −43 dB with a
+  Response of 10%, and from −26 to −43 dB with one of 42%.
+- The new controls cost about 1 ms for a second of sound at 0 in Node on the development machine,
+  while other work ran on it: eight notes with 16 bands take 7 ms where they took 6. With Smooth and
+  24 bands they take 9 to 13 ms.
 - Low cut costs 0.3 ms for a second of sound in Node on the development machine: eight notes take
   7.1 ms with it and 6.8 ms without, with 16 bands, and 8.2 and 7.9 ms with 24 bands.
 - The first French word takes 1.5 ms on the audio thread, measured in Node, and later ones less
@@ -269,6 +358,8 @@ On offline renders at 48 kHz, with the tests in `dsp.test.ts`:
 
 ## Not measured, not done
 
+- The House programs were approved on one phrase in English. They have not been tried in a full song
+  or in the other languages, and the older programs have not been heard with De-ess, Bright or Smooth.
 - The owner approved French from four short examples. No French speaker is known to have judged its
   pronunciation. Its formants are written by hand after published averages.
 - Nobody has heard German yet. Its rules are checked against a list of about 400 words that were

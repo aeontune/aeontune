@@ -38,9 +38,9 @@ describe('Ukko engine', () => {
     expect(ukko.params).toBe(UKKO_PARAMS);
   });
 
-  it('has a panel of at most about 64 controls in named groups', () => {
+  it('has a panel of at most about 72 controls in named groups', () => {
     expect(ukko.params.length).toBeGreaterThan(40);
-    expect(ukko.params.length).toBeLessThanOrEqual(66);
+    expect(ukko.params.length).toBeLessThanOrEqual(72);
     const groups = [...new Set(ukko.params.map(({ group }) => group))];
     expect(groups).toEqual([
       'Osc A',
@@ -55,6 +55,7 @@ describe('Ukko engine', () => {
       'Ramp',
       'Voice',
       'Space',
+      'Arp',
     ]);
     // The controls of a group follow each other.
     const order = ukko.params.map(({ group }) => groups.indexOf(group));
@@ -110,7 +111,25 @@ describe('Ukko engine', () => {
     expect(ukko.monophonic?.(engineValues(ukko))).toBe(true);
     expect(ukko.monophonic?.({ ...engineValues(ukko), mode: 1 })).toBe(true);
     expect(ukko.monophonic?.({ ...engineValues(ukko), mode: 2 })).toBe(false);
-    expect(ukko.arpeggio).toBeUndefined();
+  });
+
+  it('has an arpeggiator that only its Arp programs switch on', () => {
+    const arpeggio = (values: Record<string, number>) =>
+      ukko.arpeggio?.({ ...engineValues(ukko), ...values });
+    expect(arpeggio({})).toBeUndefined();
+    // Values that were saved before there was an arpeggiator
+    expect(ukko.arpeggio?.({ cutoff: 1 })).toBeUndefined();
+    expect(arpeggio({ arpMode: 1, arpRate: 2, arpOctaves: 2, arpGate: 90 })).toEqual({
+      direction: 'up',
+      division: 12,
+      octaves: 2,
+      gate: 90,
+    });
+    expect(arpeggio({ arpMode: 4 })).toMatchObject({ direction: 'random', seed: 5 });
+    for (const { id, category } of ukko.programs) {
+      const values = engineValues(ukko, { program: id, values: {} });
+      expect(Boolean(ukko.arpeggio?.(values)), id).toBe(category === 'Arp');
+    }
   });
 
   it('rejects the load where audio worklets are missing', async () => {
@@ -152,7 +171,7 @@ describe('Ukko engine', () => {
     await ukko.load(context);
     const voice = ukko.create(context, engineValues(ukko), 120)!;
     voice.add({ start: 1, end: 2, pitch: 40, velocity: 0.5 });
-    voice.add({ start: 2, end: 3, pitch: 43, velocity: 1, slideFrom: 40 });
+    voice.add({ start: 2, end: 3, pitch: 43, velocity: 1, slideFrom: 40, beat: 6 });
     voice.set({ ...engineValues(ukko), cutoff: 0.25 });
     voice.clear();
     voice.silence();
@@ -160,7 +179,10 @@ describe('Ukko engine', () => {
     voice.finish(ended);
     expect(sent).toEqual([
       { type: 'notes', notes: [{ start: 1, end: 2, pitch: 40, velocity: 0.5 }] },
-      { type: 'notes', notes: [{ start: 2, end: 3, pitch: 43, velocity: 1, slideFrom: 40 }] },
+      {
+        type: 'notes',
+        notes: [{ start: 2, end: 3, pitch: 43, velocity: 1, slideFrom: 40, beat: 6 }],
+      },
       { type: 'set', values: { ...engineValues(ukko), cutoff: 0.25 } },
       { type: 'clear' },
       { type: 'silence' },
@@ -190,7 +212,11 @@ describe('Ukko processor', () => {
     let registered: (new (options: unknown) => Processor) | undefined;
     interface Processor {
       port: { onmessage?: (event: { data: unknown }) => void };
-      process(inputs: unknown, outputs: Float32Array[][]): boolean;
+      process(
+        inputs: unknown,
+        outputs: Float32Array[][],
+        parameters: Record<string, Float32Array>,
+      ): boolean;
     }
     vi.stubGlobal(
       'AudioWorkletProcessor',
@@ -217,7 +243,7 @@ describe('Ukko processor', () => {
       for (let frame = Math.round(from * RATE); frame < to * RATE; frame += 128) {
         vi.stubGlobal('currentTime', frame / RATE);
         const outputs = block();
-        if (!processor.process([], outputs)) return { loudest, ended: frame / RATE };
+        if (!processor.process([], outputs, {})) return { loudest, ended: frame / RATE };
         for (const channel of outputs[0])
           for (const x of channel) loudest = Math.max(loudest, Math.abs(x));
       }
@@ -245,7 +271,7 @@ describe('Ukko processor', () => {
     mono.port.onmessage?.({ data: { type: 'notes', notes: [note(0, 1)] } });
     vi.stubGlobal('currentTime', 0);
     const single = [[new Float32Array(128)]];
-    expect(mono.process([], single)).toBe(true);
+    expect(mono.process([], single, {})).toBe(true);
     expect(single[0][0].some((x) => x !== 0)).toBe(true);
   });
 });

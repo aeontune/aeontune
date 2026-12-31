@@ -11,6 +11,10 @@ and the settings of each slice belong to the project, the sound stays in the bro
 of Sampo is only a way to play whatever loop is there. [ADR 0011](../../../docs/adr/0011-slice-sampler.md)
 has the reasons.
 
+A track can hold more loops in `moreLoops`, each with keys from C2 upwards, and a note names the
+loop that it plays. They share the voices and every control below.
+[ADR 0026](../../../docs/adr/0026-several-loops-in-one-sampler.md) has the reasons for that.
+
 ## Files
 
 | File                            | What it is                                                             |
@@ -49,7 +53,7 @@ slice itself is never changed: the tail begins after its last frame.
 falls from the start of each slice. **Amp env** is an ADSR for the level. An attack of zero leaves
 the first sample of a slice as it is.
 
-Up to 24 slices sound at once, and a new one beyond that takes the place of the oldest.
+Up to 24 slices of all loops sound at once, and a new one beyond that takes the place of the oldest.
 
 ## Checks
 

@@ -123,7 +123,8 @@ Controls:
 
 Programs:
 
-- Wobble: `thunder-wobble`, `eighth-wub`, `triplet-roll`, `sixteenth-chop`, `dotted-lurch`, `half-time-sweep`, `bear-growl`, `yoi`, `vowel-talker`, `reese-wobble`, `robot-voice`, `neuro-notch`, `sub-wobble`, `accelerator`, `metal-jaw`
+- Wobble: `thunder-wobble`, `eighth-wub`, `triplet-roll`, `sixteenth-chop`, `dotted-lurch`, `half-time-sweep`, `bear-growl`, `yoi`, `vowel-talker`, `reese-wobble`, `robot-voice`, `neuro-notch`, `sub-wobble`, `accelerator`, `metal-jaw`, `steady-wub`, `hollow-wub`, `talking-wub`, `torn-wub`, `wire-wub`, `wide-wub`
+- Arp: `wub-climb`, `wub-ladder`, `wub-chatter`, `wub-triplets`, `wub-answer`
 - Riser: `uplifter-2`, `uplifter-4`, `uplifter-8`, `pitch-riser-4`, `pitch-riser-8`, `downlifter-2`, `downlifter-4`, `sub-drop`, `impact`, `siren`, `laser-zap`, `wobble-riser`, `reverse-swell`, `tension-rise`
 - Bass: `sub-sine`, `sub-bass`, `reese`, `rubber-bass`, `fm-donk`, `saw-bass`, `fold-bass`
 - Lead: `sync-lead`, `storm-lead`, `vowel-lead`, `pulse-lead`
@@ -153,10 +154,12 @@ Controls:
 - `subOct`: -2 -2, -1 -1, 0 0
 - `noiseLevel`: 0 to 1 (-inf dB to 0.0 dB)
 - `fType`: 0 LP 12, 1 LP 24, 2 Band, 3 High, 4 Notch
+- `fMode`: 0 Classic, 1 Steady
 - `cutoff`: 0 to 1 (20.0 Hz to 20.0 kHz)
 - `reso`: 0 to 1 (Q 0.5 to Q 20.0)
 - `fDrive`: 0 to 1 (0.0 dB to +24.0 dB)
 - `keyFollow`: 0 to 1 (0 % to 100 %)
+- `velCut`: 0 to 1 (0.0 oct to +6.0 oct)
 - `dCurve`: 0 Soft, 1 Hard, 2 Fold, 3 Rectify, 4 Crush
 - `dAmount`: 0 to 1 (0.0 dB to +36.0 dB)
 - `ampA`: 0 to 1 (1.0 ms to 8.00 s)
@@ -173,6 +176,7 @@ Controls:
 - `l1Sync`: 0 Hz, 1 1/1, 2 1/2D, 3 1/2, 4 1/4D, 5 1/2T, 6 1/4, 7 1/8D, 8 1/4T, 9 1/8, 10 1/16D, 11 1/8T, 12 1/16, 13 1/32D, 14 1/16T, 15 1/32
 - `l1Rate`: 0 to 1 (0.05 Hz to 40.0 Hz)
 - `l1Retrig`: 0 Off, 1 On
+- `l1Motion`: 0 Off, 1 Rolling, 2 Dotted, 3 Answer, 4 Speed-up, 5 Half-time, 6 Broken, 7 Triplets
 - `l1Pos`: -1 to 1 (-100 % to +100 %)
 - `l1Cut`: -1 to 1 (-5.0 oct to +5.0 oct)
 - `l1Level`: -1 to 1 (-100 % to +100 %)
@@ -197,6 +201,12 @@ Controls:
 - `volume`: -36 to 12 (-36.0 dB to +12.0 dB)
 - `spaceMix`: 0 to 1 (0 % to 100 %)
 - `spaceSize`: 0 to 1 (400 ms to 8.00 s)
+- `arpMode`: 0 Off, 1 Up, 2 Down, 3 Up-down, 4 Random
+- `arpRate`: 0 1/4, 1 1/8, 2 1/8T, 3 1/16, 4 1/16T, 5 1/32
+- `arpOctaves`: 1 1, 2 2, 3 3, 4 4
+- `arpGate`: 5 to 100 (5 % to 100 %)
+
+Lanes with the values of these controls: `ukko.subLevel`, `ukko.cutoff`, `ukko.reso`, `ukko.l1Sync`, `ukko.l1Rate`, `ukko.l1Motion`, `ukko.l1Cut`.
 
 ### `turso` (Turso)
 
@@ -252,6 +262,8 @@ Controls:
 - `wobbleRate`: 0 1/4, 1 1/8 dotted, 2 1/8, 3 1/8 triplet, 4 1/16, 5 1/16 triplet, 6 1/32
 - `width`: 0 to 1 (0% to 100%)
 - `volume`: 0 to 1 (0% to 100%)
+
+Lanes with the values of these controls: `turso.sub`, `turso.wobble`, `turso.wobbleRate`.
 
 ### `kullervo` (Kullervo)
 
@@ -366,6 +378,8 @@ Controls:
 - `accent`: 0 to 1 (+0.0 dB to +12.0 dB)
 - `velocity`: 0 to 1 (0% to 100%)
 - `volume`: 0 to 1 (0% to 100%)
+
+Lanes with the values of these controls: `ilmarinen.tone`.
 
 ### `c64` (C-64)
 
@@ -488,12 +502,14 @@ Programs:
 - Effect: `whisper`, `slow-tongue`
 - Lead: `clear-lead`, `warm-lead`, `high-lead`
 - Soft: `silk-voice`, `velvet-voice`, `breath-voice`, `night-voice`
+- House: `house-lead`, `house-chord`, `chrome-voice`, `satin-voice`
 
 Controls:
 
 - `language`: 0 English, 1 Finnish, 2 French, 3 German
 - `speed`: 0.5 to 2 (×0.50 to ×2.00)
 - `sibilance`: 0 to 1 (0% to 100%)
+- `deess`: 0 to 1 (Off to -18.0 dB)
 - `speech`: 0 to 1 (0% to 100%)
 - `wave`: 0 Saw, 1 Pulse
 - `triangle`: 0 to 1 (0% to 100%)
@@ -504,13 +520,17 @@ Controls:
 - `pink`: 0 to 1 (0% to 100%)
 - `bands`: 0 8, 1 12, 2 16, 3 24
 - `formant`: -12 to 12 (-12.0 st to +12.0 st)
+- `bright`: -1 to 1 (-3.0 dB/oct to +3.0 dB/oct)
 - `response`: 0 to 1 (6.0 ms to 300 ms)
+- `smooth`: 0 to 1 (0% to 100%)
 - `spread`: 0 to 1 (0% to 100%)
 - `attack`: 0 to 1 (1.0 ms to 1.00 s)
 - `release`: 0 to 1 (10 ms to 3.00 s)
 - `lowcut`: 0 to 1 (Off to 800 Hz)
 - `compress`: 0 to 1 (0% to 100%)
 - `level`: -24 to 6 (-24.0 dB to +6.0 dB)
+
+Lanes with the values of these controls: `vipunen.formant`, `vipunen.noise`, `vipunen.pink`, `vipunen.triangle`, `vipunen.deess`, `vipunen.smooth`, `vipunen.bright`.
 
 ### `ilmatar` (Ilmatar)
 
@@ -546,6 +566,8 @@ Controls:
 - `release`: 0 to 1 (30 ms to 1.20 s)
 - `compress`: 0 to 1 (0% to 100%)
 - `level`: -24 to 6 (-24.0 dB to +6.0 dB)
+
+Lanes with the values of these controls: `ilmatar.size`, `ilmatar.tension`, `ilmatar.breath`, `ilmatar.bright`.
 
 ### `general-midi` (General MIDI)
 

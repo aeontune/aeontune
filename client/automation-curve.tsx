@@ -24,11 +24,14 @@ interface Drag {
   next: readonly AutomationPoint[];
 }
 
-const roundValue = (value: number) => Math.round(Math.max(0, Math.min(1, value)) * 100) / 100;
+/** The nearest value that a point can have, on a scale of so many steps from 0 to 1 */
+const nearest = (value: number, steps: number) =>
+  Math.round(Math.max(0, Math.min(1, value)) * steps) / steps;
 
 /**
  * The curve of an automation lane. Tap an empty place to add a point, drag a point to move it
- * and double tap it to remove it. Every change commits once.
+ * and double tap it to remove it. Every change commits once. The lane of a switch is drawn in
+ * steps, and its points snap to the positions of the switch.
  */
 export function AutomationCurve({
   label,
@@ -40,6 +43,7 @@ export function AutomationCurve({
   duration,
   ticksPerPixel,
   view,
+  steps,
   format,
   commit,
 }: {
@@ -54,6 +58,8 @@ export function AutomationCurve({
   ticksPerPixel: number;
   /** Visible ticks */
   view: { start: number; end: number };
+  /** For a switch: the steps between its first and its last position */
+  steps?: number;
   /** The value of a point in words */
   format: (value: number) => string;
   commit: (points: readonly AutomationPoint[]) => void;
@@ -66,6 +72,7 @@ export function AutomationCurve({
   const [draft, setDraft] = useState<{ index: number; points: readonly AutomationPoint[] }>();
   const shown = draft?.points ?? points;
   const grid = ppq / 4;
+  const roundValue = (value: number) => nearest(value, steps ?? 100);
   const width = duration / ticksPerPixel;
 
   function place(event: { clientX: number; clientY: number }) {
@@ -158,13 +165,13 @@ export function AutomationCurve({
       remove(index);
       return;
     }
-    const steps: Partial<Record<string, AutomationPoint>> = {
+    const moves: Partial<Record<string, AutomationPoint>> = {
       ArrowLeft: { tick: (Math.ceil(tick / grid) - 1) * grid, value },
       ArrowRight: { tick: (Math.floor(tick / grid) + 1) * grid, value },
-      ArrowUp: { tick, value: roundValue(value + 0.01) },
-      ArrowDown: { tick, value: roundValue(value - 0.01) },
+      ArrowUp: { tick, value: roundValue(value + 1 / (steps ?? 100)) },
+      ArrowDown: { tick, value: roundValue(value - 1 / (steps ?? 100)) },
     };
-    const next = steps[event.key];
+    const next = moves[event.key];
     if (!next) return;
     event.preventDefault();
     commit(moveAutomationPoint(points, index, next, duration));
@@ -176,8 +183,11 @@ export function AutomationCurve({
   const visible = shown.slice(first, last);
   const start = Math.min(width, shown.length ? shown[0].tick / ticksPerPixel : width);
   let line = '';
-  for (const { tick, value } of visible)
+  for (const { tick, value } of visible) {
+    // A switch holds its position until the next point.
+    if (steps && line) line += `H${tick / ticksPerPixel}`;
     line += `${line ? 'L' : 'M'}${tick / ticksPerPixel} ${1 - value}`;
+  }
   if (visible.length && last === shown.length) line += `H${width}`;
   // The drawing covers only the view, because a zoomed song is tens of thousands of pixels wide.
   const left = Math.min(width, view.start / ticksPerPixel);

@@ -15,7 +15,7 @@ import { patternColor, trackEditor } from './track-controls.js';
 import { editorId } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
 import { randomNotesEdit, wholeBars } from './random-notes.js';
-import { SAMPLER_ID } from '../shared/sampler.js';
+import { patternLoopName, SAMPLER_ID } from '../shared/sampler.js';
 import { Dropdown } from './dropdown.js';
 
 function acidPart(track: ProjectTrack) {
@@ -84,8 +84,8 @@ export function PatternBar({
     });
   }
 
-  function placeNew(notes: Pattern['notes'], lengthTicks?: number) {
-    const added = newPattern(project, track, notes, lengthTicks);
+  function placeNew(notes: Pattern['notes'], lengthTicks?: number, loopId?: string) {
+    const added = { ...newPattern(project, track, notes, lengthTicks), ...(loopId && { loopId }) };
     place(added.id, added);
   }
 
@@ -296,6 +296,7 @@ export function PatternBar({
               placeNew(
                 pattern.notes.map((note) => ({ ...note, locked: false })),
                 pattern.lengthTicks,
+                pattern.loopId,
               )
             }
           >
@@ -528,12 +529,14 @@ export function PatternLane({
           const cell = cells[column];
           const pattern = cell && patterns.get(cell.patternId);
           const number = cell && numbers.get(cell.patternId);
+          const loop = pattern && patternLoopName(project, track, pattern);
           return (
             <button
               key={column}
               type="button"
               className="pattern-cell"
-              aria-label={`${track.name}, bar ${column + 1}, ${number ? `pattern ${number}` : 'empty'}`}
+              title={loop}
+              aria-label={`${track.name}, bar ${column + 1}, ${number ? `pattern ${number}` : 'empty'}${loop ? `, loop ${loop}` : ''}`}
               aria-pressed={column === selected}
               data-playing={column + 1 === playhead || undefined}
               style={

@@ -95,7 +95,7 @@ categories:
         alt: Turso on a dark violet panel with coral strips and rows of suckers, and knobs for sub, body, attack, filter, drive, playing, envelope, wobble and output
       - id: ukko
         name: Ukko
-        text: A wavetable synth named after the Finnish god of thunder. Two oscillators move through their tables for wobble basses, and a ramp that lasts a set number of bars makes the risers, downlifters and impacts of a build-up.
+        text: A wavetable synth named after the Finnish god of thunder. Two oscillators move through their tables for wobble basses and wobble arpeggios over a sub that stays still, and a ramp that lasts a set number of bars makes the risers, downlifters and impacts of a build-up.
         samples:
           - file: ukko-thunder-wobble
             name: Thunder Wobble
@@ -105,8 +105,8 @@ categories:
             name: Sync Lead
           - file: ukko-uplifter-4
             name: Uplifter 4 Bars
-        programs: 47
-        tags: [Wobble, Riser, Bass, Lead, Pluck, Pad]
+        programs: 58
+        tags: [Wobble, Arp, Riser, Bass, Lead, Pluck, Pad]
         alt: Ukko on a dark panel with lightning yellow strips, two wavetable oscillators, filter, drive, two LFOs and a ramp
   - anchor: synths
     title: Synths
@@ -196,8 +196,8 @@ categories:
             name: Silk voice, in French
           - file: vipunen-machine-choir
             name: Machine choir
-        programs: 19
-        tags: [Robot, Choir, Lead, Soft, Effect]
+        programs: 23
+        tags: [Robot, Choir, Lead, Soft, House, Effect]
         alt: Vipunen on a moss green panel with gold strips and knobs for speech, carrier, vocoder and amp
       - id: ilmatar
         name: Ilmatar
@@ -220,7 +220,7 @@ categories:
     instruments:
       - id: sampo
         name: Sampo
-        text: A sampler that cuts a loop into slices and plays them with notes, so the loop follows your tempo and can be put in a new order. It opens REX files with their own slices, and WAV and MP3 files. It is named after the magic mill of the Kalevala.
+        text: A sampler that cuts a loop into slices and plays them with notes, so the loop follows your tempo and can be put in a new order. One track can hold several loops, and each pattern chooses its own. It opens REX files with their own slices, and WAV and MP3 files. It is named after the magic mill of the Kalevala.
         samples:
           - file: sampo-loop
             name: Loop

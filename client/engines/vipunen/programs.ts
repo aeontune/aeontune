@@ -2,14 +2,17 @@ import type { EngineProgram } from '../engine.js';
 
 /*
  * The programs set the machine that speaks, not what it says: the words are on the notes. One
- * note at full velocity peaks between -8 and -17 dBFS in each of them. Only Clear lead,
- * High lead and Announcer raise `level`: their compressor leaves room under the peaks, and they
- * take it.
+ * note at full velocity peaks between -8 and -17 dBFS in each of them. Only Clear lead, High lead,
+ * Announcer, House lead and Chrome voice raise `level`: their compressor leaves room under the
+ * peaks, and they take it.
  */
 
 const SAW = 0;
 const PULSE = 1;
 const BANDS = { 8: 0, 12: 1, 16: 2, 24: 3 };
+
+/** What the clean machines of the House category share */
+const CLEAN = { noise: 0, vibrato: 0, bands: BANDS[24], response: 0.55, smooth: 1 };
 
 const program = (
   id: string,
@@ -218,5 +221,61 @@ export const VIPUNEN_PROGRAMS: readonly EngineProgram[] = [
     attack: 0.5,
     release: 0.7,
     compress: 0.3,
+  }),
+  // The clean machines sing whole words over a beat. Nothing sounds between their notes: no noise,
+  // no vibrato, and Smooth takes away the undertone of the inner voice. Response is long, so that
+  // a word does not break up, and De-ess holds the S under the vowels.
+  program('house-lead', 'House lead', 'House', {
+    ...CLEAN,
+    formant: 1,
+    detune: 0.1,
+    triangle: 0.2,
+    bright: 0.15,
+    sibilance: 0.9,
+    deess: 0.2,
+    spread: 0.1,
+    attack: 0.2,
+    compress: 0.4,
+    level: 2,
+  }),
+  // Many notes that say one word together, spread to both sides.
+  program('house-chord', 'House chord', 'House', {
+    ...CLEAN,
+    formant: 0.5,
+    detune: 0.25,
+    triangle: 0.1,
+    sibilance: 0.9,
+    deess: 0.2,
+    spread: 1,
+    attack: 0.35,
+    release: 0.6,
+    compress: 0.4,
+  }),
+  // Leans to the treble and leaves what is under 115 Hz to the kick and the bass.
+  program('chrome-voice', 'Chrome voice', 'House', {
+    ...CLEAN,
+    formant: 2,
+    detune: 0.1,
+    bright: 0.6,
+    sibilance: 1,
+    deess: 0.45,
+    spread: 0.3,
+    attack: 0.1,
+    release: 0.35,
+    lowcut: 0.3,
+    compress: 0.4,
+    level: 3,
+  }),
+  program('satin-voice', 'Satin voice', 'House', {
+    ...CLEAN,
+    detune: 0.15,
+    triangle: 0.8,
+    bright: -0.4,
+    sibilance: 0.7,
+    deess: 0.15,
+    spread: 0.5,
+    attack: 0.45,
+    release: 0.6,
+    compress: 0.35,
   }),
 ];

@@ -144,7 +144,9 @@ on two takes, measured in Node.
 ## Limits
 
 - A bend goes from one note to another, so it is a semitone or more. There is no vibrato and no
-  bend of less than a semitone. Both would be an automation lane, which is not built.
+  bend of less than a semitone. Both would be an automation lane, which is not built. The only lane
+  of a control is `ilmarinen.tone`
+  ([ADR 0025](../../../docs/adr/0025-lanes-for-controls-of-an-instrument.md)).
 - A note that a loop, the end of a clip or a seek cuts to less than the Mute length is played
   muted, because its length is all that the instrument knows of it.
 - A muted note is not slid from, and a slide does not cross from one string of a chord to

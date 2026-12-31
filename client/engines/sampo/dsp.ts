@@ -8,7 +8,7 @@
  * wave stands still. The filter is the state variable filter of Vadim Zavalishin, "The Art of VA
  * Filter Design" (rev. 2.1.2, 2020), in its trapezoidal form.
  */
-import { sliceOfPitch } from '../../../shared/sampler.js';
+import { FIRST_LOOP, sliceOfPitch } from '../../../shared/sampler.js';
 import type { SamplerSlice } from '../../../shared/sampler.js';
 import {
   attackSeconds,
@@ -27,6 +27,8 @@ export interface SampoNote {
   pitch: number;
   /** From 0 to 1 */
   velocity: number;
+  /** The loop whose slice it plays. The first one of the track without it. */
+  loop?: string;
 }
 export type SampoValues = Readonly<Record<string, number>>;
 
@@ -53,7 +55,14 @@ const SILENCE = 0.0001;
 /** Time constants in the time that the panel shows: 95% of the way */
 const CONSTANTS = 3;
 
+interface Loop {
+  sound: SampoSound;
+  slices: readonly SamplerSlice[];
+}
+
 interface Voice {
+  loop: string;
+  sound: SampoSound;
   slice: SamplerSlice;
   order: number;
   end: number;
@@ -78,8 +87,7 @@ export class Sampo {
   private values: SampoValues;
   private queue: SampoNote[] = [];
   private voices: Voice[] = [];
-  private sound?: SampoSound;
-  private slices: readonly SamplerSlice[] = [];
+  private readonly loops = new Map<string, Loop>();
   private count = 0;
   private cutoff: number;
 
@@ -95,22 +103,28 @@ export class Sampo {
     this.values = { ...this.values, ...values };
   }
 
-  /** Another recording. What sounds is cut, because it reads the old one. */
-  load(sound: SampoSound | undefined, slices: readonly SamplerSlice[]) {
-    this.voices = [];
-    this.sound = sound;
-    this.slices = slices;
+  /**
+   * A loop with another recording, or none. What sounds of it is cut, because it reads the old one.
+   * The other loops play on.
+   */
+  load(sound: SampoSound | undefined, slices: readonly SamplerSlice[], loop = FIRST_LOOP) {
+    this.voices = this.voices.filter((voice) => voice.loop !== loop);
+    if (sound) this.loops.set(loop, { sound, slices });
+    else this.loops.delete(loop);
   }
 
   /** Other slices of the same recording. Sounding slices take their new pitch, level and pan. */
-  cut(slices: readonly SamplerSlice[]) {
+  cut(slices: readonly SamplerSlice[], loop = FIRST_LOOP) {
+    const loaded = this.loops.get(loop);
+    if (!loaded) return;
     for (const voice of this.voices) {
-      const index = this.slices.indexOf(voice.slice);
+      if (voice.loop !== loop) continue;
+      const index = loaded.slices.indexOf(voice.slice);
       const next = slices[index];
       if (next?.start === voice.slice.start && next.frames === voice.slice.frames)
         voice.slice = next;
     }
-    this.slices = slices;
+    loaded.slices = slices;
   }
 
   add(notes: readonly SampoNote[]) {
@@ -160,21 +174,24 @@ export class Sampo {
     this.cutoff += (this.values.cutoff - this.cutoff) * share;
   }
 
-  private start({ end, pitch, velocity }: SampoNote) {
-    const slice = sliceOfPitch(this.slices, pitch);
-    if (!slice || !this.sound) return;
+  private start({ end, pitch, velocity, loop = FIRST_LOOP }: SampoNote) {
+    const { sound, slices = [] } = this.loops.get(loop) ?? {};
+    const slice = sliceOfPitch(slices, pitch);
+    if (!slice || !sound) return;
     const sounding = this.voices.filter(({ cut }) => !cut);
     if (sounding.length >= MAX_VOICES)
       sounding.reduce((a, b) => (a.order < b.order ? a : b)).cut = true;
     const attacks = attackSeconds(this.values.attack) > 0;
     this.voices.push({
+      loop,
+      sound,
       slice,
       order: this.count++,
       end,
       velocity,
       position: 0,
       heading: 1,
-      tail: this.tailOf(slice),
+      tail: this.tailOf(sound, slice),
       tailLevel: 1,
       tailing: false,
       // A voice of level 0 is over, so an attack starts just above it.
@@ -188,8 +205,7 @@ export class Sampo {
   }
 
   /** The part at the end of a slice that its tail repeats, between two peaks of the wave */
-  private tailOf(slice: SamplerSlice): Voice['tail'] {
-    const { channels, sampleRate } = this.sound!;
+  private tailOf({ channels, sampleRate }: SampoSound, slice: SamplerSlice): Voice['tail'] {
     const window = Math.round(TURN_SECONDS * sampleRate);
     if (this.values.tail <= 0 || slice.frames < window * 3) return undefined;
     const peak = (last: number) => {
@@ -247,8 +263,8 @@ export class Sampo {
     now: number,
   ) {
     const { rate, values } = this;
-    const { channels, sampleRate } = this.sound!;
     const { slice, state } = voice;
+    const { channels, sampleRate } = voice.sound;
     const semitones = Math.round(values.transpose) + values.fine / 100 + (slice.pitch ?? 0);
     const step = (sampleRate / rate) * 2 ** (semitones / 12);
     const mono = channels.length < 2;

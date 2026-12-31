@@ -1,7 +1,7 @@
 import type { Arpeggio } from '../../shared/articulation.js';
 import type { InstrumentPatch } from '../../shared/instrument-patch.js';
 import type { SungLyric } from '../../shared/lyrics.js';
-import type { ControlParameter } from '../../shared/project.js';
+import type { ControlLane, ControlParameter } from '../../shared/project.js';
 import type { SamplerSlice } from '../../shared/sampler.js';
 
 /**
@@ -51,8 +51,12 @@ export interface EngineNote {
   readonly velocity: number;
   /** The pitch that a legato note glides from */
   readonly slideFrom?: number;
+  /** The beat of the song on which it starts, for an engine whose movement follows the bars */
+  readonly beat?: number;
   /** What the note says, for an engine that speaks: its piece of the words and their word */
   readonly lyric?: SungLyric;
+  /** The loop that the note plays, for a sampler, unless it is the first one of the track */
+  readonly loop?: string;
 }
 
 /** What an engine that speaks adds to the contract: its notes carry words. */
@@ -64,13 +68,19 @@ export interface EngineLyrics {
   split(text: string, values: EngineValues): readonly string[];
 }
 
-/** The recording that a sampler plays, with its slices in frames at the rate of the project */
+/** The recording of a loop of a sampler, with its slices in frames at the rate of the project */
 export interface EngineSample {
   readonly buffer: AudioBuffer;
   /** The rate that the slices are counted in, which the decoded recording may not have */
   readonly sampleRate: number;
   readonly slices: readonly SamplerSlice[];
 }
+
+/**
+ * The loops of a sampler whose sound is at hand by their ID, with the first loop of the track under
+ * FIRST_LOOP. Loops can share a recording.
+ */
+export type EngineLoops = ReadonlyMap<string, EngineSample>;
 
 /**
  * The sound of one track. It plays every note of the track, with as many voices as it needs,
@@ -86,10 +96,13 @@ export interface EngineVoice {
    * for a voice whose sound does not pass through its node, such as one that plays external gear.
    */
   level?(gain: number): void;
-  /** Only for a sampler: what it plays, or nothing while the sound is not at hand */
-  sample?(sample: EngineSample | undefined): void;
-  /** The control that a lane of the track turns, for each name in the `lanes` of the engine */
-  lane?(name: ControlParameter): AudioParam;
+  /** Only for a sampler: the loops that it plays, or nothing while no sound is at hand */
+  sample?(loops: EngineLoops | undefined): void;
+  /**
+   * The parameter that a lane of the track moves, for each name in the `lanes` of the engine and
+   * each ID in `automated`
+   */
+  lane?(name: string): AudioParam;
   add(note: EngineNote): void;
   /** Forget the notes that have not started. Sounding notes run to their end. */
   clear(): void;
@@ -131,18 +144,34 @@ export interface InstrumentEngine {
    * have lanes for the channel filter, so an engine that is in use cannot start to list them.
    */
   readonly lanes?: readonly ControlParameter[];
+  /**
+   * IDs of controls that have a lane of their own, named by `controlLane`, whose values are those
+   * of the control. The voice reads their parameters with `lane-controls.ts`. The voice itself has
+   * to use the control, a knob has to be smoothed there, and a switch must not click. What
+   * `arpeggio` and `monophonic` read cannot be here.
+   */
+  readonly automated?: readonly string[];
   /** For an engine that says the words of its notes. The piano roll then takes a line of words. */
   readonly lyrics?: EngineLyrics;
+}
+
+/** The name that the lane of a control has in the project */
+export const controlLane = (engine: Pick<InstrumentEngine, 'id'>, id: string): ControlLane =>
+  `${engine.id}.${id}`;
+
+/** A value inside the range of its control, and a whole number for a switch */
+export function limitValue({ min, max, options }: EngineParam, value: number) {
+  const limited = Math.min(max, Math.max(min, value));
+  return options ? Math.round(limited) : limited;
 }
 
 /** A value for every control: the initial values, then the program, then the turned controls. */
 export function engineValues(engine: InstrumentEngine, patch?: InstrumentPatch): EngineValues {
   const program = engine.programs.find(({ id }) => id === patch?.program) ?? engine.programs.at(0);
   return Object.fromEntries(
-    engine.params.map(({ id, min, max, initial, options }) => {
-      const value = patch?.values[id] ?? program?.values[id] ?? initial;
-      const limited = Math.min(max, Math.max(min, Number.isFinite(value) ? value : initial));
-      return [id, options ? Math.round(limited) : limited];
+    engine.params.map((param) => {
+      const value = patch?.values[param.id] ?? program?.values[param.id] ?? param.initial;
+      return [param.id, limitValue(param, Number.isFinite(value) ? value : param.initial)];
     }),
   );
 }

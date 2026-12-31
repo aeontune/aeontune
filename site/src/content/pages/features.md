@@ -65,7 +65,7 @@ The **chord editor** writes whole chords to a clip. Undo and redo cover your cha
 - **Guitar:** Ilmarinen, a machine guitar for hard riffs, power chords, leads and walls of open chords. Short notes are muted and long ones ring, connected notes bend the string, and the lowest keys scrape the pick along it. A flanger and a wah sit before or after its drive. It is computed, without recordings of a guitar.
 - **General MIDI:** the 128 standard programs as simple synthesised sounds. MIDI export names the program, so another player picks the same instrument.
 - **Voice:** Vipunen, a machine voice that speaks and sings the words you write on its notes through a vocoder, and Ilmatar, a voice that hums and sings them, from hard autotune to free singing. Both know English, Finnish, French and German and are computed, without recordings of anyone.
-- **Loops:** Sampo, a sampler that cuts a loop into slices and plays them with notes, so the loop follows your tempo and can be transposed. It opens REX files with their own slices, and WAV and MP3 files.
+- **Loops:** Sampo, a sampler that cuts a loop into slices and plays them with notes, so the loop follows your tempo and can be transposed. One track can hold several loops, such as a groove, its fills and an ending. It opens REX files with their own slices, and WAV and MP3 files.
 - **Audio:** a track for your own recordings. Import MP3 and WAV files, or record a take from the input you choose while the song plays. Move, cut and fade the clips by their waveforms on the timeline, and set the gain of each. Several files at once, such as the stems of a song, get a track each.
 
 ![The TB-303 module with a waveform switch and knobs for tuning, cutoff, resonance, envelope modulation, decay and accent](../../assets/instruments/acid.webp)
@@ -78,11 +78,11 @@ SRT subtitle files can be imported and exported, with an offset for recordings t
 
 ## Mix and automate
 
-Every channel has volume, pan, mute, solo and a level meter. Add a low-pass or high-pass filter, and chain delay, overdrive, reverb and compressor in the order you like. A compressor can listen to another track, so a pad ducks under the kick.
+Every channel has volume, pan, mute, solo and a level meter. Add a low-pass or high-pass filter, correct the sound with a low cut and a four-band equalizer, set its stereo width, and chain delay, overdrive, reverb, compressor and a vocal processor in the order you like. A compressor can listen to another track, so a pad ducks under the kick. The vocal processor corrects the pitch of one voice to a key and scale, from gentle to hard, softens S sounds, evens the level and adds doubles at the sides.
 
 ![Mixer with channels for drums, bass, chords, lead and master](../../assets/studio/mixer.webp)
 
-Arm a track and move its fader or a knob while the song plays to record the movement. Volume, pan, cutoff and resonance have lanes on every track, recordings included. Move a control to take over from its automation, then return to it with one button. Add, move and remove the points of the curve on the timeline.
+Arm a track and move its fader or a knob while the song plays to record the movement. Volume, pan, cutoff and resonance have lanes on every track, recordings included. Some instruments have lanes of their own: the wobble of a bass can change its rate from note to note, and a voice its breath and size. Move a control to take over from its automation, then return to it with one button. Add, move and remove the points of the curve on the timeline.
 
 ## Save and export
 

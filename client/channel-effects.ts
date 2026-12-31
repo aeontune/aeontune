@@ -1,12 +1,28 @@
 import { EFFECT_SETTINGS } from '../shared/channel-effects.js';
 import type { ChannelEffect } from '../shared/channel-effects.js';
+import { activeWidth, DEFAULT_WIDTH } from '../shared/channel-tone.js';
+import type { ChannelTone } from '../shared/channel-tone.js';
+import { VOCAL_SCALE_IDS } from '../shared/vocal.js';
 import { effectNode, setting } from './effects/node.js';
+import { vocalLatency } from './effects/vocal/latency.js';
 
 const driveCurve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * 2));
 const level = (decibels: number) => 10 ** (decibels / 20);
 
 /** Finds the signal of the track that a sidechain names, or nothing where it does not play */
 export type SidechainOf = (trackId: string) => AudioNode | undefined;
+
+/** The width of the channel, which stands behind the inserts and works as one more of them */
+interface WidthStage {
+  /** No insert can have this ID, because the IDs of a project start with a letter or a digit. */
+  readonly id: ':width';
+  readonly type: 'width';
+  readonly bypass: boolean;
+  readonly mix: 100;
+  readonly width: number;
+  readonly spread: number;
+}
+type StageSettings = ChannelEffect | WidthStage;
 
 /** The controls of an effect as the values that its nodes take */
 type Controls = Map<AudioParam, number>;
@@ -17,12 +33,16 @@ type Controls = Map<AudioParam, number>;
  */
 interface Processor {
   readonly nodes: readonly AudioNode[];
-  controls(effect: ChannelEffect): Controls;
-  makeup?(effect: ChannelEffect): number;
+  controls(effect: StageSettings): Controls;
+  makeup?(effect: StageSettings): number;
   /** Listen to another signal in place of the input. Undefined is silence. */
-  listen?(effect: ChannelEffect, sidechainOf: SidechainOf): void;
+  listen?(effect: StageSettings, sidechainOf: SidechainOf): void;
   /** Carries 1 while a mono sound goes in that comes out in stereo */
   readonly widened?: { readonly node: AudioNode; readonly output: number };
+  /** Frames that the wet path is behind the input. The dry path waits for it. */
+  readonly latency?: number;
+  /** Controls that go to their next value in one step, because nothing lies between two of them */
+  readonly stepped?: ReadonlySet<AudioParam>;
   dispose?(): void;
 }
 
@@ -148,16 +168,82 @@ function createCompressor(
   };
 }
 
+function createWidth(
+  context: BaseAudioContext,
+  input: AudioNode,
+  wet: AudioNode,
+): Processor | undefined {
+  const node = effectNode(context, 'width');
+  if (!node) return undefined;
+  input.connect(node).connect(wet, 0);
+  return {
+    nodes: [node],
+    widened: { node, output: 1 },
+    controls: (effect) =>
+      new Map(
+        effect.type === 'width'
+          ? [
+              [setting(node, 'width'), effect.width / 100],
+              [setting(node, 'spread'), effect.spread / 100],
+            ]
+          : [],
+      ),
+    dispose: () => node.port.postMessage('finish'),
+  };
+}
+
+function createVocal(
+  context: BaseAudioContext,
+  input: AudioNode,
+  wet: AudioNode,
+  opens?: number,
+): Processor | undefined {
+  const node = effectNode(context, 'vocal');
+  if (!node) return undefined;
+  const gate = entrance(context, opens);
+  input.connect(gate).connect(node).connect(wet, 0);
+  const root = setting(node, 'root');
+  const scale = setting(node, 'scale');
+  return {
+    nodes: [gate, node],
+    widened: { node, output: 1 },
+    latency: vocalLatency(context.sampleRate),
+    stepped: new Set([root, scale]),
+    controls: (effect) =>
+      new Map(
+        effect.type === 'vocal'
+          ? [
+              [root, effect.root],
+              [scale, VOCAL_SCALE_IDS.indexOf(effect.scale)],
+              ...(['tune', 'speedMs', 'deEss', 'compress', 'double'] as const).map(
+                (name) => [setting(node, name), effect[name]] as const,
+              ),
+            ]
+          : [],
+      ),
+    dispose: () => node.port.postMessage('finish'),
+  };
+}
+
+/**
+ * Frames that inserts delay their channel by, bypassed or not, where the browser has loaded them.
+ * It never depends on a setting, so no knob moves a channel in time.
+ */
+export const insertLatency = (effects: readonly ChannelEffect[] = [], rate: number) =>
+  effects.filter(({ type }) => type === 'vocal').length * vocalLatency(rate);
+
 const processors = {
   delay: createDelay,
   overdrive: createOverdrive,
   reverb: createReverb,
   compressor: createCompressor,
+  vocal: createVocal,
+  width: createWidth,
 };
 
 function createStage(
   context: BaseAudioContext,
-  effect: ChannelEffect,
+  effect: StageSettings,
   sidechainOf: SidechainOf,
   opens?: number,
 ) {
@@ -169,9 +255,16 @@ function createStage(
   wet.connect(output);
   // Without its processor an effect passes the sound on as if it were bypassed.
   const processor = processors[effect.type](context, input, wet, opens);
+  const latency = processor?.latency ?? 0;
+  const wait = latency ? context.createDelay(1) : undefined;
+  if (wait) {
+    wait.delayTime.value = latency / context.sampleRate;
+    input.disconnect(dry);
+    input.connect(wait).connect(dry);
+  }
 
   let settings: Controls | undefined;
-  function update(next: ChannelEffect, sidechainOf: SidechainOf) {
+  function update(next: StageSettings, sidechainOf: SidechainOf) {
     const now = context.currentTime;
     const mix = next.bypass || !processor ? 0 : next.mix / 100;
     const controls: Controls = new Map([
@@ -181,7 +274,9 @@ function createStage(
     ]);
     for (const [parameter, value] of controls) {
       if (!settings) parameter.value = value;
-      else if (settings.get(parameter) !== value) parameter.setTargetAtTime(value, now, 0.008);
+      else if (settings.get(parameter) === value) continue;
+      else if (processor?.stepped?.has(parameter)) parameter.setValueAtTime(value, now);
+      else parameter.setTargetAtTime(value, now, 0.008);
     }
     processor?.listen?.(next, sidechainOf);
     settings = controls;
@@ -195,9 +290,18 @@ function createStage(
     id: effect.id,
     type: effect.type,
     widened: processor?.widened,
+    latency,
     dispose() {
       processor?.dispose?.();
-      for (const node of [input, output, dry, wet, ...(processor?.nodes ?? [])]) node.disconnect();
+      for (const node of [
+        input,
+        output,
+        dry,
+        wet,
+        ...(wait ? [wait] : []),
+        ...(processor?.nodes ?? []),
+      ])
+        node.disconnect();
     },
   };
 }
@@ -211,14 +315,20 @@ type Stage = ReturnType<typeof createStage>;
  */
 export const monoTrim = (pan: number) => 1 / (2 * Math.cos((Math.PI / 4) * (1 - Math.abs(pan))));
 
-/** Serial inserts between the channel filter and the fader. */
+/** The inserts of a list that delay the sound */
+const lateIds = (list: readonly { readonly id: string; readonly type: string }[]) =>
+  list.flatMap(({ id, type }) => (type === 'vocal' ? [id] : [])).join();
+
+/** Serial inserts and the width of the channel, between its equalizer and its fader. */
 export class ChannelEffects {
   private stages: Stage[] = [];
   /** What the input plays into: the first insert, or the output */
   private head?: AudioNode;
   private panned = 0;
-  /** Keeps the level of a mono channel whose reverb is stereo */
+  /** Keeps the level of a mono channel that a reverb or the width makes stereo */
   private trim?: { readonly output: GainNode; readonly amount: GainNode };
+  /** What the inserts play into once a late one has come or gone during playback, to fade in */
+  private exit?: GainNode;
 
   constructor(
     private readonly context: BaseAudioContext,
@@ -237,11 +347,16 @@ export class ChannelEffects {
   }
 
   /**
-   * What follows the pan of the channel where its reverb makes a mono sound stereo. A pan lane
+   * What follows the pan of the channel where a reverb or the width makes a mono sound stereo. A pan lane
    * moves it together with the panner. Another list of inserts can have another one.
    */
   get panTrim(): AudioParam | undefined {
     return this.trim?.amount.gain;
+  }
+
+  /** Frames that the channel is late by behind its inserts */
+  get latency() {
+    return this.stages.reduce((sum, { latency }) => sum + latency, 0);
   }
 
   /** The inserts follow the pan of the channel, which comes after them. */
@@ -251,7 +366,26 @@ export class ChannelEffects {
     this.trim?.amount.gain.setTargetAtTime(monoTrim(value) - 1, this.context.currentTime, 0.006);
   }
 
-  update(settings: readonly ChannelEffect[], opens?: number) {
+  /**
+   * The inserts and the width that play. A width that is back at neutral keeps its place until the
+   * next jump, so that turning its knob over the middle does not build the chain anew.
+   */
+  private listed(effects: readonly ChannelEffect[], tone: ChannelTone | undefined) {
+    const active = activeWidth(tone);
+    if (!active && !this.stages.some(({ type }) => type === 'width')) return effects;
+    const width: WidthStage = {
+      id: ':width',
+      type: 'width',
+      bypass: !!tone?.bypass,
+      mix: 100,
+      ...(active ?? { width: tone?.width ?? DEFAULT_WIDTH, spread: tone?.spread ?? 0 }),
+    };
+    return [...effects, width];
+  }
+
+  /** @param plays Whether the channel plays already, so that a late insert fades in and out */
+  update(effects: readonly ChannelEffect[], opens?: number, tone?: ChannelTone, plays = false) {
+    const settings = this.listed(effects, tone);
     if (
       settings.length === this.stages.length &&
       settings.every((effect, index) => {
@@ -263,6 +397,9 @@ export class ChannelEffects {
       return;
     }
 
+    // Such an insert moves the sound in time, so all inserts are built anew.
+    const moved = plays && lateIds(settings) !== lateIds(this.stages);
+    if (moved) this.swap();
     const previous = new Map(this.stages.map((stage) => [stage.id, stage]));
     for (const stage of this.stages) stage.output.disconnect();
     let tail: AudioNode | undefined;
@@ -291,17 +428,17 @@ export class ChannelEffects {
     const widened = this.stages.flatMap((stage) => stage.widened ?? []);
     if (!widened.length) {
       this.dropTrim();
-      return this.output;
+      return this.exit ?? this.output;
     }
     if (!this.trim) {
       const output = this.context.createGain();
       const amount = this.context.createGain();
       amount.gain.value = monoTrim(this.panned) - 1;
       amount.connect(output.gain);
-      output.connect(this.output);
+      output.connect(this.exit ?? this.output);
       this.trim = { output, amount };
     }
-    // Only the first reverb of a mono channel gets a mono sound.
+    // Only the first of them, a reverb or the width, gets the mono sound of a mono channel.
     for (const { node, output } of widened) node.connect(this.trim.amount, output);
     return this.trim.output;
   }
@@ -313,11 +450,59 @@ export class ChannelEffects {
   }
 
   /** Start anew for a place of the song that begins to sound at a time of the audio clock. */
-  reset(settings: readonly ChannelEffect[], opens?: number) {
-    if (!settings.length) return;
-    this.dispose();
+  reset(effects: readonly ChannelEffect[], opens?: number, tone?: ChannelTone) {
+    if (!effects.length && !this.stages.length) return;
+    if (this.latency) this.leave();
+    else this.dispose();
     // Rebuilding the inserts clears the tails and the gains from before the seek.
-    this.update(settings, opens);
+    this.update(effects, opens, tone);
+  }
+
+  /**
+   * Fade the channel out, and in again behind another chain. The old one is gone before the new one
+   * is heard: together they would be stereo, which the panner plays louder than a mono channel.
+   */
+  private swap() {
+    const exit = this.context.createGain();
+    exit.gain.value = 0;
+    this.leave(true, () => {
+      if (this.exit !== exit) return;
+      exit.connect(this.output);
+      const start = this.context.currentTime + this.latency / this.context.sampleRate;
+      exit.gain.setValueAtTime(0, start);
+      exit.gain.linearRampToValueAtTime(1, start + 0.01);
+    });
+    this.exit = exit;
+  }
+
+  /**
+   * Turn the inserts down before they are taken away, because late ones still hold a sound.
+   * @param plays Whether the sound goes on, and not only what they hold
+   */
+  private leave(plays = false, then?: () => void) {
+    const { stages, trim, exit } = this;
+    let last = stages.at(-1)?.output ?? exit;
+    if (plays && !last) {
+      // The input played straight into the output. It gets a gain to fade with.
+      last = this.context.createGain();
+      last.connect(this.output);
+      this.play(last);
+    }
+    const head = plays ? this.head : undefined;
+    if (!plays) this.play(undefined);
+    this.head = undefined;
+    this.stages = [];
+    this.trim = this.exit = undefined;
+    last?.gain.setTargetAtTime(0, this.context.currentTime, 0.003);
+    setTimeout(
+      () => {
+        if (head) this.input.disconnect(head);
+        for (const stage of stages) stage.dispose();
+        for (const node of [last, exit, trim?.output, trim?.amount]) node?.disconnect();
+        then?.();
+      },
+      plays ? 40 : 100,
+    );
   }
 
   dispose() {
@@ -325,5 +510,7 @@ export class ChannelEffects {
     for (const stage of this.stages) stage.dispose();
     this.stages = [];
     this.dropTrim();
+    this.exit?.disconnect();
+    this.exit = undefined;
   }
 }
