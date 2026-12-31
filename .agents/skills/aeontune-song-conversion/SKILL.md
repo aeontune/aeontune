@@ -158,7 +158,7 @@ Every program of the engines, or every kit, plays the first four seconds of thos
 
 **Recording.** Cut the stem into phrases or sections at silence and leave the empty parts out. Cut on a zero crossing with a few milliseconds to spare. Keep the original rate. A decoded recording takes about 23 MB of memory for each minute in stereo, so do not load every stem at full length. Place each clip by its first frame and not by the first word.
 
-**Machine voice.** Vipunen sings the `lyric` of each note, in English, Finnish and French. It needs the melody as notes (step 4, one voice), one syllable for each note, and a hyphen where a word goes on. A line on one long note is spoken. Words it says wrong can be spelled as they sound.
+**Machine voice.** Vipunen sings the `lyric` of each note, in English, Finnish and French. It needs the melody as notes (step 4, one voice), one syllable for each note, and a hyphen where a word goes on. A line on one long note is spoken. Words it says wrong can be spelled as they sound. A machine voice that speaks over the track on one flat pitch, without a melody, is the program `announcer`: measure its pitch from the stem, write a syllable for each note at that pitch and follow the steps it takes.
 
 ## 7. Lyrics
 

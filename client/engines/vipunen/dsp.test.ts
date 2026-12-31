@@ -183,6 +183,7 @@ describe('Vipunen signal model', () => {
         spread: end,
         attack: end ? 0.6 : 0,
         release: end,
+        lowcut: end,
         compress: end,
         level: end ? 6 : -24,
       };

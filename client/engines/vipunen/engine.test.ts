@@ -37,6 +37,9 @@ describe('Vipunen panel', () => {
     expect(shown('response', 1)).toBe('300 ms');
     expect(shown('attack', 1)).toBe('1.00 s');
     expect(shown('detune', 1)).toBe('±35.0 ct');
+    expect(shown('lowcut', 0)).toBe('Off');
+    expect(shown('lowcut', 0.5)).toBe('200 Hz');
+    expect(shown('lowcut', 1)).toBe('800 Hz');
     expect(shown('level', -6)).toBe('-6.0 dB');
   });
 

@@ -2,8 +2,9 @@ import type { EngineProgram } from '../engine.js';
 
 /*
  * The programs set the machine that speaks, not what it says: the words are on the notes. One
- * note at full velocity peaks between -8 and -17 dBFS in each of them. Only Clear lead
- * and High lead raise `level`: their compressor leaves room under the peaks, and they take it.
+ * note at full velocity peaks between -8 and -17 dBFS in each of them. Only Clear lead,
+ * High lead and Announcer raise `level`: their compressor leaves room under the peaks, and they
+ * take it.
  */
 
 const SAW = 0;
@@ -49,6 +50,25 @@ export const VIPUNEN_PROGRAMS: readonly EngineProgram[] = [
     detune: 0.15,
     vibrato: 0,
     spread: 0.2,
+  }),
+  // A thin and bright voice that says short phrases over a track: nothing of the notes is left
+  // under 250 Hz, which belongs to the kick and the bass. Flat notes suit it best.
+  program('announcer', 'Announcer', 'Robot', {
+    wave: PULSE,
+    bands: BANDS[24],
+    formant: 3,
+    detune: 0,
+    vibrato: 0,
+    noise: 0.05,
+    pink: 0.3,
+    sibilance: 1,
+    response: 0.1,
+    spread: 0,
+    attack: 0.05,
+    release: 0.15,
+    lowcut: 0.58,
+    compress: 0.6,
+    level: 3,
   }),
   program('machine-choir', 'Machine choir', 'Choir', {
     bands: BANDS[24],

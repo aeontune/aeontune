@@ -6,11 +6,13 @@
  */
 import type { SungLyric } from '../../../shared/lyrics.js';
 import { Compressor } from './compressor.js';
+import { LowCut } from './lowcut.js';
 import {
   attackSeconds,
   BAND_COUNTS,
   decibelGain,
   detuneCents,
+  lowCutHz,
   releaseSeconds,
   responseSeconds,
   vibratoCents,
@@ -183,11 +185,13 @@ export class Vipunen {
   private vibratoPhase = 0;
   private carrierLast = 0;
   private level = 1;
-  /** Where the controls of the carrier mixer and the compressor are on their way to their aim */
+  /** Where the controls of the carrier mixer, the low cut and the compressor are on their way */
   private triangle = 0;
   private pink = 0;
+  private lowCut = 0;
   private compress = 0;
   private readonly pinkNoise: PinkNoise;
+  private readonly lowCutFilter: LowCut;
   private readonly compressor: Compressor;
   private readonly soft = new Float64Array(CHUNK);
   private readonly carrier = new Float64Array(CHUNK);
@@ -207,11 +211,13 @@ export class Vipunen {
       this.formantC[index] = -Math.exp((-2 * Math.PI * FORMANT_WIDTHS[index]) / rate);
     }
     this.pinkNoise = new PinkNoise(rate);
+    this.lowCutFilter = new LowCut(rate);
     this.compressor = new Compressor(rate);
     this.set(values);
     this.level = decibelGain(this.values.level);
     this.triangle = this.approach(0, 'triangle', 1);
     this.pink = this.approach(0, 'pink', 1);
+    this.lowCut = this.approach(0, 'lowcut', 1);
     this.compress = this.approach(0, 'compress', 1);
   }
 
@@ -301,6 +307,7 @@ export class Vipunen {
     this.hissState.fill(0);
     this.carrierLast = 0;
     this.pinkNoise.reset();
+    this.lowCutFilter.reset();
     this.compressor.reset();
     this.analysisState.fill(0);
     this.synthesisState.fill(0);
@@ -494,6 +501,9 @@ export class Vipunen {
     const glide = 1 - Math.exp(-length / (0.005 * rate));
     this.triangle = this.approach(this.triangle, 'triangle', glide);
     this.pink = this.approach(this.pink, 'pink', glide);
+    // A filter that is turned on starts from rest and not from where it was left.
+    if (this.lowCut === 0) this.lowCutFilter.reset();
+    this.lowCut = this.approach(this.lowCut, 'lowcut', glide);
     this.compress = this.approach(this.compress, 'compress', glide);
 
     // The carrier: the notes as saws or pulses, and noise where the voice hisses. The triangles
@@ -663,11 +673,19 @@ export class Vipunen {
     const aim = decibelGain(Math.min(6, Math.max(-24, values.level)));
     this.level += (aim - this.level) * glide;
     for (let i = 0; i < length; i++) {
+      const voice = modulator[i] * gates[i] * dry;
+      sumLeft[i] = sumLeft[i] * VOCODER_GAIN + voice;
+      sumRight[i] = sumRight[i] * VOCODER_GAIN + voice;
+    }
+    if (this.lowCut > 0) {
+      this.lowCutFilter.tune(lowCutHz(this.lowCut));
+      this.lowCutFilter.run(sumLeft, sumRight, length);
+    }
+    for (let i = 0; i < length; i++) {
       let gain = this.level;
       if (this.cut > 0) gain *= (this.cut - i) / this.cutSamples;
-      const voice = modulator[i] * gates[i] * dry;
-      const outLeft = sumLeft[i] * VOCODER_GAIN + voice;
-      const outRight = sumRight[i] * VOCODER_GAIN + voice;
+      const outLeft = sumLeft[i];
+      const outRight = sumRight[i];
       if (this.compress > 0) gain *= this.compressor.next(outLeft, outRight, this.compress);
       left[position + i] = Math.tanh(outLeft * gain);
       right[position + i] = Math.tanh(outRight * gain);
