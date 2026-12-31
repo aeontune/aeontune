@@ -1265,8 +1265,12 @@ describe('Web Audio playback', () => {
     loop.player.stop();
   });
 
-  it('uses the audio clock across loops, chokes open hats across tracks and scales velocity', () => {
-    const { player, clock, starts, stops, peaks } = fixture();
+  it('uses the audio clock across loops, chokes the open hat of a track and scales velocity', () => {
+    const { player, clock, song, mix, starts, stops, peaks } = fixture();
+    // Both hats on the first track
+    const [first, second] = song.tracks;
+    first.notes.push(...second.notes.splice(0));
+    player.update(mix, { ...song });
     player.start();
     vi.advanceTimersByTime(2000);
     expect(starts).toEqual([3.05]);
@@ -1279,5 +1283,36 @@ describe('Web Audio playback', () => {
     expect(starts[2]).toBeCloseTo(3.55);
     player.stop();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('lets the hats of two drum tracks sound together', () => {
+    const { player, clock, song, mix, starts, stops } = fixture();
+    const [open, closed] = song.tracks;
+    // A closed hat on the tick of the open one, and one while it rings
+    closed.notes.unshift({ ...closed.notes[0], tick: 0 });
+    player.update(mix, { ...song });
+    player.start();
+    clock.currentTime = 3.21;
+    vi.advanceTimersByTime(30);
+    expect(starts).toHaveLength(3);
+    expect(starts[1]).toBe(starts[0]);
+    // The open hat rings to the end of the range, and the second closed hat cuts only the first.
+    expect(stops[0]).toEqual([expect.closeTo(3.55)]);
+    expect(stops[1].at(-1)).toBeCloseTo(3.3);
+
+    // An edit cancels the closed hat to come, and each ringing hat gets its own end back.
+    closed.notes.pop();
+    player.update(mix, { ...song, tracks: [closed, open] });
+    expect(stops[0].at(-1)).toBeCloseTo(3.55);
+    expect(stops[1].at(-1)).toBeCloseTo(3.55);
+
+    // Each track still cuts its own hat, also after the tracks have changed places.
+    const cut = { ...closed.notes[0], tick: (song.ppq * 3) / 4 };
+    player.update(mix, { ...song, tracks: [closed, { ...open, notes: [...open.notes, cut] }] });
+    clock.currentTime = 3.33;
+    vi.advanceTimersByTime(30);
+    expect(stops[0].at(-1)).toBeCloseTo(3.425);
+    expect(stops[1].at(-1)).toBeCloseTo(3.55);
+    player.stop();
   });
 });

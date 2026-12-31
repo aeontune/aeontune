@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.104 – 2026-12-31
+
+### Fixed
+
+- **Hi-hats of different drum tracks sound together** ([#203](https://github.com/aeontune/aeontune/issues/203)). A hat cut the last hat of any drum track, so a second hat track could go silent, and even a muted track cut the hats of the others. Now a closed, pedal or open hat cuts only the last hat of its own track, in playback, Save WAV and `npm run render`.
+
+### Changed
+
+- A song with hats on two or more drum tracks sounds different: hats that were cut or missing are heard now, so the hats can be louder and longer. For hats that cut each other, put them on one track. A song with hats on one track sounds exactly as before. Of the example songs, Clockwork Picnic and Pocket Quest change.
+- A drum machine that is saved alone no longer renders the hats of the other drum machines.
+
+Nobody has judged the change by ear yet.
+
 ## 0.1.103 – 2026-12-31
 
 ### Added
