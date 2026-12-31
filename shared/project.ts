@@ -19,13 +19,16 @@ import type { InstrumentPatch } from './instrument-patch.js';
 import {
   LOOP_PPQ,
   MAX_LOOP_BEATS,
+  MAX_LOOPS,
   MAX_SLICE_LEVEL,
   MAX_SLICES,
+  patternLoop,
   SAMPLER_ID,
   SLICE_PITCH_RANGE,
   SLICE_SOURCES,
+  trackLoops,
 } from './sampler.js';
-import type { SamplerLoop, SamplerSlice } from './sampler.js';
+import type { FurtherLoop, SamplerLoop, SamplerSlice } from './sampler.js';
 import { validateLyrics } from './song-lyrics.js';
 import type { LyricLine } from './song-lyrics.js';
 
@@ -142,6 +145,8 @@ export interface Pattern {
   readonly type?: PatternType;
   /** The track whose pattern bank keeps this pattern while it is not placed */
   readonly trackId?: string;
+  /** The loop of a slice sampler that the notes play. The first loop of the track without it. */
+  readonly loopId?: string;
   readonly notes: readonly ProjectNote[];
 }
 
@@ -245,6 +250,8 @@ export interface ProjectTrack {
   readonly patch?: InstrumentPatch;
   /** The sliced loop of a slice sampler, which plays a recording of the project */
   readonly sampler?: SamplerLoop;
+  /** The loops of a slice sampler beside its first one, for patterns that name them */
+  readonly moreLoops?: readonly FurtherLoop[];
   /** Tracks without it get a color from their place in the project. */
   readonly color?: number;
   readonly presetId: string | null;
@@ -356,6 +363,8 @@ export interface CompiledArrangement {
       slide?: boolean;
       /** The words of the note, for an instrument that speaks */
       lyric?: string;
+      /** The loop of a slice sampler that the note plays, unless it is the first one */
+      loop?: string;
     }[];
   }[];
 }
@@ -563,6 +572,7 @@ function validateSampler(value: unknown): SamplerLoop {
   });
   if (!slices.length) invalid('slices');
   return {
+    ...(loop.name === undefined ? {} : { name: text(loop.name, 'loop name') }),
     audioId: id(loop.audioId),
     start: int(loop.start, 0, MAX_AUDIO_FRAMES, 'loop start'),
     frames: int(loop.frames, 1, MAX_AUDIO_FRAMES, 'loop frames'),
@@ -658,6 +668,15 @@ export function validateProject(value: unknown): Project {
     // A loop belongs to the slice sampler. The sampler may still wait for its loop.
     if (track.sampler !== undefined && (presetId !== SAMPLER_ID || track.channel === 9))
       invalid('sampler track');
+    const moreLoops =
+      track.moreLoops === undefined
+        ? []
+        : list(track.moreLoops, 'sampler loops', MAX_LOOPS - 1).map((value): FurtherLoop => ({
+            id: entityId(record(value, 'sampler loop').id),
+            ...validateSampler(value),
+          }));
+    // The further loops come after a first one.
+    if (moreLoops.length && track.sampler === undefined) invalid('sampler loops');
     const drumShapes = track.drumShapes === undefined ? {} : validateDrumShapes(track.drumShapes);
     const automation: TrackAutomation = {};
     const filter = track.filter === undefined ? undefined : record(track.filter, 'channel filter');
@@ -704,6 +723,7 @@ export function validateProject(value: unknown): Project {
         ? { patch: validatePatch(track.patch) }
         : replaced && { patch: replaced.patch }),
       ...(track.sampler === undefined ? {} : { sampler: validateSampler(track.sampler) }),
+      ...(moreLoops.length ? { moreLoops } : {}),
       ...(track.drumLevels === undefined
         ? {}
         : { drumLevels: validateDrumLevels(track.drumLevels) }),
@@ -720,12 +740,14 @@ export function validateProject(value: unknown): Project {
     };
   });
   if (!sidechainsResolve(tracks)) invalid('sidechain track');
+  const loopIds = new Set(tracks.flatMap(({ moreLoops }) => moreLoops?.map(({ id }) => id) ?? []));
   let storedNotes = 0;
   const patterns = list(input.patterns, 'patterns').map((value): Pattern => {
     const pattern = record(value, 'pattern');
     const lengthTicks = int(pattern.lengthTicks, 1, MAX_TICK, 'pattern length');
     const notes = list(pattern.notes, 'notes', MAX_EVENTS - storedNotes);
     storedNotes += notes.length;
+    if (pattern.loopId !== undefined && !loopIds.has(id(pattern.loopId))) invalid('pattern loop');
     return {
       id: entityId(pattern.id),
       lengthTicks,
@@ -736,6 +758,7 @@ export function validateProject(value: unknown): Project {
         ? {}
         : { type: option(pattern.type, PATTERN_TYPES, 'pattern type') }),
       ...(pattern.trackId === undefined ? {} : { trackId: id(pattern.trackId) }),
+      ...(pattern.loopId === undefined ? {} : { loopId: id(pattern.loopId) }),
       notes: notes.map((value): ProjectNote => {
         const note = record(value, 'note');
         return {
@@ -815,11 +838,10 @@ export function validateProject(value: unknown): Project {
           };
         });
   const audioIndex = new Map(audio.map((asset) => [asset.id, asset]));
-  for (const { sampler } of tracks) {
-    if (!sampler) continue;
-    const asset = audioIndex.get(sampler.audioId);
+  for (const loop of tracks.flatMap((track) => [...trackLoops(track).values()])) {
+    const asset = audioIndex.get(loop.audioId);
     if (!asset) invalid('sampler recording');
-    if ([sampler, ...sampler.slices].some(({ start, frames }) => start + frames > asset.frames))
+    if ([loop, ...loop.slices].some(({ start, frames }) => start + frames > asset.frames))
       invalid('slice outside its recording');
   }
   const audioClips =
@@ -926,7 +948,7 @@ export function compileProject(project: Project): CompiledArrangement {
       notes: [],
     }),
   );
-  const trackTypes = new Map(source.tracks.map(({ id, editor }) => [id, editor]));
+  const sources = new Map(source.tracks.map((track) => [track.id, track]));
   const trackIndex = new Map(tracks.map((track) => [track.id, track]));
   const patternIndex = new Map(source.patterns.map((pattern) => [pattern.id, pattern]));
   for (const clip of source.clips) {
@@ -935,6 +957,7 @@ export function compileProject(project: Project): CompiledArrangement {
     const track = trackIndex.get(clip.trackId)!;
     const pattern = patternIndex.get(clip.patternId)!;
     if (!pattern.notes.length) continue;
+    const loop = patternLoop(sources.get(clip.trackId)!, pattern);
     const notes: CompiledArrangement['tracks'][number]['notes'] = [];
     for (
       let repetition = 0;
@@ -952,11 +975,12 @@ export function compileProject(project: Project): CompiledArrangement {
           velocity: note.accent ? Math.max(115, note.velocity) : note.velocity,
           ...(note.slide ? { slide: true } : {}),
           ...(note.lyric ? { lyric: note.lyric } : {}),
+          ...(loop ? { loop } : {}),
         });
       }
     }
     const rendered =
-      (trackTypes.get(track.id) ?? pattern.type) === 'mono'
+      (sources.get(track.id)!.editor ?? pattern.type) === 'mono'
         ? monophonic(
             notes.sort((a, b) => a.tick - b.tick),
             clip.startTick + clip.durationTicks,

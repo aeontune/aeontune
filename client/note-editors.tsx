@@ -4,7 +4,7 @@ import type { NoteChange, NoteFields, NoteTarget } from '../shared/project-edits
 import type { Pattern, ProjectNote, ProjectTrack } from '../shared/project.js';
 import { editorId, pitchName } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
-import { FIRST_SLICE_PITCH, slicePitch } from '../shared/sampler.js';
+import { FIRST_SLICE_PITCH, patternLoop, slicePitch, trackLoops } from '../shared/sampler.js';
 import { drumRows, trackKit } from './drum-kit.js';
 import { useDragScroll } from './drag-scroll.js';
 import { isGridClick } from './grid-click.js';
@@ -64,13 +64,11 @@ function NoteRoll({
   const columns = Math.ceil(pattern.lengthTicks / step);
   const stepWidth = Math.min(28, 16_000_000 / columns);
   const rollWidth = columns * stepWidth;
-  const kitRows = useMemo(
-    () =>
-      mode === 'drums'
-        ? drumRows(trackKit(track), pattern.notes)
-        : track.sampler && sliceRows(track.sampler.slices.length, pattern.notes),
-    [mode, track, pattern.notes],
-  );
+  const kitRows = useMemo(() => {
+    if (mode === 'drums') return drumRows(trackKit(track), pattern.notes);
+    const loop = trackLoops(track).get(patternLoop(track, pattern));
+    return loop && sliceRows(loop.slices.length, pattern.notes);
+  }, [mode, track, pattern]);
   const rows = useMemo(
     () => (kitRows ? [...kitRows.keys()] : Array.from({ length: 128 }, (_, index) => 127 - index)),
     [kitRows],

@@ -131,7 +131,7 @@ The track saves a patch: the program and the controls that were turned away from
 
 ### Sampo
 
-[Sampo](../client/engines/sampo/README.md) is a sampler for sliced loops ([ADR 0011](adr/0011-slice-sampler.md)). Each slice has a key from note 36 upwards, and the notes of a pattern play them, so a loop follows the tempo and can be transposed without time-stretching. A tail made from the end of a slice fills the hole when its note is longer. It has a filter, two envelopes, reverse play, 16 controls and 13 programs, and every slice has its own pitch, level and pan. It plays up to 24 slices at once. The voice receives its sound through `sample` of the engine contract: the samples go to the audio thread once, and a change of the slices sends only the slices.
+[Sampo](../client/engines/sampo/README.md) is a sampler for sliced loops ([ADR 0011](adr/0011-slice-sampler.md)). Each slice has a key from note 36 upwards, and the notes of a pattern play them, so a loop follows the tempo and can be transposed without time-stretching. A tail made from the end of a slice fills the hole when its note is longer. It has a filter, two envelopes, reverse play, 16 controls and 13 programs, and every slice has its own pitch, level and pan. A track can hold up to 32 loops ([ADR 0026](adr/0026-several-loops-in-one-sampler.md)), and each note says which one it plays. All of them go through the same controls and share the 24 slices that can sound at once. The voice receives its loops through `sample` of the engine contract: a recording goes to the audio thread once, also when several loops are cut from it, and a change of the slices sends only the slices of that loop.
 
 ### Vipunen
 

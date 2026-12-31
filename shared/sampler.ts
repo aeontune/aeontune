@@ -1,9 +1,10 @@
-import type { Pattern, Project, ProjectNote } from './project.js';
+import type { AudioAsset, Pattern, Project, ProjectNote, ProjectTrack } from './project.js';
 
 /**
  * The loop of a slice sampler: a recording that is cut into slices. Each slice plays from a key
  * of its own, and the notes of a pattern put the slices in time, so the loop follows the tempo
- * of the project without a change of its pitch.
+ * of the project without a change of its pitch. A track can have several loops, and each pattern
+ * plays one of them. See docs/adr/0026-several-loops-in-one-sampler.md.
  */
 
 /** The preset ID of a track whose instrument is the slice sampler */
@@ -19,6 +20,10 @@ export const MAX_LOOP_BEATS = 64;
 export const MAX_LOOP_SECONDS = 120;
 export const SLICE_PITCH_RANGE = 24;
 export const MAX_SLICE_LEVEL = 2;
+/** The loops of one track */
+export const MAX_LOOPS = 32;
+/** What stands for the first loop of a track, which has no ID, where loops are listed by ID */
+export const FIRST_LOOP = '';
 
 export interface SamplerSlice {
   /** The first frame of the slice in the recording */
@@ -39,6 +44,8 @@ export const SLICE_SOURCES = ['file', 'transients', '1/4', '1/8', '1/16'] as con
 export type SliceSource = (typeof SLICE_SOURCES)[number];
 
 export interface SamplerLoop {
+  /** The name that the user gave it. A loop without one is called by its recording. */
+  readonly name?: string;
   /** The recording of the project that the slices are cut from */
   readonly audioId: string;
   /** The part of the recording that the loop takes: its first frame and its length */
@@ -51,6 +58,63 @@ export interface SamplerLoop {
   readonly sensitivity: number;
   /** In the order of their keys, at least one and at most MAX_SLICES */
   readonly slices: readonly SamplerSlice[];
+}
+
+/** A loop of a track beside its first one. Patterns name it by its ID. */
+export interface FurtherLoop extends SamplerLoop {
+  readonly id: string;
+}
+
+type LoopTrack = Pick<ProjectTrack, 'sampler' | 'moreLoops'>;
+
+/** The loops of a track by their ID, with the first one under FIRST_LOOP */
+export function trackLoops({ sampler, moreLoops = [] }: LoopTrack): Map<string, SamplerLoop> {
+  return new Map([
+    ...(sampler ? [[FIRST_LOOP, sampler] as const] : []),
+    ...moreLoops.map((loop) => [loop.id, loop] as const),
+  ]);
+}
+
+/**
+ * The ID of the loop that a pattern plays on a track. A pattern that names none of the track, such
+ * as one that came from another track, plays the first one.
+ */
+export const patternLoop = ({ moreLoops }: LoopTrack, { loopId }: Pick<Pattern, 'loopId'>) =>
+  (loopId !== undefined && moreLoops?.find(({ id }) => id === loopId)?.id) || FIRST_LOOP;
+
+/** What a loop is called in the studio */
+export const loopName = (loop: SamplerLoop, audio: readonly AudioAsset[] = []) =>
+  loop.name ?? audio.find(({ id }) => id === loop.audioId)?.name ?? 'Loop';
+
+/** The name of the loop that a pattern plays, where the track has more than one to tell apart */
+export function patternLoopName(
+  { audio }: Pick<Project, 'audio'>,
+  track: LoopTrack,
+  pattern: Pick<Pattern, 'loopId'>,
+) {
+  if (!track.moreLoops?.length) return undefined;
+  return loopName(trackLoops(track).get(patternLoop(track, pattern))!, audio);
+}
+
+/** The loops of a track with one of them replaced, or added where no loop has the ID */
+export function withLoop(track: LoopTrack, loopId: string, loop: SamplerLoop): LoopTrack {
+  const { sampler, moreLoops = [] } = track;
+  if (loopId === FIRST_LOOP) return { sampler: loop, moreLoops };
+  const next = { ...loop, id: loopId };
+  return {
+    sampler,
+    moreLoops: moreLoops.some(({ id }) => id === loopId)
+      ? moreLoops.map((item) => (item.id === loopId ? next : item))
+      : [...moreLoops, next],
+  };
+}
+
+/** The loops of a track without one of them. The next one takes the place of the first. */
+export function withoutLoop({ sampler, moreLoops = [] }: LoopTrack, loopId: string): LoopTrack {
+  if (loopId !== FIRST_LOOP)
+    return { sampler, moreLoops: moreLoops.filter(({ id }) => id !== loopId) };
+  const [first, ...rest] = moreLoops;
+  return { sampler: first, moreLoops: rest };
 }
 
 /** Finds the slices that ReCycle finds in its own drum loops */
@@ -153,6 +217,8 @@ export function loopPattern(
   { ppq }: Pick<Project, 'ppq'>,
   trackId: string,
   newId: (kind: 'pattern' | 'note') => string,
+  /** The ID of the loop on its track, for a loop beside the first one */
+  loopId: string = FIRST_LOOP,
 ): Pattern {
   const ticks = (tick: number) => Math.round((tick * ppq) / LOOP_PPQ);
   const lengthTicks = Math.max(1, ticks(loop.lengthTicks));
@@ -165,6 +231,7 @@ export function loopPattern(
     trackId,
     type: 'piano',
     lengthTicks,
+    ...(loopId !== FIRST_LOOP && { loopId }),
     notes: order.map(({ index, at }, place): ProjectNote => {
       const next = order.slice(place + 1).find((other) => other.at > at)?.at ?? lengthTicks;
       return {

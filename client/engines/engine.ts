@@ -53,6 +53,8 @@ export interface EngineNote {
   readonly slideFrom?: number;
   /** What the note says, for an engine that speaks: its piece of the words and their word */
   readonly lyric?: SungLyric;
+  /** The loop that the note plays, for a sampler, unless it is the first one of the track */
+  readonly loop?: string;
 }
 
 /** What an engine that speaks adds to the contract: its notes carry words. */
@@ -64,13 +66,19 @@ export interface EngineLyrics {
   split(text: string, values: EngineValues): readonly string[];
 }
 
-/** The recording that a sampler plays, with its slices in frames at the rate of the project */
+/** The recording of a loop of a sampler, with its slices in frames at the rate of the project */
 export interface EngineSample {
   readonly buffer: AudioBuffer;
   /** The rate that the slices are counted in, which the decoded recording may not have */
   readonly sampleRate: number;
   readonly slices: readonly SamplerSlice[];
 }
+
+/**
+ * The loops of a sampler whose sound is at hand by their ID, with the first loop of the track under
+ * FIRST_LOOP. Loops can share a recording.
+ */
+export type EngineLoops = ReadonlyMap<string, EngineSample>;
 
 /**
  * The sound of one track. It plays every note of the track, with as many voices as it needs,
@@ -86,8 +94,8 @@ export interface EngineVoice {
    * for a voice whose sound does not pass through its node, such as one that plays external gear.
    */
   level?(gain: number): void;
-  /** Only for a sampler: what it plays, or nothing while the sound is not at hand */
-  sample?(sample: EngineSample | undefined): void;
+  /** Only for a sampler: the loops that it plays, or nothing while no sound is at hand */
+  sample?(loops: EngineLoops | undefined): void;
   /** The control that a lane of the track turns, for each name in the `lanes` of the engine */
   lane?(name: ControlParameter): AudioParam;
   add(note: EngineNote): void;

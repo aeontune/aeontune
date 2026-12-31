@@ -196,6 +196,12 @@ Choose **Sampo** in the instrument menu of a track for a sampler that plays the 
 - **Tail** fills the holes that open when the song is slower than the loop or the pitch is higher.
 - **To track** writes a pattern that plays the loop at the bar of the play marker, in place of what the bar has.
 
+A track can hold up to 32 loops, such as the grooves, fills and endings of one break. They share the controls of Sampo, the mixer channel, the effects and the lanes ([ADR 0026](adr/0026-several-loops-in-one-sampler.md)).
+
+- **Loops** chooses the loop that the waveform shows. **Name** renames it, **Add** loads another one, **Replace** puts another file in the place of the shown one, and **Remove** takes it away. When patterns play the loop, Remove says how many and asks before it removes them too. Undo brings everything back in one step.
+- **To track** places the shown loop. The arrangement and the pattern bank show the name of the loop on each clip and pattern of a track with several loops.
+- **Loop of the pattern** above the piano roll chooses the loop that the selected clip plays. When other clips play the same pattern, this clip gets a copy. A pattern that you have not changed is written again for the new loop. Notes that you changed stay on their keys and play the slices of the new loop.
+
 The piano roll of the track has a row for each slice. Move, copy and remove the notes to change the beat. While a pattern plays the loop as it was written, it follows a new cut or length. Once you change a note it is yours and stays. The dice and AI edit leave the track alone.
 
 The sound stays in this browser and goes into the .aeon files that you export, as for audio tracks. A loop whose sound is missing shows its outline and plays nothing until its file is imported again.

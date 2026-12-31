@@ -13,7 +13,12 @@ import type { CompiledArrangement, DrumLevels, Project, ProjectTrack } from '../
 import type { ChannelEffect } from '../shared/channel-effects.js';
 import { DEFAULT_LOW_CUT } from '../shared/channel-tone.js';
 import type { ChannelTone } from '../shared/channel-tone.js';
-import { patternBank, patternNumbers, patternSong } from '../shared/pattern-workflow.js';
+import {
+  loopPatterns,
+  patternBank,
+  patternNumbers,
+  patternSong,
+} from '../shared/pattern-workflow.js';
 import {
   AUTOMATION_PARAMETERS,
   automationParameters,
@@ -27,16 +32,16 @@ import type { LoopPlace } from '../shared/automation.js';
 import type { TrackMix } from '../shared/project-edits.js';
 import { editorId } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
+import { engineLoops, loopRecordings } from './sampler/loops.js';
 import { SamplerPanel } from './sampler/sampler-panel.js';
 import { decodeKit, drumSound, KITS, shapeSample, trackKit } from './drum-kit.js';
 import type { Kit, Samples } from './drum-kit.js';
 import { defaultPreset, synthVoice } from './instruments.js';
 import { loadTb303, Tb303Voice } from './tb303-node.js';
 import { engineValues } from './engines/engine.js';
-import type { EngineSample } from './engines/engine.js';
 import { engineOf, engines } from './engines/registry.js';
 import type { InstrumentPatch } from '../shared/instrument-patch.js';
-import { loopPattern, sliceOfPitch } from '../shared/sampler.js';
+import { FIRST_LOOP, loopName, loopPattern, sliceOfPitch, trackLoops } from '../shared/sampler.js';
 import type { SamplerLoop } from '../shared/sampler.js';
 import { DEFAULT_TB303 } from '../shared/tb303-settings.js';
 import type { Tb303Settings } from '../shared/tb303-settings.js';
@@ -381,7 +386,7 @@ export interface TimelineAudio {
   cursor: number;
   /** Move the play marker. A song that plays goes on from there. */
   seek: (tick: number) => void;
-  audition: (track: ProjectTrack, pitch: number) => void;
+  audition: (track: ProjectTrack, pitch: number, loop?: string) => void;
   mixer: ReactNode;
   /** The instruments of the tracks with their own controls */
   rack: ReactNode;
@@ -479,13 +484,7 @@ export function Playback({
   const samples = useMemo(
     () =>
       new Map(
-        tracks.flatMap(({ id, sampler }): [string, EngineSample][] => {
-          const asset = sampler && project.audio?.find((item) => item.id === sampler.audioId);
-          const buffer = asset && audioTracks.buffers.get(asset.id);
-          return buffer
-            ? [[id, { buffer, sampleRate: asset.sampleRate, slices: sampler.slices }]]
-            : [];
-        }),
+        tracks.map((track) => [track.id, engineLoops(track, project.audio, audioTracks.buffers)]),
       ),
     [tracks, project.audio, audioTracks.buffers],
   );
@@ -494,7 +493,7 @@ export function Playback({
       tracks.map((track) => {
         const current = {
           ...initialChannel(track),
-          sample: samples.get(track.id),
+          loops: samples.get(track.id),
           ...overrides.get(track.id),
         };
         const automation = { ...track.automation };
@@ -720,11 +719,11 @@ export function Playback({
       song,
       channels: tracks.map((track) => ({
         ...initialChannel(track),
-        sample: samples.get(track.id),
+        loops: samples.get(track.id),
       })),
       master: masterGain,
       audio: audioTracks.buffers,
-      loops: tracks.map(({ sampler }) => sampler?.audioId),
+      loops: tracks.map(loopRecordings),
     };
   }
 
@@ -826,7 +825,8 @@ export function Playback({
     };
   }, []);
 
-  async function audition(track: ProjectTrack, pitch: number) {
+  /** Hear a note of a track, for a sampler a slice of one of its loops */
+  async function audition(track: ProjectTrack, pitch: number, loop = FIRST_LOOP) {
     playAsMedia();
     auditionContext.current ??= new AudioContext();
     const clock = auditionContext.current;
@@ -868,11 +868,18 @@ export function Playback({
         level.gain.value = master * 0.6;
         sound.node.connect(level).connect(clock.destination);
         auditionSources.current.add(sound);
-        sound.sample?.(channel.sample);
+        const sample = channel.loops?.get(loop);
+        sound.sample?.(sample && new Map([[loop, sample]]));
         // A slice is heard whole, a note of a synth for a moment.
-        const slice = channel.sample && sliceOfPitch(channel.sample.slices, pitch);
-        const seconds = slice ? Math.min(2, slice.frames / channel.sample!.sampleRate) : 0.28;
-        sound.add({ start: when, end: when + seconds, pitch, velocity: 96 / 127 });
+        const slice = sample && sliceOfPitch(sample.slices, pitch);
+        const seconds = slice ? Math.min(2, slice.frames / sample.sampleRate) : 0.28;
+        sound.add({
+          start: when,
+          end: when + seconds,
+          pitch,
+          velocity: 96 / 127,
+          ...(loop && { loop }),
+        });
         sound.finish(() => {
           auditionSources.current.delete(sound);
           level.disconnect();
@@ -958,21 +965,38 @@ export function Playback({
     drop(track, ['engine']);
   }
 
-  /** Save the loop of a sampler, and with `place` a pattern that plays it where the song stands. */
-  function commitSampler(track: ProjectTrack, sampler: SamplerLoop, place = false) {
+  /** Save a loop of a sampler, and with `place` a pattern that plays it where the song stands. */
+  function commitSampler(track: ProjectTrack, loopId: string, sampler: SamplerLoop, place = false) {
     const startTick = Math.floor(beat.get() / bar) * bar;
     edit({
       type: 'set-track-sampler',
       trackId: track.id,
       sampler,
+      loopId,
       ...(place && {
         place: {
-          pattern: loopPattern(sampler, project, track.id, editorId),
+          pattern: loopPattern(sampler, project, track.id, editorId, loopId),
           startTick: startTick < project.durationTicks ? startTick : 0,
         },
       }),
     });
-    drop(track, ['sample']);
+    drop(track, ['loops']);
+  }
+
+  /** Take a loop away from a sampler, after a question where patterns play it. */
+  function removeLoop(track: ProjectTrack, loopId: string) {
+    const count = loopPatterns(project, track, loopId).length;
+    const name = loopName(trackLoops(track).get(loopId)!, project.audio);
+    const patterns = count === 1 ? '1 pattern plays' : `${count} patterns play`;
+    if (
+      count &&
+      !window.confirm(
+        `${patterns} the loop “${name}”. Remove the loop together with ${count === 1 ? 'it' : 'them'}? Undo brings everything back.`,
+      )
+    )
+      return;
+    edit({ type: 'remove-track-loop', trackId: track.id, loopId, withPatterns: count > 0 });
+    drop(track, ['loops']);
   }
 
   function commitFilter(index: number, filter: TrackFilter) {
@@ -1322,7 +1346,7 @@ export function Playback({
       </div>
       {wavDialog && <WavDialog source={wavSource(arrangement)} close={() => setWavDialog(false)} />}
       {children({
-        audition: (track, pitch) => void audition(track, pitch),
+        audition: (track, pitch, loop) => void audition(track, pitch, loop),
         preview: (pattern) => {
           if (!pattern) stop();
           // A running preview moves to the other pattern without a gap.
@@ -1358,17 +1382,22 @@ export function Playback({
             lanes={lanes}
             edit={edit}
             audioPanel={(track) => <AudioPanel track={track} audio={audioTracks} />}
-            samplerPanel={(track, { sample }) => (
+            samplerPanel={(track, { loops }) => (
               <SamplerPanel
                 track={track}
-                asset={project.audio?.find(({ id }) => id === track.sampler?.audioId)}
+                assets={project.audio}
                 audio={audioTracks}
-                preview={(slices) =>
-                  sample && change(tracks.indexOf(track), { sample: { ...sample, slices } })
-                }
-                commit={(loop) => commitSampler(track, loop)}
-                toPattern={(loop) => commitSampler(track, loop, true)}
-                audition={(pitch) => void audition(track, pitch)}
+                preview={(loopId, slices) => {
+                  const sample = loops?.get(loopId);
+                  if (!sample) return;
+                  change(tracks.indexOf(track), {
+                    loops: new Map(loops).set(loopId, { ...sample, slices }),
+                  });
+                }}
+                commit={(loopId, loop) => commitSampler(track, loopId, loop)}
+                toPattern={(loopId, loop) => commitSampler(track, loopId, loop, true)}
+                remove={(loopId) => removeLoop(track, loopId)}
+                audition={(loopId, pitch) => void audition(track, pitch, loopId)}
               />
             )}
             sounds={{

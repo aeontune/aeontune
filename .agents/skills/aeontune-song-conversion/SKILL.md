@@ -76,7 +76,8 @@ Stems of a separated mix leak into each other, and a stem can be named after an 
 | What the stem has | Plan |
 | --- | --- |
 | Sounds in under about 5 % of the bars, or is quieter than -40 dB | Leave it out, unless it is an effect that the owner misses |
-| Drums and percussion | Notes on a drum kit. A loop that notes cannot carry goes to Sampo |
+| Drums and percussion | Notes on a drum kit |
+| A breakbeat | Sampo or notes on a drum kit, whichever comes closer (step 3) |
 | Bass, lead, arpeggio, chords, pad | Notes on a synth engine |
 | Acoustic part that matters | Notes on General MIDI, or a recording |
 | Natural singing | Recording on an audio track |
@@ -88,7 +89,9 @@ Write the plan in `notes.md` and let the owner confirm it before transcription. 
 
 ## 3. Drums
 
-**Patterns on a drum machine of AeonTune come first, for loops and breaks as well.** Use Sampo only for the part that loses its sound or groove that way, and leave the rest on the drum machine. The owner decides by ear.
+**For a breakbeat, Sampo and patterns on a drum machine are equal choices, and the one that comes closer to the original wins.** This is a decision of the owner. Make a few bars both ways, compare each with the stem (step 9) and let the owner choose by ear. **Other drums are patterns on a drum machine first.** Use Sampo there only for the part that loses its sound or groove as notes, and leave the rest on the drum machine.
+
+Put all loops of one break on one Sampo track: the grooves, the fills and the endings, each with a name. They share the level, filter, effects and lanes, and each pattern plays its own loop. A second Sampo track is for loops that need other settings or sound at the same time.
 
 - Find the hits, and tell the drums apart by their spectrum: the kick is below 120 Hz, the snare and clap have a body and noise, and hats are above 6 kHz. Hits together are normal.
 - Put hits on the sixteenth grid from step 1. Look at the distance to the grid before rounding: a constant offset of the off-beat sixteenths is swing, and it has to be kept.
@@ -142,7 +145,7 @@ npm run transcribe -- chords "<folder>/Synth.wav" "<folder>/Bass.wav" --structur
 | Distorted guitar: riffs with mutes, power chords, leads, chord walls | `ilmarinen` |
 | Piano, guitar, woodwinds, solo strings, brass | `general-midi`, which only approximates them |
 | Game and chip sounds | `c64` |
-| Loops | `sampo` |
+| Breakbeats and other loops | `sampo`, with all loops of a part on one track |
 | Machine voice | `vipunen` |
 | Humming, oohs and aahs, backing choir, tuned vocal line | `ilmatar` |
 
@@ -229,7 +232,19 @@ Run it with `npx tsx song.mts` from the repository. Outside of it the file name 
 - `play` takes a part of a transcription with `from` and `to`, moves it with `shift` and `transpose`, and needs a `prefix` for a second transcription on one track. Fix what was heard wrong in the source of the song, with patterns of `hits` and `line`, and not in the JSON.
 - `line(bars, 'A1:2 A1:1! C2:1~ D2:4')` writes notes with a length in sixteenths, `!` for an accent and `~` for a slide to the next note. `swung(notes, ticks)` moves the off-beat sixteenths.
 - `findPhrases` returns the phrases of a recording from its silences, for one clip each. A recording that many clips use is stored once.
-- `loop` gives a Sampo track a loop with slices. `automate` writes the `volume`, `pan` and other lanes.
+- `loop` gives a Sampo track a loop with slices and returns the pattern that plays it. Call it again on the same track for the next loop, with a `name` for each. `slices` writes a pattern of your own on a loop, from the pattern that `loop` returned:
+
+  ```ts
+  song.track('break', 'Break', { engine: 'sampo', program: 'loop' }, { gain: 0.8 });
+  const groove = song.loop('break', recording, { start: 0.2, bars: 2, slices: 16, name: 'Groove' });
+  const fill = song.loop('break', recording, { start: 12.2, bars: 1, slices: 16, name: 'Fill' });
+  const turned = song.slices(fill, 'turned', 1, line(1, 'E2:4 C2:4 E2:4 C2:4')); // C2 is slice 1
+  song.place(groove, 1, 7);
+  song.place(fill, 8, 1);
+  song.place(turned, 9, 1);
+  ```
+
+- `automate` writes the `volume`, `pan` and other lanes.
 - `words` puts syllables on a line for Vipunen or Ilmatar, and `lyric` adds one line of lyrics.
 - `writeSong` validates the project, stops at programs and controls that the studio does not have, checks the size and that every recording comes back out of the file, and does not write over a file. It returns `warnings`, such as a track that plays nothing.
 

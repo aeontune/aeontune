@@ -103,7 +103,7 @@ song.automate('drums', 'lowCut', [1, 0.45], [4.9, 0.6], [5, 0]); // thin until b
 export default song.project();
 ```
 
-`times(8, row)` repeats a bar of drums. `song.lyric(text, bar, bars)` adds a line of lyrics for people to read. The option `tone` of a track has the low cut, the equalizer and the width: `tone: { lowCut: { cutoff: lowCutAt(80), slope: 24 }, eq: { lowMid: { hz: 300, gainDb: -4, q: 2 } }, spread: 30 }`, with `lowCutAt` from `shared/channel-tone.ts`. A TB-303 is `{ tb303: { wave, tuning, cutoff, resonance, envMod, decay, accent } }`. For recordings, `readRecording` and `writeSong` of `tools/song-files.ts` go with `song.audioTrack`, `song.clip` and `song.loop`, as step 8 of the `aeontune-song-conversion` skill shows. The kit has no external MIDI: add it to the project before the export.
+`times(8, row)` repeats a bar of drums. `song.lyric(text, bar, bars)` adds a line of lyrics for people to read. The option `tone` of a track has the low cut, the equalizer and the width: `tone: { lowCut: { cutoff: lowCutAt(80), slope: 24 }, eq: { lowMid: { hz: 300, gainDb: -4, q: 2 } }, spread: 30 }`, with `lowCutAt` from `shared/channel-tone.ts`. A TB-303 is `{ tb303: { wave, tuning, cutoff, resonance, envMod, decay, accent } }`. For recordings, `readRecording` and `writeSong` of `tools/song-files.ts` go with `song.audioTrack`, `song.clip` and `song.loop`, as step 8 of the `aeontune-song-conversion` skill shows. Call `song.loop` once for each loop of a Sampo track, and `song.slices` for a pattern of your own on one of them. The kit has no external MIDI: add it to the project before the export.
 
 ## Choose and write for the instruments
 
@@ -123,7 +123,7 @@ export default song.project();
 | `general-midi` | Piano, acoustic guitar, winds, solo strings, and tracks for MIDI export | Programs are `gm-001-…` to `gm-128-…`. They only approximate the instruments |
 | `vipunen` | A machine voice that speaks and sings | Below |
 | `ilmatar` | A singing voice: hums, vowels, tuned and soft leads, backing choirs | Below |
-| `sampo` | A sliced loop | Needs `sampler` and a recording. Slice 1 is note 36, and each next slice a semitone up |
+| `sampo` | Sliced loops, up to 32 on one track | Needs `sampler` and a recording. Slice 1 of every loop is note 36, and each next slice a semitone up. A pattern plays one loop: the first, or the one of its `loopId` |
 | `midi` | External gear | Silent in the browser and in a WAV file. `patch` is `{ "program": "external", "values": { "channel": 1 } }` |
 | `audio` | Recordings | A track of `kind: "audio"` with `audioClips` and no patterns |
 

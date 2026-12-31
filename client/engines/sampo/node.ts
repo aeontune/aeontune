@@ -1,7 +1,13 @@
 import workletUrl from './worklet.ts?worker&url';
 import type { SampoMessage, SampoOptions } from './worklet.js';
 import type { SamplerSlice } from '../../../shared/sampler.js';
-import type { EngineNote, EngineSample, EngineValues, EngineVoice } from '../engine.js';
+import type {
+  EngineLoops,
+  EngineNote,
+  EngineSample,
+  EngineValues,
+  EngineVoice,
+} from '../engine.js';
 import { synced } from '../../worklet-sync.js';
 
 const ready = new WeakSet<BaseAudioContext>();
@@ -42,7 +48,11 @@ export function decodedSlices(
 
 export class SampoVoice implements EngineVoice {
   readonly node: AudioWorkletNode;
-  private buffer?: AudioBuffer;
+  /** The loops as the audio thread has them */
+  private loops: EngineLoops = new Map<string, EngineSample>();
+  /** The recordings on the audio thread and their numbers */
+  private readonly sounds = new Map<AudioBuffer, number>();
+  private sent = 0;
 
   /** Undefined until the context has loaded the voice */
   static create(context: BaseAudioContext, values: EngineValues) {
@@ -62,33 +72,51 @@ export class SampoVoice implements EngineVoice {
   private send(message: SampoMessage, transfer: Transferable[] = []) {
     this.node.port.postMessage(message, transfer);
   }
-  /** The sound goes to the audio thread once. A change of the slices sends only them. */
-  sample(sample: EngineSample | undefined) {
-    const buffer = sample?.buffer;
-    const slices = buffer ? decodedSlices(sample.slices, sample.sampleRate, buffer) : [];
-    if (buffer === this.buffer) {
-      this.send({ type: 'cut', slices });
-      return;
+  /**
+   * A recording goes to the audio thread once, however many loops are cut from it. A change of the
+   * slices sends only them, and only those of the loop that changed.
+   */
+  sample(loops: EngineLoops = new Map<string, EngineSample>()) {
+    const before = this.loops;
+    this.loops = loops;
+    for (const loop of before.keys())
+      if (!loops.has(loop)) this.send({ type: 'load', loop, slices: [] });
+    for (const [loop, { buffer, sampleRate, slices }] of loops) {
+      const old = before.get(loop);
+      const same = old?.buffer === buffer;
+      if (same && old.slices === slices && old.sampleRate === sampleRate) continue;
+      const decoded = decodedSlices(slices, sampleRate, buffer);
+      if (same) this.send({ type: 'cut', loop, slices: decoded });
+      else this.send({ type: 'load', loop, sound: this.sound(buffer), slices: decoded });
     }
-    this.buffer = buffer;
-    if (!buffer) {
-      this.send({ type: 'load', slices });
-      return;
+    const played = new Set([...loops.values()].map(({ buffer }) => buffer));
+    for (const [buffer, id] of this.sounds) {
+      if (played.has(buffer)) continue;
+      this.sounds.delete(buffer);
+      this.send({ type: 'forget', id });
     }
+  }
+  /** The number of a recording, which is sent when it is new */
+  private sound(buffer: AudioBuffer) {
+    const known = this.sounds.get(buffer);
+    if (known !== undefined) return known;
+    const id = this.sent++;
+    this.sounds.set(buffer, id);
     // Copies, because the studio draws and plays the decoded recording too.
     const channels = Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, index) =>
       buffer.getChannelData(index).slice(),
     );
     this.send(
-      { type: 'load', sound: { channels, sampleRate: buffer.sampleRate }, slices },
+      { type: 'sound', id, sound: { channels, sampleRate: buffer.sampleRate } },
       channels.map((channel) => channel.buffer),
     );
+    return id;
   }
   set(values: EngineValues) {
     this.send({ type: 'set', values: { ...values } });
   }
-  add({ start, end, pitch, velocity }: EngineNote) {
-    this.send({ type: 'notes', notes: [{ start, end, pitch, velocity }] });
+  add({ start, end, pitch, velocity, loop }: EngineNote) {
+    this.send({ type: 'notes', notes: [{ start, end, pitch, velocity, ...(loop && { loop }) }] });
   }
   clear() {
     this.send({ type: 'clear' });
