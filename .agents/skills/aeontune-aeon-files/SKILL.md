@@ -98,6 +98,7 @@ song.section('Intro', 'intro', 1, 4, 0.4);
 song.section('Main', 'a', 5, 4, 0.8);
 song.chords(1, ['Em', 4], ['G', 2], ['D', 2]);
 song.automate('guitar', 'volume', [1, 0.4], [5, 0.7]);
+song.automate('guitar', 'ilmarinen.tone', [1, 0.4], [5, 0.7]); // a control, in its own values
 
 export default song.project();
 ```
@@ -136,6 +137,7 @@ The guitar reads its playing from ordinary notes.
 - **Power chords** come from single notes, with the switch `chord` or the Power chord programs. Do not write the fifth as well.
 - **Chords** programs play up to six strings. Write the chord as a guitar has it, such as E2+B2+E3+G3+B3+E4.
 - **Scrapes of the pick** are the keys below E1 (28): an even key rises and an odd one falls, for as long as the note lasts.
+- The lane `ilmarinen.tone` opens and closes the tone over the bars.
 - Its range is about D#2 to A5. For movement use the Flanger and wah programs, and add echo as a channel effect.
 
 ### Turso
@@ -149,6 +151,7 @@ One track is a whole bass: sub, body and attack are layers of the instrument, so
 - **Slides**: a note that starts before the one before it ends, or right after one with `slide`, moves without a new attack.
 - **Repeats** within a sixteenth are two to four notes of equal length in it.
 - **Lanes** `cutoff`, `resonance`, `envMod`, `decay` and `accent` turn its own knobs, with the values of the panel from 0 to 1. Use a `cutoff` lane for a filter that opens over the bars.
+- **A wobble that changes between notes** is one track with the lanes `turso.wobble` (depth, 0 to 1) and `turso.wobbleRate` (a switch: put a point on the tick of each note that changes it). `turso.sub` lets the sub swell or leave.
 - The sub does not follow the velocity. `subOctave` 2 keeps it in one low octave under a line that jumps.
 
 ### Vipunen
@@ -162,6 +165,7 @@ One track is a whole bass: sub, body and attack are layers of the instrument, so
 - For a voice that speaks short phrases over a track, as in techno, use the program `announcer`: thin and bright, with nothing under 250 Hz. Write a syllable for each note and keep most of them on one pitch near C3, with a step down at the end of a phrase. `lowcut` is the control that thins a voice, from 50 Hz at just above 0 to 800 Hz at 1, and 0 is off.
 - For a soft, feminine machine voice use the Soft programs, such as `silk-voice`. They sing an octave above their notes, except `night-voice`: set `octave` to 0 for a melody that is written where a woman sings.
 - Chords make the choir. Notes that start together say the same piece.
+- `vipunen.formant` (semitones), `vipunen.noise`, `vipunen.pink` and `vipunen.triangle` are lanes. A formant that moves changes who speaks without another track.
 - These words are apart from the `lyrics` of the project, which are timed lines for people to read.
 
 ### Ilmatar
@@ -172,6 +176,7 @@ One track is a whole bass: sub, body and attack are layers of the instrument, so
 - `tune` is the autotune: 1 steps hard from note to note, 0.5 is a tuned studio vocal and 0 sings freely. The Autotune programs have it at 1.
 - `color` makes held notes swell and fall. `turns` lets long notes visit a neighbour that is not in the notes: set it to 0 where the melody has to stay exactly as written.
 - The consonants come before the beat by themselves. Do not move the notes for them.
+- `ilmatar.size`, `ilmatar.tension`, `ilmatar.breath` and `ilmatar.bright` are lanes for a voice that changes between a verse and a chorus, or within a held note. Put a step into the rest before the phrase, because its first consonant starts before the beat.
 - Chords are backing vocals: use the Choir programs. A lead has one note at a time.
 - `breath` above 0.5 is heard as air. Add reverb as a channel effect, because the voice is dry.
 

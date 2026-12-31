@@ -129,11 +129,13 @@ A dotted eighth is 45000 / BPM milliseconds. For ducking, put a compressor on th
 
 ### Automation
 
-`{ "volume": [{ "tick": 0, "value": 0.2 }, { "tick": 7680, "value": 0.7 }] }`. Ticks count from the start of the song, rise from point to point and are below `durationTicks`. Values run from 0 to 1, in straight lines.
+`{ "volume": [{ "tick": 0, "value": 0.2 }, { "tick": 7680, "value": 0.7 }] }`. Ticks count from the start of the song, rise from point to point and are below `durationTicks`. Values run from 0 to 1, in straight lines, unless the lane turns a control of an instrument.
 
 - Every track with notes has `volume`, `pan`, `cutoff`, `resonance` and `velocity`. An audio track accepts the same lanes, and `velocity` does nothing there. `acid` and `turso` also have `envMod`, `decay` and `accent`.
 - `volume` and `pan` replace the `gain` and `pan` of the track from their first point on. `pan` is 0 at the left, 0.5 in the center and 1 at the right.
-- `cutoff` and `resonance` move the filter of the channel, and on `acid` and `turso` the knobs of the instrument. Other controls in a `patch` and settings of effects have no lanes.
+- `cutoff` and `resonance` move the filter of the channel, and on `acid` and `turso` the knobs of the instrument.
+- Some controls in a `patch` have a lane of their own. Its name is the instrument and the control, such as `turso.wobbleRate`, and its values are those of the control, not 0 to 1: `{ "turso.wobbleRate": [{ "tick": 0, "value": 2 }, { "tick": 960, "value": 4 }] }`. [instruments.md](instruments.md) lists them under each instrument. A knob moves in straight lines, and a switch takes whole numbers and holds each until the next point. The lane replaces the value of the `patch` from its first point on. Only a track with that instrument plays it.
+- Other controls and settings of effects have no lanes.
 
 ## Patterns, notes and clips
 

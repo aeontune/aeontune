@@ -102,6 +102,13 @@ not help, since it lets the hiss through and takes the body.
 | Choir | Voices (1 to 4 for each note), Spread                                                    |
 | Amp   | Attack (8 to 480 ms), Release (30 ms to 1.2 s), Compress, Level (dB)                     |
 
+Size, Tension, Breath and Bright have lanes: `ilmatar.size`, `ilmatar.tension`, `ilmatar.breath` and
+`ilmatar.bright`, with the values of the controls
+([ADR 0025](../../../docs/adr/0025-lanes-for-controls-of-an-instrument.md)). They move within a held
+note. The level of a note is worked out from its vowel and these controls when it starts, and it
+follows the lanes after that, so a voice that gets brighter does not get much louder. The first
+consonant starts before the beat: put a step into the rest before a phrase and not on its first note.
+
 ## Programs
 
 24 programs. They set who sings and how, and not what. Every one sings its notes as they are
