@@ -27,6 +27,7 @@ const ports = {
   reverb: { inputs: 2, outputs: [2, 1] },
   compressor: { inputs: 1, outputs: [1] },
   width: { inputs: 1, outputs: [2, 1] },
+  vocal: { inputs: 1, outputs: [2, 1] },
 };
 
 /** The processor of an insert or of the width. Undefined until the context has loaded them. */

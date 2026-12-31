@@ -21,6 +21,8 @@
 - **Four clean vocoder programs for Vipunen** ([#193](https://github.com/aeontune/aeontune/issues/193)) in a new category, House: House lead for one sung line, House chord for full chords, Chrome voice to cut through a mix and Satin voice, soft and dark.
 - **De-ess, Smooth and Bright** in Vipunen. De-ess lowers an S without the vowel and lets Sibilance change its sound and not its loudness ([#187](https://github.com/aeontune/aeontune/issues/187)). Smooth takes away the undertone between the notes, and Bright tilts the sound to the treble or away from it. All three are at 0 by default, and the older programs give the same samples as before.
 - `npm run voices` measures how clean a program of Vipunen is: dips inside words, sound between the partials and the level of an S.
+- **Vocal, an insert for voices** ([#194](https://github.com/aeontune/aeontune/issues/194), [ADR 0028](docs/adr/0028-vocal-processor.md)). It turns an untreated recording of one voice into a finished vocal, and works on Vipunen and Ilmatar too: pitch correction to a key and a scale, from hardly any to hard, a de-esser that leaves the vowels alone, a compressor with one amount, and doubles at the sides that cancel in mono. It has three presets: Natural lead, Hard tuned and Backing vocal.
+- Vocal is 36.6 ms late, and every other channel waits for it, so the song stays in time. A saved file leaves the delay out. While a project has the insert, an instrument that is played live answers later by the same time.
 
 ### Changed
 
@@ -29,7 +31,7 @@
 - A change of the pitch, level or pan of a slice no longer writes the pattern of the loop again, so velocities that you changed stay.
 - The song conversion skill treats Sampo and drum machine patterns as equal choices for a breakbeat, and the closer one wins. Other drums are still patterns first.
 
-The owner has approved the new sounds of Ukko and Vipunen from listening files. The rest is measured, and nobody has judged it by ear yet. An app from before this version drops the tone, the new lanes and the further loops when it opens such a project.
+The owner has approved the new sounds of Ukko and Vipunen from listening files. The rest is measured, and nobody has judged it by ear yet. An app from before this version drops the tone, the new lanes and the further loops, and does not open one with Vocal when it opens such a project.
 
 ## 0.1.102 – 2026-12-31
 

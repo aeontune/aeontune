@@ -38,13 +38,26 @@ The channel has up to six serial inserts between the equalizer and the width. De
 
 ### Reverb and compressor
 
-`client/effects/` has the two inserts that are computed in an AudioWorklet, which loads before playback starts. Where a browser cannot load it, both pass the sound on as it is. A WAV save stops with an error there.
+`client/effects/` has the inserts that are computed in an AudioWorklet, which loads before playback starts: these two and the [vocal processor](#vocal-processor). Where a browser cannot load it, they pass the sound on as it is. A WAV save stops with an error there.
 
 - **Reverb** is a feedback delay network of 16 lines from 13 to 65 ms with all-pass filters before it. Decay is the time in which the low frequencies fall by 60 dB, from 0.2 to 8 seconds. Damping makes the treble fade sooner, and bass below 120 Hz stays out of the tail. The level of the tail is alike for every decay. There are no recorded rooms, no randomness and no modulation, so the same input gives the same tail.
 - **Compressor** turns its channel down above the threshold by the ratio, with a knee of 6 dB. The detector follows the peaks of both sides together and has no look-ahead. Attack runs from 1 to 200 ms and release from 10 ms to 1 second. Make-up belongs to the wet path, so a wet mix below 100% is parallel compression.
 - **Sidechain**: a compressor can listen to another track. It hears that track behind its channel filter, low cut and equalizer and before its inserts, mute, fader and pan. A muted source still ducks, and two channels that listen to each other make no loop. A source without sound turns nothing down. [ADR 0016](adr/0016-sidechain-before-inserts.md) has the reasons.
 - A jump of the playhead builds both anew. They open when the new place begins to sound, so no tail and no reduction of the old place is left. A loop goes on without a jump, and tails cross its boundary.
 - A mono channel becomes stereo behind a reverb, which the panner of Web Audio would play louder. The inserts correct that by the pan of the channel, also while the reverb is bypassed, and so does the width. A pan lane moves the correction with it.
+
+### Vocal processor
+
+The insert `vocal` ([ADR 0028](adr/0028-vocal-processor.md), `client/effects/vocal/`) turns an untreated vocal into a finished one in four stages: pitch, de-esser, compressor and doubles. It runs in the same worklet module and works on a recording and on Vipunen or Ilmatar alike. It is for one voice at a time, not for chords or a choir in one recording.
+
+- **Pitch**: YIN reads the pitch from 70 to 1100 Hz every 4 ms, and the periods of the voice are laid down again at the distance of the corrected pitch, so the vowels stay where they are. Tune is how much of the way to the nearest note of the scale is taken, and Speed how long that takes. Breaths, S and T have no pitch and pass with the samples they came with.
+- **De-esser**: what lies above 4.5 kHz is turned down when it is loud against the vowels sung before, by up to 18 dB. What lies below is not touched.
+- **Compressor**: the detector of the compressor above, with threshold, ratio and make-up from one amount. Its levels are fixed, so bring a quiet recording up with the gain of its clip.
+- **Doubles**: two copies, 9 cents higher and 8 cents lower and 11 and 17 ms later, that are only in the difference between the sides. The sum in mono is the voice without them.
+- **It delays its channel by 36.6 ms**, for every setting and while it is bypassed. Two of them on one channel take twice as long. Every other channel waits for the slowest one behind its pan (`client/channel-align.ts`), and the whole song is then heard later by as much, which is added to the delay of the master bus below. The lanes for volume and pan of a late channel are written later by its own delay. A project without the insert has none of these nodes and plays as before.
+- An instrument played live answers later by the same time while a project has the insert.
+- A compressor behind the insert that listens to another track hears that track 36.6 ms early, because a sidechain is taken before the inserts. Put that compressor before the vocal insert.
+- When the insert comes or goes during playback, the channel fades between the two times, and the inserts of the channel are built anew without their tails.
 
 ### Master bus
 
@@ -80,7 +93,7 @@ The browser decodes a recording once with an OfflineAudioContext and keeps the b
 
 Recording asks the browser for the chosen input with echo cancellation, noise suppression and automatic gain switched off, so the input arrives as it is. An AudioWorklet on the playback AudioContext collects the samples, so the take and the song share one clock and one sample rate. The first block of the take carries its time on that clock, and the clip starts at the tick that the transport played then. If the song is stopped, recording starts it. The take ends with a second press of **Record**, when the song stops, or after 10 minutes, and is stored as a 24-bit WAV file in the browser.
 
-A take is late by the way through the master bus, the way out to the speakers and the way in from the input. The clip leaves out that much of its start: the delay of the [limiter](#master-bus), `baseLatency` and `outputLatency` of the AudioContext plus the `latency` that the input reports, limited to half a second. Browsers that report none get no allowance, and there is no manual latency setting yet. The input is not played back while recording, so use the direct monitoring of the audio interface. A take that runs over the end of a loop is placed where it began and is not cut into passes.
+A take is late by the way through the master bus, the way out to the speakers and the way in from the input. The clip leaves out that much of its start: the delay of the [limiter](#master-bus) and of the [vocal processors](#vocal-processor), `baseLatency` and `outputLatency` of the AudioContext plus the `latency` that the input reports, limited to half a second. Browsers that report none get no allowance, and there is no manual latency setting yet. The input is not played back while recording, so use the direct monitoring of the audio interface. A take that runs over the end of a loop is placed where it began and is not cut into passes.
 
 ## TB-303
 

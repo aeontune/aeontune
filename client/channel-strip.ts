@@ -1,6 +1,7 @@
 import { laneOfPan } from '../shared/automation.js';
 import type { AutomationPoint, ProjectTrack } from '../shared/project.js';
 import type { ClipTiming } from './audio-track/clip-player.js';
+import { ChannelAlign } from './channel-align.js';
 import { ChannelEffects } from './channel-effects.js';
 import { ChannelTone } from './channel-tone.js';
 import { filterFrequency, MAX_RESONANCE_DB } from './filter-values.js';
@@ -50,10 +51,12 @@ export class ChannelStrip {
   private readonly level: GainNode;
   private readonly tone: ChannelTone;
   private readonly effects: ChannelEffects;
+  private readonly align: ChannelAlign;
   private readonly volumeLane: MixLane;
   private readonly panLane: MixLane;
   private filter?: { node: BiquadFilterNode; wet: GainNode; nextCycle?: number };
   private settings?: StripSettings;
+  private placed = false;
 
   constructor(
     private readonly context: BaseAudioContext,
@@ -74,7 +77,8 @@ export class ChannelStrip {
     this.level.gain.value = levelOf(settings, state);
     this.output.pan.value = settings.pan;
     this.input.connect(this.dry).connect(this.postFilter);
-    this.level.connect(this.output).connect(destination());
+    this.level.connect(this.output);
+    this.align = new ChannelAlign(context, this.output, destination());
     const effects = new ChannelEffects(context, this.toned, this.level, sidechainOf);
     effects.pan(settings.pan);
     this.effects = effects;
@@ -94,31 +98,54 @@ export class ChannelStrip {
     );
   }
 
+  /** Seconds that the inserts are late by */
+  get late() {
+    return this.effects.latency / this.context.sampleRate;
+  }
+
+  /**
+   * Let the strip be as late as the latest one that is heard with it. A new strip is there at
+   * once, and one that plays already fades to its new place in time.
+   */
+  waitFor(latest: number) {
+    this.align.set(latest - this.late, this.placed);
+    this.placed = true;
+  }
+
+  /** The fader and the pan stand behind the inserts, so their lanes are as late as those are. */
+  private behindInserts({ passes, now, horizon }: LaneWindow): LaneWindow {
+    return { passes: { ...passes, anchor: passes.anchor + this.late }, now, horizon };
+  }
+
   /** Take new settings. A strip that plays already hears them at once. */
   update(settings: StripSettings, state: StripState, { passes, now, horizon }: LaneWindow) {
     const old = this.settings;
     this.settings = settings;
-    const automated = (lane: MixLane, points: readonly AutomationPoint[], base: number) =>
-      lane.follow(points, base, passes, now, horizon);
-    const level = levelOf(settings, state);
-    if (!automated(this.volumeLane, volumePoints(settings, state), level))
-      this.level.gain.setTargetAtTime(level, now, FADER_SMOOTHING);
-    this.tone.update(settings.tone, settings.automation?.lowCut ?? NO_POINTS, now);
-    // A new strip writes the lane with its first notes.
-    if (old) this.tone.schedule(passes, now, horizon);
+    const { late } = this;
+    // The inserts come first, because the lanes behind them are as late as they are.
     if (
       settings.effects !== old?.effects ||
       settings.effects?.length ||
       settings.tone ||
       old?.tone
     ) {
-      this.effects.update(settings.effects ?? [], undefined, settings.tone);
+      this.effects.update(settings.effects ?? [], undefined, settings.tone, !!old);
     }
+    const behind = this.behindInserts({ passes, now, horizon });
+    const automated = (lane: MixLane, points: readonly AutomationPoint[], base: number) =>
+      lane.follow(points, base, behind.passes, now, horizon);
+    const level = levelOf(settings, state);
+    if (!automated(this.volumeLane, volumePoints(settings, state), level))
+      this.level.gain.setTargetAtTime(level, now, FADER_SMOOTHING);
+    this.tone.update(settings.tone, settings.automation?.lowCut ?? NO_POINTS, now);
+    // A new strip writes the lane with its first notes.
+    if (old) this.tone.schedule(passes, now, horizon);
     // After the inserts, because the pan also moves what they correct by it.
     if (!automated(this.panLane, panPoints(settings), laneOfPan(settings.pan))) {
       this.output.pan.setTargetAtTime(settings.pan, now, FADER_SMOOTHING);
       this.effects.pan(settings.pan);
     }
+    if (old && late !== this.late) this.rewriteMix({ passes, now, horizon });
     this.updateFilter(settings, old, now);
   }
 
@@ -158,8 +185,9 @@ export class ChannelStrip {
   schedule({ passes, now, horizon }: LaneWindow, filterLanes = true) {
     this.tone.schedule(passes, now, horizon);
     this.scheduleFilter({ passes, now, horizon }, filterLanes);
-    this.volumeLane.schedule(passes, now, horizon);
-    this.panLane.schedule(passes, now, horizon);
+    const behind = this.behindInserts({ passes, now, horizon });
+    this.volumeLane.schedule(behind.passes, now, horizon);
+    this.panLane.schedule(behind.passes, now, horizon);
   }
 
   private scheduleFilter({ passes, now, horizon }: LaneWindow, filterLanes: boolean) {
@@ -210,7 +238,8 @@ export class ChannelStrip {
   }
 
   /** The lanes of the fader and of the pan are written again from here. */
-  rewriteMix({ passes, now, horizon }: LaneWindow) {
+  rewriteMix(window: LaneWindow) {
+    const { passes, now, horizon } = this.behindInserts(window);
     this.volumeLane.rewrite(passes, now, horizon);
     this.panLane.rewrite(passes, now, horizon);
   }
@@ -218,13 +247,13 @@ export class ChannelStrip {
   /** Another place of the song plays from `entry` on. The inserts open again at `opens`. */
   jump(now: number, opens: number, entry: number) {
     this.effects.reset(this.settings?.effects ?? [], opens, this.settings?.tone);
-    this.volumeLane.jump(now, entry);
-    this.panLane.jump(now, entry);
+    this.volumeLane.jump(now, entry + this.late);
+    this.panLane.jump(now, entry + this.late);
   }
 
   dispose() {
     this.tone.dispose();
     this.effects.dispose();
-    this.output.disconnect();
+    this.align.dispose();
   }
 }

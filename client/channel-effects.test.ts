@@ -2,8 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newEffect } from '../shared/channel-effects.js';
 import type { ChannelEffect } from '../shared/channel-effects.js';
 import type { CompiledArrangement } from '../shared/project.js';
-import { ChannelEffects, monoTrim } from './channel-effects.js';
+import { ChannelEffects, insertLatency, monoTrim } from './channel-effects.js';
+import { limiterLatency } from './effects/limiter.js';
 import { loadEffects } from './effects/node.js';
+import { vocalLatency } from './effects/vocal/latency.js';
+import { masterDelay } from './master-delay.js';
 import { Transport } from './preview.js';
 import type { Channel } from './preview.js';
 
@@ -24,6 +27,13 @@ class FakeNode {
       'ceiling',
       'width',
       'spread',
+      'root',
+      'scale',
+      'tune',
+      'speedMs',
+      'deEss',
+      'compress',
+      'double',
     ].map((name) => [name, this.param()]),
   );
   readonly gain = this.param();
@@ -48,6 +58,7 @@ class FakeNode {
       setTargetAtTime: vi.fn(),
       setValueAtTime: vi.fn(),
       cancelScheduledValues: vi.fn(),
+      linearRampToValueAtTime: vi.fn(),
     };
   }
   connect(target: FakeNode | { owner: FakeNode }) {
@@ -59,6 +70,11 @@ class FakeNode {
     // As in a browser, where this is an error too
     if (!this.to.delete(target)) throw new Error('The nodes are not connected');
   }
+}
+
+function reached(from: FakeNode, found = new Set<FakeNode>()) {
+  for (const node of from.to) if (!found.has(node)) reached(node, found.add(node));
+  return found;
 }
 
 let processors: FakeNode[] = [];
@@ -98,6 +114,7 @@ const loops = (from: FakeNode) => [...from.to].some((next) => reaches(next, from
 
 const reverb = newEffect('reverb', 'room');
 const compressor = newEffect('compressor', 'squeeze');
+const vocal = newEffect('vocal', 'voice');
 const ducker = (id: string, sidechainTrackId: string) =>
   ({ ...newEffect('compressor', id), sidechainTrackId }) as ChannelEffect;
 
@@ -223,6 +240,85 @@ describe('reverb and compressor inserts', () => {
     expect(feeds([...input.to][0], detector)).toBe(true);
   });
 
+  it('delays the dry way of a vocal processor as much as the treated one', async () => {
+    const { input, output, effects } = await chain();
+    effects.update([{ ...vocal, mix: 40, root: 2, scale: 'minor' } as ChannelEffect]);
+    const [voice] = processors;
+    expect(voice.kind).toBe('channel-vocal');
+    const read = (name: string) => voice.parameters.get(name)!;
+    expect(['root', 'scale', 'tune', 'speedMs'].map((name) => read(name).value)).toEqual([
+      2, 2, 60, 120,
+    ]);
+    const [stage] = input.to;
+    const waits = [...stage.to].filter(({ kind }) => kind === 'delay');
+    expect(waits).toHaveLength(1);
+    expect(waits[0].delayTime.value).toBeCloseTo(vocalLatency(48_000) / 48_000);
+    // Nothing reaches the output without either of them.
+    expect([...stage.to].every((way) => way === waits[0] || way.to.has(voice))).toBe(true);
+    expect(reaches(waits[0], output) && reaches(voice, output)).toBe(true);
+    expect(effects.latency).toBe(vocalLatency(48_000));
+
+    // A key changes at once, and an amount glides. Bypass keeps the delay.
+    effects.update([{ ...vocal, bypass: true, root: 7, tune: 100 } as ChannelEffect]);
+    expect(read('root').setValueAtTime).toHaveBeenCalledWith(7, 1);
+    expect(read('root').setTargetAtTime).not.toHaveBeenCalled();
+    expect(read('tune').setTargetAtTime).toHaveBeenCalledWith(100, 1, 0.008);
+    expect(effects.latency).toBe(insertLatency([{ ...vocal, bypass: true }], 48_000));
+    effects.update([]);
+    expect(effects.latency).toBe(0);
+    expect([...input.to]).toEqual([output]);
+  });
+
+  it('fades between the two times when a late insert comes or goes while the channel plays', async () => {
+    vi.useFakeTimers();
+    try {
+      const { input, output, effects } = await chain();
+      effects.update([vocal], undefined, undefined, true);
+      // The direct way stays until it is silent, and the late one opens when its sound arrives.
+      expect(input.to.has(output)).toBe(false);
+      const [direct, stage] = input.to;
+      expect(direct.gain.setTargetAtTime).toHaveBeenCalledWith(0, 1, 0.003);
+      const exit = [...reached(stage)].find(({ to }) => to.has(output))!;
+      const opens = 1 + vocalLatency(48_000) / 48_000;
+      expect(exit.gain.setValueAtTime).toHaveBeenLastCalledWith(0, opens);
+      expect(exit.gain.linearRampToValueAtTime).toHaveBeenCalledWith(1, opens + 0.01);
+      vi.runAllTimers();
+      expect([...input.to]).toEqual([stage]);
+
+      effects.update([], undefined, undefined, true);
+      expect(input.to.has(stage)).toBe(true);
+      expect(processors[0].messages).toEqual([]);
+      vi.runAllTimers();
+      expect(processors[0].messages).toEqual(['finish']);
+      expect(input.to.size).toBe(1);
+      expect(reaches([...input.to][0], output)).toBe(true);
+      // Knobs change nothing of this, and a song that has not begun needs no fade.
+      expect(effects.latency).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('lets a late insert fade out at a jump before it goes', async () => {
+    vi.useFakeTimers();
+    try {
+      const { input, output, effects } = await chain();
+      effects.update([vocal]);
+      const [old] = processors;
+      const stage = [...input.to][0];
+      effects.reset([vocal], 1.025);
+      expect(input.to.has(stage)).toBe(false);
+      expect(old.messages).toEqual([]);
+      expect(reaches(old, output)).toBe(true);
+      vi.runAllTimers();
+      expect(old.messages).toEqual(['finish']);
+      expect(reaches(old, output)).toBe(false);
+      expect(reaches(processors[1], output)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps the level of a mono channel whose reverb is stereo, wherever it is panned', () => {
     for (let pan = -1; pan <= 1; pan += 0.125) {
       const mono = ((pan + 1) * Math.PI) / 4;
@@ -235,7 +331,7 @@ describe('reverb and compressor inserts', () => {
   });
 });
 
-describe('sidechains in playback', () => {
+describe('channels in playback', () => {
   const plain: Channel = { preset: 'pluck', gain: 0.6, pan: 0, muted: false, solo: false };
   const song = (...ids: string[]): CompiledArrangement => ({
     title: 'Song',
@@ -322,6 +418,48 @@ describe('sidechains in playback', () => {
     // Undo brings it back.
     player.update(mixOf(pad, plain, plain), song('pad', 'bass', 'kick'));
     expect(sources(player, processors[1])).toEqual([2]);
+    player.stop();
+  });
+
+  const buses = (player: Transport) =>
+    (player as unknown as { buses: { strip: { output: FakeNode; level: FakeNode } }[] }).buses.map(
+      ({ strip }) => ({ pan: strip.output, level: strip.level }),
+    );
+  const late = vocalLatency(48_000) / 48_000;
+
+  it('adds no delay to a song without a late insert', async () => {
+    const { player } = await transport(song('pad', 'kick'), duck('one', 'kick'), plain);
+    for (const { pan } of buses(player))
+      expect([...pan.to].map(({ kind }) => kind)).toEqual(['gain']);
+    expect(buses(player)[0].pan.to).toEqual(buses(player)[1].pan.to);
+    player.stop();
+  });
+
+  it('lets the other channels wait for a vocal processor, and its lanes come later', async () => {
+    const volume = [
+      { tick: 0, value: 0.2 },
+      { tick: 480, value: 1 },
+    ];
+    const sung: Channel = { ...plain, effects: [vocal], automation: { volume } };
+    const other: Channel = { ...plain, automation: { volume } };
+    const { player } = await transport(song('voice', 'keys'), sung, other);
+    const [voice, keys] = buses(player);
+    expect([...voice.pan.to].map(({ kind }) => kind)).toEqual(['gain']);
+    const [wait] = keys.pan.to;
+    expect(wait.kind).toBe('delay');
+    expect(wait.delayTime.value).toBeCloseTo(late);
+    const clock = (player as unknown as { context: object }).context;
+    expect(masterDelay(clock)).toBeCloseTo(late + limiterLatency(48_000) / 48_000);
+
+    player.queue(1.5);
+    const ramp = ({ level }: { level: FakeNode }) =>
+      level.gain.linearRampToValueAtTime.mock.calls.at(-1)![1] as number;
+    expect(ramp(voice) - ramp(keys)).toBeCloseTo(late);
+
+    // Without the insert the keys come back to their own time, with a fade between the two.
+    player.update(mixOf({ ...sung, effects: [] }, other));
+    expect(masterDelay(clock)).toBeCloseTo(limiterLatency(48_000) / 48_000);
+    expect(keys.pan.to.size).toBe(2);
     player.stop();
   });
 });

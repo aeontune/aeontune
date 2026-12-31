@@ -13,6 +13,7 @@ import type { Instrument } from './instruments.js';
 import { MAX_RESONANCE_DB } from './filter-values.js';
 import { ChannelStrip } from './channel-strip.js';
 import type { LaneWindow } from './channel-strip.js';
+import { setMasterDelay } from './master-delay.js';
 import { MasterBus } from './master-bus.js';
 import type { MasterReading } from './master-bus.js';
 import { ControlLanes } from './control-lanes.js';
@@ -200,6 +201,8 @@ export class Transport {
   private readonly ordered: boolean;
   /** Where the channels play into the master */
   private readonly channelSum: SumInput;
+  /** Seconds that the inserts of the latest channel need. All channels wait for it. */
+  private late = 0;
 
   constructor(
     private readonly context: BaseAudioContext,
@@ -313,6 +316,7 @@ export class Transport {
       this.updateSynth(bus, index, old, now);
       bus.engine?.voice.level?.(channelLevel(channel, solo));
     });
+    this.alignChannels();
     if (changed) {
       try {
         this.events = playbackEvents(song, this.range, mix.channels);
@@ -559,6 +563,17 @@ export class Transport {
   private resetLanes(lanes: Lanes, now: number) {
     for (const param of Object.values(lanes.params)) param.cancelScheduledValues(now);
     lanes.nextCycle = undefined;
+  }
+
+  /**
+   * Let every channel wait for the one whose inserts are the latest, and tell what counts with the
+   * delay of the master bus that the whole song is late by that.
+   */
+  private alignChannels() {
+    const latest = Math.max(0, ...this.buses.map(({ strip }) => strip.late));
+    this.late = latest;
+    for (const { strip } of this.buses) strip.waitFor(latest);
+    if (this.bus) setMasterDelay(this.context, this.bus.delay + this.late);
   }
 
   /** The passes of the range on the audio clock, for what is written ahead of it */
@@ -849,6 +864,8 @@ export class Transport {
   }
 
   position() {
+    // Late inserts are heard for a moment after the last tick, where the playhead stays.
+    if (this.currentCycle() > this.lastCycle) return this.range.end - 1;
     return this.tickAt(this.context.currentTime);
   }
 
@@ -872,7 +889,8 @@ export class Transport {
   // Timers refill a short queue. Every onset and loop is anchored to the audio clock.
   private pump = () => {
     const now = this.context.currentTime;
-    if (now >= this.anchor + (this.lastCycle + 1) * this.length) {
+    // The end is heard when the latest channel has played it.
+    if (now >= this.anchor + (this.lastCycle + 1) * this.length + this.late) {
       this.stop();
       this.finished();
       return;

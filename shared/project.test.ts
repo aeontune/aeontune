@@ -337,6 +337,22 @@ describe('reverb and compressor', () => {
     expect(undoProjectEdit(history, 1).current.tracks).toEqual(base.tracks);
   });
 
+  it('saves a vocal processor with its key and refuses what it does not know', () => {
+    const vocal = { ...newEffect('vocal', 'voice'), root: 9, scale: 'minor' } as ChannelEffect;
+    const saved = withEffects([vocal]);
+    expect(parseProjectJson(serializeProject(saved)).tracks[1].effects).toEqual([vocal]);
+    for (const [patch, message] of [
+      [{ root: 12 }, /vocal key/],
+      [{ scale: 'blues' }, /vocal scale/],
+      [{ tune: 101 }, /Tune/],
+      [{ speedMs: -5 }, /Speed/],
+      [{ deEss: 0.5 }, /De-ess/],
+      [{ compress: undefined }, /Compress/],
+      [{ double: 200 }, /Double/],
+    ] as [object, RegExp][])
+      expect(() => withEffects([{ ...vocal, ...patch } as ChannelEffect])).toThrow(message);
+  });
+
   it('refuses settings outside their range and sidechains that lead nowhere', () => {
     for (const [effect, message] of [
       [{ ...reverb, decayMs: 100 }, /Decay/],

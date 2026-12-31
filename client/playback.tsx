@@ -128,6 +128,7 @@ export function initialChannel(track: ProjectTrack): Channel {
 const percent = (value: number) => String(Math.round(value * 100));
 
 function Mixer({
+  songKey,
   tracks,
   colorOf,
   channels,
@@ -144,6 +145,7 @@ function Mixer({
   loudness,
   metering,
 }: {
+  songKey: Project['key'];
   tracks: readonly ProjectTrack[];
   colorOf: (track: ProjectTrack) => string;
   channels: Channel[];
@@ -282,6 +284,7 @@ function Mixer({
           id={panelId}
           track={selectedTrack}
           tracks={tracks}
+          songKey={songKey}
           preview={(effects) => change(selected, { effects })}
           change={(effects) => commitEffects(selected, effects)}
         />
@@ -1469,6 +1472,7 @@ export function Playback({
         ),
         mixer: (
           <Mixer
+            songKey={project.key}
             tracks={tracks}
             colorOf={(track) => trackColor(project, track)}
             channels={channels}

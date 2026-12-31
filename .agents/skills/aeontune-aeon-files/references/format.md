@@ -137,8 +137,11 @@ Each has an `id`, a `type`, `bypass` and `mix` from 0 to 100 %. Every value is a
 | `overdrive` | `driveDb` 0 to 24 |
 | `reverb` | `decayMs` 200 to 8000, `damping` 0 to 100, `preDelayMs` 0 to 200 |
 | `compressor` | `thresholdDb` -60 to 0, `ratio` 1 to 20, `attackMs` 1 to 200, `releaseMs` 10 to 1000, `makeupDb` 0 to 24, and optional `sidechainTrackId`, another track that it listens to. Use a `mix` of 100 |
+| `vocal` | `root` 0 (C) to 11 (B), `scale` (`chromatic`, `major`, `minor`, `harmonicMinor`, `majorPentatonic`, `minorPentatonic`), `tune` 0 to 100, `speedMs` 0 to 400 in steps of 5, `deEss`, `compress` and `double` 0 to 100. Use a `mix` of 100 |
 
 A dotted eighth is 45000 / BPM milliseconds. For ducking, put a compressor on the pad with the kick track as its sidechain.
+
+`vocal` treats one voice: a recording, `vipunen` or `ilmatar`, not chords. It pulls the pitch to the scale by `tune` percent within `speedMs`, softens S sounds, evens the level and adds copies at the sides. 0 turns a part off. The presets of the studio are these values for `tune`, `speedMs`, `deEss`, `compress` and `double`: natural lead 60, 120, 50, 45, 0; hard tuned 100, 0, 50, 60, 15; backing vocal 85, 40, 70, 65, 70. Set `root` and `scale` to the key of the song, or `chromatic` when notes outside of it are sung. It comes first in the list, and a compressor with a sidechain goes before it. The studio keeps the other tracks in time with it.
 
 ### Automation
 
