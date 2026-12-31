@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.92 – 2026-12-31
+
+### Added
+
+- **Vipunen speaks and sings French.** Choose it with the Language switch. It knows nasal vowels, silent endings, accents and words such as "l'eau", and the Words line splits French words into syllables. The E at the end of a word is sung where it has a note of its own, as in "lu-ne". Liaison is not made.
+
 ## 0.1.91 – 2026-12-31
 
 ### Added

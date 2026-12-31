@@ -20,6 +20,7 @@ through one voice object, which renders every note of the track on the audio thr
 | `params.ts`   | The controls, their groups and the curves from a knob position to a real value    |
 | `programs.ts` | 18 programs                                                                       |
 | `english.ts`  | English spelling to sounds: letter-to-sound rules and a list of common words      |
+| `french.ts`   | French spelling to sounds: letter-to-sound rules and a list of common words       |
 | `text.ts`     | Finnish spelling to sounds, syllables, and the sounds that a note says            |
 | `phones.ts`   | The sounds as frames of a formant synthesiser, and their timing on a note         |
 | `dsp.ts`      | The signal model: plain arithmetic that runs in the worklet and in Node           |
@@ -65,10 +66,21 @@ which suits a machine. Digits are said one by one.
 **Finnish** (`text.ts`) is written as it sounds: a letter is a sound, a doubled letter is a long
 sound, NG is a long velar nasal and R is one tap of the tongue.
 
+**French** (`french.ts`) uses about 150 rules of the same form, written for this instrument, and a
+list of about 105 words. They know the nasal vowels, the endings that are not said, U and OU, the two
+sounds of EU, OI, GN, CH, J, the accents, and the glides in "nuit" and "oui". A word after an
+apostrophe is read as it would be alone, with the consonant before it: "l'eau", "c'est",
+"jusqu'à". IN and UN are one sound, as many speakers say them today.
+
+The E at the end of a French word is silent, so "lune" is one piece. Written "lu-ne" on two notes,
+it is sung. A hyphen in "dis-moi" or "est-ce" keeps two words apart.
+
 Sounds fall into **syllables** around their vowels. In English the consonants before a vowel
 start its syllable as far as they can start a word ("com-pu-ter", "ye-ster-day"). In Finnish the
 last consonant before a vowel starts the syllable, and two vowels stay together when they are a
-long vowel or one of the 18 diphthongs ("lau-an-tai", "ko-e").
+long vowel or one of the 18 diphthongs ("lau-an-tai", "ko-e"). In French one consonant starts the
+syllable, or a stop with R or L, or a consonant with a glide ("es-prit", "at-ten-tion"), and every
+vowel has a syllable of its own.
 
 ## Signal path
 
@@ -93,7 +105,9 @@ tune with the carrier.
 The formants of the English vowels are the averages of Peterson and Barney (1952) for men, and
 the consonants follow the tables of Klatt (1980) in outline. A stop is a closed mouth, a burst
 and, when it is voiceless, a breath; a stop before the same stop on the next note is held and
-let go there, as in the Finnish "kuk-ka". A vowel with a low first formant is raised by up to
+let go there, as in the Finnish "kuk-ka". A French nasal vowel is held open and ends in a short
+murmur, and the French R is a weak voice with breath, which loses its voice beside a voiceless
+consonant. A vowel with a low first formant is raised by up to
 6 dB, because it comes out of the bands quieter than an open one.
 
 **The carrier** is what the notes play: two band-limited saws or 20% pulses for each note, a few
@@ -144,7 +158,7 @@ and then renders exact silence.
 
 | Group   | Controls                                                                    |
 | ------- | --------------------------------------------------------------------------- |
-| Speech  | Language (English, Finnish), Speed (×0.5 to ×2), Sibilance, Dry voice       |
+| Speech  | Language (English, Finnish, French), Speed (×0.5 to ×2), Sibilance, Dry voice       |
 | Carrier | Wave (Saw, Pulse), Triangle, Octave (±2), Detune (± cents), Vibrato (± cents), Noise, Pink noise |
 | Vocoder | Bands (8, 12, 16, 24), Formant (±12 semitones), Response (6 to 300 ms), Spread |
 | Amp     | Attack (1 ms to 1 s), Release (10 ms to 3 s), Compress, Level (dB)                    |
@@ -196,18 +210,27 @@ On offline renders at 48 kHz, with the tests in `dsp.test.ts`:
   figure above says 8, eight notes with 16 bands take 21 ms for a second of sound with the new
   controls at 0, 30 ms with Triangle, 22 ms with Pink noise, 24 ms with Compress and 34 ms with
   all three. With 24 bands the figures are 25 ms before, 26 ms at 0 and 38 ms with all three.
+- The first French word takes 1.5 ms on the audio thread, measured in Node, and later ones less
+  than 0.5 ms. A block of 128 frames lasts 2.7 ms at 48 kHz.
 - In Chrome, a song with a Vipunen track played without errors before the carrier mixer was added.
   With it, the worklet gives exactly the samples of the Node render in an `OfflineAudioContext`,
   in the Speaking machine, Clear lead, Silk voice and Breath voice.
 
 ## Not measured, not done
 
-- **The programs with the mixer are not approved by ear.** The owner has heard first examples of
-  them, and found the triangle alone muddy, which led to its lower level. Whether the words are understood, alone or in a mix, is the open
+- **Nobody has listened to French.** Its formants are written by hand after published averages.
+- The owner approved the programs with the mixer from short examples, Silk voice above all. Whether the words are understood, alone or in a mix, is the open
   question of the spike. That the mixer and Compress make them clearer is an aim and not a
   finding. A vocoded voice of this kind is at best robotic.
 - The rules for English are short. Unusual words, names and abbreviations come out wrong, and
   the remedy is to write them as they sound or to split them with hyphens.
+- **French leaves out liaison**, the consonant that wakes up before a vowel, as in "les amis". It
+  depends on grammar and on the next word, which is often on another note. Write "lé zamis" to get
+  it. Also left out: verbs in -ENT that look like nouns ("ils président"), the inner E that speech
+  drops ("sam'di"), the difference of IN and UN, and most names and loanwords. "Plus" is always
+  said without its S, and "six" and "dix" always with it.
+- The model has no nose. A nasal vowel differs from an open one by its formants and its murmur
+  only, and "bon" and "beau" are the closest pair.
 - Stress, sentence melody and the pitch of speech are left out: the notes are the melody.
 - The words of a note are edited through the line of its pattern, not on the note itself.
 - A microphone or an audio track cannot be the voice that the vocoder listens to.
