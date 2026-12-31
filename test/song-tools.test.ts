@@ -290,7 +290,10 @@ describe('building', () => {
       wavBytes({ rate: RATE, channels: [tones([{ step: 0, steps: 8, pitch: 69 }], RATE, 4)] }),
     );
     const recording = await readRecording('voice-take', source, { from: 0.1, to: 3 });
-    draft.audioTrack('voice', 'Voice', { gain: 0.8 });
+    draft.audioTrack('voice', 'Voice', {
+      gain: 0.8,
+      effects: [{ type: 'vocal', root: 9, scale: 'minor', double: 20 }],
+    });
     draft.clip('voice', recording, { bar: 2, offset: 0.1, seconds: 1, gainDb: -3, fadeIn: 0.01 });
     draft.srt('1\n00:00:02,200 --> 00:00:04,000\nLa la\n', BAR1);
     draft.section('Verse 1', undefined, 1, 8);
@@ -298,6 +301,10 @@ describe('building', () => {
     const project = draft.project();
     expect(validateProject(project)).toBeTruthy();
     expect(project.sections[0].role).toBe('verse');
+    // What is left out is as in the preset for a natural lead.
+    expect(project.tracks.find(({ id }) => id === 'voice')!.effects).toMatchObject([
+      { type: 'vocal', mix: 100, root: 9, scale: 'minor', tune: 60, speedMs: 120, double: 20 },
+    ]);
     expect(project.audioClips).toHaveLength(1);
     expect(project.lyrics).toHaveLength(1);
     const path = join(folder, 'try.aeon');
