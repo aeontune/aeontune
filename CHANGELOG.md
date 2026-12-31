@@ -18,6 +18,9 @@
 - **An arpeggiator in Ukko**, as in Otava and Kullervo, and **eleven programs**: six wobble basses and five wobble arpeggios. Older programs and saved patches sound exactly as before.
 - **Lanes for the controls of an instrument** ([#189](https://github.com/aeontune/aeontune/issues/189), [ADR 0025](docs/adr/0025-lanes-for-controls-of-an-instrument.md)). A wobble can change its rate and depth from note to note, and a voice its size, breath or brightness within a phrase, on one track. Turso has lanes for the level of the sub and for Depth and Rate of the wobble, Ilmatar for Size, Tension, Breath and Bright, Vipunen for Formant, Noise, Pink noise and Triangle, and Ilmarinen for Tone.
 - The menu of lanes has a group for the channel and one for the instrument, and a dot marks the lanes that have points. A switch is drawn and recorded in steps.
+- **Four clean vocoder programs for Vipunen** ([#193](https://github.com/aeontune/aeontune/issues/193)) in a new category, House: House lead for one sung line, House chord for full chords, Chrome voice to cut through a mix and Satin voice, soft and dark.
+- **De-ess, Smooth and Bright** in Vipunen. De-ess lowers an S without the vowel and lets Sibilance change its sound and not its loudness ([#187](https://github.com/aeontune/aeontune/issues/187)). Smooth takes away the undertone between the notes, and Bright tilts the sound to the treble or away from it. All three are at 0 by default, and the older programs give the same samples as before.
+- `npm run voices` measures how clean a program of Vipunen is: dips inside words, sound between the partials and the level of an S.
 
 ### Changed
 
