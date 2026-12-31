@@ -4,9 +4,9 @@ const ready = new WeakSet<BaseAudioContext>();
 const loading = new WeakMap<BaseAudioContext, Promise<void>>();
 
 /**
- * Load the reverb, the compressor and the limiter of the master bus once for a context. Rejects
- * where the browser has no audio worklets. Without them the inserts pass the sound on as it is,
- * and the master bus falls back to a compressor node of the browser.
+ * Load the reverb, the compressor, the width and the limiter of the master bus once for a context.
+ * Rejects where the browser has no audio worklets. Without them the inserts and the width pass the
+ * sound on as it is, and the master bus falls back to a compressor node of the browser.
  */
 export function loadEffects(context: BaseAudioContext) {
   let load = loading.get(context);
@@ -26,10 +26,11 @@ export function loadEffects(context: BaseAudioContext) {
 const ports = {
   reverb: { inputs: 2, outputs: [2, 1] },
   compressor: { inputs: 1, outputs: [1] },
+  width: { inputs: 1, outputs: [2, 1] },
 };
 
-/** The processor of an insert. Undefined until the context has loaded them. */
-export function effectNode(context: BaseAudioContext, effect: 'reverb' | 'compressor') {
+/** The processor of an insert or of the width. Undefined until the context has loaded them. */
+export function effectNode(context: BaseAudioContext, effect: keyof typeof ports) {
   if (!ready.has(context)) return undefined;
   const { inputs, outputs } = ports[effect];
   return new AudioWorkletNode(context, `channel-${effect}`, {

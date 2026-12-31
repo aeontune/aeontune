@@ -76,7 +76,8 @@ Stems of a separated mix leak into each other, and a stem can be named after an 
 | What the stem has | Plan |
 | --- | --- |
 | Sounds in under about 5 % of the bars, or is quieter than -40 dB | Leave it out, unless it is an effect that the owner misses |
-| Drums and percussion | Notes on a drum kit. A loop that notes cannot carry goes to Sampo |
+| Drums and percussion | Notes on a drum kit |
+| A breakbeat | Sampo or notes on a drum kit, whichever comes closer (step 3) |
 | Bass, lead, arpeggio, chords, pad | Notes on a synth engine |
 | Acoustic part that matters | Notes on General MIDI, or a recording |
 | Natural singing | Recording on an audio track |
@@ -88,7 +89,9 @@ Write the plan in `notes.md` and let the owner confirm it before transcription. 
 
 ## 3. Drums
 
-**Patterns on a drum machine of AeonTune come first, for loops and breaks as well.** Use Sampo only for the part that loses its sound or groove that way, and leave the rest on the drum machine. The owner decides by ear.
+**For a breakbeat, Sampo and patterns on a drum machine are equal choices, and the one that comes closer to the original wins.** This is a decision of the owner. Make a few bars both ways, compare each with the stem (step 9) and let the owner choose by ear. **Other drums are patterns on a drum machine first.** Use Sampo there only for the part that loses its sound or groove as notes, and leave the rest on the drum machine.
+
+Put all loops of one break on one Sampo track: the grooves, the fills and the endings, each with a name. They share the level, filter, effects and lanes, and each pattern plays its own loop. A second Sampo track is for loops that need other settings or sound at the same time.
 
 - Find the hits, and tell the drums apart by their spectrum: the kick is below 120 Hz, the snare and clap have a body and noise, and hats are above 6 kHz. Hits together are normal.
 - Put hits on the sixteenth grid from step 1. Look at the distance to the grid before rounding: a constant offset of the off-beat sixteenths is swing, and it has to be kept.
@@ -143,7 +146,7 @@ npm run transcribe -- chords "<folder>/Synth.wav" "<folder>/Bass.wav" --structur
 | Distorted guitar: riffs with mutes, power chords, leads, chord walls | `ilmarinen` |
 | Piano, guitar, woodwinds, solo strings, brass | `general-midi`, which only approximates them |
 | Game and chip sounds | `c64` |
-| Loops | `sampo` |
+| Breakbeats and other loops | `sampo`, with all loops of a part on one track |
 | Machine voice | `vipunen` |
 | Humming, oohs and aahs, backing choir, tuned vocal line | `ilmatar` |
 
@@ -174,7 +177,7 @@ Every program of the engines, or every kit, plays the first four seconds of thos
 
 **Recording.** Cut the stem into phrases or sections at silence and leave the empty parts out. Cut on a zero crossing with a few milliseconds to spare. Keep the original rate. A decoded recording takes about 23 MB of memory for each minute in stereo, so do not load every stem at full length. Place each clip by its first frame and not by the first word.
 
-**Machine voice.** Vipunen sings the `lyric` of each note, in English, Finnish, French and German. It needs the melody as notes (step 4, one voice), one syllable for each note, and a hyphen where a word goes on. A line on one long note is spoken. Words it says wrong can be spelled as they sound. A machine voice that speaks over the track on one flat pitch, without a melody, is the program `announcer`: measure its pitch from the stem, write a syllable for each note at that pitch and follow the steps it takes.
+**Machine voice.** Vipunen sings the `lyric` of each note, in English, Finnish, French and German. It needs the melody as notes (step 4, one voice), one syllable for each note, and a hyphen where a word goes on. A line on one long note is spoken. Words it says wrong can be spelled as they sound. A machine voice that speaks over the track on one flat pitch, without a melody, is the program `announcer`: measure its pitch from the stem, write a syllable for each note at that pitch and follow the steps it takes. A vocoder that sings is another thing: start from `house-lead` for a line or `house-chord` for chords, which do not break up inside a word. `npm run voices` measures dips, sound between the notes and the level of the S for any setting, such as `npm run voices -- house-lead --set response=0.6`.
 
 **Sung voice as notes.** Ilmatar hums and sings with the same words on the notes. Take the melody with step 4, one voice, and connect the notes of a phrase. Set `tune` from the stem: steps between notes in under 10 ms are 1, about 30 ms is 0.5 and slow glides are 0. It is no copy of the singer. Compare it with the recording by ear, and let the owner choose which one stays.
 
@@ -230,7 +233,19 @@ Run it with `npx tsx song.mts` from the repository. Outside of it the file name 
 - `play` takes a part of a transcription with `from` and `to`, moves it with `shift` and `transpose`, and needs a `prefix` for a second transcription on one track. Fix what was heard wrong in the source of the song, with patterns of `hits` and `line`, and not in the JSON.
 - `line(bars, 'A1:2 A1:1! C2:1~ D2:4')` writes notes with a length in sixteenths, `!` for an accent and `~` for a slide to the next note. `swung(notes, ticks)` moves the off-beat sixteenths.
 - `findPhrases` returns the phrases of a recording from its silences, for one clip each. A recording that many clips use is stored once.
-- `loop` gives a Sampo track a loop with slices. `automate` writes the `volume`, `pan` and other lanes.
+- `loop` gives a Sampo track a loop with slices and returns the pattern that plays it. Call it again on the same track for the next loop, with a `name` for each. `slices` writes a pattern of your own on a loop, from the pattern that `loop` returned:
+
+  ```ts
+  song.track('break', 'Break', { engine: 'sampo', program: 'loop' }, { gain: 0.8 });
+  const groove = song.loop('break', recording, { start: 0.2, bars: 2, slices: 16, name: 'Groove' });
+  const fill = song.loop('break', recording, { start: 12.2, bars: 1, slices: 16, name: 'Fill' });
+  const turned = song.slices(fill, 'turned', 1, line(1, 'E2:4 C2:4 E2:4 C2:4')); // C2 is slice 1
+  song.place(groove, 1, 7);
+  song.place(fill, 8, 1);
+  song.place(turned, 9, 1);
+  ```
+
+- `automate` writes the `volume`, `pan` and other lanes.
 - `words` puts syllables on a line for Vipunen or Ilmatar, and `lyric` adds one line of lyrics.
 - `writeSong` validates the project, stops at programs and controls that the studio does not have, checks the size and that every recording comes back out of the file, and does not write over a file. It returns `warnings`, such as a track that plays nothing.
 
@@ -282,8 +297,8 @@ Work around these, and tell the owner when a song needs one:
 - **No stretching.** A recording does not follow a change of tempo.
 - **Clips of recordings have one gain and straight fades**: `gainDb`, `fadeInTicks` and `fadeOutTicks`. A level that moves inside a clip needs the `volume` lane of the track.
 - **No automation of channel effects.** The `volume` and `pan` lanes of a track move, and so do the filter, the velocity of notes, the panel of the TB-303, the filter of Turso and some controls of instruments (below). A volume or pan lane replaces the fader or the pan from its first point on, in straight lines of gain from 0 to 1 and of pan from 0 (left) to 1 (right), so set the level of the whole track in the points.
-- **Channel effects are Delay, Overdrive, Reverb and Compressor**, and the compressor can listen to another track as its sidechain. There is no equalizer on a channel, and its highpass is too gentle to take the low end out of a kick. Its lowest value still cuts at 80 Hz, so a kick with a moving highpass loses weight in the full bars as well: put the thin bars on a track of their own. The compressor listens to one track, not to several.
-- **Only some controls of an instrument have lanes**: the panel of the TB-303, Cutoff, Resonance, Env mod, Decay and Accent of `turso`, and those that `references/instruments.md` of the `aeontune-aeon-files` skill lists under an instrument, such as `turso.wobbleRate`, `turso.wobble`, `turso.sub`, `ukko.cutoff`, `ukko.l1Sync`, `ilmatar.breath`, `vipunen.formant` and `ilmarinen.tone`. They have the values of the control: `song.automate('bass', 'turso.wobbleRate', [9, 2], [9.5, 4])`. Use them before a second track for a second sound. An instrument without them, such as `kullervo`, still needs a track for each sound. On `acid` and `turso` the `cutoff` lane turns the knob of the instrument, so the highpass of the channel cannot move there. The body and the attack of `turso` have no lanes either.
+- **Channel effects are Delay, Overdrive, Reverb and Compressor**, and the compressor can listen to another track as its sidechain, to one and not to several. There is no group channel, so drums or voices cannot be shaped together. The equalizer and the width have no lanes.
+- **Only some controls of an instrument have lanes**: the panel of the TB-303, Cutoff, Resonance, Env mod, Decay and Accent of `turso`, and those that `references/instruments.md` of the `aeontune-aeon-files` skill lists under an instrument, such as `turso.wobbleRate`, `turso.wobble`, `turso.sub`, `ukko.cutoff`, `ukko.l1Sync`, `ilmatar.breath`, `vipunen.formant` and `ilmarinen.tone`. They have the values of the control: `song.automate('bass', 'turso.wobbleRate', [9, 2], [9.5, 4])`. Use them before a second track for a second sound. An instrument without them, such as `kullervo`, still needs a track for each sound. On `acid` and `turso` the `cutoff` lane turns the knob of the instrument, so the highpass of the channel cannot move there: for a thin part use the `lowCut` lane, which moves on every track. The body and the attack of `turso` have no lanes either.
 - **Only the kick and the snare have controls** beyond their level (`drumShapes`). Toms, claps and hats have no tuning or length, so a dark clap needs a snare in its place, and a hit does not cut the last one of the same drum, other than the hats.
 - **No noise sweep of its own.** Use a program for effects with a highpass, or a short recording.
 - **No pitch bend**, only a slide between connected mono notes.

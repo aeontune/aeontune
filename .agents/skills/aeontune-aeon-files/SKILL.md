@@ -98,12 +98,13 @@ song.section('Intro', 'intro', 1, 4, 0.4);
 song.section('Main', 'a', 5, 4, 0.8);
 song.chords(1, ['Em', 4], ['G', 2], ['D', 2]);
 song.automate('guitar', 'volume', [1, 0.4], [5, 0.7]);
+song.automate('drums', 'lowCut', [1, 0.45], [4.9, 0.6], [5, 0]); // thin until bar 5, then untouched
 song.automate('guitar', 'ilmarinen.tone', [1, 0.4], [5, 0.7]); // a control, in its own values
 
 export default song.project();
 ```
 
-`times(8, row)` repeats a bar of drums. `song.lyric(text, bar, bars)` adds a line of lyrics for people to read. A TB-303 is `{ tb303: { wave, tuning, cutoff, resonance, envMod, decay, accent } }`. For recordings, `readRecording` and `writeSong` of `tools/song-files.ts` go with `song.audioTrack`, `song.clip` and `song.loop`, as step 8 of the `aeontune-song-conversion` skill shows. The kit has no external MIDI: add it to the project before the export.
+`times(8, row)` repeats a bar of drums. `song.lyric(text, bar, bars)` adds a line of lyrics for people to read. The option `tone` of a track has the low cut, the equalizer and the width: `tone: { lowCut: { cutoff: lowCutAt(80), slope: 24 }, eq: { lowMid: { hz: 300, gainDb: -4, q: 2 } }, spread: 30 }`, with `lowCutAt` from `shared/channel-tone.ts`. A TB-303 is `{ tb303: { wave, tuning, cutoff, resonance, envMod, decay, accent } }`. For recordings, `readRecording` and `writeSong` of `tools/song-files.ts` go with `song.audioTrack`, `song.clip` and `song.loop`, as step 8 of the `aeontune-song-conversion` skill shows. Call `song.loop` once for each loop of a Sampo track, and `song.slices` for a pattern of your own on one of them. The kit has no external MIDI: add it to the project before the export.
 
 ## Choose and write for the instruments
 
@@ -123,7 +124,7 @@ export default song.project();
 | `general-midi` | Piano, acoustic guitar, winds, solo strings, and tracks for MIDI export | Programs are `gm-001-…` to `gm-128-…`. They only approximate the instruments |
 | `vipunen` | A machine voice that speaks and sings | Below |
 | `ilmatar` | A singing voice: hums, vowels, tuned and soft leads, backing choirs | Below |
-| `sampo` | A sliced loop | Needs `sampler` and a recording. Slice 1 is note 36, and each next slice a semitone up |
+| `sampo` | Sliced loops, up to 32 on one track | Needs `sampler` and a recording. Slice 1 of every loop is note 36, and each next slice a semitone up. A pattern plays one loop: the first, or the one of its `loopId` |
 | `midi` | External gear | Silent in the browser and in a WAV file. `patch` is `{ "program": "external", "values": { "channel": 1 } }` |
 | `audio` | Recordings | A track of `kind: "audio"` with `audioClips` and no patterns |
 
@@ -172,6 +173,8 @@ One track is a whole bass: sub, body and attack are layers of the instrument, so
 - In German write the umlauts and ß as they are: `schön`, `Straße`. A long word made of several is read as one word, which can shorten a vowel or change an ST: where it sounds wrong, spell it as it sounds.
 - For a voice that has to stand in a full mix, start from the program `clear-lead`. `compress` evens out the syllables, `pink` gives the consonants and vowels more to sound with, and `triangle` adds body more than clarity. It is meant to replace a second track with `whisper`.
 - For a voice that speaks short phrases over a track, as in techno, use the program `announcer`: thin and bright, with nothing under 250 Hz. Write a syllable for each note and keep most of them on one pitch near C3, with a step down at the end of a phrase. `lowcut` is the control that thins a voice, from 50 Hz at just above 0 to 800 Hz at 1, and 0 is off.
+- For a clean vocoder that sings whole words over a beat, use the House programs: `house-lead` for one line, `house-chord` for chords, `chrome-voice` to cut through a mix and `satin-voice` for a soft one. Connect the notes of a phrase, a syllable for each note.
+- `smooth` at 1 takes away a rough undertone between the notes, and `response` near 0.55 keeps a word from breaking up. Turning `sibilance` down makes an S louder unless `deess` is 0.1 or more. `deess` lowers the S, and `bright` tilts the voice from dark (-1) to bright (1).
 - For a soft, feminine machine voice use the Soft programs, such as `silk-voice`. They sing an octave above their notes, except `night-voice`: set `octave` to 0 for a melody that is written where a woman sings.
 - Chords make the choir. Notes that start together say the same piece.
 - `vipunen.formant` (semitones), `vipunen.noise`, `vipunen.pink` and `vipunen.triangle` are lanes. A formant that moves changes who speaks without another track.

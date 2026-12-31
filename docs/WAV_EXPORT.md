@@ -14,9 +14,9 @@ The stereo mix is the song as it plays, behind the master fader and the [master 
 
 A multitrack save has a stereo file for each track that sounds in the mix, named with its place and the name of the track, such as `03 TB-303.wav`. All files have the same length and start at the first tick of the song, so they line up in a DAW. The master fader and the limiter are not in them. Each track is saved in one of three ways:
 
-- **As in the mix**: behind the channel filter, the insert effects, the fader and the pan, with their automation.
-- **Without effects**: without the insert effects. The filter, the automation, the fader and the pan stay.
-- **Raw**: the instrument alone. No automation lane plays, and the track has no filter, no effects, no fader and no pan. Effects that are part of an instrument, such as the echo of Otava, stay.
+- **As in the mix**: behind the channel filter, the tone, the insert effects, the fader and the pan, with their automation.
+- **Without effects**: without the insert effects. The filter, the tone, the automation, the fader and the pan stay.
+- **Raw**: the instrument alone. No automation lane plays, and the track has no filter, no tone, no effects, no fader and no pan. Effects that are part of an instrument, such as the echo of Otava, stay.
 
 The pattern of the note editor is saved raw in the same way, once and not as a loop, also from a muted track.
 
@@ -28,7 +28,7 @@ A track is saved when it sounds in the mix: it is not muted, it is in the solo i
 
 The save uses the project as it is, without what a held knob or a bypassed lane changes for the session.
 
-A clip or a slice sampler whose recording is not in this browser is silent in the file, as in playback. The dialog says how many recordings are missing.
+A clip or a slice sampler whose recording is not in this browser is silent in the file, as in playback. The dialog says how many recordings are missing. A loop that no note plays does not count.
 
 A track that is not saved still plays unheard in the render if a compressor of a saved track listens to it. So the pad of a multitrack save ducks under the kick as it does in the mix, also when the kick is muted or not in the solo.
 

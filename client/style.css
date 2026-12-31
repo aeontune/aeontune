@@ -2251,7 +2251,8 @@ a {
   margin-right: auto;
   font-size: 13px;
 }
-.channel-effect-bar [aria-pressed='true'] {
+.channel-effect-bar [aria-pressed='true'],
+.channel-effect-controls > .editor-actions [aria-pressed='true'] {
   border-color: var(--control);
   background: var(--amber);
   color: #000;
@@ -2268,6 +2269,46 @@ a {
 }
 .channel-effect[data-bypass] .knobs {
   opacity: 0.5;
+}
+/* The response of the low cut and the equalizer, above their knobs */
+.tone-curve {
+  display: block;
+  width: 100%;
+  height: 96px;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  background: var(--field);
+}
+.tone-curve line {
+  stroke: var(--grid);
+  vector-effect: non-scaling-stroke;
+}
+.tone-curve polyline {
+  fill: none;
+  stroke: var(--focus);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.tone-parts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  align-items: stretch;
+}
+.tone-parts[data-bypass] .knobs {
+  opacity: 0.5;
+}
+.tone-parts strong {
+  font-size: 13px;
+}
+.tone-parts small {
+  display: block;
+  margin-top: 4px;
+}
+.tone-slope {
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  font-size: 12px;
+  text-align: center;
 }
 /* A silver cap on a wider skirt, after the knobs of the Monolith Player */
 .knobs {
@@ -4847,6 +4888,20 @@ a {
 .sampler-wide .dropdown {
   width: 100%;
   min-width: 0;
+}
+.sampler-loops,
+.sampler-name {
+  grid-column: span 2;
+}
+.sampler-loops .dropdown,
+.sampler-name input {
+  width: 100%;
+  min-width: 0;
+}
+.sampler-name input {
+  min-height: 34px;
+  padding: 4px 6px;
+  font-size: 13px;
 }
 .audio-clip-list {
   display: grid;

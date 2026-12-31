@@ -349,8 +349,8 @@ describe('Web Audio playback', () => {
         made: made as unknown as { gain: Node[]; pan: { pan: { value?: number } }[] },
       };
     }
-    // The master, and five gains of each of the two channels: input, dry, behind the filter, level
-    // and the place in the sum. This clock has not loaded the limiter, so the compressor node of
+    // The master, and six gains of each of the two channels: input, dry, behind the filter, level,
+    // behind the tone and the place in the sum. This clock has not loaded the limiter, so the compressor node of
     // the browser stands in for it. `master-bus.test.ts` has the limiter.
     const master = heard('master');
     expect(master.limiter).toEqual([true]);
@@ -359,7 +359,7 @@ describe('Web Audio playback', () => {
     // New channels start at their settings and do not fade to them from unity.
     expect(master.made.gain[0].gain.value).toBe(0.7);
     expect(master.made.gain[4].gain.value).toBe(0.6);
-    expect(master.made.gain[9].gain.value).toBe(0);
+    expect(master.made.gain[10].gain.value).toBe(0);
     expect(master.made.pan[1].pan.value).toBe(-0.5);
 
     // One track is heard before the master bus, so its render makes no limiter.
@@ -372,7 +372,7 @@ describe('Web Audio playback', () => {
     expect(raw.limiter).toEqual([]);
     expect(raw.pans).toEqual([false, false]);
     // The input of the second channel
-    expect(raw.gains.indexOf(true)).toBe(6);
+    expect(raw.gains.indexOf(true)).toBe(7);
     expect(raw.gains.filter(Boolean)).toHaveLength(1);
   });
 
@@ -396,7 +396,8 @@ describe('Web Audio playback', () => {
     vi.advanceTimersByTime(30);
     type Node = (typeof sourceNodes)[number];
     const latest = (node: Node) => node.connect.mock.lastCall?.[0] as Node;
-    const filterOutput = latest(latest(filters[0]));
+    // The low cut and the equalizer, which are not used here, are a plain connection.
+    const filterOutput = latest(latest(latest(filters[0])));
     const delayInput = latest(filterOutput);
     const delayWet = delays[0].connect.mock.calls[0][0] as Node;
     const feedback = latest(delays[0]);
@@ -405,7 +406,7 @@ describe('Web Audio playback', () => {
     const driveInput = latest(latest(delayWet));
     expect(latest(latest(driveInput))).toBe(shapers[0]);
     const secondTrackInput = latest(latest(sourceNodes[1]));
-    expect(latest(latest(secondTrackInput))).not.toBe(filterOutput);
+    expect(latest(latest(latest(secondTrackInput)))).not.toBe(filterOutput);
 
     const notesBefore = starts.length;
     update([drive, { ...delay, bypass: true }]);

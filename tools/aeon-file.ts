@@ -5,7 +5,7 @@ import type { EngineParam, InstrumentEngine } from '../client/engines/engine.js'
 import { MIDI_INSTRUMENT_ID } from '../shared/midi-instrument.js';
 import { AUDIO_PRESET_ID, automationParameters, compileProject } from '../shared/project.js';
 import type { LaneName, Project, ProjectTrack } from '../shared/project.js';
-import { SAMPLER_ID } from '../shared/sampler.js';
+import { FIRST_LOOP, SAMPLER_ID, sliceOfPitch, trackLoops } from '../shared/sampler.js';
 
 /*
  * What `npm run aeon` knows about a song: whether the studio has its sounds, what each track
@@ -88,6 +88,15 @@ export function checkSounds(project: Project, sounds: StudioSounds): Findings {
     }
     if (track.presetId === SAMPLER_ID && !track.sampler)
       say(warnings, 'the sampler has no loop and is silent');
+    for (const [id, loop] of trackLoops(track)) {
+      const name = loop.name ?? (id || 'the first loop');
+      const played = notes.filter((note) => (note.loop ?? FIRST_LOOP) === id);
+      if (notes.length && !played.length) say(warnings, `no note plays ${name}`);
+      const empty = new Set(
+        played.filter(({ pitch }) => !sliceOfPitch(loop.slices, pitch)).map(({ pitch }) => pitch),
+      );
+      if (empty.size) say(warnings, `${name} has no slice for ${[...empty].join(', ')}`);
+    }
     const spoken = notes.some(({ lyric }) => lyric);
     if (spoken && !engine?.lyrics) say(warnings, 'its instrument does not say the words');
     // A voice that is made to hum too has a switch for what it sings without words.
@@ -140,8 +149,9 @@ export function describeProject(project: Project, table = true): string[] {
   return rows;
 }
 
-const soundName = ({ presetId, patch }: ProjectTrack) =>
-  patch ? `${presetId} ${patch.program}` : String(presetId);
+const soundName = ({ presetId, patch, moreLoops }: ProjectTrack) =>
+  (patch ? `${presetId} ${patch.program}` : String(presetId)) +
+  (moreLoops ? `, ${moreLoops.length + 1} loops` : '');
 
 /** Bars as ranges, such as 1-4, 9-16 */
 function spans(bars: readonly number[]) {

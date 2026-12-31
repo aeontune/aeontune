@@ -502,12 +502,14 @@ Programs:
 - Effect: `whisper`, `slow-tongue`
 - Lead: `clear-lead`, `warm-lead`, `high-lead`
 - Soft: `silk-voice`, `velvet-voice`, `breath-voice`, `night-voice`
+- House: `house-lead`, `house-chord`, `chrome-voice`, `satin-voice`
 
 Controls:
 
 - `language`: 0 English, 1 Finnish, 2 French, 3 German
 - `speed`: 0.5 to 2 (×0.50 to ×2.00)
 - `sibilance`: 0 to 1 (0% to 100%)
+- `deess`: 0 to 1 (Off to -18.0 dB)
 - `speech`: 0 to 1 (0% to 100%)
 - `wave`: 0 Saw, 1 Pulse
 - `triangle`: 0 to 1 (0% to 100%)
@@ -518,7 +520,9 @@ Controls:
 - `pink`: 0 to 1 (0% to 100%)
 - `bands`: 0 8, 1 12, 2 16, 3 24
 - `formant`: -12 to 12 (-12.0 st to +12.0 st)
+- `bright`: -1 to 1 (-3.0 dB/oct to +3.0 dB/oct)
 - `response`: 0 to 1 (6.0 ms to 300 ms)
+- `smooth`: 0 to 1 (0% to 100%)
 - `spread`: 0 to 1 (0% to 100%)
 - `attack`: 0 to 1 (1.0 ms to 1.00 s)
 - `release`: 0 to 1 (10 ms to 3.00 s)

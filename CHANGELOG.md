@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.1.103 – 2026-12-31
+
+### Added
+
+- **Tone for each channel** ([#188](https://github.com/aeontune/aeontune/issues/188), [ADR 0024](docs/adr/0024-tone-of-a-channel.md)), with a button beside Filter and Effects. A curve shows what the low cut and the equalizer do.
+- **A low cut that opens fully.** It runs from 10 Hz to 10 kHz with a slope of 12, 24 or 48 dB per octave, apart from the channel filter, and at Open the sound is untouched. It has an automation lane on every track, the TB-303 and Turso too.
+- **An equalizer of four bands**: a low shelf, two bells and a high shelf of up to 18 dB each.
+- **Width and Spread.** Width scales the stereo image of a sound from mono to 200 %, and Spread widens a mono sound. Neither changes what a mono speaker plays.
+- The settings are part of the project as `tone`, and playback, Save WAV and `npm run render` follow them. The skills for .aeon files and song conversion describe them. A project without them sounds exactly as before.
+- **One Sampo track holds several loops** ([#190](https://github.com/aeontune/aeontune/issues/190), [ADR 0026](docs/adr/0026-several-loops-in-one-sampler.md)). The grooves, fills and endings of a break can be on one track, up to 32 loops, and each pattern plays its own. They share the controls of Sampo, the mixer channel, the effects and the lanes.
+- The panel of Sampo has a **Loops** section to choose, name, add and remove loops. Remove says how many patterns play a loop and asks before it takes them too, and Undo brings everything back in one step.
+- **Loop of the pattern** above the piano roll chooses the loop that a clip plays. Clips and patterns show the name of their loop on a track with several.
+- The song kit writes several loops on one track with `song.loop` and patterns of your own on them with `song.slices`. `npm run aeon` warns of a loop that no note plays and of notes without a slice.
+- **Steady filter in Ukko** ([#191](https://github.com/aeontune/aeontune/issues/191), [ADR 0027](docs/adr/0027-steady-filter-and-wobble-patterns.md)), a Behavior switch of its filter. The cutoff can be turned over its whole range under a wobble: the sub goes around the filter and the distortion, and the resonance is limited, so the level stays even. The switch is at Classic by default.
+- **Wobble patterns** for LFO 1 of Ukko: seven patterns of one or two bars whose rate, depth and opening change from step to step. They stay on the bars after a seek. Velocity can open the filter, so each written note has an opening of its own.
+- **An arpeggiator in Ukko**, as in Otava and Kullervo, and **eleven programs**: six wobble basses and five wobble arpeggios. Older programs and saved patches sound exactly as before.
+- **Lanes for the controls of an instrument** ([#189](https://github.com/aeontune/aeontune/issues/189), [ADR 0025](docs/adr/0025-lanes-for-controls-of-an-instrument.md)). A wobble can change its rate and depth from note to note, and a voice its size, breath or brightness within a phrase, on one track. Turso has lanes for the level of the sub and for Depth and Rate of the wobble, Ilmatar for Size, Tension, Breath and Bright, Vipunen for Formant, Noise, Pink noise and Triangle, and Ilmarinen for Tone.
+- The menu of lanes has a group for the channel and one for the instrument, and a dot marks the lanes that have points. A switch is drawn and recorded in steps.
+- **Four clean vocoder programs for Vipunen** ([#193](https://github.com/aeontune/aeontune/issues/193)) in a new category, House: House lead for one sung line, House chord for full chords, Chrome voice to cut through a mix and Satin voice, soft and dark.
+- **De-ess, Smooth and Bright** in Vipunen. De-ess lowers an S without the vowel and lets Sibilance change its sound and not its loudness ([#187](https://github.com/aeontune/aeontune/issues/187)). Smooth takes away the undertone between the notes, and Bright tilts the sound to the treble or away from it. All three are at 0 by default, and the older programs give the same samples as before.
+- `npm run voices` measures how clean a program of Vipunen is: dips inside words, sound between the partials and the level of an S.
+
+### Changed
+
+- A compressor that listens to another track hears the low cut and the equalizer of that track, as it hears its filter.
+- Projects save further loops in an optional `moreLoops` of the track and an optional `loopId` of the pattern. The schema version stays 2, and a project with one loop sounds exactly as before. An older version of the app plays only the first loop.
+- A change of the pitch, level or pan of a slice no longer writes the pattern of the loop again, so velocities that you changed stay.
+- The song conversion skill treats Sampo and drum machine patterns as equal choices for a breakbeat, and the closer one wins. Other drums are still patterns first.
+
+All of this is measured, and nobody has judged it by ear yet. An app from before this version drops the tone, the new lanes and the further loops when it opens such a project.
+
 ## 0.1.102 – 2026-12-31
 
 ### Changed

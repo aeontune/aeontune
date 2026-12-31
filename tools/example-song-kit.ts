@@ -1,5 +1,6 @@
 import { newEffect } from '../shared/channel-effects.js';
 import type { ChannelEffect, EffectType } from '../shared/channel-effects.js';
+import type { ChannelTone } from '../shared/channel-tone.js';
 import { audioTicks } from '../shared/clip-level.js';
 import type { DrumShapes } from '../shared/drum-shapes.js';
 import { AUDIO_PRESET_ID, PROJECT_SCHEMA_VERSION, validateProject } from '../shared/project.js';
@@ -20,10 +21,13 @@ import type {
 import {
   DEFAULT_SENSITIVITY,
   evenSlices,
+  FIRST_LOOP,
   LOOP_PPQ,
   loopPattern,
   SAMPLER_ID,
   slicesAt,
+  trackLoops,
+  withLoop,
 } from '../shared/sampler.js';
 import type { SamplerLoop } from '../shared/sampler.js';
 import { roleOfName } from '../shared/section-roles.js';
@@ -178,6 +182,8 @@ export interface TrackOptions {
   pan?: number;
   role?: string;
   filter?: TrackFilter;
+  /** Low cut, equalizer and width. `lowCutAt` gives the cutoff for a frequency. */
+  tone?: ChannelTone;
   /** Inserts in their order. `sidechainTrackId` of a compressor names a track of the song. */
   effects?: readonly Effect[];
   muted?: boolean;
@@ -202,6 +208,17 @@ export interface ClipOptions {
   /** Seconds of the fades */
   fadeIn?: number;
   fadeOut?: number;
+}
+
+/** What a loop of a slice sampler takes from a recording, and how it is cut */
+export interface LoopOptions {
+  /** Seconds of the recording before the loop */
+  start: number;
+  bars: number;
+  /** Slices in a bar, or the seconds of the loop where slices start */
+  slices: 4 | 8 | 16 | number[];
+  /** What the studio calls the loop. The name of the recording without it. */
+  name?: string;
 }
 
 /** A pattern of a transcription: whole bars with notes in ticks from their start */
@@ -327,6 +344,7 @@ export class Song {
       pan: options.pan ?? 0,
       locked: false,
       ...(options.filter && { filter: options.filter }),
+      ...(options.tone && { tone: options.tone }),
       ...(options.effects && { effects: inserts(id, options.effects) }),
       ...(options.drumLevels && { drumLevels: options.drumLevels }),
       ...(options.drumShapes && { drumShapes: options.drumShapes }),
@@ -357,6 +375,7 @@ export class Song {
       pan: options.pan ?? 0,
       locked: false,
       ...(options.filter && { filter: options.filter }),
+      ...(options.tone && { tone: options.tone }),
       ...(options.effects && { effects: inserts(id, options.effects) }),
     });
   }
@@ -399,14 +418,11 @@ export class Song {
 
   /**
    * Give the slice sampler of a track a loop of whole bars from a recording, and add the pattern
-   * that plays it. Slices are even steps, or start at the given seconds of the loop.
-   * Returns the ID of the pattern.
+   * that plays it. Slices are even steps, or start at the given seconds of the loop. A track takes
+   * several loops, one after the other, and each has its own pattern. Loops can share a recording.
+   * Returns the ID of the pattern, which `slices` takes for other notes on the loop.
    */
-  loop(
-    trackId: string,
-    recording: AudioAsset,
-    { start, bars, slices }: { start: number; bars: number; slices: 4 | 8 | 16 | number[] },
-  ) {
+  loop(trackId: string, recording: AudioAsset, { start, bars, slices, name }: LoopOptions) {
     const track = this.find(trackId);
     if (track.presetId !== SAMPLER_ID) throw new Error(`${trackId} is no ${SAMPLER_ID} track`);
     this.keep(recording);
@@ -421,6 +437,7 @@ export class Song {
         )
       : evenSlices(frames, lengthTicks, slices);
     const sampler: SamplerLoop = {
+      ...(name && { name }),
       audioId: recording.id,
       start: first,
       frames,
@@ -429,14 +446,13 @@ export class Song {
       sensitivity: DEFAULT_SENSITIVITY,
       slices: cuts.map((slice) => ({ ...slice, start: first + slice.start })),
     };
-    this.tracks[this.tracks.indexOf(track)] = { ...track, sampler };
-    const id = `${trackId}-loop`;
+    const count = trackLoops(track).size;
+    const loopId = count ? `${trackId}-slices${count + 1}` : FIRST_LOOP;
+    this.tracks[this.tracks.indexOf(track)] = { ...track, ...withLoop(track, loopId, sampler) };
+    const id = count ? `${trackId}-loop${count + 1}` : `${trackId}-loop`;
     let note = 0;
-    this.patterns.push(
-      loopPattern(sampler, { ppq: PPQ }, trackId, (kind) =>
-        kind === 'pattern' ? id : `${id}-${++note}`,
-      ),
-    );
+    const newId = (kind: 'pattern' | 'note') => (kind === 'pattern' ? id : `${id}-${++note}`);
+    this.patterns.push(loopPattern(sampler, { ppq: PPQ }, trackId, newId, loopId));
     return id;
   }
 
@@ -521,10 +537,29 @@ export class Song {
 
   /** Add a pattern of whole bars to the bank of a track. Returns its ID. */
   pattern(trackId: string, name: string, bars: number, ...parts: (readonly Draft[])[]) {
+    return this.add(trackId, name, bars, parts.flat());
+  }
+
+  /**
+   * Add a pattern that plays the slices of a loop in an order of its own. `loopOf` is the pattern
+   * that `loop` returned for it. Slice 1 is pitch 36. Returns the ID of the new pattern.
+   */
+  slices(loopOf: string, name: string, bars: number, ...parts: (readonly Draft[])[]) {
+    const source = this.patterns.find(({ id }) => id === loopOf);
+    if (!source?.trackId) throw new Error(`Unknown pattern ${loopOf}`);
+    return this.add(source.trackId, name, bars, parts.flat(), source.loopId);
+  }
+
+  private add(
+    trackId: string,
+    name: string,
+    bars: number,
+    drafts: readonly Draft[],
+    loopId?: string,
+  ) {
     const track = this.find(trackId);
     const id = `${trackId}-${name}`;
-    const notes = parts
-      .flat()
+    const notes = drafts
       .map(({ step, late = 0, ...note }) => ({
         ...note,
         startTick: Math.min(bars * BAR - 1, Math.max(0, Math.round(step * STEP + late))),
@@ -543,6 +578,7 @@ export class Song {
       lengthTicks: bars * BAR,
       type: track.editor === 'drums' ? 'drums' : track.editor === 'mono' ? 'mono' : 'piano',
       trackId,
+      ...(loopId && { loopId }),
       notes,
     });
     return id;

@@ -20,7 +20,7 @@ import {
 import { importReport, inNameOrder, keepStored, readFiles } from './import-files.js';
 import type { ImportProgress } from './import-files.js';
 import { emptyTrack } from '../../shared/project-edits.js';
-import { loopPattern } from '../../shared/sampler.js';
+import { FIRST_LOOP, loopPattern, trackLoops } from '../../shared/sampler.js';
 import { importLoop as readLoop } from '../sampler/loop-file.js';
 import { blockPeaks, peakColumns } from './peaks.js';
 import {
@@ -68,10 +68,10 @@ export interface AudioTracks {
   /** The file that an import of several is at */
   importing: ImportProgress | undefined;
   /**
-   * Load a file as the loop of a slice sampler. A track without patterns also gets a pattern that
-   * plays it.
+   * Load a file as a loop of a slice sampler, in place of the one with the ID or as a new one. A
+   * track without patterns also gets a pattern that plays it. Resolves to whether it was loaded.
    */
-  importLoop: (track: ProjectTrack, file: File) => Promise<void>;
+  importLoop: (track: ProjectTrack, file: File, loopId?: string) => Promise<boolean>;
   /** The track that an import or the end of a recording works on */
   busy: string | undefined;
   /** What went wrong last, by track */
@@ -403,10 +403,10 @@ export function useAudioTracks(
   );
 
   const importLoop = useCallback(
-    async (track: ProjectTrack, file: File) => {
+    async (track: ProjectTrack, file: File, loopId = FIRST_LOOP) => {
       if (track.locked) {
         fail(track.id, 'This track is locked.');
-        return;
+        return false;
       }
       setBusy(track.id);
       fail(track.id, '');
@@ -427,22 +427,28 @@ export function useAudioTracks(
         const { project: now, edit, controls: at } = current.current;
         const bar = now.ppq * 4;
         const place = Math.floor(at.place() / bar) * bar;
+        // The name that the user gave a loop stays when another file takes its place.
+        const target = now.tracks.find(({ id }) => id === track.id);
+        const name = target && trackLoops(target).get(loopId)?.name;
         const added = edit({
           type: 'set-track-sampler',
           trackId: track.id,
-          sampler: loop,
+          sampler: { ...loop, ...(name && { name }) },
+          loopId,
           audio: asset,
           ...(emptyTrack(now, track) && {
             place: {
-              pattern: loopPattern(loop, now, track.id, editorId),
+              pattern: loopPattern(loop, now, track.id, editorId, loopId),
               startTick: place >= 0 && place < now.durationTicks ? place : 0,
             },
           }),
         });
         if (!added) throw new Error('The loop could not be added to this track.');
         if (notice) fail(track.id, notice);
+        return true;
       } catch (error) {
         fail(track.id, error instanceof Error ? error.message : 'The file could not be imported.');
+        return false;
       } finally {
         setBusy(undefined);
       }

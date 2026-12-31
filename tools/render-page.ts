@@ -1,10 +1,12 @@
 import { DEFAULT_DECODE_RATE, decodeSound } from '../client/audio-track/import.js';
 import { initialChannel } from '../client/playback.js';
+import { engineLoops, loopRecordings } from '../client/sampler/loops.js';
 import { heardTracks, missingRecordings, renderWav } from '../client/wav-export.js';
 import type { StemMode, WavSource } from '../client/wav-export.js';
 import { DEFAULT_MASTER_GAIN, compileProject } from '../shared/project.js';
 import type { Project } from '../shared/project.js';
 import { openProjectFile, soundFiles } from '../shared/project-file.js';
+import { FIRST_LOOP } from '../shared/sampler.js';
 import { readZip } from '../shared/zip.js';
 
 /*
@@ -69,7 +71,15 @@ async function run() {
   const needed = new Set(
     song.tracks.flatMap(({ audio }) => audio?.map((clip) => clip.audioId) ?? []),
   );
-  for (const { sampler } of project.tracks) if (sampler) needed.add(sampler.audioId);
+  // Of a sampler only the loops that a note plays.
+  const loops = new Map(
+    project.tracks.map((track, index) => {
+      const played = new Set(song.tracks[index].notes.map(({ loop = FIRST_LOOP }) => loop));
+      const recordings = [...loopRecordings(track)].filter(([loop]) => played.has(loop));
+      return [track.id, new Set(recordings.map(([, audioId]) => audioId))];
+    }),
+  );
+  for (const recordings of loops.values()) for (const id of recordings) needed.add(id);
   const only = chosen(project, job.only, 'play alone');
   const mute = chosen(project, job.mute, 'mute');
   const tracks = project.tracks.map((track) => ({
@@ -82,7 +92,7 @@ async function run() {
     const players = [
       ...(project.audioClips ?? []).filter(({ audioId }) => audioId === id),
       ...project.tracks
-        .filter(({ sampler }) => sampler?.audioId === id)
+        .filter((track) => loops.get(track.id)!.has(id))
         .map((track) => ({ trackId: track.id })),
     ];
     // A muted track can still be what a compressor listens to.
@@ -107,19 +117,13 @@ async function run() {
   const source: WavSource = {
     title: project.title,
     song,
-    channels: tracks.map((track) => {
-      const asset = assets.find(({ id }) => id === track.sampler?.audioId);
-      const buffer = asset && audio.get(asset.id);
-      return {
-        ...initialChannel(track),
-        ...(buffer && {
-          sample: { buffer, sampleRate: asset.sampleRate, slices: track.sampler!.slices },
-        }),
-      };
-    }),
+    channels: tracks.map((track) => ({
+      ...initialChannel(track),
+      loops: engineLoops(track, assets, audio),
+    })),
     master: project.masterGain ?? DEFAULT_MASTER_GAIN,
     audio,
-    loops: project.tracks.map(({ sampler }) => sampler?.audioId),
+    loops: project.tracks.map(loopRecordings),
   };
   const missing = missingRecordings(source);
   if (missing) await send({ type: 'note', text: `${missing} recordings are missing and silent` });

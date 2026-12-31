@@ -2,17 +2,21 @@ import { useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import type { AudioAsset, ProjectTrack } from '../../shared/project.js';
 import {
+  FIRST_LOOP,
   LOOP_PPQ,
   loopBpm,
+  loopName,
+  MAX_LOOPS,
   MAX_SLICE_LEVEL,
   resizedLoop,
   SLICE_PITCH_RANGE,
   slicePitch,
+  trackLoops,
 } from '../../shared/sampler.js';
 import type { SamplerLoop, SamplerSlice, SliceSource } from '../../shared/sampler.js';
 import type { AudioTracks } from '../audio-track/use-audio-tracks.js';
 import { Dropdown } from '../dropdown.js';
-import { pitchName } from '../editor-controls.js';
+import { editorId, pitchName } from '../editor-controls.js';
 import { Knob } from '../knob.js';
 import { formatDecibels } from '../level-meter.js';
 import { RackGroup } from '../rack/rack-group.js';
@@ -42,34 +46,43 @@ export function outlinePath(peaks: readonly number[]) {
 }
 
 /**
- * The loop of a slice sampler, before the controls of its engine: the waveform with its slices,
- * how it is cut, the pitch, level and pan of the chosen slice, and the import of a file.
+ * The loops of a slice sampler, before the controls of its engine: the waveform of the chosen one
+ * with its slices, the list of loops, how the loop is cut, the pitch, level and pan of the chosen
+ * slice, and the import of a file.
  */
 export function SamplerPanel({
   track,
-  asset,
+  assets,
   audio,
   preview,
   commit,
   toPattern,
+  remove,
   audition,
 }: {
   track: ProjectTrack;
-  /** The recording of the loop */
-  asset: AudioAsset | undefined;
+  /** The recordings of the project */
+  assets: readonly AudioAsset[] | undefined;
   audio: AudioTracks;
   /** Hear a change of the slices before it is saved */
-  preview: (slices: readonly SamplerSlice[]) => void;
-  commit: (loop: SamplerLoop) => void;
+  preview: (loopId: string, slices: readonly SamplerSlice[]) => void;
+  commit: (loopId: string, loop: SamplerLoop) => void;
   /** Place a pattern that plays the loop where the song stands */
-  toPattern: (loop: SamplerLoop) => void;
-  audition: (pitch: number) => void;
+  toPattern: (loopId: string, loop: SamplerLoop) => void;
+  remove: (loopId: string) => void;
+  audition: (loopId: string, pitch: number) => void;
 }) {
   const picker = useRef<HTMLInputElement>(null);
+  // Whether the file that is picked becomes a new loop or takes the place of the chosen one
+  const adds = useRef(false);
+  const [shown, setShown] = useState(FIRST_LOOP);
   const [chosen, setChosen] = useState(0);
   const [turned, setTurned] = useState<number>();
   const [draft, setDraft] = useState<Partial<SamplerSlice>>();
-  const loop = track.sampler;
+  const loops = trackLoops(track);
+  const loopId = loops.has(shown) ? shown : FIRST_LOOP;
+  const loop = loops.get(loopId);
+  const asset = loop && assets?.find(({ id }) => id === loop.audioId);
   const buffer = loop && audio.buffers.get(loop.audioId);
   const state = loop && audio.state(loop.audioId);
   const working = audio.busy === track.id;
@@ -84,11 +97,11 @@ export function SamplerPanel({
     change: (position: number) => {
       if (!loop) return;
       setDraft({ [key]: valueOf(position) });
-      preview(changed(loop, { [key]: valueOf(position) }));
+      preview(loopId, changed(loop, { [key]: valueOf(position) }));
     },
     commit: (position: number) => {
       setDraft(undefined);
-      if (loop) commit({ ...loop, slices: changed(loop, { [key]: valueOf(position) }) });
+      if (loop) commit(loopId, { ...loop, slices: changed(loop, { [key]: valueOf(position) }) });
     },
   });
   const pitchOf = (position: number) => Math.round((position * 2 - 1) * SLICE_PITCH_RANGE);
@@ -96,7 +109,24 @@ export function SamplerPanel({
   function recut(source: SliceSource, sensitivity: number) {
     setTurned(undefined);
     if (!loop || !asset || !buffer || source === 'file') return;
-    commit(cutLoop(loop, asset.sampleRate, buffer, source, sensitivity));
+    commit(loopId, cutLoop(loop, asset.sampleRate, buffer, source, sensitivity));
+  }
+
+  function show(id: string) {
+    setShown(id);
+    setChosen(0);
+    setDraft(undefined);
+    setTurned(undefined);
+  }
+
+  async function load(file: File, add = false) {
+    const target = add && loop ? editorId('loop') : loopId;
+    if ((await audio.importLoop(track, file, target)) && target !== loopId) show(target);
+  }
+
+  function pick(add: boolean) {
+    adds.current = add;
+    picker.current?.click();
   }
 
   const beats = loop ? loop.lengthTicks / LOOP_PPQ : 4;
@@ -114,7 +144,7 @@ export function SamplerPanel({
 
   return (
     <>
-      <RackGroup label={asset ? asset.name : 'Loop'} columns={CELLS}>
+      <RackGroup label={loop ? loopName(loop, assets) : 'Loop'} columns={CELLS}>
         <div
           className="sampler-loop"
           onDragOver={(event) => {
@@ -126,7 +156,7 @@ export function SamplerPanel({
             const [file] = event.dataTransfer.files;
             if (!file) return;
             event.preventDefault();
-            if (!working) void audio.importLoop(track, file);
+            if (!working) void load(file);
           }}
         >
           {loop && asset ? (
@@ -139,7 +169,7 @@ export function SamplerPanel({
               chosen={index}
               choose={(next) => {
                 setChosen(next);
-                audition(slicePitch(next));
+                audition(loopId, slicePitch(next));
               }}
             />
           ) : (
@@ -147,7 +177,7 @@ export function SamplerPanel({
               type="button"
               className="sampler-empty"
               disabled={track.locked || working}
-              onClick={() => picker.current?.click()}
+              onClick={() => pick(false)}
             >
               Import a loop or drop it here
             </button>
@@ -162,6 +192,70 @@ export function SamplerPanel({
                     ? `${loop.slices.length} ${loop.slices.length === 1 ? 'slice' : 'slices'} from ${pitchName(slicePitch(0))} up${tempo}. The sound stays in this browser and in the .aeon files you export.`
                     : 'REX (.rx2, .rex, .rcy), WAV or MP3, up to 2 minutes. It is not uploaded.')}
           </p>
+        </div>
+      </RackGroup>
+      <RackGroup label="Loops" columns={4}>
+        <label className="rack-option rack-select sampler-loops">
+          <Dropdown<string>
+            label={`Loop of ${track.name}`}
+            value={loopId}
+            disabled={loops.size < 2}
+            options={
+              loops.size
+                ? [...loops].map(([id, item], place) => ({
+                    value: id,
+                    label: `${place + 1}. ${loopName(item, assets)}`,
+                  }))
+                : [{ value: FIRST_LOOP, label: 'No loop' }]
+            }
+            onChange={show}
+          />
+          <span aria-hidden="true">{loops.size > 1 ? `Loop, ${loops.size} in all` : 'Loop'}</span>
+        </label>
+        <label className="rack-option sampler-name">
+          <input
+            // Another loop, and a name that Undo brings back, start the field anew.
+            key={`${loopId}/${loop ? loopName(loop, assets) : ''}`}
+            aria-label={`Name of the loop of ${track.name}`}
+            defaultValue={loop ? loopName(loop, assets) : ''}
+            maxLength={100}
+            disabled={track.locked || !loop}
+            onBlur={(event) => {
+              if (!loop) return;
+              const before = loopName(loop, assets);
+              const name = event.target.value.trim();
+              if (name && name !== before) commit(loopId, { ...loop, name });
+              else event.target.value = before;
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && loop)
+                event.currentTarget.value = loopName(loop, assets);
+              if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur();
+            }}
+          />
+          <span aria-hidden="true">Name</span>
+        </label>
+        <div className="rack-option audio-import">
+          <button
+            type="button"
+            title="Add another loop to this track from a REX, WAV or MP3 file"
+            disabled={track.locked || working || !loop || loops.size >= MAX_LOOPS}
+            onClick={() => pick(true)}
+          >
+            Add
+          </button>
+          <span aria-hidden="true">Loop</span>
+        </div>
+        <div className="rack-option audio-import">
+          <button
+            type="button"
+            title="Remove this loop from the track"
+            disabled={track.locked || working || !loop}
+            onClick={() => remove(loopId)}
+          >
+            Remove
+          </button>
+          <span aria-hidden="true">Loop</span>
         </div>
       </RackGroup>
       <RackGroup label="Slices" columns={3}>
@@ -190,7 +284,9 @@ export function SamplerPanel({
             value={beats}
             disabled={track.locked || !loop}
             options={lengths}
-            onChange={(count) => loop && commit(resizedLoop(loop, Math.round(count * LOOP_PPQ)))}
+            onChange={(count) =>
+              loop && commit(loopId, resizedLoop(loop, Math.round(count * LOOP_PPQ)))
+            }
           />
           <span aria-hidden="true">Length</span>
         </label>
@@ -236,16 +332,20 @@ export function SamplerPanel({
             onChange={(event) => {
               const [file] = event.currentTarget.files ?? [];
               event.currentTarget.value = '';
-              if (file) void audio.importLoop(track, file);
+              if (file) void load(file, adds.current);
             }}
           />
           <button
             type="button"
-            title="Load a REX, WAV or MP3 file"
+            title={
+              loop
+                ? 'Load a REX, WAV or MP3 file in place of this loop'
+                : 'Load a REX, WAV or MP3 file'
+            }
             disabled={track.locked || working}
-            onClick={() => picker.current?.click()}
+            onClick={() => pick(false)}
           >
-            Import
+            {loop ? 'Replace' : 'Import'}
           </button>
           <span aria-hidden="true">Loop</span>
         </div>
@@ -254,7 +354,7 @@ export function SamplerPanel({
             type="button"
             title="Place a pattern that plays the loop at the bar of the play marker"
             disabled={track.locked || !loop}
-            onClick={() => loop && toPattern(loop)}
+            onClick={() => loop && toPattern(loopId, loop)}
           >
             To track
           </button>

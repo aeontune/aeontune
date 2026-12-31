@@ -90,7 +90,7 @@ describe('lanes of the controls of an instrument', () => {
     const choices = laneChoices(track('turso', { automation }), (lane) => lane);
     const group = (name: string) =>
       choices.filter((choice) => choice.group === name).map(({ value }) => value);
-    expect(group('Channel')).toEqual(['volume', 'pan', 'velocity']);
+    expect(group('Channel')).toEqual(['volume', 'pan', 'lowCut', 'velocity']);
     expect(group('Turso').slice(-3)).toEqual(TURSO);
     expect(group('Turso')).toContain('cutoff');
     expect(choices.filter(({ marked }) => marked).map(({ value }) => value)).toEqual([

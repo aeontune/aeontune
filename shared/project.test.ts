@@ -751,6 +751,7 @@ describe('project transactions', () => {
     expect(automationParameters({ presetId: 'acid' })).toEqual([
       'volume',
       'pan',
+      'lowCut',
       'cutoff',
       'resonance',
       'envMod',
@@ -761,14 +762,41 @@ describe('project transactions', () => {
     expect(automationParameters({ presetId: 'turso' })).toEqual(
       automationParameters({ presetId: 'acid' }),
     );
-    expect(automationParameters({ presetId: 'toString' })).toHaveLength(5);
+    expect(automationParameters({ presetId: 'toString' })).toHaveLength(6);
     expect(automationParameters({ presetId: 'otava' })).toEqual([
       'volume',
       'pan',
+      'lowCut',
       'cutoff',
       'resonance',
       'velocity',
     ]);
+  });
+
+  it('saves and validates the tone of a channel, and a track without one has no field', () => {
+    const project = projectFixture();
+    const trackId = project.tracks[0].id;
+    const tone = {
+      lowCut: { cutoff: 0.3, slope: 48 },
+      eq: { lowMid: { hz: 300, gainDb: -4.5, q: 2 }, high: { hz: 9000, gainDb: 2 } },
+      width: 140,
+      spread: 20,
+    } as const;
+    const change = { type: 'set-track-tone', expectedRevision: 0, trackId, tone } as const;
+    const toned = applyProjectEdit(project, change);
+    expect(parseProjectJson(serializeProject(toned)).tracks[0].tone).toEqual(tone);
+    expect(toned.tracks[1]).toEqual(project.tracks[1]);
+    const cleared = applyProjectEdit(toned, { ...change, expectedRevision: 1, tone: {} });
+    expect(cleared.tracks[0]).toEqual(project.tracks[0]);
+    expect('tone' in cleared.tracks[0]).toBe(false);
+    const wrong = (value: object) => () =>
+      applyProjectEdit(project, { ...change, tone: value as typeof tone });
+    expect(wrong({ lowCut: { cutoff: 0.3, slope: 18 } })).toThrow(/slope/);
+    expect(wrong({ lowCut: { cutoff: 1.1, slope: 12 } })).toThrow(/low cut/);
+    expect(wrong({ eq: { lowMid: { hz: 300, gainDb: 1 } } })).toThrow(/channel q/);
+    expect(wrong({ eq: { low: { hz: 10, gainDb: 1 } } })).toThrow(/channel hz/);
+    expect(wrong({ eq: { middle: { hz: 300, gainDb: 1, q: 1 } } })).toThrow(/equalizer band/);
+    expect(wrong({ width: 250 })).toThrow(/channel width/);
   });
 
   it('saves lanes with the values of the controls of an engine', () => {
