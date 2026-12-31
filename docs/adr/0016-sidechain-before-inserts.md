@@ -2,6 +2,8 @@
 
 Status: proposed, 2026-12-30 ([#140](https://github.com/aeontune/aeontune/issues/140)).
 
+Since [ADR 0029](0029-group-channels.md) a compressor can also listen to a group. A loop is possible there, through a compressor on a track of the group, and is refused.
+
 Context: a channel gets a reverb and a compressor, and the compressor can listen to another track, so that a pad ducks under the kick. Until now no channel of the playback graph heard another one. Such a connection can make a loop, and Web Audio silences a loop without a delay in it. The compressor of Web Audio, `DynamicsCompressorNode`, has no input for a sidechain. A source can be muted, turned down, deleted, or left out of a multitrack save.
 
 Decision:

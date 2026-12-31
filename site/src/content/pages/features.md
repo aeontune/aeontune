@@ -80,14 +80,16 @@ SRT subtitle files can be imported and exported, with an offset for recordings t
 
 Every channel has volume, pan, mute, solo and a level meter. Add a low-pass or high-pass filter, correct the sound with a low cut and a four-band equalizer, set its stereo width, and chain delay, overdrive, reverb, compressor and a vocal processor in the order you like. A compressor can listen to another track, so a pad ducks under the kick. The vocal processor corrects the pitch of one voice to a key and scale, from gentle to hard, softens S sounds, evens the level and adds doubles at the sides.
 
+Let several tracks play through one **group**, such as the layers of a kick or a bass. The group has a channel of its own with the same controls and effects, so one compressor, one fader or one filter sweep shapes all of them.
+
 ![Mixer with channels for drums, bass, chords, lead and master](../../assets/studio/mixer.webp)
 
-Arm a track and move its fader or a knob while the song plays to record the movement. Volume, pan, cutoff and resonance have lanes on every track, recordings included. Some instruments have lanes of their own: the wobble of a bass can change its rate from note to note, and a voice its breath and size. Move a control to take over from its automation, then return to it with one button. Add, move and remove the points of the curve on the timeline.
+Arm a track and move its fader or a knob while the song plays to record the movement. Volume, pan, cutoff and resonance have lanes on every track and group, recordings included. Some instruments have lanes of their own: the wobble of a bass can change its rate from note to note, and a voice its breath and size. Move a control to take over from its automation, then return to it with one button. Add, move and remove the points of the curve on the timeline.
 
 ## Save and export
 
 - **MIDI** carries the notes, track names, tempo and section markers to your DAW. Sounds, effects and automation stay in AeonTune.
-- **WAV** carries the sound. Save the whole song as a stereo mix, or every track as its own file in a ZIP archive: as it sounds in the mix, without its effects, or raw. A single pattern can be saved raw from the note editor. The files are made in your browser and nothing is uploaded.
+- **WAV** carries the sound. Save the whole song as a stereo mix, or every track as its own file in a ZIP archive: as it sounds in the mix, without its effects, or raw. A group of tracks gets a file of its own. A single pattern can be saved raw from the note editor. The files are made in your browser and nothing is uploaded.
 - **.aeon** files hold the whole project, with the sounds of its audio clips and loops. Use them for backups or to move a project to another browser.
 - **Recordings** of audio tracks and the loops of Sampo stay in the browser where you imported or recorded them. The .aeon files that you export carry them along.
 - **Save project** keeps the project in this browser. Nothing is uploaded.

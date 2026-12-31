@@ -7,7 +7,7 @@
 | Choice                    | File                                              | Format                |
 | ------------------------- | ------------------------------------------------- | --------------------- |
 | **Stereo mix**            | One WAV file with the whole song                  | 24-bit, 48 kHz        |
-| **Multitrack**            | A ZIP archive with one WAV file for each track    | 32-bit float, 48 kHz  |
+| **Multitrack**            | A ZIP archive with one WAV file for each track and each group | 32-bit float, 48 kHz  |
 | **Save pattern as raw WAV** | One WAV file with one pattern, in the note editor | 32-bit float, 48 kHz  |
 
 The stereo mix is the song as it plays, behind the master fader and the [master bus](AUDIO_ENGINE.md#master-bus) with its limiter. After a stereo mix is saved, the dialog stays open and shows the loudness of the file in LUFS and its true peak, measured from the saved samples.
@@ -18,13 +18,22 @@ A multitrack save has a stereo file for each track that sounds in the mix, named
 - **Without effects**: without the insert effects. The filter, the tone, the automation, the fader and the pan stay.
 - **Raw**: the instrument alone. No automation lane plays, and the track has no filter, no tone, no effects, no fader and no pan. Effects that are part of an instrument, such as the echo of Otava, stay.
 
+A [group of tracks](adr/0029-group-channels.md) has a file of its own, numbered after the last track, such as `07 Drums (group).wav`. What a file holds:
+
+| File | As in the mix | Without effects | Raw |
+| --- | --- | --- | --- |
+| A track in a group | The channel of the track. Nothing of the group. | The same without the inserts of the track | The instrument alone |
+| A group | All its tracks through the channel of the group | The same without the inserts of the group and of its tracks | No file |
+
+To build the mix again, use the files of the groups and those of the tracks outside every group. With the files of the tracks in a group as well, these would sound twice. The dialog says so when the project has groups.
+
 The pattern of the note editor is saved raw in the same way, once and not as a loop, also from a muted track.
 
 Files with floats keep samples that are louder than full scale, which a track can have without the limiter behind it. Lower the level in the DAW. The stereo mix has integer samples, and the limiter keeps its wave below −1 dBTP, so nothing in it clips.
 
 ## Which tracks
 
-A track is saved when it sounds in the mix: it is not muted, it is in the solo if any track is soloed, its fader or its volume lane is above zero somewhere and it has notes or audio clips. The dialog counts these tracks. Tracks that play external gear through the MIDI instrument make no sound in the browser and are always left out, and an offline render sends them no notes.
+A track is saved when it sounds in the mix: it is not muted, it is in the solo if any track is soloed, its fader or its volume lane is above zero somewhere and it has notes or audio clips. A track in a group also needs its group to sound, and a group is saved when one of its tracks is. The dialog counts both. Tracks that play external gear through the MIDI instrument make no sound in the browser and are always left out, and an offline render sends them no notes.
 
 The save uses the project as it is, without what a held knob or a bypassed lane changes for the session.
 
@@ -41,7 +50,7 @@ A track that is not saved still plays unheard in the render if a compressor of a
 - Firefox cannot stop an offline context. There everything is scheduled before the start, which is slower, and a track of a synth engine with more than 4096 notes is refused, because the voice of an engine keeps no more waiting. If no voice answers before the start there, the render starts after the 10 seconds all the same, because it is not known whether Firefox takes messages that early.
 - A render starts 50 ms before the first tick, as playback does, so that the mixer has settled. The file leaves those 50 ms out.
 - The limiter of the master bus delays the mix by 94 frames. The stereo mix leaves them out too, so it starts on the first tick, as the files of a multitrack save do. Up to version 0.1.96 the mix was 288 frames late, which is the delay of the compressor node that stood there.
-- A [vocal processor](AUDIO_ENGINE.md#vocal-processor) delays its channel by 36.6 ms, and the mix by as much, because the other channels wait. The mix leaves out the delay of the slowest channel that is in it, and a file of one track that of its own, so all files start on the first tick. A dry or raw save has no inserts and no such delay.
+- A [vocal processor](AUDIO_ENGINE.md#vocal-processor) delays its channel by 36.6 ms, and the mix by as much, because the other channels wait. The mix leaves out the delay of the slowest channel that is in it, and a file of one track or one group that of its own, so all files start on the first tick. A dry or raw save has no inserts and no such delay.
 - The render goes on for 12 seconds behind the end of the song for echoes and releases. The file ends 0.1 seconds behind the last sample above -80 dBFS and never before the end of the song. A sound that still rings after the 12 seconds fades out over 50 ms.
 - Each track of a multitrack save is rendered alone, with only its own instrument and those of its sidechains in the context. The hi-hats of the other drum machines play along muted where the track has hi-hats, because a hat cuts the hat before it across tracks.
 - The floats of all tracks are in memory until the archive is made, so a multitrack save is refused above 1.5 GB of them: about 70 minutes of audio over all tracks, with their tails. The archive stores the files without compression, with a ZIP writer of the project in `shared/zip.ts`.
@@ -118,5 +127,7 @@ Checked in Chromium on a Mac with the example songs: the stereo mix of Warehouse
 Repeated saves were compared sample by sample for [issue #149](https://github.com/aeontune/aeontune/issues/149), in Chromium 156 on a Mac: ten generated songs with six saves each while the page was kept busy, songs whose synths play from the first tick, each synth engine, the TB-303, simple drum sounds, overlapping mono and stereo clips, reverb, delay and a compressor with a sidechain, the example songs, and multitrack and pattern saves. No sample differed, and the first notes were at their place. Two saves of Pocket Quest through the dialog of a built app were the same file, byte for byte. In the WebKit build of Playwright, which is close to Safari, two single tracks and three whole mixes gave the same result. Four saves of a song of 62 seconds took 5.0 seconds in place of 4.7, measured once.
 
 For the spike of the master bus the three example songs were rendered again with `npm run render`, twice each with floats and with 24 bits, and a stereo mix was saved through the dialog of the development build, which showed the loudness and the true peak of the table above.
+
+For the [groups of tracks](adr/0029-group-channels.md) an eight-bar test song was rendered with and without groups, with a vocal insert on a track in a group and with groups that duck each other. The transport of playback, run on an offline clock with its short queue, gave the samples of the saved mix to within −139 dBFS, and `npm run render` gave the same samples as the dialog. The files of all three example songs, which have no groups, were identical to those of version 0.1.103.
 
 Not checked yet: listening to the files, opening them in a DAW, an unpacker other than the tests of the archive format, Safari itself, Firefox and its path without stops, phones, songs with audio tracks, and long songs near the memory limit.

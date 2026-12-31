@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.104 – 2026-12-31
+
+### Added
+
+- **Groups of tracks** ([#192](https://github.com/aeontune/aeontune/issues/192), [ADR 0029](docs/adr/0029-group-channels.md)). Several tracks play through one channel with one fader, pan, filter, low cut, equalizer, width, inserts and lanes, so one compressor or one filter sweep shapes a layered kick or bass. Every track keeps its own channel, and a new group changes nothing until it is turned.
+- The settings of a track on the timeline have a menu for its group. Joining, leaving and making a group are one Undo step each. The tracks of a group stand next to each other below a row with its lanes, and can be folded away on the timeline and in the mixer.
+- Mute silences the tracks of a group and solo plays all of them, without a change to their own switches.
+- A compressor can listen to a group. One that would hear itself through groups is refused.
+- **Save WAV** has a file for each group. The file of a track does not have its group in it, and a raw save leaves the groups out. The dialog says what to use for the mix.
+- The song kit writes groups with `song.group`, `npm run aeon` describes them, and `npm run render` takes their names in `--only` and `--mute`.
+- Projects save groups in an optional `groups` and an optional `groupId` of each track. The schema version stays 2, and a project without groups gives the same samples as before. An older version of the app drops the groups.
+
 ## 0.1.103 – 2026-12-31
 
 ### Added
