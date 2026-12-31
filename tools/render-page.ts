@@ -173,5 +173,9 @@ const failed = (error: unknown) =>
     text: error instanceof Error ? (error.stack ?? error.message) : String(error),
   });
 addEventListener('error', ({ error, message }) => failed(error ?? message));
-addEventListener('unhandledrejection', ({ reason }) => failed(reason));
+addEventListener('unhandledrejection', ({ reason }) => {
+  // The client of Vite looks for its live reload, which this server does not have.
+  if (reason instanceof Error && reason.stack?.includes('/@vite/client')) return;
+  void failed(reason);
+});
 run().catch(failed);
