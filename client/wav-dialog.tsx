@@ -61,9 +61,9 @@ export function WavDialog({ source, close }: { source: WavSource; close: () => v
         measure: kind === 'mix',
       });
       if (controller.signal.aborted) return;
-      download(file.name, file.extension, file.blob);
+      const name = download(file.name, file.extension, file.blob);
       // The dialog of a stereo mix stays open and tells how loud the file is.
-      if (kind === 'mix') setSaved({ file: file.name + file.extension, loudness: file.loudness });
+      if (kind === 'mix') setSaved({ file: name, loudness: file.loudness });
       else close();
     } catch (failure) {
       if (controller.signal.aborted) return;
