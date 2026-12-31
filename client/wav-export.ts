@@ -1,7 +1,8 @@
 import { sidechainSources } from '../shared/channel-effects.js';
 import { activeWidth } from '../shared/channel-tone.js';
 import { MIDI_INSTRUMENT_ID } from '../shared/midi-instrument.js';
-import type { CompiledArrangement } from '../shared/project.js';
+import type { CompiledArrangement, ProjectGroup } from '../shared/project.js';
+import { groupTracks, silences } from '../shared/track-groups.js';
 import { FIRST_LOOP } from '../shared/sampler.js';
 import { encodeWav } from './audio-track/wav.js';
 import type { WavFormat } from './audio-track/wav.js';
@@ -10,7 +11,7 @@ import { limiterLatency } from './effects/limiter.js';
 import { loadEffects } from './effects/node.js';
 import { decodeKit, isHat } from './drum-kit.js';
 import type { Kit, Samples } from './drum-kit.js';
-import { everHeard, playbackEvents, Transport, TRANSPORT_LEAD } from './preview.js';
+import { everOpen, playbackEvents, Transport, TRANSPORT_LEAD } from './preview.js';
 import type { Channel, Tap } from './preview.js';
 import { loadTb303 } from './tb303-node.js';
 import { measureLoudness, measurePeaks } from '../shared/loudness.js';
@@ -26,14 +27,17 @@ export const WAV_RATE = 48_000;
 
 /**
  * How the file of a track is made: as the track sounds in the mix, without its insert effects, or
- * raw, which is the instrument alone without automation, filter, tone, effects, fader and pan.
+ * raw, which is the instrument alone without automation, filter, tone, effects, fader and pan. No
+ * file of a track has the channel of its group in it. The first two also save each group, which
+ * is its tracks through its channel. A raw save leaves the groups out.
  */
 export type StemMode = 'mixed' | 'dry' | 'raw';
 
 export type WavJob =
   /** Floats keep what the limiter lets through above full scale, for measuring. Not in the studio. */
   | { kind: 'mix'; format?: WavFormat }
-  | { kind: 'stems'; mode: StemMode }
+  /** One file for each track and group, or `only` for one of them, by its ID */
+  | { kind: 'stems'; mode: StemMode; only?: string }
   /** The song of the source is one pattern, which is saved raw from the track at this place */
   | { kind: 'pattern'; track: number; name: string };
 
@@ -42,6 +46,8 @@ export interface WavSource {
   song: CompiledArrangement;
   /** The channel of every track of the song, as the project has it */
   channels: readonly Channel[];
+  /** The groups that channels play through, each as `groupChannel` gives it */
+  groups?: readonly ProjectGroup[];
   master: number;
   /** The recordings of the audio clips that are at hand, by their ID */
   audio?: ReadonlyMap<string, AudioBuffer>;
@@ -70,12 +76,18 @@ export class WavExportError extends Error {}
 
 /** One render: a song that is cut down to the tracks it needs, and what is heard of it */
 export interface RenderPlan {
-  /** The name of the heard track, or of the song for the mix */
+  /** The name of the heard track or group, or of the song for the mix */
   name: string;
   song: CompiledArrangement;
   channels: Channel[];
+  /** The groups that the channels of the plan play through */
+  groups: ProjectGroup[];
   tap: Tap;
 }
+
+/** The mixer of a song: the channels of its tracks, and its groups */
+type Channels = readonly Channel[];
+type Groups = readonly ProjectGroup[];
 
 type Track = CompiledArrangement['tracks'][number];
 
@@ -85,59 +97,113 @@ const kitDrums = (track: Track, channel: Channel) => track.channel === 9 && !cha
 const hasHats = (track: Track) => track.notes.some(({ pitch }) => isHat(pitch));
 
 /** The tracks that sound in the mix: not muted, in the solo if there is one, and not empty */
-export function heardTracks(song: CompiledArrangement, channels: readonly Channel[]) {
-  const solo = channels.some((channel) => channel.solo);
-  return song.tracks.map(
-    (track, index) =>
-      !external(channels[index]) &&
-      everHeard(channels[index], solo) &&
-      (track.notes.length > 0 || !!track.audio?.length),
+export function heardTracks(song: CompiledArrangement, channels: Channels, groups: Groups = []) {
+  const { unheard } = silences(channels, groups);
+  const closed = new Set(groups.flatMap((group) => (everOpen(group) ? [] : [group.id])));
+  return playingTracks(song, channels, unheard).map(
+    (plays, index) => plays && !closed.has(channels[index].groupId ?? ''),
   );
 }
 
-/** The tracks that are not heard and that a compressor of a heard track listens to */
-function sidechains(
-  song: CompiledArrangement,
-  channels: readonly Channel[],
-  heard: readonly boolean[],
-) {
-  const sources = new Set(
-    channels.flatMap(({ effects }, index) => (heard[index] ? sidechainSources(effects) : [])),
+/** The tracks that have a sound and whose own channels let it through */
+const playingTracks = (song: CompiledArrangement, channels: Channels, silent: readonly boolean[]) =>
+  song.tracks.map(
+    (track, index) =>
+      !external(channels[index]) &&
+      !silent[index] &&
+      everOpen(channels[index]) &&
+      (track.notes.length > 0 || !!track.audio?.length),
   );
-  return song.tracks.map(
-    ({ id }, index) => !heard[index] && sources.has(id) && !external(channels[index]),
+
+/** The groups that sound in the mix, in the order of the project */
+export function heardGroups(song: CompiledArrangement, channels: Channels, groups: Groups = []) {
+  const heard = heardTracks(song, channels, groups);
+  return groups.filter(({ id }) =>
+    channels.some(({ groupId }, index) => heard[index] && groupId === id),
   );
 }
+
+/**
+ * What else a render has to play, because compressors listen to it. A track is heard before its
+ * inserts and its fader. A group is heard before those too, and it needs the tracks that play into
+ * it with all of their channels, whose compressors may listen to more.
+ */
+function sidechains(
+  song: CompiledArrangement,
+  channels: Channels,
+  groups: Groups,
+  heard: readonly boolean[],
+  heardGroups: ReadonlySet<string>,
+) {
+  const playing = playingTracks(song, channels, silences(channels, groups).tracks);
+  const sources = new Set<string>();
+  /** The tracks of a group that something listens to and that is not heard itself */
+  const feeding = new Set<number>();
+  const listen = (effects: Channel['effects']) => {
+    for (const source of sidechainSources(effects)) {
+      if (sources.has(source)) continue;
+      sources.add(source);
+      if (heardGroups.has(source) || !groups.some(({ id }) => id === source)) continue;
+      channels.forEach(({ groupId, effects }, index) => {
+        if (groupId !== source || !playing[index]) return;
+        feeding.add(index);
+        listen(effects);
+      });
+    }
+  };
+  channels.forEach(({ effects }, index) => heard[index] && listen(effects));
+  for (const { id, effects } of groups) if (heardGroups.has(id)) listen(effects);
+  return {
+    tracks: song.tracks.map(
+      ({ id }, index) => !heard[index] && sources.has(id) && !external(channels[index]),
+    ),
+    feeding,
+    groups: new Set(groups.flatMap(({ id }) => (sources.has(id) ? [id] : []))),
+  };
+}
+
+/** What is heard of a song: some of its tracks, and the groups that they are heard through */
+interface Heard {
+  readonly tracks: readonly boolean[];
+  readonly groups: ReadonlySet<string>;
+}
+const NO_GROUPS: ReadonlySet<string> = new Set();
 
 /**
  * The song with only the tracks that a render needs: the heard ones, the ones that their
  * compressors listen to, and the hi-hats of the other drum machines where a needed drum machine
  * has hi-hats, because a hat cuts the hat before it across tracks. All but the heard ones play
- * muted, and without inserts, which neither a sidechain nor a hat hears. Every other track is left out, so its instrument costs
- * no time, and a track of external gear sends no notes.
+ * muted, and without inserts, which neither a sidechain nor a hat hears. A group that only a
+ * compressor listens to is muted in place of its tracks. Every other track is left out, so its
+ * instrument costs no time, and a track of external gear sends no notes.
  */
 function cutDown(
   song: CompiledArrangement,
-  channels: readonly Channel[],
-  heard: readonly boolean[],
-  shape: (channel: Channel) => Channel,
+  channels: Channels,
+  groups: Groups,
+  heard: Heard,
+  shape: Shape,
 ) {
   const shaped = channels.map(shape);
-  const listened = sidechains(song, shaped, heard);
+  const shapedGroups = groups.map(shape);
+  const listened = sidechains(song, shaped, shapedGroups, heard.tracks, heard.groups);
+  const needed = (index: number) =>
+    heard.tracks[index] || listened.tracks[index] || listened.feeding.has(index);
   const choked = song.tracks.some(
-    (track, index) =>
-      (heard[index] || listened[index]) && kitDrums(track, channels[index]) && hasHats(track),
+    (track, index) => needed(index) && kitDrums(track, channels[index]) && hasHats(track),
   );
   const tracks: Track[] = [];
   const kept: Channel[] = [];
   const places = new Map<number, number>();
+  const audible = { muted: false, solo: false };
   song.tracks.forEach((track, index) => {
-    const channel = channels[index];
-    if (heard[index]) {
+    const { groupId, ...channel } = channels[index];
+    if (heard.tracks[index] || listened.feeding.has(index)) {
       places.set(index, tracks.length);
       tracks.push(track);
-      kept.push({ ...shaped[index], muted: false, solo: false });
-    } else if (listened[index]) {
+      const grouped = heard.groups.has(groupId ?? '') || listened.feeding.has(index);
+      kept.push({ ...shaped[index], ...audible, groupId: grouped ? groupId : undefined });
+    } else if (listened.tracks[index]) {
       tracks.push(track);
       kept.push({ ...channel, muted: true, solo: false, effects: [] });
     } else if (choked && kitDrums(track, channel) && hasHats(track)) {
@@ -157,11 +223,18 @@ function cutDown(
       });
     }
   });
-  return { song: { ...song, tracks }, channels: kept, places };
+  const keptGroups = shapedGroups.flatMap((group): ProjectGroup[] => {
+    if (heard.groups.has(group.id)) return [{ ...group, ...audible }];
+    if (!listened.groups.has(group.id)) return [];
+    return [{ ...group, muted: true, solo: false, effects: [] }];
+  });
+  return { song: { ...song, tracks }, channels: kept, groups: keptGroups, places };
 }
 
-const same = (channel: Channel) => channel;
-const shapes: Record<StemMode, (channel: Channel) => Channel> = {
+/** What a kind of file takes away from the channel of a track or of a group */
+type Shape = <T extends Channel | ProjectGroup>(channel: T) => T;
+const same: Shape = (channel) => channel;
+const shapes: Record<StemMode, Shape> = {
   mixed: same,
   dry: (channel) => ({ ...channel, effects: [] }),
   raw: (channel) => ({
@@ -176,28 +249,66 @@ const shapes: Record<StemMode, (channel: Channel) => Channel> = {
 };
 
 /** The whole song as it plays, behind the master fader and the limiter of the master bus */
-export function mixPlan(song: CompiledArrangement, channels: readonly Channel[]): RenderPlan {
-  const cut = cutDown(song, channels, heardTracks(song, channels), same);
-  return { name: song.title, song: cut.song, channels: cut.channels, tap: 'master' };
+export function mixPlan(
+  song: CompiledArrangement,
+  channels: Channels,
+  groups: Groups = [],
+): RenderPlan {
+  const heard = {
+    tracks: heardTracks(song, channels, groups),
+    groups: new Set(heardGroups(song, channels, groups).map(({ id }) => id)),
+  };
+  const cut = cutDown(song, channels, groups, heard, same);
+  return {
+    name: song.title,
+    song: cut.song,
+    channels: cut.channels,
+    groups: cut.groups,
+    tap: 'master',
+  };
 }
 
-/** One render for each track that sounds in the mix, in the order of the tracks */
+/** One render for each track that sounds in the mix, and then one for each group that does */
 export function stemPlans(
   song: CompiledArrangement,
-  channels: readonly Channel[],
+  channels: Channels,
   mode: StemMode,
+  groups: Groups = [],
+  only?: string,
 ): RenderPlan[] {
-  return heardTracks(song, channels).flatMap((heard, index) => {
-    if (!heard) return [];
+  const wanted = (id: string) => only === undefined || only === id;
+  const all = heardTracks(song, channels, groups);
+  const tracks = all.flatMap((heard, index): RenderPlan[] => {
+    if (!heard || !wanted(song.tracks[index].id)) return [];
     const alone = song.tracks.map((_, other) => other === index);
-    const cut = cutDown(song, channels, alone, shapes[mode]);
-    return {
-      name: song.tracks[index].name,
-      song: cut.song,
-      channels: cut.channels,
-      tap: { track: cut.places.get(index)!, raw: mode === 'raw' },
-    };
+    const cut = cutDown(song, channels, groups, { tracks: alone, groups: NO_GROUPS }, shapes[mode]);
+    return [
+      {
+        name: song.tracks[index].name,
+        song: cut.song,
+        channels: cut.channels,
+        groups: cut.groups,
+        tap: { track: cut.places.get(index)!, raw: mode === 'raw' },
+      },
+    ];
   });
+  if (mode === 'raw') return tracks;
+  const grouped = heardGroups(song, channels, groups).flatMap(({ id, name }): RenderPlan[] => {
+    if (!wanted(id)) return [];
+    const parts = channels.map(({ groupId }, index) => all[index] && groupId === id);
+    const heard = { tracks: parts, groups: new Set([id]) };
+    const cut = cutDown(song, channels, groups, heard, shapes[mode]);
+    return [
+      {
+        name: `${name} (group)`,
+        song: cut.song,
+        channels: cut.channels,
+        groups: cut.groups,
+        tap: { group: id },
+      },
+    ];
+  });
+  return [...tracks, ...grouped];
 }
 
 /** One track of a song that is a pattern, raw and whether or not the track is muted */
@@ -213,21 +324,24 @@ export function patternPlan(
     throw new WavExportError('A MIDI track plays external gear and has no sound to save.');
   if (!song.tracks[track].notes.length) throw new WavExportError('This pattern has no notes.');
   const alone = song.tracks.map((_, other) => other === track);
-  const cut = cutDown(song, channels, alone, shapes.raw);
+  const cut = cutDown(song, channels, [], { tracks: alone, groups: NO_GROUPS }, shapes.raw);
   return {
     name,
     song: cut.song,
     channels: cut.channels,
+    groups: cut.groups,
     tap: { track: cut.places.get(track)!, raw: true },
   };
 }
 
 /** Recordings that the clips and samplers of the needed tracks play and this browser does not have */
 export function missingRecordings(source: WavSource) {
-  const heard = heardTracks(source.song, source.channels);
-  const listened = sidechains(source.song, source.channels, heard);
+  const { song, channels, groups = [] } = source;
+  const heard = heardTracks(song, channels, groups);
+  const through = new Set(heardGroups(song, channels, groups).map(({ id }) => id));
+  const listened = sidechains(song, channels, groups, heard, through);
   const ids = source.song.tracks.flatMap(({ audio, notes }, index) => {
-    if (!heard[index] && !listened[index]) return [];
+    if (!heard[index] && !listened.tracks[index] && !listened.feeding.has(index)) return [];
     // A loop that no note plays is not missed.
     const played = new Set(notes.map(({ loop = FIRST_LOOP }) => loop));
     const loops = [...(source.loops?.[index] ?? [])].filter(([loop]) => played.has(loop));
@@ -393,16 +507,21 @@ const renderedFrames = (song: CompiledArrangement) =>
 /**
  * The frames that the sound of a plan is late by. In the mix every channel waits for the one whose
  * inserts are the latest, and a track alone is as late as its own. A raw track is heard before them.
+ * A group is as late as its latest track and its own inserts together.
  */
-export function lateFrames({ tap, channels }: RenderPlan) {
-  const late = (channel: Channel) => insertLatency(channel.effects, WAV_RATE);
-  if (tap === 'master') return limiterLatency(WAV_RATE) + Math.max(0, ...channels.map(late));
+export function lateFrames({ tap, channels, groups }: RenderPlan) {
+  const late = ({ effects }: Pick<Channel, 'effects'>) => insertLatency(effects, WAV_RATE);
+  const lateGroup = (group: ProjectGroup) =>
+    late(group) + Math.max(0, ...groupTracks(channels, group.id).map(late));
+  if (tap === 'master')
+    return limiterLatency(WAV_RATE) + Math.max(0, ...channels.map(late), ...groups.map(lateGroup));
+  if ('group' in tap) return lateGroup(groups.find(({ id }) => id === tap.group)!);
   return tap.raw ? 0 : late(channels[tap.track]);
 }
 
 /** The two channels of a plan, from the first tick of its song to the end of the tail */
 async function render(plan: RenderPlan, sounds: Sounds, options: RenderOptions) {
-  const { song, channels } = plan;
+  const { song, channels, groups } = plan;
   // The limiter of the master bus and some inserts delay the sound. The file leaves that out, like
   // the lead.
   const skipped = leadFrames() + lateFrames(plan);
@@ -430,7 +549,7 @@ async function render(plan: RenderPlan, sounds: Sounds, options: RenderOptions) 
   // must not.
   if (
     plan.tap === 'master' ||
-    channels.some(
+    [...channels, ...groups].some(
       ({ effects, tone }) =>
         !!activeWidth(tone) ||
         effects?.some(({ type }) => ['reverb', 'compressor', 'vocal'].includes(type)),
@@ -453,7 +572,7 @@ async function render(plan: RenderPlan, sounds: Sounds, options: RenderOptions) 
     context,
     song,
     range,
-    { channels, master: sounds.master, kits: sounds.kits, audio: sounds.audio },
+    { channels, groups, master: sounds.master, kits: sounds.kits, audio: sounds.audio },
     () => {},
     (error) => {
       failure = error;
@@ -507,13 +626,13 @@ export async function renderWav(
   source: WavSource,
   { progress, signal, measure }: RenderOptions = {},
 ): Promise<WavFile> {
-  const { song, channels, title } = source;
+  const { song, channels, groups, title } = source;
   if (!(song.duration > 0)) throw new WavExportError('This song is empty.');
   const plans =
     job.kind === 'mix'
-      ? [mixPlan(song, channels)]
+      ? [mixPlan(song, channels, groups)]
       : job.kind === 'stems'
-        ? stemPlans(song, channels, job.mode)
+        ? stemPlans(song, channels, job.mode, groups, job.only)
         : [patternPlan(song, channels, job.track, job.name)];
   if (!plans.length || !plans[0].song.tracks.length)
     throw new WavExportError('Nothing to save: no track of the song makes a sound.');

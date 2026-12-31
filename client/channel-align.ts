@@ -4,7 +4,8 @@ const FADE = 0.02;
 /**
  * What a channel plays through behind its pan, so that all channels stay in time when the inserts
  * of one of them are late: it waits for the difference. Without a delay it is a connection and
- * nothing more. A delay that changes during playback fades from the old place in time to the new.
+ * nothing more. A delay or a destination that changes during playback fades from the old way to the
+ * new one.
  */
 export class ChannelAlign {
   private seconds = 0;
@@ -14,25 +15,27 @@ export class ChannelAlign {
   constructor(
     private readonly context: BaseAudioContext,
     private readonly input: AudioNode,
-    private readonly output: AudioNode,
+    private output: AudioNode,
   ) {
     input.connect(output);
     this.branch = { nodes: [] };
   }
 
   /** @param fades Whether the channel plays already */
-  set(seconds: number, fades: boolean) {
-    if (seconds === this.seconds) return;
+  set(seconds: number, fades: boolean, output = this.output) {
+    if (seconds === this.seconds && output === this.output) return;
+    const before = this.output;
     this.seconds = seconds;
+    this.output = output;
     const now = this.context.currentTime;
     const { nodes, gain } = this.branch;
-    this.input.disconnect(nodes[0] ?? this.output);
+    this.input.disconnect(nodes[0] ?? before);
     if (!fades) for (const node of nodes) node.disconnect();
     else {
       // The old way plays on from where it is. A direct one gets a gain to fade with.
       const old = gain ?? this.context.createGain();
       this.input.connect(nodes[0] ?? old);
-      if (!gain) old.connect(this.output);
+      if (!gain) old.connect(before);
       old.gain.cancelScheduledValues(now);
       old.gain.setValueAtTime(1, now);
       old.gain.linearRampToValueAtTime(0, now + FADE);

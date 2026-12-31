@@ -5,7 +5,7 @@ import type { AutomationPoint, CompiledArrangement } from '../shared/project.js'
 import { monoTrim } from './channel-effects.js';
 import { loadEffects } from './effects/node.js';
 import { NO_POINTS, panSteps } from './mix-lane.js';
-import { everHeard, Transport, TRANSPORT_LEAD } from './preview.js';
+import { everOpen, Transport, TRANSPORT_LEAD } from './preview.js';
 import type { Channel, Range } from './preview.js';
 
 type Event = { kind: 'set' | 'linear' | 'target'; time: number; value: number; tau?: number };
@@ -336,18 +336,16 @@ describe('volume and pan lanes in playback', () => {
     player.stop();
   });
 
-  it('knows which channels are heard with a lane', () => {
+  it('knows whether a lane or the fader below it ever opens a channel', () => {
     const lane = (...points: [number, number][]) => ({
       volume: points.map(([tick, value]) => ({ tick, value })),
     });
     const off = { ...plain, gain: 0 };
-    expect(everHeard(off, false)).toBe(false);
-    expect(everHeard({ ...off, automation: lane([0, 0], [9, 0.5]) }, false)).toBe(true);
-    expect(everHeard({ ...plain, automation: lane([0, 0]) }, false)).toBe(false);
+    expect(everOpen(off)).toBe(false);
+    expect(everOpen({ ...off, automation: lane([0, 0], [9, 0.5]) })).toBe(true);
+    expect(everOpen({ ...plain, automation: lane([0, 0]) })).toBe(false);
     // The fader is heard before the first point.
-    expect(everHeard({ ...plain, automation: lane([9, 0]) }, false)).toBe(true);
-    expect(everHeard({ ...automated, muted: true }, false)).toBe(false);
-    expect(everHeard(automated, true)).toBe(false);
+    expect(everOpen({ ...plain, automation: lane([9, 0]) })).toBe(true);
   });
 });
 
