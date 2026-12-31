@@ -7,7 +7,7 @@ description: Convert a finished song from multitrack stems into an AeonTune proj
 
 Turn the stems of a song into an `.aeon` project: notes that can be edited, AeonTune instruments that sound close to the original, and recordings only where notes cannot carry the part. Work on one song at a time, and stop for the owner to listen where a step says so.
 
-Read the [skill for .aeon files](../aeontune-aeon-files/SKILL.md) before you build a project: it has the format, how to write for each instrument and the list of all programs and controls. This skill is growing: the table says which steps have a tool. Do the other steps by hand or with a script in the workspace, and move what proves itself on more than one song into `tools/` with tests.
+Read the [skill for .aeon files](../aeontune-aeon-files/SKILL.md) before you build a project: it has the format, how to write for each instrument and the list of all programs and controls. Whole songs have been taken through all the steps, and the owner has accepted the first ones after listening. The table says which steps have a tool. Do the other steps by hand or with a script in the workspace, and move what proves itself on more than one song into `tools/` with tests.
 
 | Step | State |
 | --- | --- |
@@ -19,7 +19,8 @@ Read the [skill for .aeon files](../aeontune-aeon-files/SKILL.md) before you bui
 | 6. Vocals | Recording: by hand. Machine voice: no tool yet |
 | 7. Lyrics in time | By hand |
 | 8. Build the `.aeon` file | `tools/example-song-kit.ts` and `tools/song-files.ts`. `npm run aeon` checks and describes the file |
-| 9. Compare and listen | Tools: `npm run render` and `npm run compare`, and the owner's ears |
+| 9. Compare | Tools: `npm run render` and `npm run compare` |
+| 10. Rounds with the owner | The owner's ears, with a file that plays the versions in turn |
 
 ## Keep the songs out of the repository
 
@@ -122,6 +123,10 @@ npm run transcribe -- chords "<folder>/Synth.wav" "<folder>/Bass.wav" --structur
 - Notes of a pad and an arpeggio in the same stem belong on two tracks.
 - Quantize what a machine played. Keep the timing of what a person played, in ticks.
 - Repeat patterns with clips, and use `transpose` where a part is the same in another key.
+- **A major third may be an overtone.** A rich low note has a fifth partial that sounds two octaves and a third above it, 14 cents flat of the tempered note. When the third of a bright riff is flat by that much or more, the part probably plays a bare fifth: compare both with the stem before you write a major chord.
+- **Check the octave of a bass against its stem**: render the line, and compare the lowest band as written and an octave down. A bass that is an octave too high sounds thin, although its notes agree.
+- **Sections that look alike can have other notes.** Read each one before you copy it. For a part under other sounds, average its repeats on the grid first.
+- **Mark every guess**, such as the order of an arpeggio or the voicing of a chord, and give those bars to the owner first.
 
 ## 5. Instruments and sounds
 
@@ -130,7 +135,7 @@ npm run transcribe -- chords "<folder>/Synth.wav" "<folder>/Bass.wav" --structur
 | Electronic drums | Kits `tr-909`, `tr-808`, `cr-78`, `tr-606`. `chip`, `sid` and `hex` for character |
 | Acoustic drums and percussion | Kit `gm` |
 | Acid bass | `acid`, the TB-303 |
-| Rhythmic bass with accents, ghost notes, slides or a moving filter | `turso`, on one track |
+| Rhythmic bass with accents, ghost notes, slides or a moving filter | `turso`, on one track, instead of a track for each setting of the filter |
 | Sub, growling and wobbling bass, risers | `ukko` |
 | Arpeggios, supersaw leads, stabs | `otava` |
 | Pads, strings, brass, sweeps, warm keys | `kullervo` |
@@ -153,9 +158,15 @@ Every program of the engines, or every kit, plays the first four seconds of thos
 - **Check the name of a stem before you trust it.** Run `match` on a few bars: a "guitar" can be a synth.
 - **Compare each track with its own stem before the mix.** Render the stems of the project, and fix the sound and the level there.
 - **Adjust the first candidates on the real notes.** A script that turns three or four controls, renders with `offline.ts` and keeps the closest is faster than turning by hand. For a TB-303, measure the resonance peak over time and set the cutoff lane from it.
-- **Turn the kick before you layer it.** `drumShapes` has Tune, Length, Body and Fall for the kick of every kit, and Tune and Length for the snare. Start from the settings of `match`. Overdrive on the track helps a hard kick. One track is easier to mix, and its sidechain hears the whole kick.
-- **Layers are the second choice**: a body from one kit, the low end or the click from another, when one kick stays clearly apart from the stem. Compare with the stem again after each layer. When the layers are right and the mix is too heavy, turn them down together.
+- **Turn the kick before you layer it.** `drumShapes` has Tune, Length, Body and Fall for the kick of every kit, and Tune and Length for the snare. Start from the settings of `match`. Overdrive on the track helps a hard kick. One track is easier to mix, and its sidechain hears the whole kick. Compare the level 40 to 200 ms after the hit as well as the click: that is where the weight is.
+- **Layers are the second choice**: a body from one kit, the low end or the click from another, when one kick stays clearly apart from the stem. Compare with the stem again after each layer. When the layers are right and the mix is too heavy, turn them down together. Two layers with their controls turned have replaced four without.
 - **Pumping is not always a compressor.** A level that opens in steps on the sixteenths is a gate, and velocities or a volume lane make it.
+- **Pump the chords and the melody too** where the original does. A sidechain on the bass alone leaves small attacks between the kicks that the original does not have.
+- **Keep the TB-303 for a line that is a TB-303.** When its low end strikes too hard on every sixteenth, take the low end out of it and give the sub to one long note on `turso`. For another bass, take velocities, accents and note lengths from the stem and the lanes of the filter bar by bar.
+- **A weak snare may lack a clap.** Look for a layer before you push the level or add a compressor.
+- **Wide detune blurs the notes.** Spread voices by cents and not by semitones, and look at the agreement of the notes after a change.
+- **A repeated note needs variation** in velocity, length and a few milliseconds of time, from a seeded generator, or it sounds like a machine. On a guitar, distortion after the cabinet takes away the difference between open and damped strokes.
+- **End a part at level 0.** A volume lane that goes back to its full level after a part plays the tail of the delay louder than the part.
 - **Add missing sounds to AeonTune, not to one song.** Name a new program or kit by its sound. Never cut samples from the songs for it.
 
 ## 6. Vocals
@@ -165,6 +176,10 @@ Every program of the engines, or every kit, plays the first four seconds of thos
 **Machine voice.** Vipunen sings the `lyric` of each note, in English, Finnish, French and German. It needs the melody as notes (step 4, one voice), one syllable for each note, and a hyphen where a word goes on. A line on one long note is spoken. Words it says wrong can be spelled as they sound. A machine voice that speaks over the track on one flat pitch, without a melody, is the program `announcer`: measure its pitch from the stem, write a syllable for each note at that pitch and follow the steps it takes.
 
 **Sung voice as notes.** Ilmatar hums and sings with the same words on the notes. Take the melody with step 4, one voice, and connect the notes of a phrase. Set `tune` from the stem: steps between notes in under 10 ms are 1, about 30 ms is 0.5 and slow glides are 0. It is no copy of the singer. Compare it with the recording by ear, and let the owner choose which one stays.
+
+**Level.** The stereo song may hold the voice lower than its stem does, and not by the same amount in every section. Take the level from the stereo song for each section and put it in `gainDb` of the clips.
+
+A hard-tuned or doubtful line can be on a muted extra track as well, on Vipunen or Ilmatar, so that the owner can switch between it and the recording.
 
 ## 7. Lyrics
 
@@ -235,11 +250,28 @@ npm run compare -- "<work>/song-v001-stems/02 Bass.wav" "<folder>/Bass.wav" --st
 - **A loud kick hides small attacks** from the measurement as from the ear. When attacks are missing in the middle band, look at the level of the kick first.
 - **The limiter delays every mix by 6 ms**, the reference as well when it plays through the studio. Do not move notes for it. `--stems` has no limiter. The delay means nothing where no drums play.
 - **Compare the new version with the last one for each section**, and write down what got worse. A better total can hide a worse chorus.
+- **Render the last version again when the tools have changed**, and compare with that and not with the old file.
+- **Keep a change that measures better, or that removes a workaround without measuring worse.** Take back the others, and note what was tried so that nobody tries it twice.
+- **An average hides a short fault.** When the owner hears something that the scores do not show, measure that bar on its own: the envelope of the hit, the pitch of the note, the tail after it. Then leave out one suspect at a time.
+- **Stop when a round no longer helps.** The owner has accepted versions whose scores were far from 1.00.
 
 1. Import the file in the studio and check that no recording is missing.
 2. Render, and compare with the stereo song on the grid, or with the sum of the stems when there is none, section by section: timing against the grid, level of each part, and the notes of the bass and the chords.
-3. Give the owner a short list of places to listen to, with bars and times. Say what was measured and what nobody has heard.
-4. Write corrections in `notes.md`. When one of them would help the next song too, change this skill in general words.
+3. Write in `notes.md` what changed, what got better and worse, and what is a guess.
+
+## 10. Rounds with the owner
+
+Bring a song close by measurement first, and then work in short rounds: the owner listens and names one or two faults, and the next version changes those and nothing else. Most of what the scores miss is found here.
+
+- **Make one file that plays the versions in turn**: the same four bars of the original, the last version and the new one, matched in loudness for each place, with half a second between them. Choose five to seven places, and give a table with the time in the file and the time in the song. Differences of level between the sections cannot be heard in it, so say that.
+- **Offer two or three sounds** in the same way when a sound is a matter of taste, and let the owner pick. Settings from the environment make variants without a version number for each.
+- **Say which three to five places to hear first**, with times and one question for each. Say what was measured and what nobody has heard, and never that something sounds good.
+- **Turn the times of the owner into bars**, and write down how you read them. A remark can be about the sound, the notes, the level or a single bar: when it is not clear which, let the file with variants answer.
+- **The owner's ear decides over the score.** Keep a choice of the owner even when it measures worse, and write it in `notes.md` as a decision, so that a later round does not undo it.
+- **Keep the old sound as a muted track** when the new one is only a little closer. Remove it in the version after the choice.
+- **Leave an accepted version alone.** Write down its number and change nothing until the owner asks: small faults are heard better after several listenings than in the first one.
+
+When a correction would help the next song too, change this skill in general words.
 
 ## What AeonTune cannot do yet
 
@@ -249,9 +281,10 @@ Work around these, and tell the owner when a song needs one:
 - **No stretching.** A recording does not follow a change of tempo.
 - **Clips of recordings have one gain and straight fades**: `gainDb`, `fadeInTicks` and `fadeOutTicks`. A level that moves inside a clip needs the `volume` lane of the track.
 - **No automation of channel effects.** The `volume` and `pan` lanes of a track move, and so do the filter, the velocity of notes, the panel of the TB-303 and the filter of Turso. A volume or pan lane replaces the fader or the pan from its first point on, in straight lines of gain from 0 to 1 and of pan from 0 (left) to 1 (right), so set the level of the whole track in the points.
-- **Channel effects are Delay, Overdrive, Reverb and Compressor**, and the compressor can listen to another track as its sidechain. There is no equalizer on a channel, and its highpass is too gentle to take the low end out of a kick. The compressor listens to one track, not to several.
-- **No automation of an instrument's own controls**, other than the panel of the TB-303 and Cutoff, Resonance, Env mod, Decay and Accent of `turso`. Another bass that changes its sound needs a track for each sound.
-- **Only the kick and the snare have controls** beyond their level (`drumShapes`). Toms, claps and hats have no tuning or length, and a hit does not cut the last one of the same drum, other than the hats.
+- **Channel effects are Delay, Overdrive, Reverb and Compressor**, and the compressor can listen to another track as its sidechain. There is no equalizer on a channel, and its highpass is too gentle to take the low end out of a kick. Its lowest value still cuts at 80 Hz, so a kick with a moving highpass loses weight in the full bars as well: put the thin bars on a track of their own. The compressor listens to one track, not to several.
+- **No automation of an instrument's own controls**, other than the panel of the TB-303 and Cutoff, Resonance, Env mod, Decay and Accent of `turso`. Another bass that changes its sound needs a track for each sound. On `acid` and `turso` the `cutoff` lane turns the knob of the instrument, so the highpass of the channel cannot move there, and the levels of the layers of `turso` have no lanes: a thin part or a sub that swells is a second track.
+- **Only the kick and the snare have controls** beyond their level (`drumShapes`). Toms, claps and hats have no tuning or length, so a dark clap needs a snare in its place, and a hit does not cut the last one of the same drum, other than the hats.
+- **No noise sweep of its own.** Use a program for effects with a highpass, or a short recording.
 - **No pitch bend**, only a slide between connected mono notes.
 - **Lyrics are timed by the line**, not by the word, and two lines cannot be sung at once.
 - **A project holds 1 GB of sound files** and an import stops at 3 GB decoded: 12 stereo stems of five minutes with 24 bits at 48 kHz.
