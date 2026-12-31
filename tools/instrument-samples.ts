@@ -56,6 +56,10 @@ const program = (
   values?: Readonly<Record<string, number>>,
 ) => sample(engine, id, { engine, program: id, ...(values && { values }) }, part);
 
+/** The notes on some steps as ghost notes, which are quiet enough for Turso to play as such */
+const ghosts = (notes: readonly Draft[], steps: readonly number[]) =>
+  notes.map((note) => (steps.includes(note.step) ? { ...note, velocity: 36 } : note));
+
 /** The Glass pluck has no programs, so its track has no patch. */
 const pluck = (part: Part): InstrumentSample => {
   const made = sample('pluck', 'melody', { engine: 'pluck', program: 'none' }, part);
@@ -243,6 +247,50 @@ export const INSTRUMENT_SAMPLES: readonly InstrumentSample[] = [
     },
     [0.75, 0.15],
   ),
+
+  program('turso', 'rolling-tide', {
+    bpm: 128,
+    bars: 2,
+    length: 4,
+    notes: ghosts(
+      line(
+        2,
+        '-:1 A1:1 A1:1 A1:1! -:1 A1:1 A1:1 C2:1 -:1 A1:1 A1:1 A1:1! -:1 G1:1 A1:1_ E2:1 | -:1 A1:1 A1:1 A1:1! -:1 A1:1 A1:1 C2:1 -:1 A1:1 D2:1! D2:1 -:1 C2:1 G1:1! G1:1',
+      ),
+      [1, 5, 9, 17, 21, 25],
+    ),
+  }),
+  program('turso', 'offbeat-buoy', {
+    bpm: 132,
+    bars: 4,
+    notes: line(
+      4,
+      '-:2 A1:2 -:2 A1:2 -:2 A1:2> -:2 A1:1 A1:1! | -:2 F1:2 -:2 F1:2 -:2 F1:2> -:2 F1:2 | -:2 C2:2 -:2 C2:2 -:2 C2:2> -:2 C2:1 C2:1! | -:2 G1:2 -:2 G1:2 -:2 G1:2> G2:1! -:1 G1:2',
+    ),
+  }),
+  program('turso', 'slapping-waves', {
+    bpm: 106,
+    key: 'Em',
+    bars: 2,
+    length: 4,
+    notes: ghosts(
+      line(
+        2,
+        'E1:3! E1:1 -:1 E2:1! E1:1 -:1 G1:2~ A1:2 E1:1 D2:1~ E2:1! E1:1 | E1:3! E1:1 -:1 E2:1! E1:1 -:1 A1:2~ B1:2 E1:1 D2:1 B1:1 G1:1',
+      ),
+      [3, 6, 12, 15, 19, 22, 28],
+    ),
+  }),
+  program('turso', 'grinding-ice', {
+    bpm: 130,
+    key: 'Em',
+    bars: 2,
+    length: 4,
+    notes: line(
+      2,
+      'E1:2! E1:1 -:1 E1:1 E1:1! G1:2~ E1:2 -:1 E1:1! D2:2~ B1:2 | E1:2! E1:1 -:1 E1:1 E1:1! G1:2~ A1:4_ A#1:2~! A1:2',
+    ),
+  }),
 
   program('ukko', 'thunder-wobble', {
     bpm: 140,
@@ -445,6 +493,47 @@ export const INSTRUMENT_SAMPLES: readonly InstrumentSample[] = [
       line(4, 'A2+E3+A3+C4:16_ | F2+F3+A3+C4:16_ | C3+E3+G3+C4:16_ | G2+D3+G3+B3:16_'),
       'Ah oh ah oh',
     ),
+  }),
+
+  program('ilmatar', 'studio-voice', {
+    bpm: 96,
+    bars: 4,
+    notes: words(
+      line(
+        4,
+        'A3:4_ C4:4_ D4:4_ E4:4_ | D4:2_ C4:2_ A3:8_ -:4 | G3:4_ A3:4_ C4:4_ D4:4_ | E4:4_ D4:2_ C4:10_',
+      ),
+      'Morn- ing comes a- cross the sea and I will sing un- til dawn',
+    ),
+  }),
+  program(
+    'ilmatar',
+    'hard-tune',
+    {
+      bpm: 112,
+      bars: 4,
+      notes: words(
+        line(
+          4,
+          'E4:3_ D4:3_ C4:2_ E4:8_ | G4:3_ E4:3_ D4:2_ C4:8_ | A3:4_ C4:4_ D4:4_ E4:4_ | C4:2_ C4:2_ B3:2_ B3:2_ A3:8_',
+        ),
+        'Tuu- li kan- taa ää- nen ran- taan yö on pit- kä mut- ta mi- nä jään',
+      ),
+    },
+    { language: 1 },
+  ),
+  program('ilmatar', 'humming', {
+    bpm: 84,
+    bars: 4,
+    notes: line(
+      4,
+      'A3:6_ C4:2_ B3:4_ G3:4_ | A3:12_ -:4 | C4:6_ D4:2_ E4:4_ C4:4_ | B3:4_ G3:4_ A3:8_',
+    ),
+  }),
+  program('ilmatar', 'backing-choir', {
+    bpm: 90,
+    bars: 4,
+    notes: line(4, 'A3+C4+E4:16_ | A3+C4+F4:16_ | G3+C4+E4:16_ | G3+B3+D4:8_ G#3+B3+E4:8_'),
   }),
 
   sliced('loop', [0, 0, 2, 3, 0, 5, 2, 7, 8, 8, 10, 3, 14, 15, 14, 15]),

@@ -46,7 +46,9 @@ The **TB-303 sequencer** writes acid lines step by step with keys, ties, slides 
 
 ![TB-303 sequencer with notes at their pitch, two accents, a slide and three octaves of keys](../../assets/studio/tb303-steps.webp)
 
-Both work on a phone too, with large steps for the selected drum and one octave of keys.
+Other bass lines and mono melodies have the same steps, with ghost notes and up to four repeats within a step.
+
+These editors work on a phone too, with large steps for the selected drum and one octave of keys.
 
 ![Drum sequencer on a phone with large steps for the kick](../../assets/studio/phone-drums.webp)
 ![TB-303 sequencer on a phone with two lines of steps and one octave of keys](../../assets/studio/phone-acid.webp)
@@ -57,12 +59,12 @@ The **chord editor** writes whole chords to a clip. Undo and redo cover your cha
 
 [See every instrument](../instruments/) with pictures from the studio.
 
-- **Drums:** eight drum machines, one on each drum track, with a volume knob for every drum that you use: TR-808, TR-909, CR-78, TR-606, Chip, SID, Hex and a General MIDI kit.
-- **Bass:** a modelled TB-303 with tuning, cutoff, resonance, envelope, decay and accent, and Ukko, a wavetable synth with sub basses, wobble basses and build-up effects.
+- **Drums:** eight drum machines, one on each drum track, with a volume knob for every drum that you use: TR-808, TR-909, CR-78, TR-606, Chip, SID, Hex and a General MIDI kit. Tune the kick and the snare, make them shorter or longer, and give the kick more weight.
+- **Bass:** a modelled TB-303 with tuning, cutoff, resonance, envelope, decay and accent, Turso, a rhythm bass that reads damping, ghost notes, accents and slides from your notes, and Ukko, a wavetable synth with sub basses, wobble basses and build-up effects.
 - **Harmony and melody:** Otava, a seven-saw polysynth with pads, leads and an arpeggiator that follows the tempo, Kullervo, an analog-style polysynth for massive pads and brass, C-64, a model of the SID sound chip of the Commodore 64 with its leads, basses and chord arpeggios, and Glass pluck.
 - **Guitar:** Ilmarinen, a machine guitar for hard riffs, power chords, leads and walls of open chords. Short notes are muted and long ones ring, connected notes bend the string, and the lowest keys scrape the pick along it. A flanger and a wah sit before or after its drive. It is computed, without recordings of a guitar.
 - **General MIDI:** the 128 standard programs as simple synthesised sounds. MIDI export names the program, so another player picks the same instrument.
-- **Voice:** Vipunen, a machine voice that speaks and sings the words you write on its notes through a vocoder, in English, Finnish, French and German. It is made by rule, without recordings of anyone.
+- **Voice:** Vipunen, a machine voice that speaks and sings the words you write on its notes through a vocoder, and Ilmatar, a voice that hums and sings them, from hard autotune to free singing. Both know English, Finnish, French and German and are computed, without recordings of anyone.
 - **Loops:** Sampo, a sampler that cuts a loop into slices and plays them with notes, so the loop follows your tempo and can be transposed. It opens REX files with their own slices, and WAV and MP3 files.
 - **Audio:** a track for your own recordings. Import MP3 and WAV files, or record a take from the input you choose while the song plays. Move, cut and fade the clips by their waveforms on the timeline, and set the gain of each. Several files at once, such as the stems of a song, get a track each.
 
