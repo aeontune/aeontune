@@ -62,6 +62,8 @@ Every conversion also met the limits of the channel ([#188](https://github.com/a
 
 An untreated vocal needed more than the channel had, so a [vocal processor](AUDIO_ENGINE.md#vocal-processor) ([#194](https://github.com/aeontune/aeontune/issues/194), [ADR 0028](adr/0028-vocal-processor.md)) corrects the pitch, softens S sounds, evens the level and doubles the voice in one insert with three presets. It is the first insert with a delay, and the other channels wait for it. It is verified by measurement with synthetic voices, and nobody has judged it by ear yet. A recorded voice as the input of the vocoder Vipunen is left out: it needs an instrument that takes the sound of another track.
 
+Alongside song conversion, the [vocal writing skill](../.agents/skills/aeontune-vocal-writing/SKILL.md) covers writing a new sung part or matching a vocal recording on Ilmatar and Vipunen. Agents can inspect pronunciation with `npm run say` and check isolated rendered syllables with `npm run voices:stem`.
+
 A [skill for .aeon files](../.agents/skills/aeontune-aeon-files/SKILL.md) lets coding agents write songs for the studio. `npm run aeon` checks the sounds and packs the file, and a test keeps the skill's list of instruments up to date.
 
 ## Visual identity
