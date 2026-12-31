@@ -57,7 +57,7 @@ The insert `vocal` ([ADR 0028](adr/0028-vocal-processor.md), `client/effects/voc
 - **It delays its channel by 36.6 ms**, for every setting and while it is bypassed. Two of them on one channel take twice as long. Every other channel waits for the slowest one behind its pan (`client/channel-align.ts`), and the whole song is then heard later by as much, which is added to the delay of the master bus below. The lanes for volume and pan of a late channel are written later by its own delay. A project without the insert has none of these nodes and plays as before.
 - An instrument played live answers later by the same time while a project has the insert.
 - A compressor behind the insert that listens to another track hears that track 36.6 ms early, because a sidechain is taken before the inserts. Put that compressor before the vocal insert.
-- When the insert comes or goes during playback, the channel fades between the two times, and the inserts of the channel are built anew without their tails.
+- When the insert comes or goes during playback, the channel fades out for less than a tenth of a second and comes back at its new time, and the inserts of the channel are built anew without their tails.
 
 ### Master bus
 

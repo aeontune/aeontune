@@ -274,16 +274,19 @@ describe('reverb and compressor inserts', () => {
     try {
       const { input, output, effects } = await chain();
       effects.update([vocal], undefined, undefined, true);
-      // The direct way stays until it is silent, and the late one opens when its sound arrives.
+      // The direct way stays until it is silent, and the late one is not heard before it is gone.
       expect(input.to.has(output)).toBe(false);
       const [direct, stage] = input.to;
       expect(direct.gain.setTargetAtTime).toHaveBeenCalledWith(0, 1, 0.003);
+      expect(reaches(direct, output)).toBe(true);
+      expect(reaches(stage, output)).toBe(false);
+      vi.runAllTimers();
+      expect([...input.to]).toEqual([stage]);
+      expect(reaches(direct, output)).toBe(false);
       const exit = [...reached(stage)].find(({ to }) => to.has(output))!;
       const opens = 1 + vocalLatency(48_000) / 48_000;
       expect(exit.gain.setValueAtTime).toHaveBeenLastCalledWith(0, opens);
       expect(exit.gain.linearRampToValueAtTime).toHaveBeenCalledWith(1, opens + 0.01);
-      vi.runAllTimers();
-      expect([...input.to]).toEqual([stage]);
 
       effects.update([], undefined, undefined, true);
       expect(input.to.has(stage)).toBe(true);
@@ -292,8 +295,13 @@ describe('reverb and compressor inserts', () => {
       expect(processors[0].messages).toEqual(['finish']);
       expect(input.to.size).toBe(1);
       expect(reaches([...input.to][0], output)).toBe(true);
-      // Knobs change nothing of this, and a song that has not begun needs no fade.
       expect(effects.latency).toBe(0);
+      // A channel that is taken away in between stays silent.
+      effects.update([vocal], undefined, undefined, true);
+      effects.dispose();
+      vi.runAllTimers();
+      expect(input.to.size).toBe(0);
+      expect(reaches(input, output)).toBe(false);
     } finally {
       vi.useRealTimers();
     }
