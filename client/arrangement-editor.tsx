@@ -399,7 +399,6 @@ function Timeline({
     const members = groupTracks(tracks, group.id);
     const shut = folded.has(group.id);
     const locked = members.some((track) => track.locked);
-    const count = members.length === 1 ? '1 track' : `${members.length} tracks`;
     return (
       <Fragment key={group.id}>
         <div className="lane-row">
@@ -423,7 +422,10 @@ function Timeline({
             >
               <Icon name="chevron" />
               <span>{group.name}</span>
-              <small>{count}</small>
+              <small>
+                {members.length}
+                <span> {members.length === 1 ? 'track' : 'tracks'}</span>
+              </small>
             </button>
             {settingsToggle(group, 'Group settings')}
             {actions(group)}
