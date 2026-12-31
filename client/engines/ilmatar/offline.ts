@@ -1,22 +1,22 @@
-import { Aino } from './dsp.js';
-import type { AinoNote, AinoValues } from './dsp.js';
+import { Ilmatar } from './dsp.js';
+import type { IlmatarNote, IlmatarValues } from './dsp.js';
 
 export interface OfflineOptions {
   rate?: number;
   /** Frames in a render call, as the audio thread would ask for them */
   block?: number;
   /** Called before the block that starts at the given second, to turn controls or cut notes */
-  before?: (synth: Aino, seconds: number) => void;
+  before?: (synth: Ilmatar, seconds: number) => void;
 }
 
-/** Render Aino without an audio context, for tests and measurements. */
+/** Render Ilmatar without an audio context, for tests and measurements. */
 export function renderOffline(
-  values: AinoValues,
-  notes: readonly AinoNote[],
+  values: IlmatarValues,
+  notes: readonly IlmatarNote[],
   seconds: number,
   { rate = 48_000, block = 128, before }: OfflineOptions = {},
 ) {
-  const synth = new Aino(rate, values);
+  const synth = new Ilmatar(rate, values);
   synth.add(notes);
   const frames = Math.round(seconds * rate);
   const left = new Float32Array(frames);

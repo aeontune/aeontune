@@ -8,8 +8,8 @@ const MOUTH = 8;
 /** The formants above the three that the sounds move: they give a voice its own colour. */
 const UPPER = [3450, 4500, 5500, 6600, 7700];
 const MOUTH_WIDTHS = [0, 0, 0, 150, 190, 240, 300, 380];
-const NOSE_FORMANTS = [265, 1000, 2100, 3050, 4200, 5400];
-const NOSE_WIDTHS = [75, 160, 240, 300, 420, 520];
+const NOSE_FORMANTS = [265, 640, 1150, 2150, 3050, 4200];
+const NOSE_WIDTHS = [90, 170, 170, 230, 280, 400];
 const NOSE = NOSE_FORMANTS.length;
 const HOLLOW_WIDTH = 190;
 /** The closed mouth also adds a formant a little above the frequency that it takes out. */

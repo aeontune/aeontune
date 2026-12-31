@@ -1,5 +1,5 @@
 /**
- * Signal model of Aino, a voice that hums and sings the words of its notes.
+ * Signal model of Ilmatar, a voice that hums and sings the words of its notes.
  *
  * The file has no Web Audio or DOM types, so the same model runs in an audio worklet in the
  * browser and in Node for tests and measurements. README.md describes the signal path.
@@ -14,7 +14,7 @@ import type { Glottis } from './glottis.js';
 import { inhale, postures, REST } from './mouth.js';
 import type { Posture } from './mouth.js';
 import {
-  AINO_INITIAL,
+  ILMATAR_INITIAL,
   attackSeconds,
   decibelGain,
   freedom,
@@ -29,7 +29,7 @@ import {
 import { escape, Tract } from './tract.js';
 
 /** A note on the audio clock, in seconds */
-export interface AinoNote {
+export interface IlmatarNote {
   readonly start: number;
   readonly end: number;
   readonly pitch: number;
@@ -41,7 +41,7 @@ export interface AinoNote {
   readonly lyric?: SungLyric;
 }
 
-export type AinoValues = Readonly<Record<string, number>>;
+export type IlmatarValues = Readonly<Record<string, number>>;
 
 /** Notes that sound at once. Each has up to four singers. */
 export const MAX_LINES = 6;
@@ -72,10 +72,10 @@ const BREATH_GAIN = 1.1;
 const LIFT_HZ = 2600;
 /** The upper lift gives back what the mouth of eight formants loses above them. */
 const UPPER_HZ = 5000;
-const UPPER_LIFT = 20;
+const UPPER_LIFT = 38;
 /** The hiss of the air at the edges of the folds, which is most of a voice above 7 kHz */
 const AIR_HZ = 6500;
-const AIR_GAIN = 0.6;
+const AIR_GAIN = 0.5;
 /** How much the treble is raised for a position of the Bright control, as a factor */
 const lift = (bright: number) => 10 ** ((6 + 26 * clamp(bright, 0, 1)) / 20);
 
@@ -98,7 +98,7 @@ interface Piece {
 
 interface Onset {
   readonly start: number;
-  readonly notes: readonly AinoNote[];
+  readonly notes: readonly IlmatarNote[];
   readonly piece: Piece;
   /** Seconds of a breath in before the phrase, or 0 */
   readonly breath: number;
@@ -166,6 +166,21 @@ class Singer {
   /** The slow unrest of the jaw and of the tongue */
   private jaw = 0;
   private tongue = 0;
+  /** Seconds of the note, and how its strength moves: where it is strongest and how it gets there */
+  private length = 1;
+  private crest = 0.5;
+  private start = 0;
+  private finish = 0;
+  private accent = 0;
+  private mood = 0;
+  private bent = 0;
+  /** Semitones that the note is reached from below, and how fast */
+  private scoop = 0;
+  private scoopSeconds = 0.06;
+  /** When a long note visits a neighbour, and which one */
+  private turnAt = Infinity;
+  private turnBy = 0;
+  private usual = 60;
   private dipAt = -1;
   private dipTo = 1;
   private dip = 1;
@@ -217,13 +232,14 @@ class Singer {
 
   /** Sing a note. `at` is when its held sound starts; the steps before it lead to that moment. */
   sing(
-    note: AinoNote,
+    note: IlmatarNote,
     pitch: number,
     steps: readonly Step[],
     tail: Tail,
     now: number,
     connected: boolean,
-    values: AinoValues,
+    values: IlmatarValues,
+    neighbour: number,
   ) {
     const { late } = this;
     const free = freedom(values.tune);
@@ -264,6 +280,7 @@ class Singer {
       this.env = 0;
       this.level = 0;
     }
+    this.plan(note.end - note.start, aim, flowing, neighbour, values);
     this.nextAimBefore = aim;
     this.begun = at;
     this.levelAim = 0.25 + 0.75 * clamp(note.velocity, 0, 1) ** 1.3;
@@ -279,6 +296,38 @@ class Singer {
     this.opens = flowing ? now : voiced + late;
   }
   private nextAimBefore = 60;
+
+  /** What the singer makes of a note: how it is reached, where it is strongest, how it is left */
+  private plan(
+    seconds: number,
+    aim: number,
+    flowing: boolean,
+    neighbour: number,
+    values: IlmatarValues,
+  ) {
+    const chance = () => (this.random() + 1) / 2;
+    this.length = Math.max(0.1, seconds);
+    // A long note swells, falls or does both. A short one is only stronger or weaker.
+    const way = chance();
+    this.crest = way < 0.45 ? 0.35 + 0.35 * chance() : way < 0.75 ? 0.9 : 0.08;
+    const reach = clamp(seconds / 0.7, 0.25, 1);
+    this.start = way < 0.75 ? -reach * (0.5 + 0.6 * chance()) : reach * 0.3;
+    this.finish = way < 0.45 || way >= 0.75 ? -reach * (0.7 + 0.7 * chance()) : reach * 0.4;
+    // A melody that rises is sung with more strength.
+    this.accent = clamp((aim - this.usual) * 0.09, -0.6, 0.6) + 0.2 * this.random();
+    this.usual += (aim - this.usual) * 0.35;
+    // Most notes after a rest are reached from below, and so are leaps up and long notes.
+    const leap = aim - this.nextAimBefore;
+    const likely = !flowing ? 0.85 : leap > 2.5 ? 0.6 : seconds > 0.6 ? 0.45 : 0.15;
+    this.scoop = seconds > 0.25 && chance() < likely ? 0.7 + 0.9 * chance() : 0;
+    this.scoopSeconds = Math.min(0.045 + 0.05 * chance(), seconds * 0.2);
+    // Autotune turns the way down into a visit of a whole note.
+    this.turnAt = Infinity;
+    if (neighbour && seconds > 0.9 && this.index === 0 && chance() < values.turns) {
+      this.turnAt = seconds * (0.45 + 0.25 * chance());
+      this.turnBy = neighbour;
+    }
+  }
   /** When the breath of a phrase starts */
   private opens = 0;
 
@@ -304,7 +353,7 @@ class Singer {
     this.gate = false;
   }
 
-  private control(now: number, values: AinoValues, size: number) {
+  private control(now: number, values: IlmatarValues, size: number) {
     const dt = CHUNK / this.rate;
     const { steps, place, levels } = this;
     while (steps[this.heard + 1]?.at <= now + 0.004) this.heard++;
@@ -366,6 +415,23 @@ class Singer {
       this.pitch += this.speed * h;
     }
     const age = now - this.begun;
+    // The strength of the note, from about -1 to 1. Loudness, tension, the mouth and the treble
+    // follow it together, as they do when a singer gives a note more or less.
+    const along = clamp(age / this.length, 0, 1);
+    const ease = (x: number) => x * x * (3 - 2 * x);
+    const strength =
+      along < this.crest
+        ? this.start + (0.8 - this.start) * ease(along / this.crest)
+        : 0.8 + (this.finish - 0.8) * ease((along - this.crest) / (1 - this.crest));
+    const colour = clamp(values.colour, 0, 1);
+    this.mood += (strength + this.accent + 0.22 * this.jaw - this.mood) * quick(0.05);
+    const mood = this.mood * colour * 1.25;
+    // The way to the note, and the visit to its neighbour. What is free bends, and Autotune turns
+    // it into steps of whole notes.
+    const bend = -this.scoop * colour * 1.3 * Math.exp(-Math.max(0, age) / this.scoopSeconds);
+    const turning = age > this.turnAt && age < this.turnAt + 0.13 ? this.turnBy : 0;
+    const wish = (age < -0.15 ? 0 : bend * free + Math.round(bend) * (1 - free)) + turning;
+    this.bent += (wish - this.bent) * quick(clamp(glide / 3, 0.002, 0.022));
     const settled = age > VIBRATO_WAIT && this.gate && Math.abs(this.aim - this.pitch) < 0.4;
     this.vibrato += ((settled ? 1 : 0) - this.vibrato) * quick(settled ? 0.25 : 0.05);
     const noise = () => (this.random() + this.random()) * 1.22;
@@ -383,31 +449,36 @@ class Singer {
       strayCents(values.tune) * (0.85 * this.stray + 0.5 * this.flutter) +
       vibratoCents(values.vibrato, values.tune) *
         this.vibrato *
-        (1 + 0.12 * this.wander) *
+        // The vibrato widens as the note goes on.
+        (0.7 + 0.6 * colour * along + 0.12 * this.wander) *
         Math.sin(2 * Math.PI * this.vibratoPhase) +
       // A closed mouth holds the air back, and the pitch gives way.
       -25 * free * (1 - levels[7]) * (1 - levels[9]) * levels[1];
-    const hz = clamp(hertz(this.pitch + cents / 100), 30, 2500);
+    const hz = clamp(hertz(this.pitch + this.bent + cents / 100), 30, 2500);
 
     // The folds: a loud voice is tense, and the start and the end of a phrase are soft.
     const effort = 1.18 - 0.32 * this.level + 0.5 * (1 - this.env) + 0.35 * (1 - levels[1]);
-    const rd = tensionRd(values.tension) * effort * (1 + 0.05 * this.wander);
+    const rd =
+      tensionRd(values.tension) *
+      effort *
+      (1 + 0.05 * this.wander) *
+      clamp(1 - 0.3 * mood, 0.6, 1.6);
     const slack = clamp((rd - 0.6) / 1.8, 0, 1);
     this.tract.shape(
       {
-        f1: place[1] * (1 + 0.028 * this.jaw),
-        f2: place[3] * (1 + 0.018 * this.tongue),
+        f1: place[1] * (1 + 0.028 * this.jaw + 0.07 * mood),
+        f2: place[3] * (1 + (0.014 + 0.02 * colour) * this.tongue),
         f3: place[5] * (1 + 0.01 * this.wander),
         lips: levels[7],
         nose: levels[9],
-        hollow: place[7] || 800,
+        hollow: (place[7] || 800) * (1 + 0.2 * mood + 0.08 * colour * this.tongue),
       },
       size,
       slack,
       hz,
     );
     if (heard.hiss > 0) this.colour(heard, size ** 0.6);
-    return { hz, rd };
+    return { hz, rd, mood };
   }
 
   /** The two bands of the noise of a consonant */
@@ -427,11 +498,17 @@ class Singer {
   }
 
   /** Add 16 samples to both sides */
-  render(left: Float64Array, right: Float64Array, now: number, values: AinoValues, size: number) {
+  render(
+    left: Float64Array,
+    right: Float64Array,
+    now: number,
+    values: IlmatarValues,
+    size: number,
+  ) {
     const own = SINGERS[this.index];
     const { rate, source, sound, levels, hissCoefficients: h, hissState: s } = this;
     const lastVoice = levels[1] * this.env;
-    const { hz, rd } = this.control(now, values, size * own[1]);
+    const { hz, rd, mood } = this.control(now, values, size * own[1]);
     const shape = shapeOf(rd);
     const low = Math.floor(shape);
     const mix = shape - low;
@@ -443,26 +520,21 @@ class Singer {
     const bend = (nextStep - this.step) / CHUNK;
     // A note leans on its start, and a long one swells a little after that.
     const age = Math.max(0, now - this.begun);
-    const lean = 0.92 + 0.22 * Math.exp(-age / 0.16) + 0.1 * (1 - Math.exp(-age / 0.9));
+    const lean = (0.94 + 0.2 * Math.exp(-age / 0.16)) * 10 ** ((3.4 * mood) / 20);
     const loud = this.level * this.dip * lean * (1 + 0.05 * this.wander + 0.04 * this.roughness);
     const voice = levels[1] * this.env;
     const rise = (voice - lastVoice) / CHUNK;
-    const breathy = values.breath ** 1.5 * (0.4 + 0.6 * (1 - this.env)) * 1.5;
+    const breathy = values.breath ** 1.5 * (0.5 + 0.5 * (1 - this.env)) * 2.2;
     const throat = levels[3] * BREATH_GAIN;
     const hiss = levels[5] * (0.6 + 2.8 * values.sibilance);
     // The noise of V and Z comes in puffs, as the folds let the air through.
     const puffs = levels[1] > 0.2 ? 0.7 : 0;
     sound.fill(0);
-    const treble = lift(values.bright) - 1;
+    const treble = lift(values.bright + 0.25 * mood) - 1;
     const pole = 1 - Math.exp((-2 * Math.PI * LIFT_HZ) / rate);
     const upperPole = 1 - Math.exp((-2 * Math.PI * UPPER_HZ) / rate);
     const airPole = 1 - Math.exp((-2 * Math.PI * AIR_HZ) / rate);
-    const airy =
-      AIR_GAIN *
-      (levels[7] + 0.2 * levels[9]) *
-      lift(values.bright) *
-      0.2 *
-      (0.4 + 2.4 * values.breath);
+    const airy = AIR_GAIN * levels[7] * values.breath ** 2 * 1.6;
     const { edge } = this;
     const rush = new Float64Array(CHUNK);
     for (let i = 0; i < CHUNK; i++) {
@@ -483,10 +555,13 @@ class Singer {
       const near = 1 - Math.min(1, Math.abs(phase - CLOSURE + 0.08) / 0.42);
       const puff = 0.25 + 1.1 * near * near;
       const sung = lastVoice + rise * i;
-      const raw =
-        this.gain * (flow * this.strength * sung + air * (breathy * puff * sung + throat * 0.35));
+      const raw = this.gain * (flow * this.strength * sung + air * throat * 0.35);
       const bright = raw - this.lifts[0].next(raw, pole) * treble;
-      source[i] = bright - this.lifts[1].next(bright, upperPole) * UPPER_LIFT;
+      // The breath in the voice is not lifted with it, or it would be heard as hiss.
+      source[i] =
+        bright -
+        this.lifts[1].next(bright, upperPole) * UPPER_LIFT +
+        this.gain * air * breathy * puff * sung;
       // The edge of the air does not pass the mouth as the voice does.
       this.aired += (white - this.aired) * airPole;
       edge[i] = (white - this.aired) * puff * sung * airy;
@@ -519,7 +594,7 @@ class Singer {
   }
 
   /** What a posture needs to be as loud as others, for a pitch and a tension */
-  loudness(posture: Posture, pitch: number, values: AinoValues, size: number) {
+  loudness(posture: Posture, pitch: number, values: IlmatarValues, size: number) {
     const hz = hertz(pitch);
     const rd = tensionRd(values.tension);
     const amplitudes = this.tables.levels[Math.round(shapeOf(rd))];
@@ -543,6 +618,7 @@ class Singer {
     this.env = 0;
     this.step = 0;
     this.dip = 1;
+    this.bent = this.mood = 0;
     this.dipAt = -1;
     this.steps = [];
     this.heard = this.aimed = 0;
@@ -554,15 +630,17 @@ class Singer {
 /** The notes that follow each other in one voice, and its singers */
 class Line {
   readonly singers: Singer[];
-  note: AinoNote | undefined;
+  note: IlmatarNote | undefined;
   /** The notes that were taken from the queue, so that they are not taken again */
-  before: AinoNote | undefined;
+  before: IlmatarNote | undefined;
   end = 0;
   /** When the sounds of the next note of this line start, if it is sung without a break */
   next = Infinity;
   /** The note was forgotten before it started */
   forgotten = false;
   sung = 0;
+  /** The last pitches of the line, which its turns visit */
+  readonly recent: number[] = [];
 
   constructor(rate: number, tables: Glottis, index: number) {
     this.singers = SINGERS.map((_, singer) => new Singer(rate, tables, singer, index));
@@ -572,12 +650,12 @@ class Line {
   }
 }
 
-const same = (a: AinoNote | undefined, b: AinoNote) =>
+const same = (a: IlmatarNote | undefined, b: IlmatarNote) =>
   a !== undefined && a.pitch === b.pitch && Math.abs(a.start - b.start) < 1e-4;
 
-export class Aino {
+export class Ilmatar {
   private values: Record<string, number>;
-  private queue: AinoNote[] = [];
+  private queue: IlmatarNote[] = [];
   private onset: Onset | undefined;
   private readonly lines: Line[] = [];
   private readonly tables = glottis();
@@ -596,9 +674,9 @@ export class Aino {
 
   constructor(
     private readonly rate: number,
-    values: AinoValues = {},
+    values: IlmatarValues = {},
   ) {
-    this.values = { ...AINO_INITIAL };
+    this.values = { ...ILMATAR_INITIAL };
     this.cutSamples = Math.max(1, Math.round(rate * 0.005));
     this.compressor = new Compressor(rate);
     this.set(values);
@@ -606,17 +684,17 @@ export class Aino {
   }
 
   /** Turn the controls. Knobs move smoothly, and a switch takes effect at the next note. */
-  set(values: AinoValues) {
+  set(values: IlmatarValues) {
     const { language, sound } = this.values;
     for (const [id, value] of Object.entries(values)) {
-      if (id in AINO_INITIAL && Number.isFinite(value)) this.values[id] = value;
+      if (id in ILMATAR_INITIAL && Number.isFinite(value)) this.values[id] = value;
     }
     if (this.values.language !== language) this.pieces.clear();
     if (this.values.language !== language || this.values.sound !== sound) this.onset = undefined;
   }
 
   /** Add notes. A note that already sounds only takes its new end. */
-  add(notes: readonly AinoNote[]) {
+  add(notes: readonly IlmatarNote[]) {
     next: for (const note of notes) {
       if (![note.start, note.end, note.pitch, note.velocity].every(Number.isFinite)) continue;
       for (const line of this.lines) {
@@ -816,6 +894,14 @@ export class Aino {
         if (tail.length) tail.push({ at: rest, posture: shut, gain: usual });
         else if (unit.hold < 0) steps.push({ at, posture: shut, gain: usual });
       }
+      let neighbour = 0;
+      for (const other of line.recent) {
+        const by = other - note.pitch;
+        const near = Math.abs(by);
+        if (near >= 1 && near <= 3 && (!neighbour || near < Math.abs(neighbour))) neighbour = by;
+      }
+      line.recent.push(note.pitch);
+      if (line.recent.length > 12) line.recent.shift();
       line.before = line.note;
       line.note = note;
       line.end = note.end;
@@ -833,6 +919,7 @@ export class Aino {
             now,
             connected && each.active,
             values,
+            neighbour,
           );
         } else if (each.active) each.release();
       });

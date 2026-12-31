@@ -2,7 +2,7 @@ import type { EngineParam } from '../engine.js';
 import { LANGUAGE_NAMES } from '../vipunen/params.js';
 
 /**
- * The controls of Aino and the curves that turn a control position into a physical value. The
+ * The controls of Ilmatar and the curves that turn a control position into a physical value. The
  * panel and the signal model both read them from here, so what a knob shows is what it does.
  */
 
@@ -50,7 +50,7 @@ const choice = (
   min = 0,
 ): EngineParam => ({ id, label, group, min, max: min + options.length - 1, initial, options });
 
-export const AINO_PARAMS: readonly EngineParam[] = [
+export const ILMATAR_PARAMS: readonly EngineParam[] = [
   choice('Words', 'language', 'Language', LANGUAGE_NAMES),
   choice('Words', 'sound', 'Sound', SOUND_NAMES, 2),
   knob('Words', 'speed', 'Speed', 1, (value) => `×${value.toFixed(2)}`, 0.5, 2),
@@ -58,12 +58,14 @@ export const AINO_PARAMS: readonly EngineParam[] = [
 
   knob('Pitch', 'tune', 'Autotune', 0.5, (value) => `${Math.round(glideSeconds(value) * 1000)} ms`),
   knob('Pitch', 'vibrato', 'Vibrato', 0.4),
+  knob('Pitch', 'turns', 'Turns', 0.3),
   choice('Pitch', 'octave', 'Octave', ['-2', '-1', '0', '+1', '+2'], 0, -2),
 
   knob('Voice', 'size', 'Size', 0, (value) => `${signed(value, 1)} st`, -6, 8),
+  knob('Voice', 'colour', 'Colour', 0.7),
   knob('Voice', 'tension', 'Tension', 0.55),
-  knob('Voice', 'breath', 'Breath', 0.25),
-  knob('Voice', 'inhale', 'Inhale', 0.35),
+  knob('Voice', 'breath', 'Breath', 0.2),
+  knob('Voice', 'inhale', 'Inhale', 0.15),
   knob('Voice', 'nose', 'Nose', 0.1),
   knob('Voice', 'bright', 'Bright', 0.5),
 
@@ -77,6 +79,6 @@ export const AINO_PARAMS: readonly EngineParam[] = [
 ];
 
 /** The value of every control where nothing else is given */
-export const AINO_INITIAL: Readonly<Record<string, number>> = Object.fromEntries(
-  AINO_PARAMS.map(({ id, initial }) => [id, initial]),
+export const ILMATAR_INITIAL: Readonly<Record<string, number>> = Object.fromEntries(
+  ILMATAR_PARAMS.map(({ id, initial }) => [id, initial]),
 );
