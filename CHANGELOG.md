@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.97 – 2026-12-31
+
+### Added
+
+- **The Save WAV dialog shows the loudness of a stereo mix.** After the save it stays open with the loudness in LUFS and the true peak in dBTP of the file, measured by ITU-R BS.1770-4.
+- **The master strip shows two numbers** under the meter: the loudness of the last 3 seconds in LUFS and how much the limiter takes off, in dB.
+
+### Changed
+
+- **The limiter of the output is a true-peak limiter of AeonTune's own** in place of the compressor node of the browser ([#158](https://github.com/aeontune/aeontune/issues/158), [ADR 0020](docs/adr/0020-master-bus.md), proposed). It keeps the output under a ceiling of −1 dBTP with a look-ahead of 1.5 ms, leaves what is under the ceiling untouched, and gives the same result in every browser and in a saved file. The gain of 3.23 dB that the old limiter added stays, so the example songs keep their loudness and peak within 0.01 dB. The play marker, the lyrics, recorded takes and MIDI output count the 2 ms of the limiter.
+- The first 100 ms of a saved mix no longer rise by 2.5 dB: the old limiter started under its gain.
+- Where the browser cannot load the limiter, playback uses the old one, and a stereo mix is not saved: the dialog shows an error instead of a file with another limiter. Tracks saved one by one have no limiter, as before.
+
+This is phase 1 of the master bus, merged as a spike. It is verified by measurement in Chromium, and the owner has yet to judge it by ear.
+
 ## 0.1.96 – 2026-12-31
 
 ### Added
