@@ -161,6 +161,10 @@ The CR-78, TR-606, Chip, SID, Hex and GM kits have no samples. [Their code](../c
 
 The GM kit is no machine. It has a sound for every key of the General MIDI percussion map, 35 to 81: 18 are the sounds of the Hex, TR-606 and CR-78 kits, and 20 are simple new ones, such as timbales, agogos, wood blocks, whistles, cuícas and three more cymbals. A drum part that was written for a General MIDI player has all of its sounds in it. Keys that the other kits treat as one sound, such as the two kicks, stay one sound.
 
+## Kick and snare controls
+
+The kick of every drum machine has Tune, Length, Body and Fall, and the snare has Tune and Length ([ADR 0023](adr/0023-kick-and-snare-controls.md)). A turned control makes a new one-shot for that track, and a drum without one plays the very buffer of the kit. `shapeSample` in `client/drum-kit.ts` keeps the last 16 shapes of each sound. A synthesised drum is rendered anew by its own model. A recorded one is taken apart once into its tone and the rest, and the tone is played again with another pitch, length and fall under the click as it was recorded ([how it works](../client/drum-synth/README.md#controls-of-the-kick-and-the-snare)). Shapes of the project are rendered before playback starts. While a knob turns, the next hit renders its own: at most 77 ms was measured for a TR-808 kick at four times its length, the first time, up to 36 ms after that and 1 to 12 ms for the other kits, inside the 180 ms that are queued ahead. Audition, the song preview, Save WAV and `npm run render` use the same function.
+
 ## Listening checks
 
 Use the default Afterglow settings (seed 42, F minor, 124 BPM, eight bars per section) with each of the three genres. Compare bars 9–12 with each kit at 70% master volume. Check kick and bass balance, hat decay, clap attack, melodic clarity and loop timing. Test an open hat followed by a closed hat across two drum tracks. Compare the same notes at different velocities. Physical iOS startup, extended playback and subjective listening remain part of [#4](https://github.com/aeontune/aeontune/issues/4).

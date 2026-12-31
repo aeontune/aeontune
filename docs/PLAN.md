@@ -48,6 +48,8 @@ A finalizing chain on the master bus is planned in [#158](https://github.com/aeo
 
 Song conversion ([#137](https://github.com/aeontune/aeontune/issues/137)) tests the studio with finished songs: a [skill](../.agents/skills/aeontune-song-conversion/SKILL.md) describes how stems become notes, instruments and recordings, and `npm run analyze:stems` reads the structure of a song. `npm run transcribe` turns drums, lines and chords of a stem into notes, `npm run match` ranks programs and kits against a stem, `npm run render` saves a project as the studio does and `npm run compare` measures it against the original. Whole songs have been converted with them, and the owner has not listened to the results yet. The songs themselves stay out of the repository. What the conversion shows to be missing becomes issues. Clips of recordings have a gain and fades, and several stems come in at once ([#142](https://github.com/aeontune/aeontune/issues/142), [ADR 0017](adr/0017-gain-and-fades-of-audio-clips.md)); the owner has not listened to them yet.
 
+The conversion needed two to four tracks for one kick, so the kick of every drum machine has Tune, Length, Body and Fall, and the snare Tune and Length ([#178](https://github.com/aeontune/aeontune/issues/178), [ADR 0023](adr/0023-kick-and-snare-controls.md)). The owner approved the prototype for the panel. A new kit for designed kicks, controls for more drums and a kick that cuts its last hit are left out.
+
 A [skill for .aeon files](../.agents/skills/aeontune-aeon-files/SKILL.md) lets coding agents write songs for the studio. `npm run aeon` checks the sounds and packs the file, and a test keeps the skill's list of instruments up to date.
 
 ## Visual identity
