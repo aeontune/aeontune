@@ -1,6 +1,6 @@
 import workletUrl from './worklet.ts?worker&url';
-import type { LouhiMessage, LouhiOptions } from './worklet.js';
 import type { EngineNote, EngineValues, EngineVoice } from '../engine.js';
+import type { InstrumentMessage, InstrumentOptions } from '../instrument-worklet.js';
 import { synced } from '../../worklet-sync.js';
 
 const ready = new WeakSet<BaseAudioContext>();
@@ -31,7 +31,7 @@ export class LouhiVoice implements EngineVoice {
   }
 
   private constructor(context: BaseAudioContext, values: EngineValues) {
-    const processorOptions: LouhiOptions = { values: { ...values } };
+    const processorOptions: InstrumentOptions = { values: { ...values }, model: 'ts' };
     this.node = new AudioWorkletNode(context, 'louhi', {
       numberOfInputs: 0,
       numberOfOutputs: 1,
@@ -47,7 +47,7 @@ export class LouhiVoice implements EngineVoice {
     return param;
   }
 
-  private send(message: LouhiMessage) {
+  private send(message: InstrumentMessage) {
     this.node.port.postMessage(message);
   }
   set(values: EngineValues) {

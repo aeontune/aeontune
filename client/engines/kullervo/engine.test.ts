@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { arpeggiate } from '../../../shared/articulation.js';
 import { engineValues, formatValue } from '../engine.js';
 import type { EngineParam } from '../engine.js';
+import { portable } from '../portable.js';
 import kullervo, { kullervoArpeggio, kullervoMonophonic } from './engine.js';
 import { renderOffline } from './offline.js';
 import { attackPosition, decayPosition, KULLERVO_INITIAL } from './params.js';
@@ -157,7 +158,7 @@ describe('Kullervo programs', () => {
       for (const { id, min, max } of kullervo.params) {
         expect(all[id], `${program.id} ${id}`).toBeGreaterThanOrEqual(min);
         expect(all[id], `${program.id} ${id}`).toBeLessThanOrEqual(max);
-        expect(all[id]).toBe(program.values[id] ?? KULLERVO_INITIAL[id]);
+        expect(all[id]).toBe(portable(program.values[id] ?? KULLERVO_INITIAL[id]));
       }
     }
   });

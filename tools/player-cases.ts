@@ -6,6 +6,11 @@ import { Width } from '../client/effects/width.js';
 import { measureLoudness, measurePeaks } from '../shared/loudness.js';
 import { engineValues } from '../client/engines/engine.js';
 import type { InstrumentEngine } from '../client/engines/engine.js';
+import c64 from '../client/engines/c64/engine.js';
+import ilmarinen from '../client/engines/ilmarinen/engine.js';
+import kullervo from '../client/engines/kullervo/engine.js';
+import louhi from '../client/engines/louhi/engine.js';
+import otava from '../client/engines/otava/engine.js';
 import ukko from '../client/engines/ukko/engine.js';
 
 /*
@@ -21,7 +26,7 @@ const FRAMES = BLOCKS * BLOCK;
 const EVERY = 29;
 
 /** The engines that the player has. A new one gets a line here and in `instruments.rs`. */
-const ENGINES: readonly InstrumentEngine[] = [ukko];
+const ENGINES: readonly InstrumentEngine[] = [otava, ukko, louhi, kullervo, ilmarinen, c64];
 
 function randomNoise(seed: number) {
   let state = seed >>> 0;

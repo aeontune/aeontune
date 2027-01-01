@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { arpeggiate } from '../../../shared/articulation.js';
 import { engineValues, formatValue } from '../engine.js';
 import type { EngineParam } from '../engine.js';
+import { portable } from '../portable.js';
 import otava, { otavaArpeggio, otavaMonophonic } from './engine.js';
 import { renderOffline } from './offline.js';
 import { OTAVA_INITIAL } from './params.js';
@@ -116,7 +117,7 @@ describe('Otava programs', () => {
       for (const { id, min, max } of otava.params) {
         expect(all[id], `${program.id} ${id}`).toBeGreaterThanOrEqual(min);
         expect(all[id], `${program.id} ${id}`).toBeLessThanOrEqual(max);
-        expect(all[id]).toBe(program.values[id] ?? OTAVA_INITIAL[id]);
+        expect(all[id]).toBe(portable(program.values[id] ?? OTAVA_INITIAL[id]));
       }
     }
   });

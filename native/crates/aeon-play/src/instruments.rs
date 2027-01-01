@@ -3,13 +3,22 @@
 use crate::block::Block;
 use aeon_dsp::math::js_round;
 use aeon_dsp::{Instrument, Note, Param, Program};
-use aeon_project::{Arpeggio, Direction, Patch};
+use aeon_project::{Arpeggio, Direction, Patch, Track, Wave};
+use hiisi::{Hiisi, Line};
+
+/// How hard a note is played, for an instrument with accents in place of a velocity
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stroke {
+    pub accent: bool,
+    /// Of the velocity lane, where 1 changes nothing
+    pub level: f64,
+}
 
 /// An instrument of any kind
 pub trait Voice: Send {
     fn set(&mut self, index: usize, value: f64);
     fn set_bpm(&mut self, bpm: f64);
-    fn add(&mut self, note: Note);
+    fn add(&mut self, note: Note, stroke: Stroke);
     /// Forget every note and fade all sound out within a few milliseconds.
     fn silence(&mut self);
     /// Replace the block, whose first frame is at `time` seconds.
@@ -23,7 +32,7 @@ impl<T: Instrument + Send> Voice for T {
     fn set_bpm(&mut self, bpm: f64) {
         Instrument::set_bpm(self, bpm);
     }
-    fn add(&mut self, note: Note) {
+    fn add(&mut self, note: Note, _stroke: Stroke) {
         Instrument::add(self, note);
     }
     fn silence(&mut self) {
@@ -32,6 +41,34 @@ impl<T: Instrument + Send> Voice for T {
     fn render(&mut self, block: &mut Block, time: f64) {
         Instrument::render(self, &mut block.left, &mut block.right, time);
         block.mono = false;
+    }
+}
+
+/// Hiisi, whose accents a note of other instruments cannot say
+struct Bass(Hiisi);
+
+impl Voice for Bass {
+    fn set(&mut self, index: usize, value: f64) {
+        self.0.set_param(index, value);
+    }
+    fn set_bpm(&mut self, _bpm: f64) {}
+    fn add(&mut self, note: Note, stroke: Stroke) {
+        self.0.play(Line {
+            id: note.id,
+            start: note.start,
+            end: note.end,
+            pitch: note.pitch,
+            accent: stroke.accent,
+            slide: note.slide_from.is_some(),
+            level: stroke.level,
+        });
+    }
+    fn silence(&mut self) {
+        Instrument::silence(&mut self.0);
+    }
+    fn render(&mut self, block: &mut Block, time: f64) {
+        Instrument::render(&mut self.0, &mut block.left, &mut block.right, time);
+        block.mono = true;
     }
 }
 
@@ -44,7 +81,8 @@ pub struct Kind {
     pub id: &'static str,
     pub params: &'static [Param],
     pub programs: &'static [Program],
-    /// Controls that have a lane of their own, named `<instrument>.<control>`
+    /// Controls that have a lane of their own, named `<instrument>.<control>`, or as the control
+    /// for Hiisi
     pub automated: &'static [&'static str],
     mono: IsMono,
     /// Picks the order of its random arpeggios, for an instrument that has an arpeggiator
@@ -72,26 +110,53 @@ const fn kind<T: Instrument + Send + 'static>(
 }
 
 /// `tests/instruments.rs` compares what is said here with the engines of the web version.
-pub static KINDS: &[Kind] = &[kind::<ukko::Ukko>(
-    "ukko",
-    &[
-        "subLevel", "cutoff", "reso", "l1Sync", "l1Rate", "l1Motion", "l1Cut",
-    ],
-    |value| value("mode") != 2.0,
-    Some(5),
-)];
+pub static KINDS: &[Kind] = &[
+    kind::<otava::Otava>("otava", &[], |value| value("voiceMode") > 0.0, Some(7)),
+    kind::<ukko::Ukko>(
+        "ukko",
+        &[
+            "subLevel", "cutoff", "reso", "l1Sync", "l1Rate", "l1Motion", "l1Cut",
+        ],
+        |value| value("mode") != 2.0,
+        Some(5),
+    ),
+    kind::<louhi::Louhi>(
+        "louhi",
+        &[
+            "bar16",
+            "bar513",
+            "bar8",
+            "percussion",
+            "percussionDecay",
+            "strike",
+            "cutoff",
+            "speed",
+        ],
+        |value| value("mode") == 1.0,
+        Some(7),
+    ),
+    kind::<kullervo::Kullervo>("kullervo", &[], |value| value("voiceMode") > 0.0, Some(11)),
+    kind::<ilmarinen::Ilmarinen>("ilmarinen", &["tone"], |value| value("voices") == 0.0, None),
+    kind::<c64::C64>("c64", &[], |value| value("mode") <= 1.0, None),
+];
+
+/// Hiisi, which has a panel in place of programs
+pub static HIISI: Kind = Kind {
+    id: "acid",
+    params: Hiisi::PARAMS,
+    programs: Hiisi::PROGRAMS,
+    automated: &["cutoff", "resonance", "envMod", "decay", "accent"],
+    mono: |_| true,
+    arpeggio_seed: None,
+    prepare: Hiisi::prepare,
+    create: |rate, bpm| Box::new(Bass(Hiisi::new(rate, bpm))),
+};
 
 /// Presets of sounds that the web version has and the player does not have yet
 const MISSING: &[&str] = &[
-    "acid",
-    "c64",
     "general-midi",
-    "ilmarinen",
     "ilmatar",
-    "kullervo",
-    "louhi",
     "midi",
-    "otava",
     "sampo",
     "turso",
     "vipunen",
@@ -120,6 +185,44 @@ impl Kind {
         }
         let limited = self.params.iter().zip(&values);
         limited.map(|(param, value)| limit(param, *value)).collect()
+    }
+
+    /// The values of a track
+    pub fn track_values(&self, track: &Track) -> Vec<f64> {
+        if !self.is_hiisi() {
+            return self.values(track.patch.as_ref());
+        }
+        let panel = track.hiisi.unwrap_or_default();
+        let wave = f64::from(u8::from(panel.wave == Wave::Square));
+        let values = [
+            panel.cutoff,
+            panel.resonance,
+            panel.env_mod,
+            panel.decay,
+            panel.accent,
+            panel.tuning,
+            wave,
+        ];
+        let limited = self.params.iter().zip(values);
+        limited.map(|(param, value)| limit(param, value)).collect()
+    }
+
+    fn is_hiisi(&self) -> bool {
+        self.id == HIISI.id
+    }
+
+    /// The name of the lane of a control
+    pub fn lane(&self, control: &str) -> String {
+        if self.is_hiisi() {
+            control.into()
+        } else {
+            format!("{}.{control}", self.id)
+        }
+    }
+
+    /// Whether the lanes are read a block ahead, as a note of an engine hears them
+    pub fn ahead(&self) -> bool {
+        !self.is_hiisi()
     }
 
     fn reader<'a>(&'a self, values: &'a [f64]) -> impl Fn(&str) -> f64 + 'a {
@@ -190,7 +293,8 @@ impl Sound {
         let Some(preset) = preset else {
             return Self::Pluck;
         };
-        if let Some(kind) = KINDS.iter().find(|kind| kind.id == preset) {
+        let mut kinds = KINDS.iter().chain([&HIISI]);
+        if let Some(kind) = kinds.find(|kind| kind.id == preset) {
             Self::Kind(kind)
         } else if MISSING.contains(&preset) {
             Self::Missing

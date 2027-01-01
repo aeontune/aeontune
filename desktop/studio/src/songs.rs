@@ -205,7 +205,7 @@ mod tests {
 
     #[test]
     fn every_song_opens_and_has_its_picture() {
-        for ((name, file), (bars, silent)) in BUILT_IN.iter().zip([(52, 10), (40, 9), (40, 8)]) {
+        for ((name, file), (bars, silent)) in BUILT_IN.iter().zip([(52, 0), (40, 3), (40, 2)]) {
             let project = unpack(file).unwrap();
             assert_eq!(project.title, *name);
             let picture = Picture::new(&project);

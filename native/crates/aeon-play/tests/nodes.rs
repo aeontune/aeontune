@@ -4,6 +4,7 @@ use aeon_play::block::{BLOCK, Block};
 use aeon_play::nodes::{
     Biquad, DelayLine, LOOP_LATENCY, Oscillator, Overdrive, Shape, Triangle, pan,
 };
+use aeon_play::resample::resample;
 use serde_json::Value;
 
 const RATE: f64 = 48_000.0;
@@ -77,6 +78,25 @@ fn a_moving_filter_matches() {
         })
         .collect();
     alike("sweep", &ours, &samples(&recorded()["sweep"]), -110.0);
+}
+
+#[test]
+fn a_decoded_recording_matches() {
+    for case in recorded()["recordings"].as_array().unwrap() {
+        let from = case["from"].as_f64().unwrap();
+        // The file has 16 bits.
+        let written = noise(900, 6).into_iter().map(|x| {
+            let whole = (f64::from(x) * 32_767.0 + 0.5).floor();
+            (whole / 32_768.0) as f32
+        });
+        let ours = resample(&written.collect::<Vec<_>>(), from, RATE);
+        alike(
+            &format!("{from} Hz"),
+            &ours,
+            &samples(&case["output"]),
+            -90.0,
+        );
+    }
 }
 
 #[test]

@@ -1,0 +1,16 @@
+[package]
+name = "louhi-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+aeon-web.workspace = true
+louhi.workspace = true
+
+[lints]
+workspace = true

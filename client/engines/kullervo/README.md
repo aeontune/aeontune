@@ -289,3 +289,7 @@ are first drafts from synthesis knowledge and should be tuned by ear.
 - A change of program while notes sound keeps the phases of the playing voices.
 - `order` is 30, after Otava (10) and Ukko (20). Another engine that picks the same number is
   listed beside it in an order that the registry does not promise.
+
+## In Rust
+
+The studio bundles the signal model in Rust ([`native/crates/kullervo`](../../../native/crates/kullervo), [ADR 0035](../../../docs/adr/0035-rust-instrument-cores.md)) as WebAssembly. Of 336 renders, which are the phrase of `parity.test.ts` with every program at two pitches and two rates, 331 have the same samples as in TypeScript and the others differ by less than −190 dBFS. It takes 82 % of the time in Node.

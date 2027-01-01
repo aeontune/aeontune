@@ -1,59 +1,19 @@
 /** Runs Ahjo Kantele on the audio thread. Loaded as its own module. */
+import { prepareChip } from './chip.js';
 import { C64 } from './dsp.js';
-import type { C64Note, C64Values } from './dsp.js';
-import { answerSync } from '../../worklet-sync.js';
-import type { SyncMessage } from '../../worklet-sync.js';
 
-export type C64Message =
-  | { type: 'set'; values: C64Values }
-  | { type: 'notes'; notes: C64Note[] }
-  /** Forget the notes that have not started. */
-  | { type: 'clear' }
-  | { type: 'silence' }
-  /** End the processor when the last note and its echoes have faded. */
-  | { type: 'finish' }
-  | SyncMessage;
-
-export interface C64Options {
-  values: C64Values;
-  bpm: number;
-}
+import { createC64Wasm } from './wasm.js';
+import { startInstrument } from '../instrument-worklet.js';
 
 declare const sampleRate: number;
-declare const currentTime: number;
-declare class AudioWorkletProcessor {
-  readonly port: MessagePort;
-}
-declare function registerProcessor(name: string, processor: typeof AudioWorkletProcessor): void;
 
-class C64Processor extends AudioWorkletProcessor {
-  private readonly synth: C64;
-  private finishing = false;
-  /** Takes the right side where the output has one channel */
-  private spare = new Float32Array(128);
+startInstrument({
+  id: 'c64',
+  label: 'Ahjo Kantele',
 
-  constructor(options?: { processorOptions?: Partial<C64Options> }) {
-    super();
-    const { values = {}, bpm = 120 } = options?.processorOptions ?? {};
-    this.synth = new C64(sampleRate, bpm, values);
-    this.port.onmessage = ({ data }: MessageEvent<C64Message>) => {
-      if (data.type === 'set') this.synth.set(data.values);
-      else if (data.type === 'notes') this.synth.add(data.notes);
-      else if (data.type === 'clear') this.synth.clear();
-      else if (data.type === 'silence') this.synth.silence();
-      else if (data.type === 'sync') answerSync(data);
-      else this.finishing = true;
-    };
-  }
-
-  process(_: unknown, [[left, right]]: Float32Array[][]) {
-    if (!left) return !this.finishing;
-    if (!right && this.spare.length !== left.length) this.spare = new Float32Array(left.length);
-    this.synth.render(left, right ?? this.spare, currentTime);
-    if (!this.finishing || !this.synth.finished) return true;
-    this.port.postMessage('ended');
-    return false;
-  }
-}
-
-registerProcessor('c64', C64Processor);
+  // The resampler of the chip belongs to a rate and takes milliseconds to compute.
+  prepare: () => prepareChip(sampleRate),
+  load: () => createC64Wasm(sampleRate).free(),
+  wasm: createC64Wasm,
+  typescript: (rate, bpm) => new C64(rate, bpm),
+});

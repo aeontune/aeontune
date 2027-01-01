@@ -116,7 +116,55 @@ async function record() {
     return source;
   });
 
+  /** A recording of another sample rate, as the browser decodes it */
+  const decoded = async (from: number) => {
+    const sound = noise(900, 6);
+    const file = new DataView(new ArrayBuffer(44 + sound.length * 2));
+    const words = (at: number, text: string) =>
+      [...text].forEach((letter, index) => file.setUint8(at + index, letter.charCodeAt(0)));
+    words(0, 'RIFF');
+    file.setUint32(4, 36 + sound.length * 2, true);
+    words(8, 'WAVEfmt ');
+    file.setUint32(16, 16, true);
+    file.setUint16(20, 1, true);
+    file.setUint16(22, 1, true);
+    file.setUint32(24, from, true);
+    file.setUint32(28, from * 2, true);
+    file.setUint16(32, 2, true);
+    file.setUint16(34, 16, true);
+    words(36, 'data');
+    file.setUint32(40, sound.length * 2, true);
+    sound.forEach((x, index) => file.setInt16(44 + index * 2, Math.round(x * 32_767), true));
+    const context = new OfflineAudioContext(1, 1, rate);
+    const buffer = await context.decodeAudioData(file.buffer);
+    return Array.from(buffer.getChannelData(0), (x) => Number(x.toPrecision(9)));
+  };
+  const recordings = [];
+  for (const from of [44_100, 48_000, 96_000])
+    recordings.push({ from, output: await decoded(from) });
+
+  // A sound that starts between two frames, and one that is cut there
+  const placed = [];
+  for (const [start, stop] of [
+    [100, 400],
+    [100.25, 400.25],
+    [100.5, 400.5],
+    [100.75, 400.75],
+  ]) {
+    const [output] = await render(1, [new Float32Array(600)], (context) => {
+      const source = context.createBufferSource();
+      source.buffer = context.createBuffer(1, 500, rate);
+      source.buffer.getChannelData(0).set(noise(500, 7));
+      source.start(start / rate);
+      source.stop(stop / rate);
+      return source;
+    });
+    placed.push({ start, stop, output });
+  }
+
   return {
+    recordings,
+    placed,
     filters,
     sweep,
     pans,

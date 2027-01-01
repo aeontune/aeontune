@@ -31,7 +31,7 @@ The account database and API run at [Render](https://render.com/privacy) in Fran
 
 ## Your projects
 
-Projects, layout settings and your choice of the sound engine are saved in your browser and are not uploaded. The browser also remembers that you have signed in, so that the menu can show it. Signing out removes that. Anyone who can use your browser profile may be able to open them. Clearing the browser data deletes them.
+Projects and layout settings are saved in your browser and are not uploaded. The browser also remembers that you have signed in, so that the menu can show it. Signing out removes that. Anyone who can use your browser profile may be able to open them. Clearing the browser data deletes them.
 
 The lyrics that you write or import are part of the project. They are in the projects saved in your browser and in the .aeon and SRT files that you export, and nowhere else. SRT files are read and made in your browser.
 

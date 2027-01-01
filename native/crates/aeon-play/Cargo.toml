@@ -7,9 +7,18 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+aeon-drums.workspace = true
 aeon-dsp.workspace = true
 aeon-project.workspace = true
 libm.workspace = true
+c64.workspace = true
+hiisi.workspace = true
+ilmarinen.workspace = true
+kaleva.workspace = true
+kullervo.workspace = true
+louhi.workspace = true
+otava.workspace = true
+tuoni.workspace = true
 ukko.workspace = true
 
 [dev-dependencies]

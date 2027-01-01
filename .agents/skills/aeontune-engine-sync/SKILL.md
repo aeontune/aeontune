@@ -1,13 +1,13 @@
 ---
 name: aeontune-engine-sync
-description: Keep the TypeScript and the Rust version of an AeonTune instrument the same. Use before any change to the sound, controls, programs, tables or wobble patterns of Ukko, to anything in native/ or to client/engines/wasm-synth.ts, and when parity.test.ts, wasm.test.ts, hashes.txt or the CI job "native" fails.
+description: Keep the TypeScript and the Rust version of an AeonTune instrument the same. Use before any change to the sound, controls, programs, tables or wobble patterns of an instrument with a crate in native/crates/ (so far Ahjo Kantele, Hiisi, Ilmarinen, Kaleva, Kullervo, Louhi, Otava and Ukko), to anything in native/ or to client/engines/wasm-synth.ts, and when parity.test.ts, wasm.test.ts, hashes.txt or the CI job "native" fails.
 ---
 
 # Keep both versions of an engine in sync
 
-An instrument with a core in Rust has two signal models for now. The studio plays the one in Rust as WebAssembly, plugins for a DAW will share it, and the one in TypeScript is the fallback. They must give the same sound, so **one change goes into both, in the same commit**. [ADR 0035](../../../docs/adr/0035-rust-instrument-cores.md) has the reasons and [native/README.md](../../../native/README.md) the rules for Rust.
+An instrument with a core in Rust has two signal models for now. The studio bundles the one in Rust as WebAssembly for an experiment, plugins for a DAW will share it, and the one in TypeScript is the default. They must give the same sound, so **one change goes into both, in the same commit**. [ADR 0035](../../../docs/adr/0035-rust-instrument-cores.md) has the reasons and [native/README.md](../../../native/README.md) the rules for Rust.
 
-So far this is Ukko. `INSTRUMENTS` in `tools/instrument-spec.ts` lists every instrument it applies to. The others are TypeScript alone and need none of this.
+`INSTRUMENTS` in `tools/instrument-spec.ts` lists every instrument it applies to. The steps below name Ukko; take the folder of your instrument in its place. Hiisi is the exception: its TypeScript is `client/hiisi.ts` with `client/hiisi.test.ts`, its controls are in `shared/tb303-settings.ts`, and its notes with accent, slide and level reach Rust through `hiisi_add` in `native/wasm/hiisi`. Kaleva is a drum machine, with a section of its own below. The others are TypeScript alone and need none of this.
 
 ## What is written where
 
@@ -27,6 +27,19 @@ So far this is Ukko. `INSTRUMENTS` in `tools/instrument-spec.ts` lists every ins
 | Reverb | `dsp.ts` | `space.rs`, by hand |
 
 Never edit `spec.rs` or `ukko-wasm.ts`. The arpeggiator, mono notes, lanes and messages of the worklet are TypeScript around both versions and have no second copy. `release` and `set_bpm` are only in Rust, for plugins.
+
+## Kaleva, a drum machine
+
+Kaleva plays recordings, so only what its controls do to them is in both versions. A drum is rendered before it plays, on the page and not in a worklet.
+
+| What | TypeScript, `client/drum-synth/` | Rust, `native/crates/drums/src/` |
+| --- | --- | --- |
+| Kick and snare taken apart | `recorded.ts` | `tonal.rs`, by hand |
+| Hi-hats taken apart | `recorded-hat.ts` | `hat.rs`, by hand |
+| Body, Tone, and factors of the controls | `shape.ts`, `dsp.ts` | `shape.rs`, by hand |
+| Measured phases, sounds, pitches, levels | `RECORDINGS`, `../drum-sounds.ts` | `spec.rs` of `native/crates/kaleva`, generated |
+
+The tests are `client/engines/kaleva/parity.test.ts` and `native/crates/kaleva/tests/sound.rs`. Tuoni shares the TypeScript and has no version in Rust, so a change of these files changes Tuoni too. Another drum machine implements `DrumKit` of `native/crates/drums`, and uses `export_drum_kit!`. The studio does not load these versions yet: `client/drum-kit.ts` calls TypeScript.
 
 ## Change something
 
@@ -79,7 +92,7 @@ A change of controls or programs alone needs no Rust by hand, but still steps 4 
 
 | Failure | Cause and way out |
 | --- | --- |
-| `has the controls and programs of ukko in the studio` | `spec.rs` is old. Run `npm run build:native`. |
+| `ukko in Rust has the controls and programs of the studio` | `spec.rs` is old. Run `npm run build:native`. |
 | `plays <program> as the signal model in TypeScript does` | The change is in one version only, they differ, or the WebAssembly is old. Build first, then compare the stage that the failing programs share. |
 | `gives the same bits as the build for this computer` | The hashes or the WebAssembly are old, or a method of `f64` calls the system. |
 | `plays_every_program_as_webassembly_does` in `cargo test` | The sound changed. Write the hashes only if that was the aim. |
@@ -87,15 +100,15 @@ A change of controls or programs alone needs no Rust by hand, but still steps 4 
 | A test fails in `wasm.test.ts` and not in its own file | The fault is in the Rust version. |
 | CI job `native`, last step | The committed files do not come from this source. Run `npm run build:native` and commit. Do not change the version in `rust-toolchain.toml` to make it pass. |
 
-Never raise the limit of −100 dBFS in `parity.test.ts`, skip a program or write hashes to get past a failure. The two agree to about −210 dBFS, so −100 is already a clear fault.
+Never raise the limit of −100 dBFS (`INAUDIBLE` in `client/engines/parity.ts`), skip a program or write hashes to get past a failure. The two agree to about −210 dBFS, so −100 is already a clear fault.
 
 ## Before you say that they are in sync
 
 - Steps 4 and 6 passed after the last edit. Report the result, and what was not run.
 - The tests cover every program, some turned controls and a cut. They do not cover every value of every control, so add a case to `parity.test.ts` for a control that no program uses.
-- A change of the sound needs the ear of the owner. **Engine** in the transport bar of the studio changes between Rust (WASM) and TypeScript (TS) while a song plays.
+- A change of the sound needs the ear of the owner.
 
 ## Add or retire a version
 
-- **Another instrument in Rust**: add it to `INSTRUMENTS`, with a crate in `native/crates/` and one in `native/wasm/`, its `wasm.ts`, a `SwitchSynth` in its worklet, the choice of `signal-model.ts` in its `node.ts`, `webAssembly: true` in its `engine.ts`, and tests like `wasm.test.ts` and `parity.test.ts`. Port it without changes to the sound, and add it to this skill.
+- **Another instrument in Rust**: add it to `INSTRUMENTS`, with a crate in `native/crates/` and one in `native/wasm/`, a `wasm.ts`, `startInstrument` in its `worklet.ts`, and `webAssembly: true` in its `engine.ts`. Its `tests/sound.rs` calls `native/crates/testing`, its `parity.test.ts` uses `client/engines/parity.ts`, and a `wasm.test.ts` runs the tests of its signal model on Rust. Port it without changes to the sound, and add it to this skill.
 - **Delete the TypeScript version** only when the owner decides it. Then the tests of its sound have to run on Rust alone, and this skill, `AGENTS.md` and the ADR change with it.

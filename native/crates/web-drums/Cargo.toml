@@ -1,0 +1,12 @@
+[package]
+name = "aeon-web-drums"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aeon-drums.workspace = true
+
+[lints]
+workspace = true

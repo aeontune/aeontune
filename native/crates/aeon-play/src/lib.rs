@@ -4,11 +4,13 @@
 pub mod block;
 mod channel;
 mod desk;
+mod drums;
 pub mod effects;
 pub mod export;
 mod glide;
 mod inserts;
 pub mod instruments;
+pub mod kits;
 mod lanes;
 pub mod limiter;
 pub mod loudness;
@@ -17,6 +19,7 @@ pub mod offline;
 pub mod plans;
 mod player;
 mod pluck;
+pub mod resample;
 pub mod wav;
 
 pub use desk::{Arranger, Desk, Range};

@@ -466,3 +466,75 @@ fn other_rates_play_too() {
         assert!((0.1..=1.0).contains(&loudest(&output)), "{rate}");
     }
 }
+
+/// A song of one track with two notes
+fn two_notes(preset: &str, channel: u8, notes: [(u32, u32, u8); 2]) -> Project {
+    let mut song = tone();
+    let track = &mut song.tracks[0];
+    track.preset_id = Some(preset.into());
+    track.patch = None;
+    track.channel = channel;
+    let pattern = &mut song.patterns[0];
+    let first = pattern.notes[0].clone();
+    pattern.notes = notes
+        .into_iter()
+        .map(|(tick, length, velocity)| {
+            let mut note = first.clone();
+            (note.start_tick, note.duration_ticks, note.velocity) = (tick, length, velocity);
+            note.pitch = 36;
+            note
+        })
+        .collect();
+    song
+}
+
+fn peak_of(player: &mut Player, seconds: f64) -> f32 {
+    let mut block = Block::default();
+    (0..(seconds * RATE) as usize / BLOCK).fold(0.0, |peak: f32, _| {
+        player.render(&mut block);
+        peak.max(block.peak())
+    })
+}
+
+#[test]
+fn a_drum_is_not_struck_again_in_the_middle_of_its_note() {
+    let song = two_notes("tr-909", 9, [(0, 960, 100), (1920, 960, 100)]);
+    let mut studio = Studio::new(song);
+    let mut player = studio.player();
+    player.play(0);
+    assert!(peak_of(&mut player, 0.3) > 0.01);
+    let mut player = studio.player();
+    player.play(480);
+    assert_eq!(peak_of(&mut player, 0.3), 0.0);
+}
+
+#[test]
+fn hiisi_plays_an_accent_louder() {
+    let peak = |velocity| {
+        let song = two_notes("acid", 0, [(0, 240, velocity), (1920, 240, velocity)]);
+        let mut player = Studio::new(song).player();
+        player.play(0);
+        peak_of(&mut player, 0.3)
+    };
+    let (soft, accent) = (peak(109), peak(110));
+    assert!(soft > 0.01 && accent > soft * 1.1, "{soft} {accent}");
+}
+
+#[test]
+fn turned_drums_play_without_memory_from_the_audio_thread() {
+    let mut song = two_notes("tr-909", 9, [(0, 240, 100), (480, 240, 100)]);
+    let mut studio = Studio::new(song.clone());
+    let mut player = studio.player();
+    player.play(0);
+    peak_of(&mut player, 0.1);
+    song.tracks[0].drum_shapes = [(36, [("tune", 5.0)].into())].into();
+    studio.project = song;
+    let desk = studio.desk();
+    assert!(player.replace(desk).is_ok());
+    assert_eq!(
+        allocations(|| {
+            peak_of(&mut player, 2.0);
+        }),
+        0
+    );
+}

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { monophonic } from '../../../shared/articulation.js';
 import { engineValues, formatValue } from '../engine.js';
 import type { EngineParam } from '../engine.js';
+import { portable } from '../portable.js';
 import { engines } from '../registry.js';
 import ilmarinen, { ilmarinenMonophonic } from './engine.js';
 import { renderOffline } from './offline.js';
@@ -135,7 +136,7 @@ describe('Ilmarinen programs', () => {
       const all = values(program.id);
       expect(Object.keys(all)).toEqual(ilmarinen.params.map(({ id }) => id));
       for (const { id } of ilmarinen.params) {
-        expect(all[id]).toBe(program.values[id] ?? ILMARINEN_INITIAL[id]);
+        expect(all[id]).toBe(portable(program.values[id] ?? ILMARINEN_INITIAL[id]));
       }
     }
   });

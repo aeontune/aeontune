@@ -22,6 +22,13 @@ struct Studio {
 
 /// The window with Warehouse Sunrise
 fn open(cx: &mut TestAppContext) -> Studio {
+    open_song(cx, 0)
+}
+
+/// Its first three tracks are drum machines that are not in Rust yet.
+const POCKET_QUEST: usize = 1;
+
+fn open_song(cx: &mut TestAppContext, song: usize) -> Studio {
     cx.update(|cx| {
         gpui_kit::init(cx);
         crate::bind(cx);
@@ -40,7 +47,7 @@ fn open(cx: &mut TestAppContext) -> Studio {
     };
     studio.run(cx, |window, cx, studio| {
         assert_eq!(studio.mode(cx), Mode::Stopped);
-        window.click(("song", 0usize), cx);
+        window.click(("song", song), cx);
         assert!(studio.session.read(cx).song().is_some());
     });
     studio
@@ -209,13 +216,21 @@ fn the_mixer_turns_what_is_heard(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn what_cannot_be_heard_yet_says_so(cx: &mut TestAppContext) {
-    open(cx).run(cx, |window, _, _| {
+    open_song(cx, POCKET_QUEST).run(cx, |window, _, _| {
         let name = |track: usize| window.find(("track", track)).label().map(String::from);
         assert_eq!(
             name(0).as_deref(),
-            Some("Kaleva break, Kaleva · Not available yet")
+            Some("Ahjo Vasara drums, Ahjo Vasara · Not available yet")
         );
-        assert_eq!(name(3).as_deref(), Some("Reese bass, Ukko"));
+        assert_eq!(name(3).as_deref(), Some("Bass, Ukko"));
+    });
+}
+
+#[gpui_kit::test]
+fn a_clip_has_a_name_for_screen_readers(cx: &mut TestAppContext) {
+    open(cx).run(cx, |window, _, _| {
+        let track = window.find(("track", 0usize));
+        assert_eq!(track.label(), Some("Kaleva break, Kaleva"));
         let clip = window.find_by_label("Pattern 1 of Kaleva break, bars 5 to 8");
         assert_eq!(clip.role(), Some(Role::Cell));
     });
@@ -314,7 +329,7 @@ fn a_song_is_saved_as_a_mix_and_as_tracks(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_save_without_a_place_or_a_sound_does_nothing(cx: &mut TestAppContext) {
-    let studio = open(cx);
+    let studio = open_song(cx, POCKET_QUEST);
     studio.run(cx, |window, cx, _| {
         window.press("cmd-e", cx);
     });
@@ -329,7 +344,7 @@ fn a_save_without_a_place_or_a_sound_does_nothing(cx: &mut TestAppContext) {
     });
     studio.run(cx, |window, cx, _| {
         assert!(window.try_find("save").is_none());
-        // Kaleva has no instrument here yet, so alone it is silent.
+        // The drum machine is not in Rust yet, so alone it is silent.
         window.click(("solo", 0usize), cx);
         window.click("save-wav", cx);
         window.render_frame(cx);

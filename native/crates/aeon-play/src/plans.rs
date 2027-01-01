@@ -1,8 +1,8 @@
 //! What a saved file is made of, as `client/wav-export.ts` plans it: the song cut down to the
 //! tracks that the file needs.
 
+pub use crate::desk::plays;
 use crate::desk::{Arranger, Desk, Range};
-use crate::instruments::Sound as Preset;
 use crate::offline::{Sound, Take, render};
 use crate::player::Tap;
 use aeon_project::{
@@ -346,9 +346,4 @@ pub fn stem_plans(project: &Project, arrangement: &Arrangement, mode: StemMode) 
         });
     }
     plans
-}
-
-/// Whether the player can play a track
-pub fn plays(track: &aeon_project::Track) -> bool {
-    !track.is_drums() && !matches!(Preset::of(track.preset_id.as_deref()), Preset::Missing)
 }

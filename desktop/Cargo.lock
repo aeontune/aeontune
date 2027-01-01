@@ -194,6 +194,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "aeon-drums"
+version = "0.0.0"
+dependencies = [
+ "aeon-dsp",
+]
+
+[[package]]
 name = "aeon-dsp"
 version = "0.0.0"
 dependencies = [
@@ -204,9 +211,18 @@ dependencies = [
 name = "aeon-play"
 version = "0.0.0"
 dependencies = [
+ "aeon-drums",
  "aeon-dsp",
  "aeon-project",
+ "c64",
+ "hiisi",
+ "ilmarinen",
+ "kaleva",
+ "kullervo",
  "libm",
+ "louhi",
+ "otava",
+ "tuoni",
  "ukko",
 ]
 
@@ -1068,6 +1084,13 @@ name = "c-enum"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cd17eb909a8c6a894926bfcc3400a4bb0e732f5a57d37b1f14e8b29e329bace8"
+
+[[package]]
+name = "c64"
+version = "0.0.0"
+dependencies = [
+ "aeon-dsp",
+]
 
 [[package]]
 name = "cairo-rs"
@@ -4103,6 +4126,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
+name = "hiisi"
+version = "0.0.0"
+dependencies = [
+ "aeon-dsp",
+]
+
+[[package]]
 name = "hkdf"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4438,6 +4468,13 @@ dependencies = [
  "same-file",
  "walkdir",
  "winapi-util",
+]
+
+[[package]]
+name = "ilmarinen"
+version = "0.0.0"
+dependencies = [
+ "aeon-dsp",
 ]
 
 [[package]]
@@ -4867,6 +4904,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "kaleva"
+version = "0.0.0"
+dependencies = [
+ "aeon-drums",
+]
+
+[[package]]
 name = "keyboard-types"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4911,6 +4955,13 @@ checksum = "07293a4e297ac234359b510362495713f75ea345d5307140414f20c69ffeb087"
 dependencies = [
  "bitflags 2.13.4",
  "libc",
+]
+
+[[package]]
+name = "kullervo"
+version = "0.0.0"
+dependencies = [
+ "aeon-dsp",
 ]
 
 [[package]]
@@ -5078,6 +5129,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0fae87c125b03c1d2c0150c90365d7d6bcc53fb73a9acaef207d2d065860f062"
 dependencies = [
  "imgref",
+]
+
+[[package]]
+name = "louhi"
+version = "0.0.0"
+dependencies = [
+ "aeon-dsp",
 ]
 
 [[package]]
@@ -6194,6 +6252,13 @@ checksum = "7e27344bab6bd370563c941d3bc338c1af8c6b93245abbe4a9a75f7c03a8c41f"
 dependencies = [
  "futures-core",
  "pin-project-lite",
+]
+
+[[package]]
+name = "otava"
+version = "0.0.0"
+dependencies = [
+ "aeon-dsp",
 ]
 
 [[package]]
@@ -9170,6 +9235,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
 dependencies = [
  "core_maths",
+]
+
+[[package]]
+name = "tuoni"
+version = "0.0.0"
+dependencies = [
+ "aeon-drums",
 ]
 
 [[package]]

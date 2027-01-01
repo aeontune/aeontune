@@ -2,7 +2,7 @@
 import { Ukko } from './dsp.js';
 import type { UkkoNote } from './dsp.js';
 import { INITIAL_VALUES } from './params.js';
-import type { Synth } from '../wasm-synth.js';
+import type { CountedSynth as Synth } from '../wasm-synth.js';
 import { fft } from './tables.js';
 
 export const RATE = 48_000;

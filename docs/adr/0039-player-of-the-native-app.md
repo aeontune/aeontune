@@ -12,6 +12,7 @@ Decision:
 - Playing and saving run the same code. Only the caller differs: a device or a file.
 - Instruments of different kinds stand behind one trait inside `aeon-play`. The trait `Instrument` of `aeon-dsp` stays as it is.
 - Filters, delays, panning and the oversampling of overdrive come from the browser in the web version. They are written anew, and each is measured alone against Chromium before a whole song is compared.
+- The app contains the recordings of Tuoni and Kaleva from `client/samples`. It brings them to the sample rate of the device as Chromium does, and keeps every rendered drum on a shelf, so the audio thread neither computes nor frees one.
 - A track whose instrument has no version in Rust yet is silent, is marked **Not available yet** and keeps its data.
 
 Alternative that was not taken: a thread that plans notes ahead, as on the web. It is a second clock that can fall behind, and it would make saving and playing differ.

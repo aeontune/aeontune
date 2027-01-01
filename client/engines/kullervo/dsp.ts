@@ -863,6 +863,10 @@ export class Kullervo {
     this.envelopes();
   }
 
+  turn(id: string, value: number) {
+    this.set({ [id]: value });
+  }
+
   /** Add notes. A note that already sounds only takes its new end. */
   add(notes: readonly KullervoNote[]) {
     next: for (const note of notes) {

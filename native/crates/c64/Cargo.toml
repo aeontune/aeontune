@@ -1,0 +1,16 @@
+[package]
+name = "c64"
+description = "Signal model of Ahjo Kantele, the sound chip of the Commodore 64 of AeonTune"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aeon-dsp.workspace = true
+
+[dev-dependencies]
+aeon-testing.workspace = true
+
+[lints]
+workspace = true

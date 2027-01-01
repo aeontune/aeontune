@@ -3,6 +3,7 @@ import type { InstrumentPatch } from '../../shared/instrument-patch.js';
 import type { SungLyric } from '../../shared/lyrics.js';
 import type { ControlLane, ControlParameter } from '../../shared/project.js';
 import type { SamplerSlice } from '../../shared/sampler.js';
+import { portable } from './portable.js';
 
 /**
  * The contract between the studio and a synth engine. An engine lives in a folder of its own,
@@ -177,7 +178,8 @@ export function engineValues(engine: InstrumentEngine, patch?: InstrumentPatch):
   const program = engine.programs.find(({ id }) => id === patch?.program) ?? engine.programs.at(0);
   return Object.fromEntries(
     engine.params.map((param) => {
-      const value = patch?.values[param.id] ?? program?.values[param.id] ?? param.initial;
+      // Rounded as in the Rust versions, so that a program sounds the same on every processor
+      const value = patch?.values[param.id] ?? portable(program?.values[param.id] ?? param.initial);
       return [param.id, limitValue(param, Number.isFinite(value) ? value : param.initial)];
     }),
   );

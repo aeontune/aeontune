@@ -34,6 +34,7 @@ const otava: InstrumentEngine = {
   order: 10,
   params: OTAVA_PARAMS,
   programs: OTAVA_PROGRAMS,
+  webAssembly: true,
   load: loadOtava,
   create: (context, values, bpm) => OtavaVoice.create(context, values, bpm),
   arpeggio: otavaArpeggio,

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.117 – 2027-01-01
+
+### Added
+
+- The native app plays Ahjo Kantele, Hiisi, Ilmarinen, Kullervo, Louhi and Otava beside Ukko, and the drum machines Tuoni and Kaleva with their levels and controls ([#233](https://github.com/aeontune/aeontune/issues/233)). Warehouse Sunrise plays completely, and its mix differs from the web version by −123 dBFS. Three drum tracks of Pocket Quest and two of Clockwork Picnic are still silent.
+- Rust versions of Ahjo Kantele, Hiisi, Ilmarinen, Kullervo, Louhi and Otava beside the one of Ukko, which the studio contains as WebAssembly and plays in TypeScript by default, and the controls of Kaleva in Rust ([#228](https://github.com/aeontune/aeontune/issues/228)).
+
+### Fixed
+
+- Ilmarinen can restart after playback stops during the last few milliseconds of its tail.
+- A program sounds the same on every processor. Some values were worked out with a last digit that depends on it, which could move the end of an attack by one frame. Controls that you turned keep their exact value.
+
 ## 0.1.116 – 2027-01-01
 
 ### Added
@@ -86,6 +98,16 @@ The web app does not change.
 - A [skill for coding agents](.agents/skills/aeontune-engine-sync/SKILL.md) keeps the Rust and the TypeScript version of an instrument the same.
 
 Songs, programs and the schema version do not change.
+
+
+### Fixed
+
+- **Previews of pull requests are published again** ([#235](https://github.com/aeontune/aeontune/issues/235)). Since the Instruments page got its samples on 2026-12-31, the check of a preview artifact refused every build, because it did not know `.mp3` files. It accepts them now under `assets/`, with the same rule for names and the same limits of 20 MB and 500 files as for other files. No other kind of file was added.
+
+### Changed
+
+- A preview that is left out is a warning on the summary of the publication run, and the warning names the path that was refused. Before, the run was green and said only that the artifact was missing or invalid.
+- CI runs the check of publication on the preview that it builds (`python3 tools/assemble-pages.py --check dist <commit>`), so a pull request that adds a file of an unknown kind fails in its own CI. A test checks every file of `site/src/assets/` against the list of kinds.
 
 ## 0.1.108 – 2027-01-01
 

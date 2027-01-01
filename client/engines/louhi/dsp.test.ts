@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { HIGHEST_TONE, LOWEST_TONE, Louhi, MAX_VOICES } from './dsp.js';
-import { renderOffline } from './offline.js';
+import { HIGHEST_TONE, LOWEST_TONE, MAX_VOICES } from './dsp.js';
+import { createLouhi, renderOffline } from './offline.js';
 import { barGain, barPosition, cutoffPosition, DRAWBARS, strikePosition } from './params.js';
 import { LOUHI_PROGRAMS } from './programs.js';
 import { hertz, level, note, peak, PLAIN, plain, probe, RATE, sound } from './test-helpers.js';
@@ -340,7 +340,7 @@ describe('Louhi as an instrument', () => {
     expect(probe(audio, hertz(40), 0.5, 0.95)).toBeLessThan(-60);
     expect(probe(audio, hertz(40 + many.length - 1), 0.5, 0.95)).toBeGreaterThan(-60);
     expect(peak(audio.subarray(1.4 * RATE))).toBe(0);
-    const synth = new Louhi(RATE);
+    const synth = createLouhi(RATE);
     synth.turn('nothing', 1);
     synth.turn('tone', NaN);
     synth.set({ toString: 1, volume: Infinity });

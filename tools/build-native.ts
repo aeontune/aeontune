@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { INSTRUMENTS } from './instrument-spec.js';
+import { INSTRUMENTS, NATIVE_KITS } from './instrument-spec.js';
 
 /*
  * Build the instruments in Rust for the studio:
@@ -19,7 +19,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const native = join(root, 'native');
 const cargoHome = process.env.CARGO_HOME ?? join(homedir(), '.cargo');
 
-for (const { spec, specFile } of INSTRUMENTS) writeFileSync(join(root, specFile), spec());
+for (const { spec, specFile } of [...INSTRUMENTS, ...NATIVE_KITS])
+  writeFileSync(join(root, specFile), spec());
 
 for (const { id, wasmFile } of INSTRUMENTS) {
   execFileSync(

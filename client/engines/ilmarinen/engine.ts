@@ -19,6 +19,7 @@ const ilmarinen: InstrumentEngine = {
   order: 32,
   params: ILMARINEN_PARAMS,
   programs: ILMARINEN_PROGRAMS,
+  webAssembly: true,
   load: loadIlmarinen,
   create: (context, values, bpm) => IlmarinenVoice.create(context, values, bpm),
   monophonic: ilmarinenMonophonic,

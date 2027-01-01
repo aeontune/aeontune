@@ -29,6 +29,28 @@ pub struct NoteFilter {
     pub resonance: Lane,
 }
 
+impl NoteFilter {
+    /// Tune the filter of a note.
+    /// @param note Its first tick, and the seconds of a tick
+    /// @param since Seconds since its start
+    pub fn tune(
+        &self,
+        lanes: &mut Biquad,
+        (tick, seconds_per_tick): (u32, f64),
+        since: f64,
+        duration: f64,
+        rate: f64,
+    ) {
+        let first = f64::from(tick);
+        let tick = first + since / seconds_per_tick;
+        let span = (first, first + duration / seconds_per_tick);
+        let hz = |value: f64| (80.0 * pow(250.0, value)).min(rate * 0.45);
+        let cutoff = self.cutoff.in_note(tick, span, 1.0, hz);
+        let resonance = self.resonance.in_note(tick, span, 0.0, |x| x * 18.0);
+        lanes.tune(cutoff, resonance, 0.0);
+    }
+}
+
 pub struct PluckNote {
     pub start: f64,
     pub end: f64,
@@ -132,13 +154,8 @@ impl Sounding {
             self.filter.tune(CUTOFF * pow(3.0, -closed), PLAIN, 0.0);
             let mut sample = self.filter.next(0, sample);
             if let Some(filter) = filter {
-                let first = f64::from(note.tick);
-                let tick = first + since / note.seconds_per_tick;
-                let span = (first, first + duration / note.seconds_per_tick);
-                let hz = |value: f64| (80.0 * pow(250.0, value)).min(rate * 0.45);
-                let cutoff = filter.cutoff.in_note(tick, span, 1.0, hz);
-                let resonance = filter.resonance.in_note(tick, span, 0.0, |x| x * 18.0);
-                self.lanes.tune(cutoff, resonance, 0.0);
+                let place = (note.tick, note.seconds_per_tick);
+                filter.tune(&mut self.lanes, place, since, duration, rate);
                 sample = self.lanes.next(0, sample);
             }
             let level = if since < attack {

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { monophonic } from '../../../shared/articulation.js';
 import { engineValues, formatValue } from '../engine.js';
 import type { EngineParam } from '../engine.js';
+import { portable } from '../portable.js';
 import { groupColumns, panelGroups } from '../../rack/patch.js';
 import c64, { c64Monophonic } from './engine.js';
 import { renderOffline } from './offline.js';
@@ -175,7 +176,7 @@ describe('Ahjo Kantele programs', () => {
       const all = values(program.id);
       expect(Object.keys(all)).toEqual(c64.params.map(({ id }) => id));
       for (const { id } of c64.params) {
-        expect(all[id]).toBe(program.values[id] ?? C64_INITIAL[id]);
+        expect(all[id]).toBe(portable(program.values[id] ?? C64_INITIAL[id]));
       }
     }
   });

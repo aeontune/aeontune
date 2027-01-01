@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { engineValues } from '../engine.js';
+import { portable } from '../portable.js';
 import ukko from './engine.js';
 import { P, RAMP_BEATS, SYNC_NAMES, UKKO_PARAMS } from './params.js';
 import { UKKO_PROGRAMS } from './programs.js';
@@ -79,8 +80,8 @@ describe('Ukko programs', () => {
       const all = engineValues(ukko, { program: id, values: {} });
       expect(Object.keys(all)).toHaveLength(UKKO_PARAMS.length);
       for (const param of UKKO_PARAMS) {
-        // Nothing was limited or rounded on the way.
-        expect(all[param.id]).toBe(values[param.id] ?? param.initial);
+        // Nothing was limited on the way.
+        expect(all[param.id]).toBe(portable(values[param.id] ?? param.initial));
       }
       // A turned control stays inside its range too.
       const turned = engineValues(ukko, { program: id, values: { cutoff: 9, aTable: -3.4 } });

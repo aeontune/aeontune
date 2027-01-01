@@ -216,6 +216,55 @@ function kaiser(x: number, beta: number) {
   return Math.abs(x) >= 1 ? 0 : bessel(beta * Math.sqrt(1 - x * x)) / bessel(beta);
 }
 
+interface Kernel {
+  taps: number;
+  values: Float32Array;
+}
+
+/** The low-pass that takes the signal of the chip to an output rate, by sub-sample position */
+function buildKernel(innerRate: number, rate: number): Kernel {
+  // The pass band ends below the highest pitch of the output and the stop band starts as far
+  // above half the output rate, so what folds back lands above the pass band.
+  const pass = Math.min(20_000, 0.42 * rate);
+  const stop = rate - pass;
+  const width = (stop - pass) / innerRate;
+  const beta = 0.1102 * (STOP_BAND_DECIBELS - 8.7);
+  const taps = 2 * Math.ceil((STOP_BAND_DECIBELS - 7.95) / (14.36 * width) / 2);
+  const centre = (pass + stop) / 2 / innerRate;
+  const values = new Float32Array(PHASES * taps);
+  for (let phase = 0; phase < PHASES; phase++) {
+    const row = phase * taps;
+    let sum = 0;
+    for (let tap = 0; tap < taps; tap++) {
+      const distance = tap - taps + 1 - phase / PHASES + taps / 2;
+      const angle = 2 * Math.PI * centre * distance;
+      const value =
+        (angle === 0 ? 1 : Math.sin(angle) / angle) * kaiser(distance / (taps / 2), beta);
+      values[row + tap] = value;
+      sum += value;
+    }
+    for (let tap = 0; tap < taps; tap++) values[row + tap] /= sum;
+  }
+  return { taps, values };
+}
+
+const kernels = new Map<string, Kernel>();
+/** The kernel of a rate. It takes milliseconds to compute, so it is kept. */
+function kernelOf(rate: number, clock = PAL_CLOCK) {
+  const innerRate = clock / DECIMATION;
+  const key = `${innerRate} ${rate}`;
+  const kernel = kernels.get(key) ?? buildKernel(innerRate, rate);
+  kernels.set(key, kernel);
+  return kernel;
+}
+
+/** Compute what every chip needs, before anything plays. */
+export function prepareChip(rate: number) {
+  kernelOf(rate);
+  tablesOf(MOS6581);
+  tablesOf(MOS8580);
+}
+
 export class SidChip {
   /** Samples a second of the filter and of the signal that is resampled to the output rate */
   readonly innerRate: number;
@@ -281,28 +330,9 @@ export class SidChip {
     this.dcKeep = Math.exp((-2 * Math.PI * BOARD_HIGH_PASS_HZ) / rate);
     this.ratio = this.innerRate / rate;
 
-    // The pass band ends below the highest pitch of the output and the stop band starts as far
-    // above half the output rate, so what folds back lands above the pass band.
-    const pass = Math.min(20_000, 0.42 * rate);
-    const stop = rate - pass;
-    const width = (stop - pass) / this.innerRate;
-    const beta = 0.1102 * (STOP_BAND_DECIBELS - 8.7);
-    this.taps = 2 * Math.ceil((STOP_BAND_DECIBELS - 7.95) / (14.36 * width) / 2);
-    const centre = (pass + stop) / 2 / this.innerRate;
-    this.kernel = new Float32Array(PHASES * this.taps);
-    for (let phase = 0; phase < PHASES; phase++) {
-      const row = phase * this.taps;
-      let sum = 0;
-      for (let tap = 0; tap < this.taps; tap++) {
-        const distance = tap - this.taps + 1 - phase / PHASES + this.taps / 2;
-        const angle = 2 * Math.PI * centre * distance;
-        const value =
-          (angle === 0 ? 1 : Math.sin(angle) / angle) * kaiser(distance / (this.taps / 2), beta);
-        this.kernel[row + tap] = value;
-        sum += value;
-      }
-      for (let tap = 0; tap < this.taps; tap++) this.kernel[row + tap] /= sum;
-    }
+    const { taps, values } = kernelOf(rate, clock);
+    this.taps = taps;
+    this.kernel = values;
     let size = 64;
     while (size < this.taps + 2 * Math.ceil(this.ratio) + 8) size *= 2;
     this.ring = new Float32Array(size);

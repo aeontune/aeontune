@@ -1,7 +1,6 @@
 import workletUrl from './worklet.ts?worker&url';
-import type { UkkoMessage, UkkoOptions } from './worklet.js';
 import type { EngineNote, EngineValues, EngineVoice } from '../engine.js';
-import { onSignalModel, signalModel } from '../signal-model.js';
+import type { InstrumentMessage, InstrumentOptions } from '../instrument-worklet.js';
 import { synced } from '../../worklet-sync.js';
 
 const ready = new WeakSet<BaseAudioContext>();
@@ -25,7 +24,6 @@ export function loadUkko(context: BaseAudioContext) {
 
 export class UkkoVoice implements EngineVoice {
   readonly node: AudioWorkletNode;
-  private readonly unfollow: () => void;
 
   /** Undefined until the context has loaded the processor */
   static create(context: BaseAudioContext, values: EngineValues, bpm: number) {
@@ -33,21 +31,16 @@ export class UkkoVoice implements EngineVoice {
   }
 
   private constructor(context: BaseAudioContext, values: EngineValues, bpm: number) {
-    const processorOptions: UkkoOptions = {
+    const processorOptions: InstrumentOptions = {
       bpm,
       values: { ...values },
-      model: signalModel(),
+      model: 'ts',
     };
     this.node = new AudioWorkletNode(context, 'ukko', {
       numberOfInputs: 0,
       outputChannelCount: [2],
       processorOptions,
     });
-    // A file is rendered with the version that was chosen when it began.
-    this.unfollow =
-      'startRendering' in context
-        ? () => undefined
-        : onSignalModel(() => this.send({ type: 'model', model: signalModel() }));
   }
 
   /** The parameter of a control with a lane. It keeps the value of `set` while no lane moves it. */
@@ -57,7 +50,7 @@ export class UkkoVoice implements EngineVoice {
     return param;
   }
 
-  private send(message: UkkoMessage) {
+  private send(message: InstrumentMessage) {
     this.node.port.postMessage(message);
   }
   set(values: EngineValues) {
@@ -85,7 +78,6 @@ export class UkkoVoice implements EngineVoice {
     this.send({ type: 'silence' });
   }
   finish(ended?: () => void) {
-    this.unfollow();
     if (ended) this.node.port.onmessage = () => ended();
     this.send({ type: 'finish' });
   }

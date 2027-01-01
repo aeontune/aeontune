@@ -4,8 +4,10 @@
 
 use crate::block::Block;
 use crate::channel::{Settings, Source, Strip, lane};
+use crate::drums::Drums;
 use crate::inserts::{Key, Stage, Wait};
-use crate::instruments::{Kind, Sound, Voice, limit};
+use crate::instruments::{Kind, Sound, Stroke, Voice, limit};
+use crate::kits::{Hit, Kit, hits};
 use crate::lanes::Lane;
 use crate::pluck::{NoteFilter, Pluck};
 use aeon_project::{
@@ -13,7 +15,11 @@ use aeon_project::{
     Track, arpeggiate, automation_value, monophonic, silences, stepped_value,
 };
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::sync::Arc;
+
+/// The velocity from which a note is accented
+const ACCENT_VELOCITY: u8 = 110;
 
 /// A note that sounds
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -24,6 +30,7 @@ pub struct Event {
     pub pitch: u8,
     /// From 0 to 1
     pub velocity: f64,
+    pub stroke: Stroke,
     pub slide_from: Option<u8>,
 }
 
@@ -68,7 +75,23 @@ pub(crate) enum Instrument {
         lanes: Vec<ControlLane>,
     },
     Pluck(Option<NoteFilter>),
+    Drums {
+        hits: BTreeMap<u8, Hit>,
+        filter: Option<NoteFilter>,
+    },
     Silent,
+}
+
+impl Instrument {
+    /// What a voice has to have in common to go on with it. Nothing without a voice.
+    fn name(&self) -> Option<&'static str> {
+        match self {
+            Self::Kind { kind, .. } => Some(kind.id),
+            Self::Pluck(_) => Some("(pluck)"),
+            Self::Drums { .. } => Some("(drums)"),
+            Self::Silent => None,
+        }
+    }
 }
 
 pub(crate) struct TrackPart {
@@ -93,6 +116,7 @@ pub(crate) enum Step {
 pub(crate) enum Player {
     Kind(Box<dyn Voice>),
     Pluck(Pluck),
+    Drums(Drums),
     #[default]
     Silent,
 }
@@ -137,9 +161,7 @@ pub struct Desk {
 impl Desk {
     /// The tracks whose instruments the player does not have yet
     pub fn missing(project: &Project) -> impl Iterator<Item = &Track> {
-        project.tracks.iter().filter(|track| {
-            track.is_drums() || matches!(Sound::of(track.preset_id.as_deref()), Sound::Missing)
-        })
+        project.tracks.iter().filter(|track| !plays(track))
     }
 
     /// Frames that a channel is heard late by, and the whole mix without its limiter
@@ -152,11 +174,20 @@ impl Desk {
     }
 }
 
+/// Whether the player has the instrument of a track
+pub fn plays(track: &Track) -> bool {
+    let preset = track.preset_id.as_deref();
+    if track.is_drums() {
+        Kit::of(preset).is_some()
+    } else {
+        !matches!(Sound::of(preset), Sound::Missing)
+    }
+}
+
 /// What the desk before held, as far as the next one depends on it
 struct Before {
     ids: Vec<String>,
     instruments: Vec<Option<&'static str>>,
-    plucks: Vec<bool>,
     channels: Vec<Settings>,
     waits: Vec<usize>,
     arrangement: Arc<Arrangement>,
@@ -170,6 +201,7 @@ struct NoteKey {
     range: (u32, u32),
     arpeggio: Option<Arpeggio>,
     monophonic: bool,
+    drums: bool,
     velocity: Vec<Point>,
 }
 
@@ -257,14 +289,14 @@ impl Arranger {
         let mut notes = Vec::with_capacity(tracks);
         let mut parts = Vec::with_capacity(tracks);
         for (index, track) in project.tracks.iter().enumerate() {
-            let instrument = instrument(track);
+            let played = arrangement.tracks.get(index);
+            let instrument = instrument(track, played, rate);
             let key = NoteKey::new(track, &instrument, range);
             let known = self.before.as_ref().and_then(|before| {
                 let (old, events) = before.notes.get(index)?;
                 let same = Arc::ptr_eq(&before.arrangement, arrangement) && *old == key;
                 same.then(|| events.clone())
             });
-            let played = arrangement.tracks.get(index);
             let events = known.unwrap_or_else(|| {
                 played.map_or_else(|| Arc::from([]), |x| events(x, arrangement.ppq, &key))
             });
@@ -286,17 +318,9 @@ impl Arranger {
         let tempo = (project.bpm(), project.ppq);
         let (slots, smooth) = self.slots(&ids, &parts, &channels, &waits, tempo);
         let steps = steps(&parts, &channels);
-        let kinds = |part: &TrackPart| match &part.instrument {
-            Instrument::Kind { kind, .. } => Some(kind.id),
-            _ => None,
-        };
         self.before = Some(Before {
             ids,
-            instruments: parts.iter().map(kinds).collect(),
-            plucks: parts
-                .iter()
-                .map(|part| matches!(part.instrument, Instrument::Pluck(_)))
-                .collect(),
+            instruments: parts.iter().map(|part| part.instrument.name()).collect(),
             channels: channels.clone(),
             waits,
             arrangement: arrangement.clone(),
@@ -351,18 +375,9 @@ impl Arranger {
             let keeps_wait = old.is_some_and(|(before, place)| before.waits[place] == waits[index]);
             smooth &= old.is_none() || keeps_wait;
             let plays = parts.get(index).map(|part| &part.instrument);
-            let keeps_voice = old.is_some_and(|(before, place)| match plays {
-                Some(Instrument::Kind { kind, .. }) => {
-                    before.instruments.get(place) == Some(&Some(kind.id))
-                }
-                Some(Instrument::Pluck(_)) => before.plucks.get(place) == Some(&true),
-                Some(Instrument::Silent) | None => false,
-            });
-            let had_sound = old.is_some_and(|(before, place)| {
-                before.instruments.get(place).is_some_and(Option::is_some)
-                    || before.plucks.get(place) == Some(&true)
-            });
-            smooth &= keeps_voice || !had_sound;
+            let sounded = old.and_then(|(before, place)| *before.instruments.get(place)?);
+            let keeps_voice = sounded.is_some() && sounded == plays.and_then(Instrument::name);
+            smooth &= keeps_voice || sounded.is_none();
             Slot {
                 from: old.map(|(_, place)| place),
                 strip: old.is_none().then(|| Box::new(Strip::new(self.rate))),
@@ -372,6 +387,7 @@ impl Arranger {
                         Player::Kind(kind.voice(self.rate, tempo.0, values))
                     }
                     Some(Instrument::Pluck(_)) => Player::Pluck(Pluck::new(self.rate)),
+                    Some(Instrument::Drums { .. }) => Player::Drums(Drums::new(self.rate)),
                     Some(Instrument::Silent) | None => Player::Silent,
                 }),
                 wait: (!keeps_wait).then(|| Wait::new(waits[index], self.rate)),
@@ -384,19 +400,37 @@ impl Arranger {
     }
 }
 
-fn instrument(track: &Track) -> Instrument {
-    if track.is_drums() || track.kind == aeon_project::TrackKind::Audio {
+/// The filter that lanes move for each note, on a track without a filter of its channel
+fn note_filter(track: &Track) -> Option<NoteFilter> {
+    let automation = &track.automation;
+    let (cutoff, resonance) = (lane(automation, "cutoff"), lane(automation, "resonance"));
+    let moved = !cutoff.is_empty() || !resonance.is_empty();
+    (moved && track.played_filter().is_none()).then_some(NoteFilter { cutoff, resonance })
+}
+
+fn instrument(track: &Track, played: Option<&PlayedTrack>, rate: f64) -> Instrument {
+    if track.kind == aeon_project::TrackKind::Audio {
         return Instrument::Silent;
+    }
+    if track.is_drums() {
+        let pitches = played.into_iter().flat_map(|x| &x.notes).map(|x| x.pitch);
+        return match Kit::of(track.preset_id.as_deref()) {
+            Some(kit) => Instrument::Drums {
+                hits: hits(kit, track, pitches, rate),
+                filter: note_filter(track),
+            },
+            None => Instrument::Silent,
+        };
     }
     let automation = &track.automation;
     match Sound::of(track.preset_id.as_deref()) {
         Sound::Kind(kind) => Instrument::Kind {
-            values: kind.values(track.patch.as_ref()),
+            values: kind.track_values(track),
             lanes: kind
                 .automated
                 .iter()
                 .filter_map(|id| {
-                    let points = automation.get(&format!("{}.{id}", kind.id))?;
+                    let points = automation.get(&kind.lane(id))?;
                     let index = kind.index(id)?;
                     let param = &kind.params[index];
                     let limited: Vec<Point> = points
@@ -416,12 +450,7 @@ fn instrument(track: &Track) -> Instrument {
                 .collect(),
             kind,
         },
-        Sound::Pluck => {
-            let (cutoff, resonance) = (lane(automation, "cutoff"), lane(automation, "resonance"));
-            let moved = !cutoff.is_empty() || !resonance.is_empty();
-            let legacy = moved && track.played_filter().is_none();
-            Instrument::Pluck(legacy.then_some(NoteFilter { cutoff, resonance }))
-        }
+        Sound::Pluck => Instrument::Pluck(note_filter(track)),
         Sound::Missing => Instrument::Silent,
     }
 }
@@ -438,6 +467,7 @@ impl NoteKey {
             range: (range.start, range.end),
             arpeggio,
             monophonic,
+            drums: matches!(instrument, Instrument::Drums { .. }),
             velocity: track
                 .automation
                 .get("velocity")
@@ -460,7 +490,15 @@ fn events(track: &PlayedTrack, ppq: u32, key: &NoteKey) -> Arc<[Event]> {
     let mut events: Vec<Event> = played
         .iter()
         .take_while(|note| note.tick < end)
-        .filter(|note| note.tick + note.duration > start)
+        // A hit that began before the range is not struck again.
+        .filter(|note| {
+            let since = if key.drums {
+                note.tick + 1
+            } else {
+                note.tick + note.duration
+            };
+            since > start
+        })
         .map(|note| {
             let tick = note.tick.max(start);
             let level = automation_value(&key.velocity, f64::from(tick), 0.5);
@@ -469,6 +507,10 @@ fn events(track: &PlayedTrack, ppq: u32, key: &NoteKey) -> Arc<[Event]> {
                 end: note.tick + note.duration,
                 pitch: note.pitch,
                 velocity: (f64::from(note.velocity) * 2.0 * level).clamp(1.0, 127.0) / 127.0,
+                stroke: Stroke {
+                    accent: note.velocity >= ACCENT_VELOCITY,
+                    level: 2.0 * level,
+                },
                 slide_from: note.slide_from.filter(|_| tick == note.tick),
             }
         })

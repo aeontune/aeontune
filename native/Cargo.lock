@@ -3,6 +3,13 @@
 version = 4
 
 [[package]]
+name = "aeon-drums"
+version = "0.0.0"
+dependencies = [
+ "aeon-dsp",
+]
+
+[[package]]
 name = "aeon-dsp"
 version = "0.0.0"
 dependencies = [
@@ -13,10 +20,19 @@ dependencies = [
 name = "aeon-play"
 version = "0.0.0"
 dependencies = [
+ "aeon-drums",
  "aeon-dsp",
  "aeon-project",
+ "c64",
+ "hiisi",
+ "ilmarinen",
+ "kaleva",
+ "kullervo",
  "libm",
+ "louhi",
+ "otava",
  "serde_json",
+ "tuoni",
  "ukko",
 ]
 
@@ -31,10 +47,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "aeon-testing"
+version = "0.0.0"
+dependencies = [
+ "aeon-dsp",
+]
+
+[[package]]
 name = "aeon-web"
 version = "0.0.0"
 dependencies = [
  "aeon-dsp",
+]
+
+[[package]]
+name = "aeon-web-drums"
+version = "0.0.0"
+dependencies = [
+ "aeon-drums",
 ]
 
 [[package]]
@@ -48,6 +78,22 @@ name = "bumpalo"
 version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
+
+[[package]]
+name = "c64"
+version = "0.0.0"
+dependencies = [
+ "aeon-dsp",
+ "aeon-testing",
+]
+
+[[package]]
+name = "c64-wasm"
+version = "0.0.0"
+dependencies = [
+ "aeon-web",
+ "c64",
+]
 
 [[package]]
 name = "cfg-if"
@@ -114,6 +160,38 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 
 [[package]]
+name = "hiisi"
+version = "0.0.0"
+dependencies = [
+ "aeon-dsp",
+ "aeon-testing",
+]
+
+[[package]]
+name = "hiisi-wasm"
+version = "0.0.0"
+dependencies = [
+ "aeon-web",
+ "hiisi",
+]
+
+[[package]]
+name = "ilmarinen"
+version = "0.0.0"
+dependencies = [
+ "aeon-dsp",
+ "aeon-testing",
+]
+
+[[package]]
+name = "ilmarinen-wasm"
+version = "0.0.0"
+dependencies = [
+ "aeon-web",
+ "ilmarinen",
+]
+
+[[package]]
 name = "indexmap"
 version = "2.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -141,6 +219,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "kaleva"
+version = "0.0.0"
+dependencies = [
+ "aeon-drums",
+]
+
+[[package]]
+name = "kaleva-wasm"
+version = "0.0.0"
+dependencies = [
+ "aeon-web-drums",
+ "kaleva",
+]
+
+[[package]]
+name = "kullervo"
+version = "0.0.0"
+dependencies = [
+ "aeon-dsp",
+ "aeon-testing",
+]
+
+[[package]]
+name = "kullervo-wasm"
+version = "0.0.0"
+dependencies = [
+ "aeon-web",
+ "kullervo",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -159,6 +268,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
+name = "louhi"
+version = "0.0.0"
+dependencies = [
+ "aeon-dsp",
+ "aeon-testing",
+]
+
+[[package]]
+name = "louhi-wasm"
+version = "0.0.0"
+dependencies = [
+ "aeon-web",
+ "louhi",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -174,6 +299,22 @@ dependencies = [
  "cfg-if",
  "cfg_aliases",
  "libc",
+]
+
+[[package]]
+name = "otava"
+version = "0.0.0"
+dependencies = [
+ "aeon-dsp",
+ "aeon-testing",
+]
+
+[[package]]
+name = "otava-wasm"
+version = "0.0.0"
+dependencies = [
+ "aeon-web",
+ "otava",
 ]
 
 [[package]]
@@ -293,6 +434,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "tuoni"
+version = "0.0.0"
+dependencies = [
+ "aeon-drums",
+]
+
+[[package]]
 name = "typed-path"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -303,6 +451,7 @@ name = "ukko"
 version = "0.0.0"
 dependencies = [
  "aeon-dsp",
+ "aeon-testing",
 ]
 
 [[package]]

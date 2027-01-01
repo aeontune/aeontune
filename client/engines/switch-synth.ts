@@ -7,21 +7,26 @@ import type { Synth, SynthNote } from './wasm-synth.js';
 
 /**
  * A change cuts nothing: the notes that sound end in the version that started them, and the ones
- * that wait go to the other.
+ * that wait go to the other. The other starts anew with everything else, so an LFO that runs free
+ * begins its cycle again. For a comparison to the sample, choose the version and then start the song.
  */
-export class SwitchSynth implements Synth {
+export class SwitchSynth<
+  Note extends { readonly start: number } = SynthNote,
+> implements Synth<Note> {
   private model: SignalModel;
-  private current: Synth;
+  private current: Synth<Note>;
   /** Versions that play their last notes */
-  private ending: Synth[] = [];
+  private ending: Synth<Note>[] = [];
   private readonly values: Record<string, number> = {};
   /** The notes that have not started */
-  private waiting: SynthNote[] = [];
+  private waiting: Note[] = [];
+  /** Notes up to this time have started. */
+  private started = -Infinity;
   private spareLeft = new Float32Array(128);
   private spareRight = new Float32Array(128);
 
   constructor(
-    private readonly make: (model: SignalModel) => Synth,
+    private readonly make: (model: SignalModel) => Synth<Note>,
     model: SignalModel,
     private readonly rate: number,
   ) {
@@ -52,9 +57,16 @@ export class SwitchSynth implements Synth {
     for (const synth of this.ending) synth.turn(id, value);
   }
 
-  add(notes: readonly SynthNote[]) {
-    this.waiting.push(...notes);
-    this.current.add(notes);
+  add(notes: readonly Note[]) {
+    const late = this.ending.at(-1);
+    for (const note of notes) {
+      // A note that has started may come again with a new end, for the version that plays it.
+      if (late && note.start <= this.started) late.add([note]);
+      else {
+        this.waiting.push(note);
+        this.current.add([note]);
+      }
+    }
   }
 
   clear() {
@@ -72,9 +84,9 @@ export class SwitchSynth implements Synth {
     const { length } = left;
     this.current.render(left, right, time);
     // A note starts with the sample that is nearest to it, as in the signal models.
-    const started = time + (length - 0.5) / this.rate;
+    this.started = time + (length - 0.5) / this.rate;
     let kept = 0;
-    for (const note of this.waiting) if (note.start > started) this.waiting[kept++] = note;
+    for (const note of this.waiting) if (note.start > this.started) this.waiting[kept++] = note;
     this.waiting.length = kept;
     if (!this.ending.length) return;
     if (this.spareLeft.length !== length) {
@@ -98,10 +110,6 @@ export class SwitchSynth implements Synth {
 
   get finished() {
     return this.current.finished && !this.ending.length;
-  }
-
-  get sounding() {
-    return this.ending.reduce((sum, { sounding }) => sum + sounding, this.current.sounding);
   }
 
   free() {

@@ -16,7 +16,7 @@ The web version plays with Web Audio, and the native app with the crate `native/
 | Filters, delay, overdrive, pan, oscillator | The browser | `nodes.rs` |
 | Mix and tracks as files | `wav-export.ts` | `plans.rs`, `offline.rs`, `export.rs`, `wav.rs` |
 | Loudness and true peak of a file | `../shared/loudness.ts` | `loudness.rs` |
-| Instruments | `engines/` | `instruments.rs`, `pluck.rs` |
+| Instruments | `engines/` | `instruments.rs`, `pluck.rs`, `kits.rs`, `drums.rs`, `resample.rs` |
 
 ## Change something
 
@@ -42,6 +42,10 @@ Never edit the cases by hand, and never raise a limit so that a check passes.
 ## Add an instrument
 
 Add its `kind::<…>` to `KINDS` in `instruments.rs`, take its ID out of `MISSING`, and add it to `ENGINES` in `tools/player-cases.ts`. Then run `npm run cases:player` and the tests.
+
+A drum machine goes into `KITS` in `kits.rs` and out of `MISSING` there. Its crate implements `DrumKit`. One that only the native app plays goes into `NATIVE_KITS` in `tools/instrument-spec.ts`, which writes its sounds and levels.
+
+Then update the numbers of silent tracks in `desktop/studio/src/songs.rs` and compare the example songs with `npm run compare:versions -- <song> --version rust`.
 
 ## Rules for the audio thread
 

@@ -4,6 +4,7 @@
 use crate::block::{BLOCK, Block};
 use crate::channel::Strip;
 use crate::desk::{Desk, Instrument, Player as Sounds, Slot, Step};
+use crate::drums::DrumNote;
 use crate::glide::Glide;
 use crate::inserts::{Stage, Wait};
 use crate::lanes::{ENDLESS, Timing};
@@ -427,8 +428,10 @@ impl Player {
             stages
                 .filter_map(|(_, stage)| stage.as_mut())
                 .for_each(Stage::reset);
-            if let Some(Sounds::Pluck(pluck)) = &mut slot.voice {
-                pluck.silence();
+            match &mut slot.voice {
+                Some(Sounds::Pluck(pluck)) => pluck.silence(),
+                Some(Sounds::Drums(drums)) => drums.silence(),
+                _ => {}
             }
         }
         (self.fade, self.fades) = (1.0, false);
@@ -464,15 +467,32 @@ impl Player {
                 let left = f64::from(range.end - event.tick) * seconds;
                 let end = start + left.min(f64::from(event.end - event.tick) * seconds);
                 match &mut slot.voice {
-                    Some(Sounds::Kind(voice)) => voice.add(Note {
-                        id: 0,
-                        start,
-                        end,
-                        pitch: f64::from(event.pitch),
-                        velocity: event.velocity,
-                        slide_from: event.slide_from.map(f64::from),
-                        beat: Some(f64::from(event.tick) / f64::from(*ppq)),
-                    }),
+                    Some(Sounds::Kind(voice)) => {
+                        let note = Note {
+                            id: 0,
+                            start,
+                            end,
+                            pitch: f64::from(event.pitch),
+                            velocity: event.velocity,
+                            slide_from: event.slide_from.map(f64::from),
+                            beat: Some(f64::from(event.tick) / f64::from(*ppq)),
+                        };
+                        voice.add(note, event.stroke);
+                    }
+                    Some(Sounds::Drums(drums)) => {
+                        if let Instrument::Drums { hits, .. } = &track.instrument
+                            && let Some(hit) = hits.get(&event.pitch)
+                        {
+                            let note = DrumNote {
+                                start,
+                                end: start + left,
+                                velocity: event.velocity,
+                                tick: event.tick,
+                                seconds_per_tick: seconds,
+                            };
+                            drums.add(note, hit);
+                        }
+                    }
                     Some(Sounds::Pluck(pluck)) => pluck.add(PluckNote {
                         start,
                         end,
@@ -520,7 +540,8 @@ impl Player {
                     let mut filtered = None;
                     if let Some(track) = tracks.get(index) {
                         let input = &mut inputs[index];
-                        filtered = play(&mut slots[index], &track.instrument, input, &early, time);
+                        let clocks = (&early, &*timing);
+                        filtered = play(&mut slots[index], &track.instrument, input, clocks, time);
                     }
                     let input = &inputs[index];
                     if *tap == Tap::Raw(index) {
@@ -573,11 +594,19 @@ fn play(
     slot: &mut Slot,
     instrument: &Instrument,
     input: &mut Block,
-    timing: &Timing,
+    (early, heard): (&Timing, &Timing),
     time: f64,
 ) -> Option<Block> {
     match (&mut slot.voice, instrument) {
-        (Some(Sounds::Kind(voice)), Instrument::Kind { values, lanes, .. }) => {
+        (
+            Some(Sounds::Kind(voice)),
+            Instrument::Kind {
+                kind,
+                values,
+                lanes,
+            },
+        ) => {
+            let timing = if kind.ahead() { early } else { heard };
             if time >= timing.anchor && !lanes.is_empty() {
                 let tick = timing.tick(time);
                 for lane in lanes {
@@ -588,6 +617,14 @@ fn play(
         }
         (Some(Sounds::Pluck(pluck)), Instrument::Pluck(filter)) => {
             pluck.render(input, time, filter.as_ref());
+            if filter.is_some() {
+                let filtered = input.clone();
+                input.clear();
+                return Some(filtered);
+            }
+        }
+        (Some(Sounds::Drums(drums)), Instrument::Drums { filter, .. }) => {
+            drums.render(input, time, filter.as_ref());
             if filter.is_some() {
                 let filtered = input.clone();
                 input.clear();
