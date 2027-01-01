@@ -1,6 +1,6 @@
 # ADR 0039: The player of the native app reads a finished song
 
-Status: accepted, 2027-01-01, not built yet.
+Status: accepted, 2027-01-01. The player is built; live sound through a device is not.
 
 Context: the web version plans notes ahead with a timer and gives them to Web Audio. The native app has to compute the sound itself, inside a callback that may not wait, allocate or lock. Saving a WAV file has to give the same sound as playing.
 
@@ -15,5 +15,7 @@ Decision:
 - A track whose instrument has no version in Rust yet is silent, is marked **Not available yet** and keeps its data.
 
 Alternative that was not taken: a thread that plans notes ahead, as on the web. It is a second clock that can fall behind, and it would make saving and playing differ.
+
+Measured against the web version in Chromium: Ukko alone gives the same samples. A song made to use the whole mixer differs by less than −100 dBFS in each track, group and in the mix. The limit for a mix is −60 dBFS.
 
 Consequences: a large song is copied as a whole at each change, which has to be measured. The song can be edited while it plays from the start.

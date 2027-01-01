@@ -10,6 +10,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "aeon-play"
+version = "0.0.0"
+dependencies = [
+ "aeon-dsp",
+ "aeon-project",
+ "libm",
+ "serde_json",
+ "ukko",
+]
+
+[[package]]
 name = "aeon-project"
 version = "0.0.0"
 dependencies = [

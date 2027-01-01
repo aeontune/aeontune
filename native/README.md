@@ -6,6 +6,7 @@ The sound of the instruments, shared by the studio and, later, by plugins for a 
 | --- | --- |
 | `crates/aeon-dsp` | The contract `Instrument`, notes, controls and arithmetic that is the same everywhere |
 | `crates/aeon-project` | The project model for the native app: what a song is, and the notes that it plays. It is a port of `shared/`, see the [project sync skill](../.agents/skills/aeontune-project-sync/SKILL.md). |
+| `crates/aeon-play` | The player and the mixer of the native app, live and for files. The [player sync skill](../.agents/skills/aeontune-player-sync/SKILL.md) keeps it the same as the web version. |
 | `crates/ukko` | The signal model of Ukko. `src/spec.rs` is generated. |
 | `crates/web` | Functions for JavaScript around any instrument |
 | `wasm/ukko` | Ukko as WebAssembly |

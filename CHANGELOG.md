@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.112 – 2027-01-01
+
+### Added
+
+- The player and mixer of the native app, `native/crates/aeon-play` ([#233](https://github.com/aeontune/aeontune/issues/233), [ADR 0039](docs/adr/0039-player-of-the-native-app.md)): channels, groups, sidechains, automation, all effects, the limiter, and the mix or tracks as WAV data. It plays Ukko and the plain sound. Tracks with other instruments stay silent until those are ported. It has no window and no audio device yet.
+- Tests that hold it to the web version: the nodes of the browser one by one, each effect, and a song that uses the whole mixer, which differs by less than −100 dBFS. Others change songs while they play and look for clicks and for memory that is allocated.
+- `npm run mixer-song` writes that song as an `.aeon` file. A [skill for coding agents](.agents/skills/aeontune-player-sync/SKILL.md) describes how to change both players together.
+
+The web app does not change.
+
 ## 0.1.111 – 2027-01-01
 
 ### Added

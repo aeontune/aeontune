@@ -1,0 +1,21 @@
+//! The player of AeonTune. It turns a song into sound, block by block, the same for a loudspeaker
+//! and for a file. Nothing here knows files, threads, devices or screens. See ADR 0039.
+
+pub mod block;
+mod channel;
+mod desk;
+pub mod effects;
+mod glide;
+mod inserts;
+pub mod instruments;
+mod lanes;
+pub mod limiter;
+pub mod nodes;
+pub mod offline;
+pub mod plans;
+mod player;
+mod pluck;
+pub mod wav;
+
+pub use desk::{Arranger, Desk, Range};
+pub use player::{Player, Tap};

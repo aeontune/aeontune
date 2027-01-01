@@ -1,0 +1,19 @@
+[package]
+name = "aeon-play"
+description = "The player of AeonTune: a song, its instruments and its mixer as sound"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aeon-dsp.workspace = true
+aeon-project.workspace = true
+libm.workspace = true
+ukko.workspace = true
+
+[dev-dependencies]
+serde_json = "1"
+
+[lints]
+workspace = true

@@ -8,7 +8,7 @@ docs/
 *.md
 .env*
 native/target
-native/crates/*/tests/cases.json
+native/crates/*/tests/*.json
 client/engines/*/*-wasm.ts
 dist-desktop
 desktop/target

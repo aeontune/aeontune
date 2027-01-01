@@ -1,6 +1,6 @@
 {
   "name": "aeontune",
-  "version": "0.1.111",
+  "version": "0.1.112",
   "private": true,
   "type": "module",
   "engines": {
@@ -18,6 +18,9 @@
     "build:client": "vite build",
     "build:native": "tsx tools/build-native.ts",
     "cases:project": "tsx tools/write-project-cases.ts",
+    "cases:player": "vitest run tools/player-cases.test.ts --update",
+    "cases:mixer": "tsx tools/write-mixer-cases.ts",
+    "cases:nodes": "tsx tools/write-browser-nodes.ts",
     "build:desktop:checks": "vite build --mode desktop-checks && cargo build --manifest-path desktop/Cargo.toml -p aeontune-tauri --release --features checks",
     "build:server": "tsc -p tsconfig.server.json",
     "start": "node dist-server/server/index.js",
@@ -29,6 +32,7 @@
     "render": "tsx tools/render-song.ts",
     "social-cards": "tsx tools/render-social-cards.ts",
     "compare": "tsx tools/compare-sounds.ts",
+    "mixer-song": "tsx tools/mixer-song.ts",
     "compare:versions": "tsx tools/compare-versions.ts",
     "compare:features": "tsx tools/compare-features.ts",
     "loudness": "tsx tools/measure-loudness.ts",
