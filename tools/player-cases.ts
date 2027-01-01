@@ -32,13 +32,16 @@ const EVERY = 29;
 /** Positions of a knob whose text is a case */
 const TEXTS = 40;
 
+/** Without the last digits, in which processors differ */
+const steady = (value: number) => Math.round(value * 1e9) / 1e9;
+
 /** What the knobs of an engine say: all over their range, and at the values of its programs */
 function texts(engine: InstrumentEngine) {
   const knobs = engine.params.filter((param) => !param.options);
   return knobs.map((param) => {
     const places = Array.from({ length: TEXTS + 1 }, (_, at) => knobValue(param, at / TEXTS));
     const programs = engine.programs.map(({ values }) => values[param.id] ?? param.initial);
-    const values = [...new Set([...places, ...programs])];
+    const values = [...new Set([...places, ...programs].map(steady))];
     return {
       id: param.id,
       drawbar: param.drawbar ?? false,
@@ -57,7 +60,12 @@ const drums = () => ({
       label,
       step,
       initial: DRUM_SETTINGS[id].initial,
-      turns: at.map((turn) => [turn, amount(turn), format(amount(turn)), place(amount(turn))]),
+      turns: at.map((turn) => [
+        turn,
+        amount(turn),
+        format(amount(turn)),
+        steady(place(amount(turn))),
+      ]),
     };
   }),
   kits: KITS.map((kit) => ({

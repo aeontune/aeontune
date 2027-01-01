@@ -96,7 +96,7 @@ fn drum_machines_have_the_same_knobs_and_say_the_same() {
             let name = format!("{} at {}", knob.id, number(0));
             assert_eq!(knob.amount(number(0)), number(1), "{name}");
             assert_eq!(turn[2], knob.text(number(1)), "{name}");
-            assert!((knob.place(number(1)) - number(3)).abs() < 1e-12, "{name}");
+            assert!((knob.place(number(1)) - number(3)).abs() < 1e-9, "{name}");
         }
     }
 }
