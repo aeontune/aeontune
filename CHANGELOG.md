@@ -1,12 +1,30 @@
 # Changelog
 
-## 0.1.109 – 2027-01-01
+## 0.1.111 – 2027-01-01
 
 ### Added
 
 - **Tuoni model**, a drum machine on trial: the 16 sounds of Tuoni made in code instead of played from recordings, each after the structure of its circuit and fitted to its recording. It is in the sound menu of a drum track beside Tuoni, so that the two can be compared, and it may still go: do not keep songs with it ([#227](https://github.com/aeontune/aeontune/issues/227)). After a first listening found noise at the top, the fit hears the top of a sound over time, its pitch and the height of its peak as well. Nobody has listened to the second fit.
 - A listening page at `/app/tuoni-compare/` plays recording and model of each sound one after the other, and four beats that switch between the two while they play.
 - `npm run fit` searches the numbers of the model against the recordings by the measure of `npm run match` and the level over time, and writes them with the distance that is left. Every sound is within 2.5 dB.
+## 0.1.110 – 2027-01-01
+
+### Changed
+
+- The studio opens with the **Projects** dialog over an untitled, empty project. Closing the dialog leaves that project to work in, and a folder button in the transport bar opens the dialog again. The Home and Projects pages are gone.
+- **Save** in the transport bar opens one menu with **Save project**, **Export .aeon**, **Export MIDI** and **Save WAV**.
+- The app has the same header as the content pages, with the logo and the guide. The account icon in the transport bar opens **Account**, **Settings**, **Administration** for administrators, and **Sign out**. The Settings page is empty for now.
+
+## 0.1.109 – 2027-01-01
+
+### Fixed
+
+- **Previews of pull requests are published again** ([#235](https://github.com/aeontune/aeontune/issues/235)). Since the Instruments page got its samples on 2026-12-31, the check of a preview artifact refused every build, because it did not know `.mp3` files. It accepts them now under `assets/`, with the same rule for names and the same limits of 20 MB and 500 files as for other files. No other kind of file was added.
+
+### Changed
+
+- A preview that is left out is a warning on the summary of the publication run, and the warning names the path that was refused. Before, the run was green and said only that the artifact was missing or invalid.
+- CI runs the check of publication on the preview that it builds (`python3 tools/assemble-pages.py --check dist <commit>`), so a pull request that adds a file of an unknown kind fails in its own CI. A test checks every file of `site/src/assets/` against the list of kinds.
 
 ## 0.1.108 – 2027-01-01
 
