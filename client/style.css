@@ -3451,8 +3451,41 @@ a {
     height: 40px;
   }
 }
+.curve-point[data-hold] {
+  background:
+    linear-gradient(#fff, #fff) center / 5px 5px no-repeat,
+    linear-gradient(var(--focus), var(--focus)) center / 11px 11px no-repeat;
+}
+.curve-point[data-selected] {
+  outline: 2px solid var(--focus);
+  outline-offset: -4px;
+}
 .automation-curve[data-bypassed] .curve-point {
   background: radial-gradient(circle, #fff 0 3px, var(--quiet) 3.5px 5.5px, transparent 6px);
+}
+.automation-curve[data-bypassed] .curve-point[data-hold] {
+  background:
+    linear-gradient(#fff, #fff) center / 5px 5px no-repeat,
+    linear-gradient(var(--quiet), var(--quiet)) center / 11px 11px no-repeat;
+}
+.curve-tools {
+  position: sticky;
+  left: calc(var(--track-heading-width) + 8px);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px;
+  padding: 2px 2px 2px 8px;
+  background: #000;
+  color: #f2f2ec;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: default;
+}
+.curve-tools button[aria-pressed='true'] {
+  background: #f2f2ec;
+  color: #000;
 }
 .curve-readout {
   z-index: 2;

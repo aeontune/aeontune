@@ -82,7 +82,8 @@ The lanes `cutoff`, `resonance`, `envMod`, `decay` and `accent` of a track turn 
 names in the instrument, as they do on the TB-303
 ([ADR 0021](../../../docs/adr/0021-lanes-of-an-instrument-filter.md)). The voice gives an audio
 parameter for each. A knob without points keeps the value of the panel, and the filter of the channel
-keeps its own settings.
+has lanes of its own, `channel.cutoff` and `channel.resonance`
+([ADR 0032](../../../docs/adr/0032-held-points-and-lanes-of-the-channel-filter.md)).
 
 The level of the sub, and the depth and the rate of the wobble, have the lanes `turso.sub`,
 `turso.wobble` and `turso.wobbleRate`

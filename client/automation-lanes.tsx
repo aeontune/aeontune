@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react';
 import { isControlLane } from '../shared/project.js';
 import type { AutomationParameter, LaneName, MixParameter } from '../shared/project.js';
+import { filterParameter } from './channel-owner.js';
 import type { ChannelOwner } from './channel-owner.js';
 import type { Knob, KnobAutomation } from './knob.js';
 import { controlName, trackLanes } from './lane-values.js';
@@ -30,6 +31,8 @@ const LANE_NAMES: Record<AutomationParameter, string> = {
   lowCut: 'low cut',
 };
 function laneName(track: ChannelOwner, lane: LaneName) {
+  const filter = filterParameter(track, lane);
+  if (filter) return LANE_NAMES[filter];
   return controlName(track, lane) ?? LANE_NAMES[lane as AutomationParameter];
 }
 

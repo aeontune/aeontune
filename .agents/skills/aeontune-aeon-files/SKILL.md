@@ -100,6 +100,7 @@ song.chords(1, ['Em', 4], ['G', 2], ['D', 2]);
 song.automate('guitar', 'volume', [1, 0.4], [5, 0.7]);
 song.automate('drums', 'lowCut', [1, 0.45], [4.9, 0.6], [5, 0]); // thin until bar 5, then untouched
 song.automate('guitar', 'ilmarinen.tone', [1, 0.4], [5, 0.7]); // a control, in its own values
+song.automate('guitar', 'cutoff', [1, 0.5, 'hold'], [1.25, 0.8, 'hold'], [1.5, 0.6]); // steps, then a line
 
 export default song.project();
 ```
@@ -117,7 +118,7 @@ export default song.project();
 | `tr-808`, `tr-909`, `cr-78`, `tr-606` | Drum machines | Channel 9. Not every kit has every sound: the TR-606 and CR-78 have no clap. A hi-hat (42, 44 or 46) cuts the last one of its own track, so an open hat ends at the next closed one. Hats on two tracks sound together |
 | `chip`, `sid`, `hex` | Drums with character: game, SID, electronic | Channel 9, as above |
 | `gm` | Acoustic drums and percussion | Channel 9, with the whole General MIDI percussion map |
-| `acid` | TB-303 lines | Editor `mono`, settings in `tb303` and no `patch`. `accent` and `slide` on notes make the line. Lanes `cutoff`, `resonance`, `envMod`, `decay` and `accent` turn its knobs |
+| `acid` | TB-303 lines | Editor `mono`, settings in `tb303` and no `patch`. `accent` and `slide` on notes make the line. Lanes `cutoff`, `resonance`, `envMod`, `decay` and `accent` turn its knobs, and `channel.cutoff` and `channel.resonance` the filter of the channel |
 | `pluck` | A plain pluck | No `patch` |
 | `otava` | Trance: supersaw leads, arpeggios, stabs, pads, rolling bass | Arp programs play the notes of a held chord by themselves, so write held chords. Its Bass programs sound an octave below the notes: write them an octave higher, or set `octave` to 0 |
 | `ukko` | Wavetable: wobble, reese and sub bass, wobble arpeggios, risers, impacts | Below. Hold a riser for the length in its name, in bars, so that it ends on the drop |
@@ -164,7 +165,7 @@ One track is a whole bass: sub, body and attack are layers of the instrument, so
 - **Length is the damping.** A note under a thirty-second is damped and a longer one rings. Vary short and long notes.
 - **Slides**: a note that starts before the one before it ends, or right after one with `slide`, moves without a new attack.
 - **Repeats** within a sixteenth are two to four notes of equal length in it.
-- **Lanes** `cutoff`, `resonance`, `envMod`, `decay` and `accent` turn its own knobs, with the values of the panel from 0 to 1. Use a `cutoff` lane for a filter that opens over the bars.
+- **Lanes** `cutoff`, `resonance`, `envMod`, `decay` and `accent` turn its own knobs, with the values of the panel from 0 to 1. Use a `cutoff` lane for a filter that opens over the bars, or points with `'hold'` for a filter with a place on every note. The filter of the channel has the lanes `channel.cutoff` and `channel.resonance` here, for a sweep over a section.
 - **A wobble that changes between notes** is one track with the lanes `turso.wobble` (depth, 0 to 1) and `turso.wobbleRate` (a switch: put a point on the tick of each note that changes it). `turso.sub` lets the sub swell or leave.
 - The sub does not follow the velocity. `subOctave` 2 keeps it in one low octave under a line that jumps.
 

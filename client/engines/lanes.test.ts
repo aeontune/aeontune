@@ -49,6 +49,10 @@ const level = (audio: Float32Array, from: number, to: number) => {
 };
 
 describe('lanes of an engine', () => {
+  it('have names that no lane of a channel filter takes', () => {
+    expect(engines.some(({ id }) => id === 'channel')).toBe(false);
+  });
+
   it('are on the five instruments that have them so far', () => {
     expect(automated.map(({ id }) => id).sort()).toEqual([
       'ilmarinen',

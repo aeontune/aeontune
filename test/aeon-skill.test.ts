@@ -136,6 +136,17 @@ describe('song kit', () => {
     expect(warnings(empty.project())).toContain('nobody: the group has no tracks');
   });
 
+  it('writes points that hold', () => {
+    const song = new Song({ id: 'steps', title: 'Steps', bpm: 120, key: 'Am', bars: 2 });
+    song.track('bass', 'Bass', { engine: 'turso', program: 'growler' }, { gain: 0.5 });
+    song.automate('bass', 'cutoff', [1, 0.2, 'hold'], [1.0625, 0.6, 'hold'], [2, 0.4]);
+    expect(song.project().tracks[0].automation?.cutoff).toEqual([
+      { tick: 0, value: 0.2, hold: true },
+      { tick: 120, value: 0.6, hold: true },
+      { tick: 1920, value: 0.4 },
+    ]);
+  });
+
   it('refuses words that do not fit the notes', () => {
     expect(() => words(line(1, 'E3:8 G3:8'), 'one')).toThrow('1 pieces of words for 2 onsets');
   });
@@ -206,6 +217,14 @@ describe('check of an .aeon file', () => {
     expect(problems(bass(2.5))).toEqual([
       'guitar: turso.wobbleRate at tick 0: wobbleRate is a switch and needs a whole number',
     ]);
+    // The channel filter has names of its own only beside a filter of the sound.
+    const channel = { automation: { 'channel.cutoff': [{ tick: 0, value: 0.5 }] } };
+    expect(warnings(changed('guitar', channel))).toEqual([
+      'guitar: its sound does not play the lane channel.cutoff. Its channel filter has the lane cutoff',
+    ]);
+    expect(
+      warnings(changed('guitar', { ...channel, presetId: 'turso', patch: undefined })),
+    ).toEqual([]);
     // A control without a lane, and a lane of another instrument
     for (const name of ['ilmarinen.drive', 'turso.wobble'])
       expect(warnings(lane(name, 1))).toEqual([`guitar: its sound does not play the lane ${name}`]);

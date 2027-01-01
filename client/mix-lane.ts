@@ -1,4 +1,4 @@
-import { automationValue, panOfLane } from '../shared/automation.js';
+import { automationValue, linePoints, panOfLane } from '../shared/automation.js';
 import type { AutomationPoint } from '../shared/project.js';
 import type { ClipTiming } from './audio-track/clip-player.js';
 import { monoTrim } from './channel-effects.js';
@@ -38,9 +38,10 @@ export function panSteps(points: readonly AutomationPoint[]) {
   const known = stepped.get(points);
   if (known) return known;
   const result: AutomationPoint[] = [];
-  points.forEach((point, index) => {
+  const lines = linePoints(points);
+  lines.forEach((point, index) => {
     result.push(point);
-    const next = points[index + 1];
+    const next = lines[index + 1];
     if (!next || next.value === point.value) return;
     const way = Math.sign(next.value - point.value);
     let step =
@@ -66,7 +67,10 @@ export const panTargets = (pan: AudioParam, trim: AudioParam | undefined): Targe
 const samePoints = (a: readonly AutomationPoint[], b: readonly AutomationPoint[]) =>
   a === b ||
   (a.length === b.length &&
-    a.every(({ tick, value }, index) => tick === b[index].tick && value === b[index].value));
+    a.every(
+      ({ tick, value, hold }, index) =>
+        tick === b[index].tick && value === b[index].value && hold === b[index].hold,
+    ));
 
 /**
  * The lane of a fader or of a pan. While it has points it owns its parameters, and without points

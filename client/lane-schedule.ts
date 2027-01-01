@@ -1,4 +1,9 @@
-import { automationValue, nextAutomationPoint, steppedValue } from '../shared/automation.js';
+import {
+  automationValue,
+  linePoints,
+  nextAutomationPoint,
+  steppedValue,
+} from '../shared/automation.js';
 import type { AutomationPoint } from '../shared/project.js';
 import type { ClipTiming } from './audio-track/clip-player.js';
 
@@ -34,13 +39,14 @@ export function* stretches(
 /** Write a stretch of a lane to a parameter. The fallback applies before the first point. */
 export function writeLane(
   param: AudioParam,
-  points: readonly AutomationPoint[],
+  lane: readonly AutomationPoint[],
   { when, first, last }: Pick<Stretch, 'when' | 'first' | 'last'>,
   secondsPerTick: number,
   fallback: number,
   scale: (value: number) => number,
   exponential = false,
 ) {
+  const points = linePoints(lane);
   let index = nextAutomationPoint(points, first);
   param.setValueAtTime(scale(automationValue(points, first, fallback)), when);
   const ramp = (tick: number, value: number) => {

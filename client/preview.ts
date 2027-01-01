@@ -1,4 +1,5 @@
 import { automationValue } from '../shared/automation.js';
+import { CHANNEL_FILTER_LANES } from '../shared/project.js';
 import type { ControlParameter } from '../shared/project.js';
 import type { Kit } from './drum-kit.js';
 import { arpeggiate, monophonic } from '../shared/articulation.js';
@@ -936,12 +937,12 @@ export class Transport {
       const channel = this.mix.channels[index];
       this.scheduleControls(bus, channel, now, horizon);
       const { automation, acid = DEFAULT_TB303 } = channel;
-      // The lanes of a TB-303, and of an engine that lists them, turn the knobs of the sound and
-      // leave the channel filter alone.
+      // The lanes of a TB-303, and of an engine that lists them, turn the knobs of the sound, and
+      // the channel filter has lanes of its own.
       const own = synth?.lanes ?? engine?.lanes;
       const knobs = synth ? acid : channel.engine?.values;
       if (own) this.scheduleLanes(own, automation, knobs ?? {}, now, horizon);
-      strip.schedule(this.window(now, horizon), !own);
+      strip.schedule(this.window(now, horizon), own && CHANNEL_FILTER_LANES);
     });
     for (const bus of this.groups.values()) bus.strip.schedule(this.groupWindow(bus, now, horizon));
   }
