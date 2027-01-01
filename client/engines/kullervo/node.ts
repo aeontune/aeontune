@@ -1,6 +1,7 @@
 import workletUrl from './worklet.ts?worker&url';
-import type { KullervoMessage, KullervoOptions } from './worklet.js';
 import type { EngineNote, EngineValues, EngineVoice } from '../engine.js';
+import type { InstrumentMessage, InstrumentOptions } from '../instrument-worklet.js';
+import { followSignalModel, signalModel } from '../signal-model.js';
 import { synced } from '../../worklet-sync.js';
 
 const ready = new WeakSet<BaseAudioContext>();
@@ -24,6 +25,7 @@ export function loadKullervo(context: BaseAudioContext) {
 
 export class KullervoVoice implements EngineVoice {
   readonly node: AudioWorkletNode;
+  private readonly unfollow: () => void;
 
   /** Undefined until the context has loaded the voice */
   static create(context: BaseAudioContext, values: EngineValues, bpm: number) {
@@ -31,16 +33,21 @@ export class KullervoVoice implements EngineVoice {
   }
 
   private constructor(context: BaseAudioContext, values: EngineValues, bpm: number) {
-    const processorOptions: KullervoOptions = { values: { ...values }, bpm };
+    const processorOptions: InstrumentOptions = {
+      values: { ...values },
+      bpm,
+      model: signalModel(),
+    };
     this.node = new AudioWorkletNode(context, 'kullervo', {
       numberOfInputs: 0,
       numberOfOutputs: 1,
       outputChannelCount: [2],
       processorOptions,
     });
+    this.unfollow = followSignalModel(context, (model) => this.send({ type: 'model', model }));
   }
 
-  private send(message: KullervoMessage) {
+  private send(message: InstrumentMessage) {
     this.node.port.postMessage(message);
   }
   set(values: EngineValues) {
@@ -57,6 +64,7 @@ export class KullervoVoice implements EngineVoice {
     this.send({ type: 'silence' });
   }
   finish(ended?: () => void) {
+    this.unfollow();
     if (ended) this.node.port.onmessage = () => ended();
     this.send({ type: 'finish' });
   }

@@ -1,5 +1,6 @@
 /** Offline rendering and measurements for the tests of Kullervo */
-import type { Kullervo, KullervoNote, KullervoValues } from './dsp.js';
+import type { CountedSynth } from '../wasm-synth.js';
+import type { KullervoNote, KullervoValues } from './dsp.js';
 import { renderOffline } from './offline.js';
 import type { OfflineOptions } from './offline.js';
 import { attackPosition, decayPosition } from './params.js';
@@ -188,9 +189,9 @@ export const correlation = (left: Float32Array, right: Float32Array, from = 0, t
 export const finite = (audio: Float32Array) => audio.every(Number.isFinite);
 
 /** Act on the synth once, before the first block at or after the given second. */
-export const at = (seconds: number, act: (synth: Kullervo) => void) => {
+export const at = (seconds: number, act: (synth: CountedSynth) => void) => {
   let done = false;
-  return (synth: Kullervo, time: number) => {
+  return (synth: CountedSynth, time: number) => {
     if (done || time < seconds - 1e-9) return;
     done = true;
     act(synth);

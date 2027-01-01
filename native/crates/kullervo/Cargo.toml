@@ -1,0 +1,16 @@
+[package]
+name = "kullervo"
+description = "Signal model of Kullervo, the analog-style polysynth of AeonTune"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aeon-dsp.workspace = true
+
+[dev-dependencies]
+aeon-testing.workspace = true
+
+[lints]
+workspace = true

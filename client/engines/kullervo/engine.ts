@@ -34,6 +34,7 @@ const kullervo: InstrumentEngine = {
   order: 30,
   params: KULLERVO_PARAMS,
   programs: KULLERVO_PROGRAMS,
+  webAssembly: true,
   load: loadKullervo,
   create: (context, values, bpm) => KullervoVoice.create(context, values, bpm),
   arpeggio: kullervoArpeggio,

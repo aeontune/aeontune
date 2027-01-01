@@ -1,11 +1,15 @@
 //! The voices of Otava and what they share
 
+use crate::chorus::Chorus;
 use crate::curves::*;
-use crate::effects::{Chorus, Echo, MAX_DELAY_SECONDS};
 use crate::spec::*;
-use crate::voice::{ATTACK_TARGET, Stage, Steps, Voice};
-use crate::waves::{Pace, Synced};
-use aeon_dsp::math::{cos, exp, js_round, log, log2, pow, sin, tan, tanh, xorshift};
+use crate::sync::Synced;
+use crate::voice::Voice;
+use aeon_dsp::echo::{Echo, MAX_DELAY_SECONDS};
+use aeon_dsp::envelope::{Stage, Steps};
+use aeon_dsp::math::{cos, exp, js_round, log2, pow, sin, tan, xorshift};
+use aeon_dsp::shape::{clip, settle, tempo};
+use aeon_dsp::waves::Pace;
 use aeon_dsp::{Instrument, Note, Param, Program};
 use std::collections::VecDeque;
 use std::f64::consts::{FRAC_1_SQRT_2, LN_2, PI};
@@ -34,7 +38,6 @@ const CUT_SECONDS: f64 = 0.003;
 const SWITCH_SECONDS: f64 = 0.002;
 /// Output below this for longer than the echoes run counts as silence, about -90 dBFS.
 const QUIET: f64 = 3e-5;
-const CLIP_KNEE: f64 = 0.7;
 /// White noise at full scale is much louder than a saw of the same peak.
 const NOISE_LEVEL: f64 = 0.6;
 
@@ -89,35 +92,6 @@ const SMOOTHED: [usize; 22] = [
     DELAY_FEEDBACK,
     DELAY_MIX,
 ];
-
-/// Move a control towards where it was turned.
-fn approach(value: f64, target: f64, slew: f64) -> f64 {
-    let next = value + slew * (target - value);
-    // Arriving keeps the difference from shrinking into numbers that are slow to compute.
-    if (target - next).abs() < 1e-9 {
-        target
-    } else {
-        next
-    }
-}
-
-/// Leaves the level alone up to the knee and bends what is above it under full scale
-fn clip(x: f64) -> f64 {
-    let a = x.abs();
-    if a <= CLIP_KNEE {
-        return x;
-    }
-    let y = CLIP_KNEE + (1.0 - CLIP_KNEE) * tanh((a - CLIP_KNEE) / (1.0 - CLIP_KNEE));
-    if x < 0.0 { -y } else { y }
-}
-
-fn tempo(bpm: f64) -> f64 {
-    if bpm > 0.0 && bpm.is_finite() {
-        bpm
-    } else {
-        120.0
-    }
-}
 
 /// The switches as they sound. They follow the controls once the voices have dipped.
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -199,24 +173,19 @@ pub struct Otava {
 
 impl Shared {
     fn envelopes(&mut self) {
-        let Self { values, rate, .. } = self;
-        // The attack arrives in its time. Decay and release cover 95% of the way in theirs.
-        let rise = |id: usize| {
-            1.0 - exp(
-                -log(ATTACK_TARGET / (ATTACK_TARGET - 1.0)) / (attack_seconds(values[id]) * *rate)
+        let values = &self.values;
+        let steps = |attack: usize, decay: usize, release: usize| {
+            Steps::new(
+                attack_seconds(values[attack]),
+                decay_seconds(values[decay]),
+                decay_seconds(values[release]),
+                self.rate,
             )
         };
-        let fall = |id: usize| 1.0 - exp(-3.0 / (decay_seconds(values[id]) * *rate));
-        self.amp = Steps {
-            attack: rise(A_ATTACK),
-            decay: fall(A_DECAY),
-            release: fall(A_RELEASE),
-        };
-        self.filter = Steps {
-            attack: rise(F_ATTACK),
-            decay: fall(F_DECAY),
-            release: fall(F_RELEASE),
-        };
+        let amp = steps(A_ATTACK, A_DECAY, A_RELEASE);
+        let filter = steps(F_ATTACK, F_DECAY, F_RELEASE);
+        self.amp = amp;
+        self.filter = filter;
     }
 
     /// Add a block of one voice to the bus.
@@ -607,7 +576,7 @@ impl Otava {
         }
         for id in SMOOTHED {
             let Shared { smooth, values, .. } = &mut self.shared;
-            smooth[id] = approach(smooth[id], values[id], slew);
+            smooth[id] = settle(smooth[id], values[id], slew);
         }
         let Shared {
             values,
@@ -849,7 +818,7 @@ impl Instrument for Otava {
             tilt_left: [0.0; 2],
             tilt_right: [0.0; 2],
             chorus: Chorus::new(rate),
-            echo: Echo::new(rate),
+            echo: Echo::new(rate, 5500.0),
         }
     }
 

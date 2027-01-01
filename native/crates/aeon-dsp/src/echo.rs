@@ -1,81 +1,26 @@
-//! The chorus and the echoes
+//! Delay lines, and echoes made of them
 
-use aeon_dsp::math::{exp, sin};
+use crate::math::exp;
 use std::f64::consts::PI;
 
-const CHORUS_BASE_SECONDS: f64 = 0.007;
 const DELAY_SLEW_SECONDS: f64 = 0.06;
 pub const MAX_DELAY_SECONDS: f64 = 2.0;
 
 /// A delay line whose length is a power of two
-struct Line(Box<[f64]>);
+pub struct Line(pub Box<[f64]>);
 
 impl Line {
-    fn new(samples: f64) -> Self {
+    pub fn new(samples: f64) -> Self {
         Self(vec![0.0; (samples.ceil() as usize).next_power_of_two()].into_boxed_slice())
     }
     #[inline]
-    fn read(&self, at: f64) -> f64 {
+    pub fn read(&self, at: f64) -> f64 {
         let mask = self.0.len() - 1;
         let index = at.floor();
         let part = at - index;
         let place = index as isize as usize;
         let a = self.0[place & mask];
         a + part * (self.0[place.wrapping_add(1) & mask] - a)
-    }
-}
-
-/// Two delay lines swept in opposite directions, one for each side
-pub struct Chorus {
-    rate: f64,
-    left: Line,
-    right: Line,
-    write: usize,
-    phase: f64,
-    sweep: f64,
-}
-
-impl Chorus {
-    pub fn new(rate: f64) -> Self {
-        Self {
-            rate,
-            left: Line::new(0.03 * rate),
-            right: Line::new(0.03 * rate),
-            write: 0,
-            phase: 0.0,
-            sweep: 0.0,
-        }
-    }
-
-    pub fn reset(&mut self) {
-        self.left.0.fill(0.0);
-        self.right.0.fill(0.0);
-        self.sweep = 0.0;
-    }
-
-    pub fn process(&mut self, l: &mut [f64], r: &mut [f64], amount: f64, hz: f64) {
-        let rate = self.rate;
-        let length = l.len() as f64;
-        self.phase += (length * hz) / rate;
-        self.phase -= self.phase.floor();
-        let depth = (0.001 + 0.0025 * amount) * rate;
-        let base = CHORUS_BASE_SECONDS * rate;
-        let target = depth * sin(2.0 * PI * self.phase);
-        let slope = (target - self.sweep) / length;
-        let wet = 0.85 * amount;
-        let dry = 1.0 / (1.0 + wet * wet).sqrt();
-        let mask = self.left.0.len() - 1;
-        for (l, r) in l.iter_mut().zip(r) {
-            self.sweep += slope;
-            self.left.0[self.write] = *l;
-            self.right.0[self.write] = *r;
-            let write = self.write as f64;
-            let wet_left = self.left.read(write - base - self.sweep);
-            let wet_right = self.right.read(write - base + self.sweep);
-            *l = dry * (*l + wet * wet_left);
-            *r = dry * (*r + wet * wet_right);
-            self.write = (self.write + 1) & mask;
-        }
     }
 }
 
@@ -94,12 +39,13 @@ pub struct Echo {
 }
 
 impl Echo {
-    pub fn new(rate: f64) -> Self {
+    /// `damping` is the frequency in hertz above which an echo loses its treble.
+    pub fn new(rate: f64, damping: f64) -> Self {
         Self {
             left: Line::new(MAX_DELAY_SECONDS * rate + 4.0),
             right: Line::new(MAX_DELAY_SECONDS * rate + 4.0),
             slew: 1.0 - exp(-1.0 / (DELAY_SLEW_SECONDS * rate)),
-            damping: 1.0 - exp((-2.0 * PI * 5500.0) / rate),
+            damping: 1.0 - exp((-2.0 * PI * damping) / rate),
             rumble: 1.0 - exp((-2.0 * PI * 140.0) / rate),
             write: 0,
             time: 0.0,

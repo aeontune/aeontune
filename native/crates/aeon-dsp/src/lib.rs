@@ -1,7 +1,11 @@
 //! What the instruments of AeonTune share. Nothing here knows where the sound goes: no files, no
 //! threads, no clock and no code for one platform.
 
+pub mod echo;
+pub mod envelope;
 pub mod math;
+pub mod shape;
+pub mod waves;
 
 /// A note on the clock of the caller, in seconds
 #[derive(Clone, Copy, Debug)]

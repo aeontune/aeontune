@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.113 – 2027-01-01
+
+### Changed
+
+- **Kullervo** runs as WebAssembly from a signal model in Rust ([#228](https://github.com/aeontune/aeontune/issues/228)). Of 336 renders of its programs 331 have the same samples as before, and the others differ by less than −190 dBFS. It takes 82 % of the time to compute in Node.
+
 ## 0.1.112 – 2027-01-01
 
 ### Changed

@@ -4,12 +4,12 @@
 //! exist, `client/engines/otava/parity.test.ts` compares them, so a change of the sound has to be
 //! made in both.
 
+mod chorus;
 mod curves;
-mod effects;
 mod engine;
 #[rustfmt::skip]
 pub mod spec;
+mod sync;
 mod voice;
-mod waves;
 
 pub use engine::{MAX_VOICES, Otava};

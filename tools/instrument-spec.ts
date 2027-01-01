@@ -1,4 +1,6 @@
 import type { EngineParam, EngineProgram } from '../client/engines/engine.js';
+import { KULLERVO_PARAMS } from '../client/engines/kullervo/params.js';
+import { KULLERVO_PROGRAMS } from '../client/engines/kullervo/programs.js';
 import { LOUHI_PARAMS } from '../client/engines/louhi/params.js';
 import { LOUHI_PROGRAMS } from '../client/engines/louhi/programs.js';
 import { MOTIONS } from '../client/engines/ukko/motion.js';
@@ -104,6 +106,7 @@ const files = (id: string) => ({
 
 /** The instruments with a signal model in Rust */
 export const INSTRUMENTS: readonly (ReturnType<typeof files> & { spec: () => string })[] = [
+  { ...files('kullervo'), spec: plainSpec(KULLERVO_PARAMS, KULLERVO_PROGRAMS) },
   { ...files('louhi'), spec: plainSpec(LOUHI_PARAMS, LOUHI_PROGRAMS) },
   { ...files('otava'), spec: plainSpec(OTAVA_PARAMS, OTAVA_PROGRAMS) },
   { ...files('ukko'), spec: ukkoSpec },

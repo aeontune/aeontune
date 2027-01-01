@@ -1,57 +1,5 @@
-use crate::waves::Pending;
-
-#[derive(Clone, Copy, PartialEq)]
-pub enum Stage {
-    Attack,
-    Decay,
-    Release,
-}
-
-/// The attack aims above the top so that it arrives, and the other stages below their end.
-pub const ATTACK_TARGET: f64 = 1.3;
-const ENV_FLOOR: f64 = 0.001;
-
-/// The steps of an envelope in a sample
-#[derive(Clone, Copy)]
-pub struct Steps {
-    pub attack: f64,
-    pub decay: f64,
-    pub release: f64,
-}
-
-#[derive(Clone, Copy)]
-pub struct Envelope {
-    pub value: f64,
-    pub stage: Stage,
-}
-
-impl Envelope {
-    #[inline]
-    pub fn advance(&mut self, steps: Steps, sustain: f64) {
-        let Self { value, stage } = self;
-        match stage {
-            Stage::Attack => {
-                *value += steps.attack * (ATTACK_TARGET - *value);
-                if *value >= 1.0 {
-                    *value = 1.0;
-                    *stage = Stage::Decay;
-                }
-            }
-            Stage::Decay => {
-                *value += steps.decay * (sustain - ENV_FLOOR - *value);
-                if *value < sustain {
-                    *value = sustain;
-                }
-            }
-            Stage::Release => {
-                *value -= steps.release * (ENV_FLOOR + *value);
-                if *value < 0.0 {
-                    *value = 0.0;
-                }
-            }
-        }
-    }
-}
+use crate::sync::Pending;
+use aeon_dsp::envelope::Envelope;
 
 pub struct Voice {
     pub id: u32,
@@ -90,10 +38,6 @@ pub struct Voice {
 
 impl Voice {
     pub fn new() -> Self {
-        let rest = Envelope {
-            value: 0.0,
-            stage: Stage::Release,
-        };
         Self {
             id: 0,
             active: false,
@@ -115,8 +59,8 @@ impl Voice {
             sub: 0.0,
             pending: [0.0; 4],
             noise: 1,
-            amp: rest,
-            filter: rest,
+            amp: Envelope::REST,
+            filter: Envelope::REST,
             g: -1.0,
             left: [0.0; 4],
             right: [0.0; 4],
