@@ -7,15 +7,14 @@ import { AppPage } from './app-page.js';
 import { SettingsPanel } from './settings.js';
 import { Studio } from './studio.js';
 
-type WorkspacePage = 'home' | 'projects' | 'studio' | 'account' | 'settings' | 'administration';
+type WorkspacePage = 'projects' | 'studio' | 'account' | 'settings' | 'administration';
 
 function currentPage(): WorkspacePage {
   if (window.location.hash === '#projects') return 'projects';
-  if (window.location.hash === '#studio') return 'studio';
   if (window.location.hash === '#settings') return 'settings';
   if (window.location.hash === '#account') return 'account';
   if (window.location.hash === '#administration') return 'administration';
-  return 'home';
+  return 'studio';
 }
 
 export function Workspace({
@@ -26,7 +25,6 @@ export function Workspace({
   signOut?: () => void;
 }) {
   const [page, setPage] = useState(currentPage);
-  const [hasProject, setHasProject] = useState(false);
   const [unsaved, setUnsaved] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [notice, setNotice] = useState('');
@@ -68,12 +66,15 @@ export function Workspace({
     }
   }
 
+  const showStudio = page === 'studio' || page === 'projects';
+  function goToStudio() {
+    setPage('studio');
+    window.location.hash = 'studio';
+  }
+
   const isAdministrator = access?.administrator === true;
-  const items: { page: WorkspacePage; label: string }[] = [
-    { page: 'home', label: 'Home' },
-    { page: 'projects', label: 'Projects' },
-  ];
-  if (hasProject) items.push({ page: 'studio', label: 'Studio' });
+  const items: { page: WorkspacePage; label: string }[] = [{ page: 'projects', label: 'Projects' }];
+  if (!showStudio) items.push({ page: 'studio', label: 'Studio' });
   if (!user) items.push({ page: 'settings', label: 'Settings' });
   const accountLinks = [
     { href: '#account', label: 'Account', current: page === 'account' },
@@ -103,6 +104,7 @@ export function Workspace({
             <a
               key={item.page}
               href={`#${item.page}`}
+              aria-haspopup={item.page === 'projects' ? 'dialog' : undefined}
               aria-current={page === item.page ? 'page' : undefined}
             >
               {item.label}
@@ -111,17 +113,15 @@ export function Workspace({
         </nav>
       }
     >
-      <main className={page === 'studio' ? 'workspace workspace-studio' : 'workspace'}>
+      <main className={showStudio ? 'workspace workspace-studio' : 'workspace'}>
         <h1 className="visually-hidden">AeonTune studio</h1>
         <Studio
           subject={subject}
-          page={page === 'home' || page === 'projects' || page === 'studio' ? page : 'hidden'}
+          showStudio={showStudio}
+          projectsOpen={page === 'projects'}
           onUnsavedChange={setUnsaved}
-          onOpen={() => {
-            setHasProject(true);
-            setPage('studio');
-            window.location.hash = 'studio';
-          }}
+          onOpen={goToStudio}
+          onCloseProjects={goToStudio}
         />
         {page === 'settings' && <SettingsPanel />}
         {page === 'account' && user && (
@@ -144,7 +144,7 @@ export function Workspace({
                     ? 'Administrator access is required.'
                     : 'Checking account access…'}
               </p>
-              <a href="#home">Back to Home</a>
+              <a href="#studio">Back to Studio</a>
             </section>
           ))}
       </main>

@@ -107,15 +107,20 @@ function newProject(brief: Brief | SongPlan) {
 
 export function Studio({
   subject,
-  page,
+  showStudio,
+  projectsOpen,
+  onCloseProjects,
   onOpen,
   onUnsavedChange,
 }: {
   subject?: string;
-  page: 'home' | 'projects' | 'studio' | 'hidden';
+  showStudio: boolean;
+  projectsOpen: boolean;
+  onCloseProjects: () => void;
   onOpen: () => void;
   onUnsavedChange: (unsaved: boolean) => void;
 }) {
+  const projectDialog = useRef<HTMLDialogElement>(null);
   const [creation, setCreation] = useState<'blank' | 'local' | 'acid' | 'describe'>();
   const [brief, setBrief] = useState<Brief>(DEFAULT_BRIEF);
   const [acid, setAcid] = useState(() => ({ title: '', bpm: 120, seed: randomSeed() }));
@@ -178,6 +183,13 @@ export function Studio({
   const assistantToggle = useRef<HTMLButtonElement>(null);
   // The chats of this visit. They are kept in memory only.
   const [chats, setChats] = useState(EMPTY_HISTORY);
+
+  useEffect(() => {
+    const dialog = projectDialog.current;
+    if (!dialog) return;
+    if (projectsOpen && !dialog.open) dialog.showModal();
+    if (!projectsOpen && dialog.open) dialog.close();
+  }, [projectsOpen]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -517,8 +529,8 @@ export function Studio({
   const projectHeading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    if (opened && page === 'studio') projectHeading.current?.focus();
-  }, [opened, page]);
+    if (opened && showStudio && !projectsOpen) projectHeading.current?.focus();
+  }, [opened, showStudio, projectsOpen]);
 
   const composeControls = (
     <>
@@ -577,313 +589,312 @@ export function Studio({
     </>
   );
 
-  const visibleProjects = page === 'home' ? saved.slice(0, 6) : saved;
-
   return (
     <>
-      {(page === 'home' || page === 'projects') && (
-        <section className="project-library" aria-labelledby="library-heading">
-          <div className="project-library-header">
-            <div>
-              <h2 id="library-heading">{page === 'home' ? 'Recent projects' : 'Projects'}</h2>
-              <p>Saved on this browser.</p>
-            </div>
-            <div className="project-file-actions">
-              {page === 'home' ? (
-                <a className="button-link" href="#projects">
-                  All projects
-                </a>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className="button-primary"
-                    aria-expanded={!!creation}
-                    aria-controls="project-creation"
-                    disabled={busy}
-                    onClick={() => {
-                      setCreation(creation ? undefined : 'blank');
-                      setStatus('');
-                      setFileStatus('');
-                    }}
-                  >
-                    New project
-                  </button>
-                  <button type="button" disabled={busy} onClick={() => inputRef.current?.click()}>
-                    Import project
-                  </button>
-                  <input
-                    ref={inputRef}
-                    type="file"
-                    hidden
-                    accept=".aeon"
-                    onChange={(event) => {
-                      const file = event.currentTarget.files?.[0];
-                      event.currentTarget.value = '';
-                      if (file)
-                        void fileAction(
-                          (signal) => importProject(signal, file),
-                          'Could not import an AeonTune project. Choose an .aeon file.',
-                        );
-                    }}
-                  />
-                </>
-              )}
-            </div>
+      <dialog
+        ref={projectDialog}
+        className="project-library project-dialog"
+        aria-labelledby="library-heading"
+        onCancel={(event) => {
+          event.preventDefault();
+          onCloseProjects();
+        }}
+      >
+        <div className="project-library-header">
+          <div>
+            <h2 id="library-heading">Projects</h2>
+            <p>Saved on this browser.</p>
           </div>
-          {page === 'projects' && (
-            <div id="project-creation" hidden={!creation}>
-              {creation && (
-                <form
-                  className="project-creation"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    if (creation === 'describe') {
-                      if (proposedSong) createSong(proposedSong);
-                      else void askSong(0);
-                    } else if (creation === 'acid') generateAcid();
-                    else generate(creation === 'blank');
-                  }}
-                >
-                  <fieldset>
-                    <legend>Starting point</legend>
-                    <div className="project-start-options">
+          <div className="project-file-actions">
+            <button
+              type="button"
+              className="button-primary"
+              aria-expanded={!!creation}
+              aria-controls="project-creation"
+              disabled={busy}
+              onClick={() => {
+                if (!creation) setBlankTitle('');
+                setCreation(creation ? undefined : 'blank');
+                setStatus('');
+                setFileStatus('');
+              }}
+            >
+              New project
+            </button>
+            <button type="button" disabled={busy} onClick={() => inputRef.current?.click()}>
+              Import project
+            </button>
+            <input
+              ref={inputRef}
+              type="file"
+              hidden
+              accept=".aeon"
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = '';
+                if (file)
+                  void fileAction(
+                    (signal) => importProject(signal, file),
+                    'Could not import an AeonTune project. Choose an .aeon file.',
+                  );
+              }}
+            />
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Close projects"
+              title="Close projects"
+              onClick={onCloseProjects}
+            >
+              <Icon name="close" />
+            </button>
+          </div>
+        </div>
+        {projectsOpen && (
+          <div id="project-creation" hidden={!creation}>
+            {creation && (
+              <form
+                className="project-creation"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (creation === 'describe') {
+                    if (proposedSong) createSong(proposedSong);
+                    else void askSong(0);
+                  } else if (creation === 'acid') generateAcid();
+                  else generate(creation === 'blank');
+                }}
+              >
+                <fieldset>
+                  <legend>Starting point</legend>
+                  <div className="project-start-options">
+                    <label>
+                      <input
+                        type="radio"
+                        name="creation"
+                        checked={creation === 'blank'}
+                        onChange={() => {
+                          setCreation('blank');
+                          setStatus('');
+                        }}
+                      />{' '}
+                      Blank project
+                    </label>
+                    <label>
+                      <input
+                        type="radio"
+                        name="creation"
+                        checked={creation === 'local'}
+                        onChange={() => {
+                          setCreation('local');
+                          setStatus('');
+                        }}
+                      />{' '}
+                      Local generator
+                    </label>
+                    <label>
+                      <input
+                        type="radio"
+                        name="creation"
+                        checked={creation === 'acid'}
+                        onChange={() => {
+                          setCreation('acid');
+                          setStatus('');
+                        }}
+                      />{' '}
+                      Random Acid
+                    </label>
+                    {aiSongs && (
                       <label>
                         <input
                           type="radio"
                           name="creation"
-                          checked={creation === 'blank'}
+                          checked={creation === 'describe'}
                           onChange={() => {
-                            setCreation('blank');
+                            setCreation('describe');
                             setStatus('');
                           }}
                         />{' '}
-                        Blank project
+                        Describe a song
                       </label>
-                      <label>
-                        <input
-                          type="radio"
-                          name="creation"
-                          checked={creation === 'local'}
-                          onChange={() => {
-                            setCreation('local');
-                            setStatus('');
-                          }}
-                        />{' '}
-                        Local generator
-                      </label>
-                      <label>
-                        <input
-                          type="radio"
-                          name="creation"
-                          checked={creation === 'acid'}
-                          onChange={() => {
-                            setCreation('acid');
-                            setStatus('');
-                          }}
-                        />{' '}
-                        Random Acid
-                      </label>
-                      {aiSongs && (
-                        <label>
-                          <input
-                            type="radio"
-                            name="creation"
-                            checked={creation === 'describe'}
-                            onChange={() => {
-                              setCreation('describe');
-                              setStatus('');
-                            }}
-                          />{' '}
-                          Describe a song
-                        </label>
-                      )}
-                    </div>
-                  </fieldset>
-                  {creation === 'describe' ? (
-                    <>
-                      <label className="song-prompt">
-                        What kind of song?
-                        <textarea
-                          value={songPrompt}
-                          maxLength={MAX_PROMPT_LENGTH}
-                          rows={3}
-                          required
-                          disabled={askingSong}
-                          placeholder="Uplifting trance in F# minor, 140 BPM"
-                          onChange={(event) => setSongPrompt(event.target.value)}
-                        />
-                      </label>
-                      <p>
-                        Test generator. It understands genres, keys, tempo and words such as short,
-                        long and calm, and is not AI.
-                      </p>
-                      {songProposal && proposedSong && (
-                        <SongOutline project={proposedSong} summary={songProposal.summary} />
-                      )}
-                    </>
-                  ) : creation === 'blank' ? (
-                    <div className="fields blank-project-fields">
+                    )}
+                  </div>
+                </fieldset>
+                {creation === 'describe' ? (
+                  <>
+                    <label className="song-prompt">
+                      What kind of song?
+                      <textarea
+                        value={songPrompt}
+                        maxLength={MAX_PROMPT_LENGTH}
+                        rows={3}
+                        required
+                        disabled={askingSong}
+                        placeholder="Uplifting trance in F# minor, 140 BPM"
+                        onChange={(event) => setSongPrompt(event.target.value)}
+                      />
+                    </label>
+                    <p>
+                      Test generator. It understands genres, keys, tempo and words such as short,
+                      long and calm, and is not AI.
+                    </p>
+                    {songProposal && proposedSong && (
+                      <SongOutline project={proposedSong} summary={songProposal.summary} />
+                    )}
+                  </>
+                ) : creation === 'blank' ? (
+                  <div className="fields blank-project-fields">
+                    <label>
+                      Project name
+                      <input
+                        value={blankTitle}
+                        maxLength={100}
+                        placeholder="Untitled project"
+                        onChange={(event) => setBlankTitle(event.target.value)}
+                      />
+                    </label>
+                    <label>
+                      Tempo (BPM)
+                      <input
+                        type="number"
+                        value={blankBpm}
+                        min={100}
+                        max={160}
+                        required
+                        onChange={(event) => setBlankBpm(event.target.valueAsNumber)}
+                      />
+                    </label>
+                    <label>
+                      Length
+                      <Dropdown
+                        value={blankBars}
+                        options={[8, 16, 32, 64, 128].map((bars) => ({
+                          value: bars,
+                          label: `${bars} bars`,
+                        }))}
+                        onChange={setBlankBars}
+                      />
+                    </label>
+                  </div>
+                ) : creation === 'acid' ? (
+                  <>
+                    <p>
+                      Drums, bass and lead patterns with a full arrangement. The same seed recreates
+                      the same song.
+                    </p>
+                    <div className="fields">
                       <label>
                         Project name
                         <input
-                          value={blankTitle}
+                          value={acid.title}
                           maxLength={100}
-                          placeholder="Untitled project"
-                          onChange={(event) => setBlankTitle(event.target.value)}
+                          placeholder={`Random Acid ${acid.seed}`}
+                          onChange={(event) => setAcid({ ...acid, title: event.target.value })}
                         />
                       </label>
                       <label>
                         Tempo (BPM)
                         <input
                           type="number"
-                          value={blankBpm}
+                          value={Number.isNaN(acid.bpm) ? '' : acid.bpm}
                           min={100}
                           max={160}
                           required
-                          onChange={(event) => setBlankBpm(event.target.valueAsNumber)}
+                          onChange={(event) =>
+                            setAcid({ ...acid, bpm: event.target.valueAsNumber })
+                          }
                         />
                       </label>
                       <label>
-                        Length
-                        <Dropdown
-                          value={blankBars}
-                          options={[8, 16, 32, 64, 128].map((bars) => ({
-                            value: bars,
-                            label: `${bars} bars`,
-                          }))}
-                          onChange={setBlankBars}
+                        Seed
+                        <input
+                          type="number"
+                          value={Number.isNaN(acid.seed) ? '' : acid.seed}
+                          min={0}
+                          max={MAX_ACID_SEED}
+                          required
+                          onChange={(event) =>
+                            setAcid({ ...acid, seed: event.target.valueAsNumber })
+                          }
                         />
                       </label>
                     </div>
-                  ) : creation === 'acid' ? (
-                    <>
-                      <p>
-                        Drums, bass and lead patterns with a full arrangement. The same seed
-                        recreates the same song.
-                      </p>
-                      <div className="fields">
-                        <label>
-                          Project name
-                          <input
-                            value={acid.title}
-                            maxLength={100}
-                            placeholder={`Random Acid ${acid.seed}`}
-                            onChange={(event) => setAcid({ ...acid, title: event.target.value })}
-                          />
-                        </label>
-                        <label>
-                          Tempo (BPM)
-                          <input
-                            type="number"
-                            value={Number.isNaN(acid.bpm) ? '' : acid.bpm}
-                            min={100}
-                            max={160}
-                            required
-                            onChange={(event) =>
-                              setAcid({ ...acid, bpm: event.target.valueAsNumber })
-                            }
-                          />
-                        </label>
-                        <label>
-                          Seed
-                          <input
-                            type="number"
-                            value={Number.isNaN(acid.seed) ? '' : acid.seed}
-                            min={0}
-                            max={MAX_ACID_SEED}
-                            required
-                            onChange={(event) =>
-                              setAcid({ ...acid, seed: event.target.valueAsNumber })
-                            }
-                          />
-                        </label>
-                      </div>
-                    </>
-                  ) : (
-                    composeControls
-                  )}
-                  <div className="editor-actions">
-                    <button
-                      type="submit"
-                      className="button-primary"
-                      disabled={
-                        busy || (creation === 'describe' && (askingSong || !songPrompt.trim()))
-                      }
-                    >
-                      {creation === 'describe' && !songProposal
-                        ? 'Propose'
-                        : creation === 'blank' || creation === 'describe'
-                          ? 'Create project'
-                          : creation === 'acid'
-                            ? 'Generate acid'
-                            : 'Generate local'}
-                    </button>
-                    {creation === 'describe' && songAnswer && songProposal && (
-                      <button
-                        type="button"
-                        disabled={askingSong}
-                        onClick={() => void askSong(songAnswer.request.variation + 1)}
-                      >
-                        Another version
-                      </button>
-                    )}
-                    {creation === 'acid' && (
-                      <button
-                        type="button"
-                        onClick={() => setAcid({ ...acid, seed: randomSeed() })}
-                      >
-                        New seed
-                      </button>
-                    )}
+                  </>
+                ) : (
+                  composeControls
+                )}
+                <div className="editor-actions">
+                  <button
+                    type="submit"
+                    className="button-primary"
+                    disabled={
+                      busy || (creation === 'describe' && (askingSong || !songPrompt.trim()))
+                    }
+                  >
+                    {creation === 'describe' && !songProposal
+                      ? 'Propose'
+                      : creation === 'blank' || creation === 'describe'
+                        ? 'Create project'
+                        : creation === 'acid'
+                          ? 'Generate acid'
+                          : 'Generate local'}
+                  </button>
+                  {creation === 'describe' && songAnswer && songProposal && (
                     <button
                       type="button"
-                      onClick={() => {
-                        stopAskingSong();
-                        // Cancel stops a request first and closes the form after that.
-                        if (!askingSong) setCreation(undefined);
-                      }}
+                      disabled={askingSong}
+                      onClick={() => void askSong(songAnswer.request.variation + 1)}
                     >
-                      Cancel
+                      Another version
                     </button>
-                  </div>
-                  {status && <p role="status">{status}</p>}
-                </form>
-              )}
-            </div>
-          )}
-          {loadingLibrary && <p role="status">Loading projects…</p>}
-          {libraryError && <p role="status">{libraryError}</p>}
-          {fileStatus && <p role="status">{fileStatus}</p>}
-          {!loadingLibrary && !libraryError && !visibleProjects.length && (
-            <p>No saved projects yet.</p>
-          )}
-          <ProjectCards projects={visibleProjects} busy={busy} open={openSaved} />
-          {page === 'projects' && (
-            <div className="project-sounds">
-              <p>
-                Recordings and imported sounds stay in this browser after you remove them from a
-                project.
-              </p>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() =>
-                  void fileAction(
-                    removeUnusedSounds,
-                    'Could not remove unused sounds from this browser.',
-                  )
-                }
-              >
-                Remove unused sounds
-              </button>
-            </div>
-          )}
-        </section>
-      )}
+                  )}
+                  {creation === 'acid' && (
+                    <button type="button" onClick={() => setAcid({ ...acid, seed: randomSeed() })}>
+                      New seed
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      stopAskingSong();
+                      // Cancel stops a request first and closes the form after that.
+                      if (!askingSong) setCreation(undefined);
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+                {status && <p role="status">{status}</p>}
+              </form>
+            )}
+          </div>
+        )}
+        {loadingLibrary && <p role="status">Loading projects…</p>}
+        {libraryError && <p role="status">{libraryError}</p>}
+        {fileStatus && <p role="status">{fileStatus}</p>}
+        {!loadingLibrary && !libraryError && !saved.length && <p>No saved projects yet.</p>}
+        <ProjectCards projects={saved} busy={busy} open={openSaved} />
+        <div className="project-sounds">
+          <p>
+            Recordings and imported sounds stay in this browser after you remove them from a
+            project.
+          </p>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              void fileAction(
+                removeUnusedSounds,
+                'Could not remove unused sounds from this browser.',
+              )
+            }
+          >
+            Remove unused sounds
+          </button>
+        </div>
+      </dialog>
       <div
         className="studio-layout"
-        hidden={page !== 'studio'}
+        hidden={!showStudio}
         data-assistant={(assistantOpen && !!project) || undefined}
         style={{ '--assistant-width': assistantWidth + 'px' } as CSSProperties}
       >
@@ -904,9 +915,7 @@ export function Studio({
                     {project.title}
                   </h2>
                   <p role="status">
-                    {[dirty && 'Unsaved', page === 'studio' && fileStatus]
-                      .filter(Boolean)
-                      .join(' · ')}
+                    {[dirty && 'Unsaved', showStudio && fileStatus].filter(Boolean).join(' · ')}
                   </p>
                 </div>
               }
@@ -1047,9 +1056,9 @@ export function Studio({
           </section>
         ) : (
           <section className="studio-empty">
-            <h2>Create or open a project</h2>
+            <h2>Studio</h2>
             <a className="button-link" href="#projects">
-              Go to Projects
+              Open projects
             </a>
           </section>
         )}

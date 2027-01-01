@@ -3575,6 +3575,34 @@ a {
   max-width: 560px;
   padding-block: 40px;
 }
+.project-dialog {
+  width: min(940px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 18px;
+  overflow: auto;
+  border: 2px solid var(--ink);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 5px 5px 0 rgb(0 0 0 / 28%);
+}
+.project-dialog::backdrop {
+  background: rgb(18 18 16 / 48%);
+}
+.project-dialog .project-file-actions {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.studio-empty {
+  max-width: 440px;
+  margin: clamp(24px, 10vh, 96px) auto;
+}
+@media (max-width: 540px) {
+  .project-dialog {
+    width: calc(100% - 16px);
+    max-height: calc(100dvh - 16px);
+    padding: 12px;
+  }
+}
 .project-library-header {
   display: flex;
   flex-wrap: wrap;
