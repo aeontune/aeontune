@@ -19,13 +19,15 @@ Compare only what the question needs, and run the tools. Do not answer from memo
 ## Sound
 
 ```bash
-npm run build:desktop:checks
+npm run build:desktop:checks    # Tauri
 npm run compare:versions -- examples/songs/warehouse-sunrise.aeon --out <folder>
+npm run build:desktop:render    # Rust
+npm run compare:versions -- examples/songs/warehouse-sunrise.aeon --version rust --out <folder>
 ```
 
-It renders the song in Chromium and in the Tauri version and compares each track _raw_ (the instrument), _dry_ (its channel without inserts) and _mixed_, and then the mix. The first of these that differs tells where to look: instrument, channel or effects. `SOUND_LIMITS` in `tools/version-sound.ts` holds the limits. The example songs hold only some of the instruments, so name the ones that were compared.
+It renders the song in Chromium and in the other version and compares each track _raw_ (the instrument), _dry_ (its channel without inserts) and _mixed_, and then the mix. The first of these that differs tells where to look: instrument, channel or effects. `SOUND_LIMITS` in `tools/version-sound.ts` holds the limits. The example songs hold only some of the instruments, so name the ones that were compared.
 
-The Rust version plays nothing yet. Say so, and do not leave it out without a word.
+The Rust version does not have all instruments yet. The command lists the files that need a missing one and does not compare them, which often includes the mix. Repeat that list in the report. `npm run mixer-song -- <file.aeon>` writes a song that uses the whole mixer with instruments that every version has, so its mix can always be compared.
 
 ## Look and behaviour
 

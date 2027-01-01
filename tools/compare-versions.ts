@@ -10,6 +10,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { openProjectFile, projectJson } from '../shared/project-file.js';
 import { decodeWav } from './audio-file.js';
 import { arguments_, fail } from './cli.js';
 import { renderFiles } from './render-files.js';
@@ -19,26 +20,35 @@ import { SOUND_LIMITS, soundDifference, withinLimits } from './version-sound.js'
 /*
  * Render a song in the web version and in a desktop version, and measure how far they are apart:
  *
- *   npm run compare:versions -- <song.aeon> [--mode raw,dry,mixed] [--out <folder>] [--json <file>]
+ *   npm run compare:versions -- <song.aeon> [--version tauri|rust] [--mode raw,dry,mixed]
+ *     [--out <folder>] [--json <file>]
  *
  * Raw is the instrument of a track alone, dry its channel without inserts and mixed all of it. The
- * mix is always compared. Web is a Chromium. Build the Tauri version with its checks before:
+ * mix is always compared. Web is a Chromium. Build the other version before:
  *
- *   npm run build:desktop:checks
+ *   npm run build:desktop:checks     for Tauri, which is compared without --version
+ *   npm run build:desktop:render     for Rust
  *
- * It ends with 1 when a file is over its limit or there is no version to compare with.
+ * The Rust version does not have all instruments yet. What needs a missing one is listed and not
+ * compared. It ends with 1 when a file is over its limit or nothing was compared.
  */
 
 const root = resolve(fileURLToPath(import.meta.url), '../..');
-const tauri = join(root, 'desktop/target/release/aeontune-tauri');
+const VERSIONS = {
+  tauri: { program: 'aeontune-tauri', build: 'build:desktop:checks' },
+  rust: { program: 'aeon-render', build: 'build:desktop:render' },
+} as const;
 const MODES = ['raw', 'dry', 'mixed'] as const;
-const { paths, options } = arguments_(['--mode', '--out', '--json']);
+const { paths, options } = arguments_(['--version', '--mode', '--out', '--json']);
 if (paths.length !== 1) fail('Usage: npm run compare:versions -- <song.aeon>');
 const song = resolve(paths[0]);
 if (!existsSync(song)) fail(`There is no file ${song}`);
 const modes = (options.get('--mode') ?? MODES.join(',')).split(',') as (typeof MODES)[number][];
 if (!modes.every((mode) => MODES.includes(mode))) fail('--mode takes raw, dry and mixed.');
-if (!existsSync(tauri)) fail('There is no Tauri version. Run npm run build:desktop:checks.');
+const version = options.get('--version') ?? 'tauri';
+if (version !== 'tauri' && version !== 'rust') fail('--version takes tauri or rust.');
+const program = join(root, 'desktop/target/release', VERSIONS[version].program);
+if (!existsSync(program)) fail(`Run npm run ${VERSIONS[version].build} first.`);
 const out = options.has('--out')
   ? resolve(options.get('--out')!)
   : mkdtempSync(join(tmpdir(), 'aeontune-versions-'));
@@ -52,28 +62,51 @@ const folder = (version: string, mode: string) => {
   mkdirSync(path, { recursive: true });
   return path;
 };
+const run = (arguments_: string[], env: NodeJS.ProcessEnv = {}) => {
+  const done = spawnSync(program, arguments_, {
+    env: { ...process.env, ...env },
+    encoding: 'utf8',
+    timeout: 600_000,
+  });
+  if (done.status !== 0) fail(`The ${version} version failed.\n${done.stdout}${done.stderr}`);
+  return done.stdout;
+};
+/** The files that need an instrument that the version does not have, with the tracks that do */
+const silent = new Map<string, string>();
+
+/** Render a job in the other version into a folder. */
+async function renderOther(mode: string, job: RenderJob, into: string) {
+  if (version === 'tauri') {
+    const check = { kind: 'render', project: song, out: into, render: job };
+    run([], { AEONTUNE_CHECK: JSON.stringify(check) });
+    return;
+  }
+  const { project } = await openProjectFile(new Blob([readFileSync(song)]));
+  const json = join(out, 'project.json');
+  writeFileSync(json, projectJson(project));
+  for (const line of run([json, into, ...(job.mix ? ['--mix'] : []), '--stems', mode]).split(
+    '\n',
+  )) {
+    const [, name, tracks] = /^silent (.*)\t(.*)$/.exec(line) ?? [];
+    if (name) silent.set(name, tracks);
+  }
+}
+
 const rows = [];
 for (const [mode, job] of jobs) {
   const web = folder('web', mode);
   await renderFiles(song, job, (name, part) =>
     writeFileSync(join(web, `${name}.wav`), readFileSync(part)),
   ).catch((error: unknown) => fail(String(error)));
-  const desktop = folder('tauri', mode);
-  const done = spawnSync(tauri, {
-    env: {
-      ...process.env,
-      AEONTUNE_CHECK: JSON.stringify({ kind: 'render', project: song, out: desktop, render: job }),
-    },
-    encoding: 'utf8',
-    timeout: 600_000,
-  });
-  if (done.status !== 0) fail(`The Tauri version failed.\n${done.stdout}${done.stderr}`);
+  const desktop = folder(version, mode);
+  await renderOther(mode, job, desktop);
   const wavs = (path: string) => readdirSync(path).filter((name) => name.endsWith('.wav'));
   for (const name of new Set([...wavs(web), ...wavs(desktop)])) {
+    if (silent.has(name)) continue;
     const files = [join(web, name), join(desktop, name)];
     const kind = name === 'mix.wav' ? 'mix' : mode;
     if (!files.every(existsSync)) {
-      rows.push({ name, kind, missing: existsSync(files[0]) ? 'tauri' : 'web', passed: false });
+      rows.push({ name, kind, missing: existsSync(files[0]) ? version : 'web', passed: false });
       continue;
     }
     const [first, second] = files.map((path) => decodeWav(readFileSync(path)));
@@ -95,8 +128,15 @@ for (const row of rows.sort((a, b) => a.kind.localeCompare(b.kind) || a.name.loc
           `${number(row.at, 2)} | ${row.lag} | ${number(row.loudness, 2)} | ` +
           `${number(row.truePeak, 2)} | ${row.passed ? 'within the limit' : '**over the limit**'} |`,
   );
-console.log('\nCompared web with Tauri. The Rust version cannot render yet.');
+console.log(`\nCompared web with ${version}.`);
+if (silent.size) {
+  console.log('\nNot compared, because these instruments are missing:');
+  for (const [name, tracks] of silent) console.log(`- ${name}: ${tracks}`);
+}
 console.log(`The files are in ${out}`);
 if (options.has('--json'))
-  writeFileSync(options.get('--json')!, JSON.stringify({ song, rows }, null, 1) + '\n');
+  writeFileSync(
+    options.get('--json')!,
+    JSON.stringify({ song, version, rows, silent: [...silent.keys()] }, null, 1) + '\n',
+  );
 if (!rows.length || rows.some(({ passed }) => !passed)) process.exitCode = 1;

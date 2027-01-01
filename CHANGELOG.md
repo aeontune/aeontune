@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.113 – 2027-01-01
+
+### Added
+
+- `npm run compare:versions -- <song> --version rust` compares the sound of the native app with the web version ([#233](https://github.com/aeontune/aeontune/issues/233), [#234](https://github.com/aeontune/aeontune/issues/234)). It lists what needs an instrument that Rust does not have yet instead of comparing it.
+- `aeon-render` in `desktop/render`, the command behind it, renders a song into WAV files without a window.
+
+The web app does not change.
+
 ## 0.1.112 – 2027-01-01
 
 ### Added

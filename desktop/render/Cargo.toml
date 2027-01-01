@@ -1,0 +1,11 @@
+[package]
+name = "aeon-render"
+description = "Renders a song into WAV files with the player of the Rust version"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aeon-play = { path = "../../native/crates/aeon-play" }
+aeon-project = { path = "../../native/crates/aeon-project" }
