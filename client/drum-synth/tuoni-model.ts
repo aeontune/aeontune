@@ -23,6 +23,8 @@ const LN60 = 6.908;
  * hats, the cymbal and the cowbell are made of them. Read from the harmonics of the cymbal.
  */
 export const OSCILLATORS = [210.16, 345.42, 486.16, 558.4, 823.74, 851.86] as const;
+/** How many times the sample rate the oscillators are rendered at */
+const OVER = 4;
 /** The two of them that the cowbell uses */
 const COWBELL = [558.4, 823.74] as const;
 
@@ -69,8 +71,13 @@ interface Tone {
   drift?: number;
   slow?: number;
   t60: number;
-  /** How hard the tone is pushed into its ceiling, which gives it overtones while it is loud */
+  /**
+   * How hard the tone is pushed into its ceiling at its loudest. The push falls with the level,
+   * so the overtones that it gives die away before the tone does.
+   */
   drive?: number;
+  /** How far the wave leans to one side of the ceiling, which gives it even overtones too */
+  lean?: number;
   /**
    * Where in its cycle the tone starts, from 0 to 1. A quarter is the top of the wave, which is
    * how a band-pass answers a pulse, and it leaves less below the tone than a start from zero.
@@ -83,20 +90,23 @@ function ring(
   samples: Float32Array,
   sampleRate: number,
   gain: number,
-  { to, rise, bend, drift = 0, slow = 1, t60, drive = 0, start = 0 }: Tone,
+  { to, rise, bend, drift = 0, slow = 1, t60, drive = 0, lean = 0, start = 0 }: Tone,
   { pitch, length, fall }: Strike,
 ) {
   const fade = decay(sampleRate, t60 * length);
   const fast = Math.exp(-1 / (bend * fall * sampleRate));
   const late = Math.exp(-1 / (slow * fall * sampleRate));
-  const ceiling = drive > 0 ? 1 / Math.tanh(drive) : 1;
+  const still = Math.tanh(lean);
+  // The size of the pushed wave at its loudest, so that `gain` stays its peak
+  const full = Math.max(Math.tanh(drive + lean) - still, still - Math.tanh(lean - drive));
   let phase = start;
-  let level = gain;
+  let level = 1;
   let high = rise;
   let low = drift;
   for (let i = 0; i < samples.length; i++) {
     const sine = Math.sin(2 * Math.PI * phase);
-    samples[i] += level * (drive > 0 ? Math.tanh(drive * sine) * ceiling : sine);
+    samples[i] +=
+      gain * (drive > 0 ? (Math.tanh(drive * level * sine + lean) - still) / full : level * sine);
     phase += (to * pitch * (1 + high + low)) / sampleRate;
     if (phase >= 1) phase -= 1;
     high *= fast;
@@ -143,10 +153,36 @@ function hiss(
   }
 }
 
+/**
+ * The noise of a tom: low noise that dies away. Its top falls by 18 dB an octave, which leaves
+ * next to nothing of it above the drum, as in the recordings.
+ */
+function rumble(
+  samples: Float32Array,
+  sampleRate: number,
+  gain: number,
+  seed: number,
+  dark: number,
+  t60: number,
+) {
+  const noise = whiteNoise(seed);
+  const bottom = Biquad.highpass(sampleRate, 80);
+  const top = Biquad.lowpass(sampleRate, dark);
+  const pole = 1 - Math.exp((-2 * Math.PI * dark) / sampleRate);
+  const fade = decay(sampleRate, t60);
+  let level = gain;
+  let soft = 0;
+  for (let i = 0; i < samples.length; i++) {
+    soft += pole * (top.process(bottom.process(noise())) - soft);
+    samples[i] += soft * level;
+    level *= fade;
+  }
+}
+
 const buffer = (sampleRate: number, time: number, length: number) =>
   new Float32Array(seconds(sampleRate, time * length));
 
-/** Kick, toms and congas: one ringing circuit, the click of its trigger, and for the toms a little low noise */
+/** Kick, toms and congas: one ringing circuit, the click of its trigger, and for the toms low noise */
 const drum =
   (seed: number): Voice =>
   (v) =>
@@ -154,12 +190,7 @@ const drum =
     const samples = buffer(sampleRate, v.time, strike.length);
     ring(samples, sampleRate, 1, v as unknown as Tone, strike);
     click(samples, sampleRate, v.click, v.width, v.cut);
-    if (v.noise)
-      hiss(samples, sampleRate, v.noise, seed, {
-        low: 80,
-        high: v.dark,
-        t60: v.air * strike.length,
-      });
+    if (v.noise) rumble(samples, sampleRate, v.noise, seed, v.dark, v.air * strike.length);
     return finish(samples, sampleRate);
   };
 
@@ -180,7 +211,11 @@ const snare: Voice =
     return finish(samples, sampleRate);
   };
 
-/** Rim and claves: short ringing circuits pushed into a ceiling that is not the same on both sides */
+/**
+ * Rim and claves: short ringing circuits pushed into a ceiling that is not the same on both
+ * sides, behind a gate that opens in a moment and closes again. The rim of the recording is at
+ * its loudest after 2 ms, and a gate that is open at once gives a harder stroke than it has.
+ */
 const stick: Voice =
   (v) =>
   (sampleRate, strike = PLAIN) => {
@@ -192,12 +227,15 @@ const stick: Voice =
     const bottom = Biquad.highpass(sampleRate, v.thin);
     const gate = decay(sampleRate, v.gate * strike.length);
     const still = Math.tanh(v.lean);
+    const opening = v.attack ? Math.exp(-1 / (v.attack * sampleRate)) : 0;
     let level = 1;
+    let shut = 1;
     for (let i = 0; i < samples.length; i++) {
       // The lean moves the wave towards one side of the ceiling, as a diode does
       const bent = v.drive > 0 ? Math.tanh(v.drive * samples[i] + v.lean) - still : samples[i];
-      samples[i] = bottom.process(bent) * level;
+      samples[i] = bottom.process(bent) * level * (1 - shut);
       level *= gate;
+      shut *= opening;
     }
     return finish(samples, sampleRate, 0.002);
   };
@@ -205,6 +243,7 @@ const stick: Voice =
 /**
  * Noise through a band with two levels over time, as in the circuit: a falling ramp that starts
  * again for each of the quick claps, of which the last one falls slower, and a room behind them.
+ * The room is darker than the claps.
  */
 const clap: Voice =
   (v) =>
@@ -213,6 +252,7 @@ const clap: Voice =
     const noise = whiteNoise(8082);
     const band = Biquad.bandpass(sampleRate, v.band, v.q);
     const bottom = Biquad.highpass(sampleRate, v.thin);
+    const dim = Biquad.lowpass(sampleRate, Math.min(v.dim, sampleRate * 0.45));
     const last = (Math.round(v.bursts) - 1) * v.gap;
     for (let i = 0; i < samples.length; i++) {
       const t = i / sampleRate;
@@ -221,7 +261,8 @@ const clap: Voice =
           ? Math.exp((-LN60 * (t % v.gap)) / v.sharp)
           : Math.exp((-LN60 * (t - last)) / (v.last * length));
       const room = v.tail * Math.exp((-LN60 * t) / (v.room * length));
-      samples[i] = bottom.process(band.process(noise())) * (ramp + room);
+      const value = bottom.process(band.process(noise()));
+      samples[i] = value * ramp + dim.process(value) * room;
     }
     return finish(samples, sampleRate);
   };
@@ -256,14 +297,16 @@ const fading = (sampleRate: number, t60: number, hold = Infinity, shut = t60) =>
 
 /**
  * Hats and cymbal: the six oscillators through a high and a low band, each with its own level
- * over time. Rendered at twice the sample rate, because the bands keep the top of the pulses.
+ * over time. The cymbal takes its high band twice, as the machine does: once for a long ring,
+ * and once behind a higher high-pass for a stroke that is soon over, so its top dies first.
+ * Rendered above the sample rate, because the bands keep the top of the pulses.
  */
 const metal =
   (seed: number): Voice =>
   (v) =>
   (sampleRate, { pitch, length } = PLAIN) => {
-    const rate = sampleRate * 2;
-    const samples = new Float32Array(seconds(sampleRate, v.time * length) * 2);
+    const rate = sampleRate * OVER;
+    const samples = new Float32Array(seconds(sampleRate, v.time * length) * OVER);
     const source = pulses(
       rate,
       OSCILLATORS.map((frequency) => frequency * pitch),
@@ -273,9 +316,10 @@ const metal =
     const limit = rate * 0.45;
     const upper = Biquad.bandpass(rate, Math.min(limit, v.band * pitch), v.q);
     const thin = Biquad.highpass(rate, Math.min(limit, v.thin * pitch));
+    const edge = Biquad.highpass(rate, Math.min(limit, (v.edge || 8000) * pitch));
+    const roof = Biquad.lowpass(rate, Math.min(limit, (v.roof || 40_000) * pitch));
     const lower = Biquad.bandpass(rate, Math.min(limit, (v.under || 3440) * pitch), v.wide || 1);
     const air = fading(rate, v.t60 * length, v.hold * length, v.shut * length);
-    // The cymbal has two levels on its high band: a stroke that is soon over and a long ring
     const stroke = fading(rate, (v.quick || 0.1) * length);
     const ringing = v.quick ? v.ring : 1;
     const body = fading(rate, (v.brief || 0.1) * length);
@@ -284,24 +328,25 @@ const metal =
     for (let i = 0; i < samples.length; i++) {
       const value = source();
       const swell = i < rise ? i / rise : 1;
-      samples[i] =
-        swell *
-        (thin.process(upper.process(value)) * air() * (ringing + (1 - ringing) * stroke()) +
-          below * lower.process(value) * body());
+      const high = upper.process(value);
+      const ring = ringing * thin.process(high) * air();
+      const struck = ringing < 1 ? (1 - ringing) * edge.process(high) * stroke() : 0;
+      const sum = ring + struck + below * lower.process(value) * body();
+      samples[i] = swell * (v.roof ? roof.process(sum) : sum);
     }
-    return finish(downsample(samples, 2), sampleRate);
+    return finish(downsample(samples, OVER), sampleRate);
   };
 
 /**
  * Cowbell: two of the oscillators under a level that drops fast and then rings on, through a
- * narrow band around the higher of them. A little of the pulses goes past the band, which is
- * what the recording has above 2 kHz.
+ * narrow band around the higher of them. A little of the pulses goes past the band behind a
+ * low-pass, which is what the recording has above 2 kHz.
  */
 const cowbell: Voice =
   (v) =>
   (sampleRate, { pitch, length } = PLAIN) => {
-    const rate = sampleRate * 2;
-    const samples = new Float32Array(seconds(sampleRate, v.time * length) * 2);
+    const rate = sampleRate * OVER;
+    const samples = new Float32Array(seconds(sampleRate, v.time * length) * OVER);
     const source = pulses(
       rate,
       COWBELL.map((frequency) => frequency * pitch),
@@ -310,13 +355,14 @@ const cowbell: Voice =
     );
     const band = Biquad.bandpass(rate, v.band * pitch, v.q);
     const bottom = Biquad.highpass(rate, v.thin * pitch);
+    const dull = Biquad.lowpass(rate, Math.min(v.dull * pitch, rate * 0.45));
     const stroke = fading(rate, v.brief * length);
     const bell = fading(rate, v.t60 * length);
     for (let i = 0; i < samples.length; i++) {
       const value = source() * (stroke() + v.long * bell());
-      samples[i] = bottom.process(band.process(value) + v.past * value);
+      samples[i] = bottom.process(band.process(value) + v.past * dull.process(value));
     }
-    return finish(downsample(samples, 2), sampleRate);
+    return finish(downsample(samples, OVER), sampleRate);
   };
 
 /** How each sound is built. `npm run fit` renders them with the numbers that it tries. */

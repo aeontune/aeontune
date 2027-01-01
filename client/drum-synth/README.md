@@ -94,30 +94,42 @@ The GM kit has all 38 rows, which cover the 47 keys from 35 to 81. Keys that sha
 A trial for [#227](https://github.com/aeontune/aeontune/issues/227): can the kit Tuoni, which plays recordings of a TR-808, be made in code? It has the 16 sounds of Tuoni on the same pitches, and it wears its panel. It is a kit on trial: it may still go, and a song that is saved with it would then not find its kit. So it is for listening, and not for songs that have to keep. Tuoni itself is not changed.
 
 - **Modelled in spirit:** the structure of each circuit of the machine.
-  - Kick, toms and congas are one ringing circuit: a sine that dies away and whose pitch comes down as it starts, in a fast and a slow step. It starts near the top of its wave, as a band-pass answers a pulse. The kick is pushed a little into a ceiling, which gives it overtones while it is loud. The trigger pulse is heard as a click behind a low-pass, and the toms have a little low noise.
+  - Kick, toms and congas are one ringing circuit: a sine that dies away and whose pitch comes down as it starts, in a fast and a slow step. It starts near the top of its wave, as a band-pass answers a pulse. The tone is pushed into a ceiling that it leans against on one side. The push falls with the level, so the overtones die before the tone, and the lean gives even overtones, as the recorded kick has them. The trigger pulse is heard as a click behind a low-pass.
+  - The toms have low noise beside the tone, whose top falls by 18 dB an octave. The kick and the congas have no noise, as in the recordings.
   - The snare is two ringing circuits and noise behind a high-pass with its own decay.
-  - Rim and claves are short ringing circuits pushed into a ceiling that is not the same on both sides, as a diode makes it, behind a high-pass and a gate.
-  - The clap is noise through a band under two levels: a ramp that starts again for each of three quick claps and falls slower after the last, and a room.
-  - Hats, cymbal and cowbell come from six pulse oscillators that run all the time. The hats take a high band of them, the open one until a gate closes it. The cymbal has a high band with a short stroke and a long ring, and a low band. The cowbell is two of the six through a narrow band around the higher one, with a level that drops fast and then rings on.
+  - Rim and claves are short ringing circuits pushed into a ceiling that is not the same on both sides, as a diode makes it, behind a high-pass and a gate that opens in a moment and closes again.
+  - The clap is noise through a band under two levels: a ramp that starts again for each of three quick claps and falls slower after the last, and a room, which is darker than the claps.
+  - Hats, cymbal and cowbell come from six pulse oscillators that run all the time, rendered at four times the sample rate. The hats take a high band of them, the open one until a gate closes it. The cymbal takes its high band twice, as the machine does: for a long ring, and behind a higher high-pass for a stroke that is soon over, so its top dies before its middle. Its low band has a level of its own. The cowbell is two of the six through a narrow band around the higher one, with a level that drops fast and then rings on, and a little of the pulses past the band behind a low-pass.
   - Maracas are high noise that swells for a moment.
-- **Measured from the recordings:** the six oscillators (210.2, 345.4, 486.2, 558.4, 823.7 and 851.9 Hz), read from the harmonics of the cymbal, and the pitches of the tuned drums. The ring of the recorded cowbell has exactly the harmonics of two of the six, at 558.3 and 823.6 Hz. The lowest oscillator was found as its third harmonic and is the least certain.
-- **Fitted:** every other number. `npm run fit` searches them for each sound, some thousands of tries inside ranges, so that the model comes closest to its recording by the measure of `npm run match` and by the level over the whole length. The numbers are in [`tuoni-model-values.ts`](tuoni-model-values.ts), which the tool writes. They are not component values, and a number at the end of its range says that the structure is not yet right there.
+- **Measured from the recordings:** the six oscillators (210.2, 345.4, 486.2, 558.4, 823.7 and 851.9 Hz), read from the harmonics of the cymbal. The ring of the recorded cowbell has exactly the harmonics of two of the six, at 558.3 and 823.6 Hz. The lowest oscillator was found as its third harmonic and is the least certain. The pitch that each tuned drum ends at is read from its recording between 0.15 and 0.3 s, and the search may move it by a third of a percent only.
+- **Fitted:** every other number. `npm run fit` searches them for each sound, some thousands of tries inside ranges, so that the model comes closest to its recording by four measures at once: that of `npm run match`, the level over the whole length, what the sound has above 1, 2.5, 5, 9 and 14 kHz over three seconds, and how high it peaks above its loudest 50 ms. The numbers are in [`tuoni-model-values.ts`](tuoni-model-values.ts), which the tool writes. They are not component values, and a number at the end of its range says that the structure is not yet right there. A pitch is at the end of its range because it is held there.
 - **Not modelled:** the circuits themselves, part by part. The accent, the knobs of the machine, what differs from hit to hit (the oscillators of the real hats are at another place of their cycle on every hit), and the way the closed and the open hat share one circuit.
 
-How far each sound is from its recording, in decibels of the measure of `npm run match` (less is closer). For scale: the same sound of the Tuoni and the Kaleva recordings is 3 to 14 dB apart.
+How far each sound is from its recording, in decibels (less is closer). **Apart** is the measure of `npm run match`. For scale: the same sound of the Tuoni and the Kaleva recordings is 3 to 14 dB apart. **Top** is the difference in what the two have above 1 to 14 kHz over time.
 
-| Sound | Apart | Sound | Apart |
-| --- | --: | --- | --: |
-| Kick | 1.7 | Mid tom | 0.8 |
-| Snare | 2.0 | High tom | 0.8 |
-| Clap | 0.8 | Cowbell | 2.4 |
-| Closed hi-hat | 1.8 | High conga | 1.3 |
-| Open hi-hat | 1.0 | Mid conga | 1.4 |
-| Cymbal | 1.8 | Low conga | 1.5 |
-| Rim | 2.8 | Maracas | 1.2 |
-| Low tom | 0.6 | Claves | 1.8 |
+| Sound | Apart | Top | Sound | Apart | Top |
+| --- | --: | --: | --- | --: | --: |
+| Kick | 1.1 | 3.9 | Mid tom | 0.9 | 0.8 |
+| Snare | 2.0 | 2.2 | High tom | 1.5 | 2.7 |
+| Clap | 1.0 | 1.2 | Cowbell | 2.0 | 1.2 |
+| Closed hi-hat | 1.8 | 0.8 | High conga | 1.0 | 0.4 |
+| Open hi-hat | 1.1 | 0.7 | Mid conga | 1.5 | 0.8 |
+| Cymbal | 1.7 | 1.7 | Low conga | 1.1 | 0.1 |
+| Rim | 2.5 | 2.0 | Maracas | 1.2 | 1.2 |
+| Low tom | 1.3 | 0.1 | Claves | 2.0 | 3.3 |
 
-What the number does not say: it compares 24 bands over the first 0.7 s of one hit. It hears no pitch, no phase and little of the attack. A fit to the recording that it is measured against shows what the structure can reach, not that the drum is good. **Nobody has listened to this kit.** The [listening page](../spike/tuoni-compare.ts) at `/app/tuoni-compare/` plays recording and model one after the other and in beats, for the owner to decide by ear.
+What the numbers do not say: the measure of `npm run match` compares 24 bands up to 14 kHz over the first 0.7 s of one hit. It hears no pitch, no phase and little of the attack, and nothing that is 50 dB below the loudest band. A fit to the recording that it is measured against shows what the structure can reach, not that the drum is good.
+
+**What the first listening found.** The owner listened to the first fit on 2027-01-01: it sounded good, with noise at the top. Nothing of that noise was in the numbers of the fit. Measured against the recordings, it was this, and each is changed in the structure and not only in a number:
+
+| Heard as noise | Measured in the first fit | Changed |
+| --- | --- | --- |
+| A hiss behind the toms and the low conga | 20 to 35 dB more above 2 kHz than the recording, for 150 ms. The fit had used white noise with a gentle low-pass to fill the bands around the tone | Noise with a steep top for the toms, none for the kick and the congas |
+| A cymbal that rings on too brightly | Above 9 kHz 8 dB more after 0.4 s and 17 dB more after a second: one level for the whole high band | The high band twice, with a short top |
+| A room behind the clap that is too bright | 13 dB more above 6 kHz from 150 to 400 ms | A low-pass of its own for the room |
+| A cowbell with too much top | 3 to 8 dB more above 8 kHz | A low-pass on what goes past the band |
+
+The same look found three things that were not noise. The kick was 75 cents above the recording in its tail and the toms 20 to 30 cents off, because no measure of the fit heard pitch: the pitches are now held. The push of the kick did not fall with its level, so its tail had the third overtone 30 dB too loud. And the rim peaked 6 dB above the recorded one at the same level, which is a harder stroke: it has a gate that opens now, and the search hears the height of a peak. After these changes no sound has more at the top than its recording by over 4.5 dB in any band and span, counted where either is less than 50 dB down: the most is the cymbal above 14 kHz after 0.4 s. What is missing is more: the first 5 ms of the claves have 9 dB less above 14 kHz than the recording, and the snare 5 dB less. **Nobody has listened to the second fit.** The [listening page](../spike/tuoni-compare.ts) at `/app/tuoni-compare/` plays recording and model one after the other and in beats, for the owner to decide by ear.
 
 The controls work as in the other synthesised kits: Tune moves every pitch, the oscillators and the bands of the hats, Length every decay, and Fall the time in which the pitch of the kick comes down. The click and the noise are made again at the new pitch and length, which the [recorded kit](#controls-of-the-kick-the-snare-and-the-hi-hats) cannot do.
 
@@ -198,7 +210,7 @@ Playback loads every kit before it starts, so this is paid once per page load an
 - the band-limited square and the downsampler suppress aliases;
 - the GM kit has a row for every key from 35 to 81, its borrowed sounds equal those of the kit they come from, and of each pair the long sound is longer than the short one (triangles, whistles, güiros, cuícas, congas);
 - the controls ([`shape.test.ts`](shape.test.ts)): a shape that changes nothing gives the same samples, the pitch and the length follow, the click stays under Body, a tuned recording keeps the level of its stroke, and the ends of the ranges are finite and end in silence. The hats of every kit get longer, shorter, higher, lower, brighter and darker, a recorded hat at 400 % repeats itself no more than the limit that the test states, and the hats of Kohina reach down to 300 Hz and end at once;
-- the model of Tuoni ([`test/tuoni-model.test.ts`](../../test/tuoni-model.test.ts)): every sound is as close to its recording as the table above says and as loud at its level, the tuned drums ring at the pitch of their recordings, the cowbell has the lines of two of the six oscillators, and Tune and Length are followed;
+- the model of Tuoni ([`test/tuoni-model.test.ts`](../../test/tuoni-model.test.ts)): every sound is as close to its recording as the table above says, in the measure of the match and at the top over time, as loud at its level and with a peak as high, the tuned drums ring within a fifth of a semitone of their recordings, no tuned drum has a hiss behind it that its recording lacks, the overtones of the kick die before its tone, the top of the cymbal dies before its middle, the cowbell has the lines of two of the six oscillators, and Tune and Length are followed;
 - the kit table: stored ids, `trackKit`, `drumRows`, distinct pitches, a renderer and a balanced level for every row, unchanged Tuoni and Kaleva rows, and `decodeKit` building buffers at the rate of the context.
 
 What they cannot tell: whether a sound is pleasant, whether it resembles the machine it is named after, and whether the kits sit well in a mix.

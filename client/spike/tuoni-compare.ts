@@ -3,7 +3,7 @@
 // the owner decides by ear, and it goes away with the decision.
 import { decodeKit, voices } from '../drum-kit.js';
 import type { Kit, Samples } from '../drum-kit.js';
-import { TUONI_APART } from '../drum-synth/tuoni-model-values.js';
+import { TUONI_APART, TUONI_TOP } from '../drum-synth/tuoni-model-values.js';
 import { beatLoop, BEATS } from './tuoni-beats.js';
 import './tuoni-compare.css';
 
@@ -74,6 +74,7 @@ function soundTable() {
     ['Model', ''],
     ['One after the other', ''],
     ['Apart', 'number'],
+    ['Top', 'number'],
   ]) {
     const cell = element('th', title, className);
     cell.scope = 'col';
@@ -99,6 +100,9 @@ function soundTable() {
     const apart = row.insertCell();
     apart.className = 'number';
     apart.textContent = TUONI_APART[id] === undefined ? '' : `${TUONI_APART[id].toFixed(1)} dB`;
+    const top = row.insertCell();
+    top.className = 'number';
+    top.textContent = TUONI_TOP[id] === undefined ? '' : `${TUONI_TOP[id].toFixed(1)} dB`;
   }
   return table;
 }
@@ -208,7 +212,7 @@ root.append(
   element('h1', 'Tuoni: recording and model'),
   element(
     'p',
-    'A spike for issue 227. The recording is the file that Tuoni plays in the studio. The model is made in code, with numbers fitted to that recording. Nobody has listened to the model yet: that is what this page is for.',
+    'A spike for issue 227. The recording is the file that Tuoni plays in the studio. The model is made in code, with numbers fitted to that recording. The first fit was listened to once, and its noise at the top was measured and taken out. Nobody has listened to this second fit: that is what this page is for.',
   ),
   element('h2', 'In a beat'),
   element(
@@ -219,7 +223,7 @@ root.append(
   element('h2', 'Sound by sound'),
   element(
     'p',
-    'Apart is the distance of the measure of npm run match in decibels. Less is closer. It compares spectrum and level over time and hears no pitch.',
+    'Apart is the distance of the measure of npm run match in decibels. Less is closer. It compares spectrum and level over time and hears no pitch. Top is the difference in what the two have above 1 to 14 kHz over three seconds, which is where the first listening found noise.',
   ),
   soundTable(),
 );

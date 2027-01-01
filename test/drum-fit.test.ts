@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { apart, levelCurve, levelsApart, search, wantedOf } from '../tools/drum-fit.js';
+import { seeded } from '../client/drum-synth/dsp.js';
+import {
+  apart,
+  levelCurve,
+  levelsApart,
+  loudest,
+  peakHeight,
+  QUIET,
+  search,
+  SPANS,
+  topCurve,
+  TOPS,
+  wantedOf,
+} from '../tools/drum-fit.js';
 
 const RATE = 44_100;
 
@@ -9,6 +22,15 @@ const tone = (frequency: number, t60: number, seconds = 1) =>
     const t = i / RATE;
     return Math.sin(2 * Math.PI * frequency * t) * 10 ** ((-3 * t) / t60);
   });
+
+/** Noise of a level that stops after some seconds */
+const burst = (level: number, seconds: number, length = 1) => {
+  const random = seeded(5);
+  return Float32Array.from({ length: RATE * length }, (_, i) =>
+    i < seconds * RATE ? level * (2 * random() - 1) : 0,
+  );
+};
+const mixed = (a: Float32Array, b: Float32Array) => a.map((value, i) => value + b[i]);
 
 describe('fit of a drum to a recording', () => {
   it('reads the level of a sound over time against its loudest place', () => {
@@ -25,6 +47,49 @@ describe('fit of a drum to a recording', () => {
     expect(levelsApart([0, -60, -60], [0, -60, -60])).toBe(0);
     expect(levelsApart([0, -10], [0, -16])).toBeCloseTo(Math.sqrt(18), 6);
     expect(levelsApart([0, 0], [0, -59])).toBeCloseTo(Math.sqrt(288), 6);
+  });
+
+  it('reads what a sound has at the top over time against its loudest 50 ms', () => {
+    expect(loudest(new Float32Array(RATE).fill(0.5), RATE)).toBeCloseTo(0.5, 6);
+    // A sound that is over before 50 ms is read as a whole
+    expect(loudest(new Float32Array(100).fill(0.5), RATE)).toBeCloseTo(0.5, 6);
+    const cells = TOPS.length * (SPANS.length - 1);
+    // A low tone has nothing up there, however loud it is. Its sudden start is a click, though.
+    const low = topCurve(tone(100, 0.5), RATE);
+    expect(low).toHaveLength(cells);
+    expect(
+      low.filter((_, at) => at % (SPANS.length - 1) > 0).every((level) => level === QUIET),
+    ).toBe(true);
+    expect(low[0]).toBeGreaterThan(QUIET);
+    // Noise for 100 ms is up there while it lasts, with less of it above a higher place
+    const noise = topCurve(burst(0.5, 0.1), RATE);
+    const at = (top: number, span: number) => noise[top * (SPANS.length - 1) + span];
+    expect(at(0, 2)).toBeGreaterThan(-3);
+    expect(at(0, 2)).toBeLessThan(1);
+    expect(at(4, 2)).toBeLessThan(at(0, 2) - 3);
+    expect(at(0, 4)).toBe(QUIET);
+    expect(at(0, 6)).toBe(QUIET);
+  });
+
+  it('hears a hiss behind a tone that the measure of the match is deaf to', () => {
+    const wanted = wantedOf(tone(100, 0.5), RATE);
+    // 46 dB below the tone, for 150 ms: plain to an ear between the hits of a tom
+    const hissing = apart(mixed(tone(100, 0.5), burst(0.005, 0.15)), wanted);
+    expect(hissing.distance).toBeLessThan(0.5);
+    expect(hissing.top).toBeGreaterThan(8);
+    expect(hissing.total).toBeGreaterThan(hissing.distance + 2);
+    expect(apart(tone(100, 0.5), wanted).top).toBe(0);
+  });
+
+  it('tells a hard stroke from a soft one of the same level and spectrum', () => {
+    const soft = burst(0.3, 0.2);
+    const hard = Float32Array.from(soft);
+    hard[100] = 1;
+    expect(peakHeight(hard, RATE) - peakHeight(soft, RATE)).toBeGreaterThan(6);
+    const judged = apart(hard, wantedOf(soft, RATE));
+    expect(judged.peak).toBeGreaterThan(6);
+    expect(judged.distance).toBeLessThan(0.5);
+    expect(judged.total).toBeGreaterThan(judged.distance + 1.5);
   });
 
   it('puts a sound at no distance from itself and a shorter one further away', () => {

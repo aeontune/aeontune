@@ -1,11 +1,15 @@
-import { seeded } from '../client/drum-synth/dsp.js';
+import { Biquad, seeded } from '../client/drum-synth/dsp.js';
+import { rms } from '../client/drum-synth/spectrum.js';
 import { likeness, noteShape } from './sound-match.js';
 import type { Likeness, NoteShape } from './sound-match.js';
 
 /*
  * Fitting a drum that is made in code to a recording of the drum: how far apart the two are, and
  * a search for the numbers of the model that bring them closest. Nobody listens here. The measure
- * is that of `npm run match` with the level over the whole length of the sound beside it.
+ * is that of `npm run match`, and beside it the level over the whole length of the sound, what
+ * it has at the top over time and how high it peaks. The measure of `npm run match` ends at 14 kHz and at 0.7 s, and it
+ * hears nothing that is 50 dB below the loudest band. So it is deaf to a hiss behind a tom and to
+ * a cymbal that rings on too brightly, which an ear is not.
  */
 
 /** Milliseconds at which the level of a sound is read: close together at the stroke */
@@ -19,6 +23,19 @@ const SILENCE = -60;
 const ENOUGH = 24;
 /** What a decibel of level over time weighs against a decibel of the measure of `npm run match` */
 const LEVEL_WEIGHT = 0.3;
+/** Hz above which the top of a sound is read */
+export const TOPS = [1000, 2500, 5000, 9000, 14_000];
+/** Seconds between which it is read */
+export const SPANS = [0, 0.005, 0.02, 0.06, 0.15, 0.4, 1, 3];
+/**
+ * Decibels below the loudest 50 ms of a sound under which its top counts as silence. The
+ * recordings have their own noise some 70 dB down, which is not the drum.
+ */
+export const QUIET = -60;
+/** What a decibel of the top over time weighs */
+const TOP_WEIGHT = 0.3;
+/** What a decibel of the height of the peak weighs */
+const PEAK_WEIGHT = 0.3;
 
 /** The level of a sound over time in decibels against its loudest place */
 export function levelCurve(samples: Float32Array, rate: number): number[] {
@@ -33,12 +50,57 @@ export function levelCurve(samples: Float32Array, rate: number): number[] {
   return levels.map((level) => Math.max(SILENCE, level - top));
 }
 
-/** Decibels between two level curves, over the times at which either of them sounds */
-export function levelsApart(a: readonly number[], b: readonly number[]) {
+/**
+ * The loudest 50 ms of a sound. The levels of the kits make these as loud in every kit, so a
+ * level against them is a level as the studio plays it.
+ */
+export function loudest(samples: Float32Array, rate: number) {
+  const size = Math.round(0.05 * rate);
+  let top = 0;
+  for (let from = 0; from + size <= samples.length; from += Math.round(size / 10))
+    top = Math.max(top, rms(samples, from, from + size));
+  return top || rms(samples);
+}
+
+/**
+ * How high a sound peaks above its loudest 50 ms, in decibels. Two strokes with the same spectrum
+ * and level can differ here: the one that peaks higher is the harder one, and it takes more of
+ * the room that a mix has.
+ */
+export function peakHeight(samples: Float32Array, rate: number) {
+  let peak = 0;
+  for (const value of samples) peak = Math.max(peak, Math.abs(value));
+  return 20 * Math.log10((peak + 1e-9) / (loudest(samples, rate) + 1e-9));
+}
+
+/**
+ * What a sound has above each of `TOPS` in each of `SPANS`, in decibels against its loudest
+ * 50 ms. Each is read behind a high-pass of 24 dB an octave, so a loud low tone does not leak in.
+ */
+export function topCurve(samples: Float32Array, rate: number): number[] {
+  const whole = loudest(samples, rate) ** 2 + 1e-14;
+  return TOPS.flatMap((hz) => {
+    const first = Biquad.highpass(rate, hz);
+    const second = Biquad.highpass(rate, hz);
+    const sums = new Float64Array(SPANS.length - 1);
+    let span = 0;
+    for (let i = 0; i < samples.length && span < sums.length; i++) {
+      while (span < sums.length && i >= SPANS[span + 1] * rate) span++;
+      if (span < sums.length) sums[span] += second.process(first.process(samples[i])) ** 2;
+    }
+    return Array.from(sums, (sum, at) => {
+      const size = (SPANS[at + 1] - SPANS[at]) * rate;
+      return Math.max(QUIET, 10 * Math.log10(sum / size / whole + 1e-14));
+    });
+  });
+}
+
+/** Decibels between two curves, over the places at which either of them sounds */
+export function levelsApart(a: readonly number[], b: readonly number[], silence = SILENCE) {
   let sum = 0;
   let count = 0;
   for (let i = 0; i < a.length; i++) {
-    if (a[i] <= SILENCE + 5 && b[i] <= SILENCE + 5) continue;
+    if (a[i] <= silence + 5 && b[i] <= silence + 5) continue;
     sum += Math.min(ENOUGH, Math.abs(a[i] - b[i])) ** 2;
     count++;
   }
@@ -49,17 +111,25 @@ export interface Wanted {
   rate: number;
   shape: NoteShape;
   levels: number[];
+  tops: number[];
+  peak: number;
 }
 
 export const wantedOf = (samples: Float32Array, rate: number): Wanted => ({
   rate,
   shape: noteShape(samples, rate, [0]),
   levels: levelCurve(samples, rate),
+  tops: topCurve(samples, rate),
+  peak: peakHeight(samples, rate),
 });
 
 export interface Apart extends Likeness {
   /** Decibels between the levels over time */
   level: number;
+  /** Decibels between what the two have at the top over time */
+  top: number;
+  /** Decibels between the heights of their peaks */
+  peak: number;
   /** What the search makes small */
   total: number;
 }
@@ -67,7 +137,10 @@ export interface Apart extends Likeness {
 export function apart(samples: Float32Array, wanted: Wanted): Apart {
   const match = likeness(noteShape(samples, wanted.rate, [0]), wanted.shape);
   const level = levelsApart(levelCurve(samples, wanted.rate), wanted.levels);
-  return { ...match, level, total: match.distance + LEVEL_WEIGHT * level };
+  const top = levelsApart(topCurve(samples, wanted.rate), wanted.tops, QUIET);
+  const peak = Math.abs(peakHeight(samples, wanted.rate) - wanted.peak);
+  const total = match.distance + LEVEL_WEIGHT * level + TOP_WEIGHT * top + PEAK_WEIGHT * peak;
+  return { ...match, level, top, peak, total };
 }
 
 export type Range = readonly [min: number, max: number];

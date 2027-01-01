@@ -132,10 +132,7 @@ describe('drum machines', () => {
     for (const { id, levels } of sounds) {
       const level = levels[kit]!;
       expect(level).toBeGreaterThan(0.1);
-      // The rim of the model of Tuoni is 12 ms long, and it is as loud over 50 ms as the
-      // recording that it models. That takes more level and a higher peak than any other sound.
-      const rim = kit === 'tuoni-model' && id === 'RS';
-      expect(level).toBeLessThan(rim ? 0.75 : 0.7);
+      expect(level).toBeLessThan(0.7);
       // As loud at its loudest as the same kind of sound of the recorded kits, within a few dB
       const samples = renderDrum(kit, id, 48000);
       let loudest = 0;
@@ -143,7 +140,7 @@ describe('drum machines', () => {
         loudest = Math.max(loudest, rms(samples, start, start + 2400));
       expect(level * loudest).toBeGreaterThan(0.035);
       expect(level * loudest).toBeLessThan(0.21);
-      expect(level * PEAK).toBeLessThan(rim ? 0.67 : 0.62);
+      expect(level * PEAK).toBeLessThan(0.62);
     }
   });
 

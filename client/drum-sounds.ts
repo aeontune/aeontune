@@ -65,7 +65,7 @@ export const voices: Voice[] = [
     pitches: [36, 35],
     levels: {
       'tr-808': 0.48,
-      'tuoni-model': 0.42,
+      'tuoni-model': 0.43,
       'tr-909': 1.32,
       'cr-78': 0.44,
       'tr-606': 0.47,
@@ -82,7 +82,7 @@ export const voices: Voice[] = [
     pitches: [38, 40],
     levels: {
       'tr-808': 0.82,
-      'tuoni-model': 0.53,
+      'tuoni-model': 0.51,
       'tr-909': 0.9,
       'cr-78': 0.5,
       'tr-606': 0.59,
@@ -114,7 +114,7 @@ export const voices: Voice[] = [
     pitches: [42, 44],
     levels: {
       'tr-808': 0.72,
-      'tuoni-model': 0.44,
+      'tuoni-model': 0.42,
       'tr-909': 0.92,
       'cr-78': 0.41,
       'tr-606': 0.47,
@@ -131,7 +131,7 @@ export const voices: Voice[] = [
     pitches: [46],
     levels: {
       'tr-808': 0.25,
-      'tuoni-model': 0.27,
+      'tuoni-model': 0.26,
       'tr-909': 1.14,
       'cr-78': 0.21,
       'tr-606': 0.2,
@@ -148,7 +148,7 @@ export const voices: Voice[] = [
     pitches: [37],
     levels: {
       'tr-808': 0.48,
-      'tuoni-model': 0.74,
+      'tuoni-model': 0.43,
       'tr-909': 0.55,
       'cr-78': 0.45,
       chip: 0.36,
@@ -178,7 +178,7 @@ export const voices: Voice[] = [
     pitches: [45, 47],
     levels: {
       'tr-808': 0.46,
-      'tuoni-model': 0.37,
+      'tuoni-model': 0.44,
       'tr-909': 0.94,
       chip: 0.35,
       sid: 0.33,
@@ -192,7 +192,7 @@ export const voices: Voice[] = [
     pitches: [48, 50],
     levels: {
       'tr-808': 0.44,
-      'tuoni-model': 0.38,
+      'tuoni-model': 0.36,
       'tr-909': 0.92,
       'tr-606': 0.37,
       chip: 0.32,
@@ -207,7 +207,7 @@ export const voices: Voice[] = [
     pitches: [49, 57],
     levels: {
       'tr-808': 0.34,
-      'tuoni-model': 0.47,
+      'tuoni-model': 0.38,
       'tr-909': 1.62,
       'cr-78': 0.24,
       'tr-606': 0.32,
@@ -228,7 +228,7 @@ export const voices: Voice[] = [
     id: 'CB',
     name: 'Cowbell',
     pitches: [56],
-    levels: { 'tr-808': 0.38, 'tuoni-model': 0.29, 'cr-78': 0.21, chip: 0.23, sid: 0.21, gm: 0.21 },
+    levels: { 'tr-808': 0.38, 'tuoni-model': 0.3, 'cr-78': 0.21, chip: 0.23, sid: 0.21, gm: 0.21 },
   },
   { id: 'HB', name: 'High bongo', pitches: [60], levels: { 'cr-78': 0.39, gm: 0.39 } },
   { id: 'LB', name: 'Low bongo', pitches: [61], levels: { 'cr-78': 0.37, gm: 0.37 } },
@@ -245,7 +245,7 @@ export const voices: Voice[] = [
     name: 'Mid conga',
     names: { gm: 'Open high conga' },
     pitches: [63],
-    levels: { 'tr-808': 0.5, 'tuoni-model': 0.26, gm: 0.27 },
+    levels: { 'tr-808': 0.5, 'tuoni-model': 0.28, gm: 0.27 },
   },
   {
     id: 'LC',
@@ -263,7 +263,7 @@ export const voices: Voice[] = [
     id: 'CL',
     name: 'Claves',
     pitches: [75],
-    levels: { 'tr-808': 0.44, 'tuoni-model': 0.33, 'cr-78': 0.34, chip: 0.14, gm: 0.34 },
+    levels: { 'tr-808': 0.44, 'tuoni-model': 0.31, 'cr-78': 0.34, chip: 0.14, gm: 0.34 },
   },
   { id: 'TB', name: 'Tambourine', pitches: [54], levels: { 'cr-78': 0.26, gm: 0.26 } },
   {

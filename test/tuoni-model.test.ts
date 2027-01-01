@@ -2,11 +2,20 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { TRIAL_KITS, voices } from '../client/drum-sounds.js';
 import { renderDrum } from '../client/drum-synth/index.js';
-import { dominant, rms, soundingTime } from '../client/drum-synth/spectrum.js';
+import { dominant, soundingTime, spectrum } from '../client/drum-synth/spectrum.js';
 import { OSCILLATORS, tuoniModel, TUONI_VOICES } from '../client/drum-synth/tuoni-model.js';
-import { TUONI_APART, TUONI_VALUES } from '../client/drum-synth/tuoni-model-values.js';
+import { TUONI_APART, TUONI_TOP, TUONI_VALUES } from '../client/drum-synth/tuoni-model-values.js';
 import { decodeWav } from '../tools/audio-file.js';
-import { apart, wantedOf } from '../tools/drum-fit.js';
+import {
+  apart,
+  loudest,
+  peakHeight,
+  QUIET,
+  SPANS,
+  topCurve,
+  TOPS,
+  wantedOf,
+} from '../tools/drum-fit.js';
 
 const MODEL = 'tuoni-model';
 const recorded = voices.filter(({ levels }) => levels['tr-808'] !== undefined);
@@ -16,13 +25,23 @@ const recording = (id: string) => {
   const { rate, channels } = decodeWav(readFileSync(file));
   return { rate, samples: channels[0] };
 };
-/** The level of the loudest 50 ms of a sound */
-function loudest(samples: Float32Array, rate: number) {
-  const size = Math.round(0.05 * rate);
-  let top = 0;
-  for (let from = 0; from + size <= samples.length; from += Math.round(size / 10))
-    top = Math.max(top, rms(samples, from, from + size));
-  return top || rms(samples);
+/** Decibels of a harmonic of a tone against the tone itself, between two times in seconds */
+function overtone(samples: Float32Array, rate: number, from: number, to: number, harmonic: number) {
+  const start = Math.round(from * rate);
+  const size = Math.round((to - from) * rate);
+  const frame = new Float32Array(65_536);
+  for (let i = 0; i < size; i++)
+    frame[i] = samples[start + i] * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / size));
+  const levels = spectrum(frame);
+  const bin = rate / frame.length;
+  const peak = (hz: number) => {
+    let top = 0;
+    for (let k = Math.round((hz * 0.9) / bin); k <= Math.round((hz * 1.1) / bin); k++)
+      top = Math.max(top, levels[k]);
+    return top;
+  };
+  const tone = dominant(samples.subarray(start, start + size), rate, 30, 400);
+  return 20 * Math.log10(peak(tone * harmonic) / peak(tone));
 }
 
 describe('model of Tuoni', () => {
@@ -42,6 +61,70 @@ describe('model of Tuoni', () => {
     expect(TUONI_APART[id]).toBeLessThan(id === 'RS' ? 7.5 : 5);
   });
 
+  it.each(ids)(
+    'keeps the top of %s over time as close to its recording as its table says',
+    (id) => {
+      const { rate, samples } = recording(id);
+      const { top } = apart(tuoniModel[id](rate), wantedOf(samples, rate));
+      expect(Math.abs(top - TUONI_TOP[id])).toBeLessThan(0.06);
+      expect(TUONI_TOP[id]).toBeLessThan(5);
+    },
+  );
+
+  // The first fit put noise behind the toms and a conga that an ear found at once: 20 to 35 dB
+  // more above 2 kHz than the recordings have, where the measure of the match hears nothing.
+  it.each(['BD', 'LT', 'MT', 'HT', 'LC', 'MC', 'HC'])('leaves no hiss behind %s', (id) => {
+    const { rate, samples } = recording(id);
+    const spans = SPANS.length - 1;
+    const model = topCurve(tuoniModel[id](rate), rate);
+    const wanted = topCurve(samples, rate);
+    TOPS.forEach((hz, top) => {
+      if (hz < 2500) return;
+      // From 20 ms on, when the click of the trigger is over
+      for (let span = 2; span < spans; span++) {
+        const at = top * spans + span;
+        expect(model[at], `${id} above ${hz} Hz in span ${span}`).toBeLessThan(
+          Math.max(QUIET, wanted[at]) + 6,
+        );
+      }
+    });
+  });
+
+  it('pushes the kick less as it dies, so its overtones go before its tone', () => {
+    const rate = 44_100;
+    const kick = tuoniModel.BD(rate);
+    for (const harmonic of [2, 3]) {
+      const early = overtone(kick, rate, 0.01, 0.08, harmonic);
+      const late = overtone(kick, rate, 0.25, 0.45, harmonic);
+      expect(late, `harmonic ${harmonic}`).toBeLessThan(early - 6);
+    }
+    // The recording has the second overtone above the third: the wave leans to one side
+    expect(overtone(kick, rate, 0.01, 0.08, 2)).toBeGreaterThan(
+      overtone(kick, rate, 0.01, 0.08, 3),
+    );
+  });
+
+  it('lets the top of the cymbal die before its middle, as in the recording', () => {
+    const { rate, samples } = recording('CY');
+    const spans = SPANS.length - 1;
+    const fall = (curve: number[], top: number) => curve[top * spans + 6] - curve[top * spans + 2];
+    const model = topCurve(tuoniModel.CY(rate), rate);
+    const wanted = topCurve(samples, rate);
+    // From the first 60 ms to what is left after a second: above 9 kHz it falls by 15 dB more
+    // than above 1 kHz in the recording. The first fit had one level for the whole high band.
+    expect(fall(wanted, 3)).toBeLessThan(fall(wanted, 0) - 12);
+    expect(fall(model, 3)).toBeLessThan(fall(model, 0) - 8);
+    expect(Math.abs(fall(model, 3) - fall(wanted, 3))).toBeLessThan(5);
+  });
+
+  it.each(ids)('lets %s peak as high above its level as the recording does', (id) => {
+    const { rate, samples } = recording(id);
+    // The first rim peaked 6 dB above the recorded one at the same level: a harder stroke
+    expect(
+      Math.abs(peakHeight(tuoniModel[id](rate), rate) - peakHeight(samples, rate)),
+    ).toBeLessThan(3);
+  });
+
   it.each(ids)('plays %s as loud as the recording at the level of each', (id) => {
     const { rate, samples } = recording(id);
     const { levels } = voices.find((voice) => voice.id === id)!;
@@ -55,8 +138,9 @@ describe('model of Tuoni', () => {
     (id) => {
       const { rate, samples } = recording(id);
       const wanted = dominant(samples, rate, 30, 4000);
+      // A fifth of a semitone. The search hears no pitch, so the fit pins it to the recording.
       expect(Math.abs(dominant(tuoniModel[id](rate), rate, 30, 4000) / wanted - 1)).toBeLessThan(
-        0.04,
+        0.012,
       );
     },
   );
