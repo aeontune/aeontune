@@ -1,5 +1,6 @@
 import workletUrl from './hiisi-worklet.ts?worker&url';
-import type { HiisiMessage } from './hiisi-worklet.js';
+import { hiisiValues } from './engines/hiisi/params.js';
+import type { InstrumentMessage, InstrumentOptions } from './engines/instrument-worklet.js';
 import type { HiisiNote } from './hiisi.js';
 import { TB303_KNOBS } from '../shared/tb303-settings.js';
 import type { Tb303Settings } from '../shared/tb303-settings.js';
@@ -36,19 +37,17 @@ export class HiisiVoice {
     private readonly context: BaseAudioContext,
     settings: Tb303Settings,
   ) {
+    const processorOptions: InstrumentOptions = {
+      values: hiisiValues(settings),
+      model: 'ts',
+    };
     this.node = new AudioWorkletNode(context, 'hiisi', {
       numberOfInputs: 0,
       outputChannelCount: [1],
+      processorOptions,
     });
-    for (const [name, value] of this.values(settings)) this.param(name).value = value;
-  }
-
-  private values(settings: Tb303Settings) {
-    return [
-      ...TB303_KNOBS.map((name) => [name, settings[name]] as const),
-      ['tuning', settings.tuning] as const,
-      ['wave', Number(settings.wave === 'square')] as const,
-    ];
+    for (const [name, value] of Object.entries(hiisiValues(settings)))
+      this.param(name).value = value;
   }
 
   param(name: string) {
@@ -59,13 +58,13 @@ export class HiisiVoice {
 
   /** Set the controls that have no automation lane. The transport schedules the five knobs. */
   set(settings: Tb303Settings) {
-    for (const [name, value] of this.values(settings)) {
+    for (const [name, value] of Object.entries(hiisiValues(settings))) {
       if (!(TB303_KNOBS as readonly string[]).includes(name))
         this.param(name).setValueAtTime(value, this.context.currentTime);
     }
   }
 
-  private send(message: HiisiMessage) {
+  private send(message: InstrumentMessage<HiisiNote>) {
     this.node.port.postMessage(message);
   }
   add(note: HiisiNote) {

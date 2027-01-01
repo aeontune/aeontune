@@ -144,6 +144,10 @@ A compatibility kit, not a model of anything: a drum part that was written for a
 
 Each level in the voice table was computed, not chosen by ear: it brings the loudest 50 ms of the sound (RMS) to about that of the same kind of sound in Tuoni and Kaleva kits at their levels (kick 0.19, snare 0.10, toms 0.13, hats 0.05, cymbal 0.06, percussion 0.05 to 0.12). Equal RMS is not equal loudness, in particular for the bright chip sounds, so these are a starting point.
 
+## In Rust
+
+The controls of Kaleva are in Rust too ([`native/crates/drums`](../../native/crates/drums), [ADR 0035](../../docs/adr/0035-rust-instrument-cores.md)). It is built as WebAssembly and compared in the tests, and the studio still renders them with TypeScript. Of 550 shaped sounds at two rates, 525 have the same samples as in TypeScript and the others differ by less than −150 dBFS. In Node the kick and the snare take about 60 and 50 % of the time of TypeScript, and the hats as long as there. The other kits, Tuoni among them, are TypeScript alone.
+
 ## Render time
 
 Measured in Node 22.23.5 on an Apple M5 Max, at 48 kHz, in a fresh process (nothing warmed up): all 56 sounds of the five machines, 19.3 seconds of audio, render in **about 80 ms** (five runs: 78 to 96 ms, while other work was running on the machine). Mielikki 25 ms, Sampsa 8 ms, Chip 16 ms, Ahjo Vasara 21 ms, Hex 9 ms. A second render in the same process takes about 45 to 50 ms. The 38 sounds of the GM kit, 15.3 seconds of audio, take another 75 to 79 ms in a fresh process (three runs); the kit renders its borrowed sounds again and does not share the cache of the kit they come from.

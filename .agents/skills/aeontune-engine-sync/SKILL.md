@@ -1,13 +1,13 @@
 ---
 name: aeontune-engine-sync
-description: Keep the TypeScript and the Rust version of an AeonTune instrument the same. Use before any change to the sound, controls, programs, tables or wobble patterns of an instrument with a crate in native/crates/ (so far Ahjo Kantele, Ilmarinen, Kullervo, Louhi, Otava and Ukko), to anything in native/ or to client/engines/wasm-synth.ts, and when parity.test.ts, wasm.test.ts, hashes.txt or the CI job "native" fails.
+description: Keep the TypeScript and the Rust version of an AeonTune instrument the same. Use before any change to the sound, controls, programs, tables or wobble patterns of an instrument with a crate in native/crates/ (so far Ahjo Kantele, Hiisi, Ilmarinen, Kaleva, Kullervo, Louhi, Otava and Ukko), to anything in native/ or to client/engines/wasm-synth.ts, and when parity.test.ts, wasm.test.ts, hashes.txt or the CI job "native" fails.
 ---
 
 # Keep both versions of an engine in sync
 
 An instrument with a core in Rust has two signal models for now. The studio bundles the one in Rust as WebAssembly for an experiment, plugins for a DAW will share it, and the one in TypeScript is the default. They must give the same sound, so **one change goes into both, in the same commit**. [ADR 0035](../../../docs/adr/0035-rust-instrument-cores.md) has the reasons and [native/README.md](../../../native/README.md) the rules for Rust.
 
-`INSTRUMENTS` in `tools/instrument-spec.ts` lists every instrument it applies to. The steps below name Ukko; take the folder of your instrument in its place. The others are TypeScript alone and need none of this.
+`INSTRUMENTS` in `tools/instrument-spec.ts` lists every instrument it applies to. The steps below name Ukko; take the folder of your instrument in its place. Hiisi is the exception: its TypeScript is `client/hiisi.ts` with `client/hiisi.test.ts`, its controls are in `shared/tb303-settings.ts`, and its notes with accent, slide and level reach Rust through `hiisi_add` in `native/wasm/hiisi`. Kaleva is a drum machine, with a section of its own below. The others are TypeScript alone and need none of this.
 
 ## What is written where
 
@@ -27,6 +27,19 @@ An instrument with a core in Rust has two signal models for now. The studio bund
 | Reverb | `dsp.ts` | `space.rs`, by hand |
 
 Never edit `spec.rs` or `ukko-wasm.ts`. The arpeggiator, mono notes, lanes and messages of the worklet are TypeScript around both versions and have no second copy. `release` and `set_bpm` are only in Rust, for plugins.
+
+## Kaleva, a drum machine
+
+Kaleva plays recordings, so only what its controls do to them is in both versions. A drum is rendered before it plays, on the page and not in a worklet.
+
+| What | TypeScript, `client/drum-synth/` | Rust, `native/crates/drums/src/` |
+| --- | --- | --- |
+| Kick and snare taken apart | `recorded.ts` | `tonal.rs`, by hand |
+| Hi-hats taken apart | `recorded-hat.ts` | `hat.rs`, by hand |
+| Body, Tone, and factors of the controls | `shape.ts`, `dsp.ts` | `shape.rs`, by hand |
+| Measured phases, sounds, pitches, levels | `RECORDINGS`, `../drum-sounds.ts` | `spec.rs` of `native/crates/kaleva`, generated |
+
+The tests are `client/engines/kaleva/parity.test.ts` and `native/crates/kaleva/tests/sound.rs`. Tuoni shares the TypeScript and has no version in Rust, so a change of these files changes Tuoni too. Another drum machine implements `DrumKit` of `native/crates/drums`, and uses `export_drum_kit!`. The studio does not load these versions yet: `client/drum-kit.ts` calls TypeScript.
 
 ## Change something
 

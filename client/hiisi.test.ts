@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import { hiisiValues } from './engines/hiisi/params.js';
+import type { Synth } from './engines/wasm-synth.js';
 import { DiodeLadder, Hiisi } from './hiisi.js';
 import type { HiisiNote } from './hiisi.js';
 import type { Tb303Settings } from '../shared/tb303-settings.js';
 
 const RATE = 48_000;
+/** `engines/hiisi/wasm.test.ts` runs these tests again with the version in Rust. */
+let create = (rate: number): Synth<HiisiNote> => new Hiisi(rate);
+export function useEngine(engine: typeof create) {
+  create = engine;
+}
 const note = (start: number, end: number, patch: Partial<HiisiNote> = {}): HiisiNote => ({
   start,
   end,
@@ -20,11 +27,14 @@ function render(
   knobs: Partial<Tb303Settings> = {},
   rate = RATE,
 ) {
-  const synth = new Hiisi(rate);
-  Object.assign(synth.knobs, knobs);
+  const synth = create(rate);
+  synth.set(hiisiValues(knobs));
   synth.add(notes);
   const out = new Float32Array(Math.round(seconds * rate));
-  for (let i = 0; i < out.length; i += 128) synth.render(out.subarray(i, i + 128), i / rate);
+  for (let i = 0; i < out.length; i += 128) {
+    const block = out.subarray(i, i + 128);
+    synth.render(block, block, i / rate);
+  }
   return out;
 }
 const peak = (audio: Float32Array, from: number, to: number) => {
@@ -168,16 +178,16 @@ describe('Hiisi voice', () => {
     expect(decibels(peak(audio, 0.225, 0.3) / peak(audio, 0.19, 0.2))).toBeLessThan(-40);
   });
   it('drops notes that have not started and can release the held one', () => {
-    const synth = new Hiisi(RATE);
+    const synth = create(RATE);
     synth.add([note(0, 5), note(0.1, 0.2)]);
     const out = new Float32Array(4800);
-    synth.render(out, 0);
+    synth.render(out, out, 0);
     synth.clear();
-    synth.render(out, 0.1);
+    synth.render(out, out, 0.1);
     expect(peak(out, 0, 0.1)).toBeGreaterThan(0.01);
     synth.silence();
-    synth.render(out, 0.2);
-    synth.render(out, 0.3);
+    synth.render(out, out, 0.2);
+    synth.render(out, out, 0.3);
     expect(peak(out, 0, 0.1)).toBeLessThan(1e-5);
   });
   it('keeps aliases of a high square far below the note', () => {

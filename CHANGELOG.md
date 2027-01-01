@@ -4,7 +4,8 @@
 
 ### Added
 
-- Bundle the Rust/WebAssembly versions of Ahjo Kantele, Ilmarinen, Kullervo, Louhi, Otava and Ukko ([#228](https://github.com/aeontune/aeontune/issues/228)). Studio playback and WAV export use TypeScript by default. CI rebuilds the committed WASM and checks parity.
+- Bundle the Rust/WebAssembly versions of Ahjo Kantele, Hiisi, Ilmarinen, Kullervo, Louhi, Otava and Ukko ([#228](https://github.com/aeontune/aeontune/issues/228)). Studio playback and WAV export use TypeScript by default. CI rebuilds the committed WASM and checks parity.
+- The controls of the sounds of the drum machine **Kaleva** have a version in Rust too, with a contract that other drum machines can share. The studio does not load it yet.
 
 ### Fixed
 
