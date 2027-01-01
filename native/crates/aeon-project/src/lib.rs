@@ -6,18 +6,34 @@
 mod articulation;
 mod automation;
 mod compile;
+mod edits;
 mod groups;
+mod history;
 mod lyrics;
 mod model;
+mod patterns;
+mod ranges;
+mod sampler;
 mod text;
 mod validate;
 
 pub use articulation::{Arpeggio, Direction, arpeggiate, monophonic};
 pub use automation::{automation_value, holds_at, lane_of_pan, line_points, stepped_value};
 pub use compile::{Arrangement, PlayedClip, PlayedNote, PlayedSection, PlayedTrack, compile};
-pub use groups::{Silences, Switches, group_filter, sidechain_sources, silences};
-pub use lyrics::{SungLyric, sung_lyrics};
+pub use edits::*;
+pub use groups::{Silences, Switches, can_join, group_filter, sidechain_sources, silences};
+pub use history::History;
+pub use lyrics::{LineFields, LyricsChange, SungLyric, sung_lyrics};
 pub use model::*;
+pub use patterns::{
+    PatternCell, clip_repeats, pattern_bank, pattern_cells, pattern_numbers, pattern_song,
+    repeat_ticks,
+};
+pub use ranges::{BarRange, NewChord, NewNote, plays_mono, range_chords, range_notes};
+pub use sampler::{
+    FIRST_LOOP, FIRST_SLICE_PITCH, LOOP_PPQ, loop_notes, loop_pattern, pattern_loop, plays_loop,
+    track_loop,
+};
 pub use validate::{parse, validate};
 
 /// Why something is not a project, in the words of the web version

@@ -217,6 +217,38 @@ fn the_mixer_turns_what_is_heard(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn undo_takes_back_a_whole_turn(cx: &mut TestAppContext) {
+    let studio = open(cx);
+    let strip = |cx: &App, studio: &Studio| {
+        let session = studio.session.read(cx);
+        session.strip(Channel::Track(3)).unwrap()
+    };
+    let mut before = None;
+    studio.run(cx, |window, cx, studio| {
+        before = Some(strip(cx, studio));
+        let pan = window.find(("pan", 3usize)).bounds().center();
+        window.drag(pan, pan + point(px(20.0), px(0.0)), cx);
+        window.click(("mute", 3usize), cx);
+        window.press("cmd-z", cx);
+    });
+    studio.run(cx, |window, cx, studio| {
+        let now = strip(cx, studio);
+        assert!(!now.muted && now.pan != 0.0);
+        window.click("undo", cx);
+        assert_eq!(Some(strip(cx, studio)), before);
+        // There is nothing more to undo, which is no mistake.
+        window.click("undo", cx);
+        assert!(window.try_find("message").is_none());
+        window.press("cmd-shift-z", cx);
+    });
+    studio.run(cx, |window, cx, studio| {
+        assert_eq!(strip(cx, studio).pan, 0.28);
+        window.click("redo", cx);
+        assert!(strip(cx, studio).muted);
+    });
+}
+
+#[gpui_kit::test]
 fn what_cannot_be_heard_yet_says_so(cx: &mut TestAppContext) {
     open_song(cx, POCKET_QUEST).run(cx, |window, _, _| {
         let name = |track: usize| window.find(("track", track)).label().map(String::from);

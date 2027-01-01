@@ -103,25 +103,34 @@ function clipsInRange(project: Project, range: TrackRange) {
   );
 }
 
-/** What a track has in a range, with times from the start of the range */
-export function rangeNotes(project: Project, range: TrackRange): RangeNote[] {
+/** What a track has in a range, with times from the start of the range. With `words` on the notes. */
+function playedNotes(
+  project: Project,
+  range: TrackRange,
+  words: boolean,
+): (RangeNote & Pick<ProjectNote, 'lyric'>)[] {
   requireRange(project, range);
   const end = range.startTick + range.durationTicks;
   const patterns = new Map(project.patterns.map((pattern) => [pattern.id, pattern]));
   return clipsInRange(project, range)
     .flatMap((clip) => placedNotes(clip, patterns.get(clip.patternId)!, range.startTick, end))
-    .map(({ pitch, velocity, startTick, durationTicks, slide, accent, origin, locked }) => ({
+    .map(({ pitch, velocity, startTick, durationTicks, slide, accent, lyric, origin, locked }) => ({
       pitch,
       velocity,
       startTick: startTick - range.startTick,
       durationTicks,
       ...(slide === undefined ? {} : { slide }),
       ...(accent === undefined ? {} : { accent }),
+      ...(words && lyric !== undefined ? { lyric } : {}),
       origin,
       locked,
     }))
     .sort((a, b) => a.startTick - b.startTick || a.pitch - b.pitch);
 }
+
+/** What a track has in a range, with times from the start of the range */
+export const rangeNotes = (project: Project, range: TrackRange): RangeNote[] =>
+  playedNotes(project, range, false);
 
 /** The bars that patterns can start and end at without cutting a note */
 function segments(notes: readonly RangeNote[], length: number, bar: number): [number, number][] {
@@ -168,7 +177,8 @@ export function replaceRange(
       );
   }
 
-  const kept = rangeNotes(project, range).filter(isProtected);
+  // The words on the notes of the user stay too.
+  const kept = playedNotes(project, range, true).filter(isProtected);
   for (const note of added) {
     if (note.startTick < 0 || note.startTick + note.durationTicks > durationTicks)
       throw new Error('A new note is outside the chosen bars');

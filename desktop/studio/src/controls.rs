@@ -14,19 +14,40 @@ pub const FADER: f32 = 140.0;
 const CAP: f32 = 22.0;
 
 type Move = Rc<dyn Fn(Point<Pixels>, &mut Window, &mut App)>;
+/// Called when a turn is over, which makes it one step for Undo
+pub type Done = Rc<dyn Fn(&mut App)>;
 
 /// What the pointer holds. A drag goes on outside of its element and of the window.
-#[derive(Clone, Default)]
-pub struct Drags(Rc<RefCell<Option<Move>>>);
+#[derive(Clone)]
+pub struct Drags {
+    held: Rc<RefCell<Option<Move>>>,
+    done: Done,
+}
 
 impl Drags {
+    /// `done` is called after each drag.
+    pub fn new(done: impl Fn(&mut App) + 'static) -> Self {
+        Self {
+            held: Rc::default(),
+            done: Rc::new(done),
+        }
+    }
+
     pub fn start(&self, step: impl Fn(Point<Pixels>, &mut Window, &mut App) + 'static) {
-        *self.0.borrow_mut() = Some(Rc::new(step));
+        *self.held.borrow_mut() = Some(Rc::new(step));
+    }
+
+    /// Let go of what the pointer holds.
+    fn end(&self, cx: &mut App) {
+        let held = self.held.borrow_mut().take();
+        if held.is_some() {
+            (self.done)(cx);
+        }
     }
 
     /// Has to be on the screen for drags to work
     pub fn watch(&self) -> impl IntoElement {
-        let drags = self.0.clone();
+        let drags = self.clone();
         canvas(
             |_, _, _| (),
             move |_, (), window, _| {
@@ -36,16 +57,16 @@ impl Drags {
                         return;
                     }
                     if event.pressed_button != Some(MouseButton::Left) {
-                        held.borrow_mut().take();
+                        held.end(cx);
                     }
-                    let step = held.borrow().clone();
+                    let step = held.held.borrow().clone();
                     if let Some(step) = step {
                         step(event.position, window, cx);
                     }
                 });
-                window.on_mouse_event(move |_: &MouseUpEvent, phase, _, _| {
+                window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
                     if phase == DispatchPhase::Capture {
-                        drags.borrow_mut().take();
+                        drags.end(cx);
                     }
                 });
             },
@@ -56,7 +77,15 @@ impl Drags {
 }
 
 /// The icons of the web version, from `client/icons.tsx`
-const ICONS: [(&str, &str); 8] = [
+const ICONS: [(&str, &str); 10] = [
+    (
+        "undo",
+        "M6 2v3h4a4 4 0 0 1 0 9H4v-2h6a2 2 0 0 0 0-5H6v3L1 6z",
+    ),
+    (
+        "redo",
+        "M10 2v3H6a4 4 0 0 0 0 9h6v-2H6a2 2 0 0 1 0-5h4v3l5-4z",
+    ),
     ("play", "M4 2v12l10-6z"),
     (
         "loop",
@@ -205,6 +234,7 @@ pub struct Value {
     pub step: f64,
     pub disabled: bool,
     pub change: Change,
+    pub done: Done,
 }
 
 impl Value {
@@ -230,12 +260,13 @@ impl Value {
 
     /// The element that has the value, its name and its keys
     fn slider(&self, colors: &Colors) -> impl Plate + use<> {
-        let keys = self.clone();
+        let (keys, done) = (self.clone(), self.done.clone());
         let step = |by: f64| {
             let this = self.clone();
             move |_: Option<&accesskit::ActionData>, window: &mut Window, cx: &mut App| {
                 if !this.disabled {
                     (this.change)(this.limit(this.value + by * this.step), window, cx);
+                    (this.done)(cx);
                 }
             }
         };
@@ -256,6 +287,8 @@ impl Value {
             .border_color(transparent_black())
             .focus_visible(move |style| style.border_color(focus))
             .when(self.disabled, |this| this.opacity(0.4))
+            // A key that is held turns in one step.
+            .on_key_up(move |_, _, cx| done(cx))
             .on_key_down(move |event, window, cx| {
                 if event.keystroke.modifiers.modified() {
                     return;
@@ -294,6 +327,7 @@ pub fn knob(value: Value, label: &'static str, drags: &Drags, colors: &'static C
                     }
                     if event.click_count == 2 {
                         (turn.change)(0.0, window, cx);
+                        (turn.done)(cx);
                         return;
                     }
                     let (from, turn) = (event.position, turn.clone());
@@ -538,6 +572,7 @@ mod tests {
             step: 0.01,
             disabled: false,
             change: Rc::new(|_, _, _| ()),
+            done: Rc::new(|_| ()),
         };
         assert_eq!(value.key("up"), Some(1.0));
         assert_eq!(value.key("pagedown"), Some(0.9));

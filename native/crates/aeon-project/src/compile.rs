@@ -141,7 +141,7 @@ pub fn compile(project: &Project) -> Arrangement {
     let patterns: HashMap<&str, &Pattern> = project
         .patterns
         .iter()
-        .map(|pattern| (pattern.id.as_str(), pattern))
+        .map(|pattern| (pattern.id.as_str(), &**pattern))
         .collect();
     for clip in project.clips.iter().filter(|clip| clip.start_tick < end) {
         let clip_end = end.min(clip.start_tick + clip.duration_ticks);

@@ -6,12 +6,16 @@ use crate::compile::repetitions;
 use crate::groups::{sidechain_circle, sidechains_resolve, stand_together};
 use crate::model::*;
 use crate::text::{is_blank, is_control_lane, is_id, is_unprintable, units};
+use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
 
 type Checked<T> = Result<T, Invalid>;
 type Object = Map<String, Value>;
 
+/// The largest whole number that JavaScript counts up to without a gap
+pub const LAST_REVISION: u64 = 9_007_199_254_740_991;
 const MAX_EFFECTS: usize = 6;
 const MAX_GROUPS: usize = 64;
 const MAX_CONTROL_LANES: usize = 64;
@@ -26,7 +30,6 @@ const MAX_FRAMES: f64 = 3.0 * 60.0 * 60.0 * 192_000.0;
 const MAX_LYRIC_LINES: usize = 1000;
 /// In the words of a note and of a line
 const MAX_WORDS: usize = 200;
-const COLORS: f64 = 12.0;
 
 /// Lanes of a track that have no dot in their name
 const TRACK_LANES: [&str; 9] = [
@@ -269,6 +272,12 @@ fn drum_shapes(value: Option<&Value>) -> Checked<Shapes> {
         }
     }
     Ok(shapes)
+}
+
+/// The shapes of a track that an edit brings
+pub fn read_shapes<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Shapes, D::Error> {
+    let value = Value::deserialize(from)?;
+    drum_shapes(Some(&value)).map_err(serde::de::Error::custom)
 }
 
 fn hiisi(value: Option<&Value>) -> Checked<HiisiPanel> {
@@ -599,7 +608,7 @@ fn track(value: &Value, ids: &mut Ids, duration: u32) -> Checked<Track> {
             choice(x, Workflow::from_word, "track workflow")
         })?,
         color: optional(track.get("color"), |x| {
-            int(x, 0.0, COLORS - 1.0, "track color")
+            int(x, 0.0, (COLORS - 1) as f64, "track color")
         })?
         .map(|x| x as u8),
         preset_id: replaced_preset.map(str::to_owned).or(preset),
@@ -642,7 +651,7 @@ fn note(value: &Value, ids: &mut Ids, length: u32) -> Checked<Note> {
     })
 }
 
-fn patterns(input: &Object, ids: &mut Ids, tracks: &[Track]) -> Checked<Vec<Pattern>> {
+fn patterns(input: &Object, ids: &mut Ids, tracks: &[Track]) -> Checked<Vec<Arc<Pattern>>> {
     let loops: HashSet<&str> = tracks
         .iter()
         .flat_map(|track| track.more_loops.iter().map(|x| x.id.as_str()))
@@ -659,7 +668,7 @@ fn patterns(input: &Object, ids: &mut Ids, tracks: &[Track]) -> Checked<Vec<Patt
             if loop_id.as_deref().is_some_and(|id| !loops.contains(id)) {
                 return invalid("pattern loop");
             }
-            Ok(Pattern {
+            Ok(Arc::new(Pattern {
                 id: ids.take(pattern.get("id"))?,
                 length_ticks: length,
                 number: optional(pattern.get("number"), |x| {
@@ -675,7 +684,7 @@ fn patterns(input: &Object, ids: &mut Ids, tracks: &[Track]) -> Checked<Vec<Patt
                     .iter()
                     .map(|value| note(value, ids, length))
                     .collect::<Checked<_>>()?,
-            })
+            }))
         })
         .collect()
 }
@@ -691,12 +700,12 @@ fn clips(
     input: &Object,
     ids: &mut Ids,
     tracks: &HashMap<&str, &Track>,
-    patterns: &[Pattern],
+    patterns: &[Arc<Pattern>],
     duration: u32,
 ) -> Checked<Vec<Clip>> {
     let patterns: HashMap<&str, &Pattern> = patterns
         .iter()
-        .map(|pattern| (pattern.id.as_str(), pattern))
+        .map(|pattern| (pattern.id.as_str(), &**pattern))
         .collect();
     let mut played = 0;
     list(input.get("clips"), "clips", MAX_EVENTS)?
@@ -1042,13 +1051,11 @@ pub fn validate(value: &Value) -> Checked<Project> {
     let lyrics =
         optional(input.get("lyrics"), |x| lyrics(x, &mut ids, duration))?.unwrap_or_default();
     let whole = |key: &str, min: f64, max: f64, field: &str| int(input.get(key), min, max, field);
-    // The largest whole number that JavaScript counts up to without a gap
-    let last_revision = 9_007_199_254_740_991.0;
     Ok(Project {
         schema_version: SCHEMA_VERSION,
         project_id,
         title: text(input.get("title"), "title")?,
-        revision_id: whole("revisionId", 0.0, last_revision, "revision")? as u64,
+        revision_id: whole("revisionId", 0.0, LAST_REVISION as f64, "revision")? as u64,
         ppq: match input.get("ppq") {
             ppq if is_number(ppq, 480.0) => 480,
             ppq if is_number(ppq, 960.0) => 960,

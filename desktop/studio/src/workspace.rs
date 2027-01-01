@@ -10,7 +10,8 @@ use crate::timeline::{BAND, NAMES, RULER, Timeline, lanes_left, marker_key};
 use crate::view::{Edge, View, bar_and_beat};
 use crate::{
     ClearRecent, CloseSong, DarkMode, GoToStart, LightMode, OpenFile, OpenRecent, OpenSong,
-    PlayLoop, PlaySong, SaveWav, ShowMixer, Stop, SystemMode, TogglePlay, ZoomIn, ZoomOut,
+    PlayLoop, PlaySong, Redo, SaveWav, ShowMixer, Stop, SystemMode, TogglePlay, Undo, ZoomIn,
+    ZoomOut,
 };
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
@@ -106,7 +107,8 @@ fn is_dark(window: &Window) -> bool {
 impl Workspace {
     pub fn new(session: Entity<Session>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let dark = is_dark(window);
-        let drags = Drags::default();
+        let settled = session.clone();
+        let drags = Drags::new(move |cx| mixer::settle(&settled, cx));
         let timeline = cx.new(|cx| {
             let colors = if dark { &DARK } else { &LIGHT };
             Timeline::new(session.clone(), drags.clone(), colors, cx)
@@ -240,6 +242,25 @@ impl Workspace {
         self.session.update(cx, |session, cx| {
             act(session);
             cx.notify();
+        });
+    }
+
+    /// Undo and Redo do nothing where there is no step.
+    fn undo(&self, cx: &mut Context<Self>) {
+        self.act(cx, |session| {
+            session.settle();
+            if session.song().is_some_and(|song| song.history.can_undo()) {
+                session.undo();
+            }
+        });
+    }
+
+    fn redo(&self, cx: &mut Context<Self>) {
+        self.act(cx, |session| {
+            session.settle();
+            if session.song().is_some_and(|song| song.history.can_redo()) {
+                session.redo();
+            }
         });
     }
 
@@ -676,6 +697,18 @@ impl Workspace {
             .when(idle, |this| this.opacity(0.45))
             .on_click(cx.listener(|this, _, _, cx| this.act(cx, Session::stop_or_return)))
             .child(shape("stop", false, colors.ink));
+        let (can_undo, can_redo) = (
+            song.history.can_undo() || song.turning.is_some(),
+            song.history.can_redo(),
+        );
+        let undo = square(button("undo", "Undo", colors))
+            .when(!can_undo, |this| this.opacity(0.45))
+            .on_click(cx.listener(|this, _, _, cx| this.undo(cx)))
+            .child(icon("undo", rgb(colors.ink)));
+        let redo = square(button("redo", "Redo", colors))
+            .when(!can_redo, |this| this.opacity(0.45))
+            .on_click(cx.listener(|this, _, _, cx| this.redo(cx)))
+            .child(icon("redo", rgb(colors.ink)));
         let about = match message {
             Some(message) => self.alert(message).into_any_element(),
             None => div()
@@ -684,9 +717,7 @@ impl Workspace {
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .text_ellipsis()
-                .child(format!(
-                    "{origin} · Changes in the mixer last until you quit"
-                ))
+                .child(format!("{origin} · Changes last until you quit"))
                 .into_any_element(),
         };
         Some(
@@ -725,6 +756,16 @@ impl Workspace {
                                 .child(title),
                         )
                         .child(about),
+                )
+                .child(
+                    div()
+                        .id("history")
+                        .role(Role::Group)
+                        .aria_label("Project history")
+                        .flex()
+                        .pl(px(1.0))
+                        .child(undo)
+                        .child(redo),
                 )
                 .child(self.output(cx))
                 .child(
@@ -1199,6 +1240,8 @@ impl Render for Workspace {
                 this.on_action(cx.listener(|this, _: &CloseSong, _, cx| {
                     this.act(cx, Session::close_song);
                 }))
+                .on_action(cx.listener(|this, _: &Undo, _, cx| this.undo(cx)))
+                .on_action(cx.listener(|this, _: &Redo, _, cx| this.redo(cx)))
                 .on_action(cx.listener(|this, _: &SaveWav, window, cx| {
                     this.save_wav(window, cx);
                 }))

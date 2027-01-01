@@ -92,6 +92,17 @@ describe('replacing the generated notes of a range', () => {
     expect(after.revisionId).toBe(before.revisionId + 1);
   });
 
+  it('keeps the words on the notes of the user', () => {
+    const before = song({
+      patterns: [
+        { id: 'loop', lengthTicks: BAR, notes: [note('a', 0, { origin: 'user', lyric: 'maa' })] },
+      ],
+    });
+    const after = replace(before, 2, 1, [{ startTick: 480 }]);
+    const words = compileProject(after).tracks[0].notes.map(({ lyric }) => lyric);
+    expect(words).toEqual(['maa', 'maa', 'maa', undefined, 'maa', 'maa', 'maa', 'maa', 'maa']);
+  });
+
   it('keeps the timing of a repeated pattern that is cut in the middle', () => {
     const before = song({
       patterns: [

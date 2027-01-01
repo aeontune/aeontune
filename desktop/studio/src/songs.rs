@@ -1,8 +1,9 @@
 //! The example songs, which are built into the app, and what the screen has to know about a song.
 
+use crate::session::Channel;
 use aeon_files::{Stamp, shown};
 use aeon_play::Desk;
-use aeon_project::{Project, Track, TrackKind, compile};
+use aeon_project::{History, Project, Track, TrackKind, compile};
 use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -203,6 +204,21 @@ impl Picture {
     }
 }
 
+/// Whether two steps of a song have the same picture, as after a turn in the mixer
+fn same_picture(a: &Project, b: &Project) -> bool {
+    let track = |track: &Track| (track.id.clone(), track.preset_id.clone(), track.channel);
+    a.patterns.len() == b.patterns.len()
+        && a.patterns
+            .iter()
+            .zip(&b.patterns)
+            .all(|(a, b)| Arc::ptr_eq(a, b))
+        && a.clips == b.clips
+        && a.audio_clips == b.audio_clips
+        && a.recordings == b.recordings
+        && (a.duration_ticks, a.song_end_tick) == (b.duration_ticks, b.song_end_tick)
+        && a.tracks.iter().map(track).eq(b.tracks.iter().map(track))
+}
+
 /// Where a song comes from
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Origin {
@@ -223,10 +239,14 @@ impl Origin {
     }
 }
 
-/// An open song. The project has the changes of the mixer, which last until the app ends.
+/// An open song
 pub struct Song {
     pub origin: Origin,
+    pub history: History,
+    /// What is heard and shown: the project, also while a knob is still in the hand
     pub project: Arc<Project>,
+    /// The channel of the mixer that is being turned. It becomes one step when it is let go.
+    pub turning: Option<Channel>,
     pub picture: Arc<Picture>,
     /// The first and the last bar of the loop, counted from 1
     pub loop_bars: (u32, u32),
@@ -237,13 +257,30 @@ pub struct Song {
 impl Song {
     pub fn new(project: Project, origin: Origin) -> Self {
         let picture = Picture::new(&project);
+        let history = History::new(project);
         Self {
             origin,
             loop_bars: (1, picture.end.clamp(1, 4)),
             cursor: 0,
-            project: Arc::new(project),
+            project: Arc::clone(history.current()),
+            history,
+            turning: None,
             picture: Arc::new(picture),
         }
+    }
+
+    /// Show what the history has now, after a step of it. The marker and the pins stay in the song.
+    pub fn refresh(&mut self) {
+        let before = std::mem::replace(&mut self.project, Arc::clone(self.history.current()));
+        if same_picture(&before, &self.project) {
+            return;
+        }
+        let picture = Picture::new(&self.project);
+        let (start, end) = self.loop_bars;
+        let end = end.clamp(1, picture.end.max(1));
+        self.loop_bars = (start.min(end), end);
+        self.cursor = self.cursor.min(picture.duration - 1);
+        self.picture = Arc::new(picture);
     }
 }
 

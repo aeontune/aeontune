@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.119 – 2027-01-01
+
+### Added
+
+- The native app has **Undo** and **Redo** ([#233](https://github.com/aeontune/aeontune/issues/233)), with Command-Z and Shift-Command-Z. A turn of a knob or a fader in the mixer is one step, as on the web.
+- `aeon-project` has all edits of a project in Rust, with the same locks and the same words for what it refuses. `npm run cases:project` also writes 2,200 random edits that both versions have to answer the same. The app uses those of the mixer so far, and its editors follow.
+
+### Fixed
+
+- New random or AI notes for some bars took the words away from the notes that the user wrote there, as in a song for Vipunen or Ilmatar. The words now stay.
+
 ## 0.1.118 – 2027-01-01
 
 ### Added

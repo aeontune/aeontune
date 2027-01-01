@@ -71,9 +71,10 @@ fn tone() -> Project {
         values: Default::default(),
     });
     let length = song.duration_ticks;
-    song.patterns[0].length_ticks = length;
-    song.patterns[0].notes.truncate(1);
-    let note = &mut song.patterns[0].notes[0];
+    let pattern = Arc::make_mut(&mut song.patterns[0]);
+    pattern.length_ticks = length;
+    pattern.notes.truncate(1);
+    let note = &mut pattern.notes[0];
     (note.pitch, note.duration_ticks) = (45, length);
     song.clips[0].repeat = false;
     song
@@ -474,7 +475,7 @@ fn two_notes(preset: &str, channel: u8, notes: [(u32, u32, u8); 2]) -> Project {
     track.preset_id = Some(preset.into());
     track.patch = None;
     track.channel = channel;
-    let pattern = &mut song.patterns[0];
+    let pattern = Arc::make_mut(&mut song.patterns[0]);
     let first = pattern.notes[0].clone();
     pattern.notes = notes
         .into_iter()

@@ -37,7 +37,7 @@
     {"id": "mono-steps", "section": "Manual editing", "feature": "Step editor for mono tracks, with a TD-3 pattern file", "tauri": {"status": "missing"}, "rust": {"status": "missing"}},
     {"id": "words", "section": "Manual editing", "feature": "Words on the notes of a voice", "tauri": {"status": "missing"}, "rust": {"status": "missing"}},
     {"id": "chords", "section": "Manual editing", "feature": "Chord editor", "tauri": {"status": "missing"}, "rust": {"status": "missing"}},
-    {"id": "undo", "section": "Manual editing", "feature": "Undo and redo", "tauri": {"status": "missing"}, "rust": {"status": "missing"}},
+    {"id": "undo", "section": "Manual editing", "feature": "Undo and redo", "tauri": {"status": "missing"}, "rust": {"status": "same", "evidence": "The chains of edits in native/crates/aeon-project/tests/edits.rs, and the tests of the window in desktop/studio/src/tests.rs"}},
     {"id": "random-notes", "section": "Manual editing", "feature": "Random notes that keep written and locked ones", "tauri": {"status": "missing"}, "rust": {"status": "missing"}},
     {"id": "rack", "section": "Instruments", "feature": "Rack with modules that are folded and reordered", "tauri": {"status": "missing"}, "rust": {"status": "missing"}},
     {"id": "programs", "section": "Instruments", "feature": "Programs and controls of every instrument", "tauri": {"status": "missing"}, "rust": {"status": "missing"}},

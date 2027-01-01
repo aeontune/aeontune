@@ -31,6 +31,14 @@ enum Part {
     Gain,
 }
 
+/// Keep what was turned as one step for Undo.
+pub fn settle(session: &Entity<Session>, cx: &mut App) {
+    session.update(cx, |session, cx| {
+        session.settle();
+        cx.notify();
+    });
+}
+
 impl Mixer<'_> {
     fn value(&self, channel: Channel, key: usize, strip: &Strip, part: Part) -> Value {
         let (id, what, text, value, min, step) = match part {
@@ -59,7 +67,7 @@ impl Mixer<'_> {
                 0.01,
             ),
         };
-        let session = self.session.clone();
+        let (session, settled) = (self.session.clone(), self.session.clone());
         Value {
             id: (id, key).into(),
             name: format!("{} {what}", strip.name),
@@ -79,6 +87,7 @@ impl Mixer<'_> {
                     cx.notify();
                 });
             }),
+            done: Rc::new(move |cx| settle(&settled, cx)),
         }
     }
 
@@ -110,6 +119,7 @@ impl Mixer<'_> {
             move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
                 session.update(cx, |session, cx| {
                     session.mix(channel, turn);
+                    session.settle();
                     cx.notify();
                 });
             }

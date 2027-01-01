@@ -1,6 +1,6 @@
 //! Tracks that play through one channel, and who hears whom
 
-use crate::model::{Effect, EffectKind, Filter, Group, Track};
+use crate::model::{COLORS, Effect, EffectKind, Filter, Group, Track};
 use std::collections::{HashMap, HashSet};
 
 /// The tracks and groups that the compressors of a channel listen to
@@ -141,4 +141,115 @@ pub fn silences(tracks: &[Switches], groups: &[Switches]) -> Silences {
         groups: silent_groups,
         unheard,
     }
+}
+
+/// Make the compressors deaf that listen to a channel which goes away. They keep their settings and
+/// are bypassed: listening to its own channel, one would press down a sound that nothing ducks.
+pub(crate) fn forget_source(effects: &mut [Effect], id: &str) {
+    for effect in effects {
+        if let EffectKind::Compressor {
+            sidechain_track_id, ..
+        } = &mut effect.kind
+            && sidechain_track_id.as_deref() == Some(id)
+        {
+            *sidechain_track_id = None;
+            effect.bypass = true;
+        }
+    }
+}
+
+/// Whether a track can join a group without a compressor that then hears itself
+pub fn can_join(tracks: &[Track], groups: &[Group], track_id: &str, group_id: &str) -> bool {
+    let mut tracks = tracks.to_vec();
+    for track in tracks.iter_mut().filter(|track| track.id == track_id) {
+        track.group_id = Some(group_id.into());
+    }
+    !sidechain_circle(&tracks, groups)
+}
+
+/// A track without a color of its own takes one from its place. It keeps that when it moves.
+pub(crate) fn give_colors(tracks: &mut [Track]) {
+    for (index, track) in tracks.iter_mut().enumerate() {
+        track.color.get_or_insert((index % COLORS) as u8);
+    }
+}
+
+/// Let tracks join a group, or leave theirs without one. Those that join stand behind the tracks
+/// that the group has, or where the first of them stood if it has none. Those that leave stand
+/// behind the group that they were in.
+pub(crate) fn regroup(tracks: &mut Vec<Track>, track_ids: &[String], group_id: Option<&str>) {
+    give_colors(tracks);
+    let joins = |track: &Track| track_ids.contains(&track.id);
+    let Some(first) = tracks.iter().position(joins) else {
+        return;
+    };
+    let (mut moved, mut others): (Vec<Track>, Vec<Track>) =
+        std::mem::take(tracks).into_iter().partition(joins);
+    let behind = |id: Option<&str>| {
+        let id = id?;
+        let last = others
+            .iter()
+            .rposition(|x| x.group_id.as_deref() == Some(id));
+        last.map(|last| last + 1)
+    };
+    let place = behind(group_id).unwrap_or_else(|| {
+        // Where the first of them stood, or behind the group around that place
+        let group_at = |at: usize| others.get(at).and_then(|x| x.group_id.as_deref());
+        let around = first.checked_sub(1).and_then(group_at);
+        let mut place = first;
+        if around.is_some() && group_at(first) == around {
+            place = behind(around).unwrap_or(first);
+        }
+        // A track that leaves its group stands behind it, and the first one too.
+        if group_id.is_none() {
+            place = place.max(behind(moved[0].group_id.as_deref()).unwrap_or(0));
+        }
+        place.min(others.len())
+    });
+    for track in &mut moved {
+        track.group_id = group_id.map(Into::into);
+    }
+    others.splice(place..place, moved);
+    *tracks = others;
+}
+
+/// Move a track to a place. In its group a track moves alone. Beyond the group it takes the whole
+/// group along, and a group that it moves into is passed as a whole.
+pub(crate) fn move_track(tracks: &mut Vec<Track>, from: usize, to: usize) {
+    give_colors(tracks);
+    let group = tracks[from].group_id.clone();
+    let target = tracks[to].group_id.clone();
+    if group.is_some() && target == group {
+        let track = tracks.remove(from);
+        tracks.insert(to, track);
+        return;
+    }
+    let passed = |(at, track): (usize, &Track)| match &target {
+        None => at == to,
+        Some(_) => track.group_id == target,
+    };
+    let mut ends = tracks.iter().enumerate();
+    let place = if to < from {
+        ends.position(passed)
+    } else {
+        ends.rposition(passed).map(|last| last + 1)
+    }
+    .unwrap_or(to);
+    let (mut before, mut block, mut after) = (Vec::new(), Vec::new(), Vec::new());
+    for (at, track) in std::mem::take(tracks).into_iter().enumerate() {
+        let moves = match &group {
+            None => at == from,
+            Some(_) => track.group_id == group,
+        };
+        if moves {
+            block.push(track);
+        } else if at < place {
+            before.push(track);
+        } else {
+            after.push(track);
+        }
+    }
+    before.append(&mut block);
+    before.append(&mut after);
+    *tracks = before;
 }

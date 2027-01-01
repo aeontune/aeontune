@@ -30,7 +30,7 @@ const remove = (path: string): Change => ({ path, remove: true });
 const fill = (path: string, copies: number, of: Json): Change => ({ path, copies, of });
 
 /** A small song with every part that a project can have */
-const song: Json = {
+export const song: Json = {
   schemaVersion: 2,
   projectId: 'song',
   title: 'Every part – ääni',

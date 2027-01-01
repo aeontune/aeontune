@@ -40,6 +40,8 @@ actions!(
         Stop,
         GoToStart,
         SaveWav,
+        Undo,
+        Redo,
         ZoomIn,
         ZoomOut,
         ShowMixer,
@@ -111,6 +113,13 @@ fn menus(recent: &[Entry]) -> Vec<Menu> {
             ],
         ),
         menu(
+            "Edit",
+            vec![
+                MenuItem::action("Undo", Undo),
+                MenuItem::action("Redo", Redo),
+            ],
+        ),
+        menu(
             "Playback",
             vec![
                 MenuItem::action("Play or Pause", TogglePlay),
@@ -155,6 +164,8 @@ fn bind(cx: &mut App) {
         KeyBinding::new(main_key!("o"), OpenFile, None),
         KeyBinding::new(main_key!("w"), CloseSong, None),
         KeyBinding::new(main_key!("e"), SaveWav, None),
+        KeyBinding::new(main_key!("z"), Undo, None),
+        KeyBinding::new(main_key!("shift-z"), Redo, None),
         KeyBinding::new(main_key!("enter"), PlayLoop, None),
         KeyBinding::new(main_key!("="), ZoomIn, None),
         KeyBinding::new(main_key!("+"), ZoomIn, None),

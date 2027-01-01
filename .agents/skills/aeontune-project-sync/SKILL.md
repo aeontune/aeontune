@@ -1,6 +1,6 @@
 ---
 name: aeontune-project-sync
-description: Keep the TypeScript and the Rust version of the AeonTune project model the same. Use before any change to what a project holds, how it is checked, or how it becomes notes (shared/project.ts, automation, groups, articulation, lyrics, sampler loops, clip levels) or how .aeon files open (shared/project-file.ts, zip.ts), to native/crates/aeon-project or desktop/files, and when tools/project-cases.test.ts, tools/file-cases.test.ts or the tests of aeon-project or aeon-files fail.
+description: Keep the TypeScript and the Rust version of the AeonTune project model the same. Use before any change to what a project holds, how it is checked, or how it becomes notes (shared/project.ts, automation, groups, articulation, lyrics, sampler loops, clip levels), how it is edited (shared/project-edits.ts, range-edits.ts, pattern-workflow.ts) or how .aeon files open (shared/project-file.ts, zip.ts), to native/crates/aeon-project or desktop/files, and when tools/project-cases.test.ts, tools/edit-cases.test.ts, tools/file-cases.test.ts or the tests of aeon-project or aeon-files fail.
 ---
 
 # Keep both project models in sync
@@ -16,9 +16,15 @@ The web version reads songs with `shared/`, and the native app with the crate `n
 | Values of lanes | `automation.ts` | `automation.rs` |
 | Groups, sidechains, mute and solo | `track-groups.ts` | `groups.rs` |
 | Words on notes | `sungLyrics` in `lyrics.ts` | `lyrics.rs` |
+| Edits, locks, Undo and Redo | `project-edits.ts`, `changeLyrics` in `song-lyrics.ts` | `edits.rs`, `history.rs`, `lyrics.rs` |
+| New notes and chords for bars | `range-edits.ts` | `ranges.rs` |
+| The patterns of a track, and placing them | `pattern-workflow.ts` | `patterns.rs` |
+| Loops of the sampler as patterns | `sampler.ts` | `sampler.rs` |
 | Opening `.aeon` files, their limits and messages | `project-file.ts`, `zip.ts` | `project.rs` and `zip.rs` in `desktop/files/src/` |
 
-Edits, writing files, MIDI export and the generators are TypeScript alone so far.
+Writing files, MIDI export and the generators are TypeScript alone so far.
+
+`tools/edit-cases.ts` draws long chains of random edits from fixed seeds and writes what came of each step: the words of the refusal, or a hash of every part of the project that changed. A new kind of edit needs a maker there, and TypeScript asks for it. Put what chance seldom finds into `rare`. To search harder after a large change, raise `CHAINS` and `STEPS`, run both sides, and put the numbers back.
 
 A change of how files open goes into `tools/file-cases.ts`. `npm run cases:files` writes its cases, and `cargo test -p aeon-files` in `desktop/` reads them.
 
@@ -30,18 +36,18 @@ A change of how files open goes into `tools/file-cases.ts`. `npm run cases:files
 
    ```bash
    npm run cases:project
-   git diff --stat native/crates/aeon-project/tests/cases.json
+   git diff --stat native/crates/aeon-project/tests
    ```
 
 4. Make the same change in Rust. Keep the order of the checks, because a song with two faults has to name the same one.
 5. Test both:
 
    ```bash
-   npx vitest run shared tools/project-cases.test.ts
+   npx vitest run shared tools/project-cases.test.ts tools/edit-cases.test.ts
    (cd native && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked -p aeon-project)
    ```
 
-Never edit `cases.json` by hand, and never change an expected answer to let Rust pass.
+Never edit `cases.json` or `edits.json` by hand, and never change an expected answer to let Rust pass.
 
 ## Differences that are known
 

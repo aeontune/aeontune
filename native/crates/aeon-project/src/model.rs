@@ -1,12 +1,15 @@
 //! What a project holds. The names in JSON are those of the web version, and a part that is left
 //! out there is left out here.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 pub const SCHEMA_VERSION: u32 = 2;
 pub const MAX_TICK: f64 = 0x0fff_ffff as f64;
 pub const MAX_EVENTS: usize = 200_000;
+/// Colors of tracks
+pub const COLORS: usize = 12;
 pub const MAX_LANE_POINTS: usize = 4096;
 pub const DEFAULT_MASTER_GAIN: f64 = 0.7;
 /// The sound that an audio track names in place of an instrument
@@ -24,7 +27,7 @@ fn no(value: &bool) -> bool {
 macro_rules! words {
     ($(#[$meta:meta])* $name:ident { $($item:ident = $word:literal),+ $(,)? }) => {
         $(#[$meta])*
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
         pub enum $name { $(#[serde(rename = $word)] $item),+ }
 
         impl $name {
@@ -91,7 +94,7 @@ impl SoundFormat {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Note {
     pub id: String,
@@ -111,19 +114,19 @@ pub struct Note {
 }
 
 /// A point of a lane. From 0 to 1, or a value of the control in a lane of an engine.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Point {
     pub tick: u32,
     pub value: f64,
     /// The value stays until the next point and jumps there. A line leads there without it.
-    #[serde(skip_serializing_if = "no")]
+    #[serde(default, skip_serializing_if = "no")]
     pub hold: bool,
 }
 
 /// Lanes by their name
 pub type Automation = BTreeMap<String, Vec<Point>>;
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Filter {
     pub enabled: bool,
     pub mode: FilterMode,
@@ -140,7 +143,7 @@ impl Filter {
     };
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LowCut {
     /// From 0, which takes nothing away, to 1
     pub cutoff: f64,
@@ -148,7 +151,7 @@ pub struct LowCut {
     pub slope: u8,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EqBand {
     pub hz: f64,
@@ -159,7 +162,7 @@ pub struct EqBand {
 }
 
 /// The bands from low to high: a shelf at each end and two bells between them
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Eq {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -172,10 +175,10 @@ pub struct Eq {
     pub high: Option<EqBand>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Tone {
-    #[serde(skip_serializing_if = "no")]
+    #[serde(default, skip_serializing_if = "no")]
     pub bypass: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub low_cut: Option<LowCut>,
@@ -189,7 +192,7 @@ pub struct Tone {
     pub spread: Option<f64>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Effect {
     pub id: String,
     pub bypass: bool,
@@ -200,7 +203,7 @@ pub struct Effect {
 }
 
 /// Every setting is a whole number in its unit.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(
     tag = "type",
     rename_all = "lowercase",
@@ -241,7 +244,7 @@ pub enum EffectKind {
 }
 
 /// The panel of Hiisi
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HiisiPanel {
     pub wave: Wave,
@@ -268,13 +271,13 @@ impl Default for HiisiPanel {
 }
 
 /// The program of an engine and the controls that were turned away from it
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Patch {
     pub program: String,
     pub values: BTreeMap<String, f64>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Slice {
     pub start: u32,
     pub frames: u32,
@@ -287,7 +290,7 @@ pub struct Slice {
     pub pan: Option<f64>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SamplerLoop {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -302,14 +305,14 @@ pub struct SamplerLoop {
 }
 
 /// A loop of a track beside its first one
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FurtherLoop {
     pub id: String,
     #[serde(flatten)]
     pub sampler: SamplerLoop,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Track {
     pub id: String,
@@ -332,9 +335,9 @@ pub struct Track {
     pub trim_db: Option<f64>,
     pub pan: f64,
     pub locked: bool,
-    #[serde(skip_serializing_if = "Automation::is_empty")]
+    #[serde(default, skip_serializing_if = "Automation::is_empty")]
     pub automation: Automation,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<Effect>,
     /// The name of the field is older than the name of the instrument.
     #[serde(rename = "tb303", skip_serializing_if = "Option::is_none")]
@@ -343,13 +346,17 @@ pub struct Track {
     pub patch: Option<Patch>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sampler: Option<SamplerLoop>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub more_loops: Vec<FurtherLoop>,
     /// Gain of the sounds of a drum machine by pitch
     #[serde(skip_serializing_if = "Option::is_none")]
     pub drum_levels: Option<BTreeMap<u8, f64>>,
     /// Turned controls of the sounds of a drum machine, by pitch and name
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(
+        default,
+        skip_serializing_if = "BTreeMap::is_empty",
+        deserialize_with = "crate::validate::read_shapes"
+    )]
     pub drum_shapes: BTreeMap<u8, BTreeMap<&'static str, f64>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tone: Option<Tone>,
@@ -430,7 +437,7 @@ impl Track {
 }
 
 /// Several tracks behind one channel
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Group {
     pub id: String,
@@ -441,17 +448,17 @@ pub struct Group {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trim_db: Option<f64>,
     pub pan: f64,
-    #[serde(skip_serializing_if = "Automation::is_empty")]
+    #[serde(default, skip_serializing_if = "Automation::is_empty")]
     pub automation: Automation,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub filter: Option<Filter>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tone: Option<Tone>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<Effect>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Pattern {
     pub id: String,
@@ -469,7 +476,7 @@ pub struct Pattern {
     pub notes: Vec<Note>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Clip {
     pub id: String,
@@ -481,7 +488,7 @@ pub struct Clip {
     pub transpose: i16,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SoundFile {
     pub sha256: String,
     pub bytes: u32,
@@ -489,7 +496,7 @@ pub struct SoundFile {
 }
 
 /// A recording. Its bytes are beside the project.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Recording {
     pub id: String,
@@ -502,7 +509,7 @@ pub struct Recording {
     pub peaks: Vec<u8>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AudioClip {
     pub id: String,
@@ -519,7 +526,7 @@ pub struct AudioClip {
     pub fade_out_ticks: Option<u32>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Section {
     pub id: String,
@@ -533,7 +540,7 @@ pub struct Section {
     pub chord_ids: Vec<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Chord {
     pub id: String,
@@ -545,7 +552,7 @@ pub struct Chord {
     pub inversion: u8,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LyricLine {
     pub id: String,
@@ -554,14 +561,14 @@ pub struct LyricLine {
     pub duration_ticks: u32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Tempo {
     pub start_tick: u32,
     pub bpm: f64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Meter {
     pub start_tick: u32,
@@ -569,7 +576,7 @@ pub struct Meter {
     pub denominator: u8,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Key {
     pub root: u8,
     pub mode: Mode,
@@ -596,7 +603,8 @@ pub struct Project {
     pub tracks: Vec<Track>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<Group>,
-    pub patterns: Vec<Pattern>,
+    /// Songs of an undo history share the patterns that are the same in them.
+    pub patterns: Vec<Arc<Pattern>>,
     pub clips: Vec<Clip>,
     pub sections: Vec<Section>,
     pub harmony: Vec<Chord>,
@@ -615,5 +623,22 @@ impl Project {
 
     pub fn seconds_per_tick(&self) -> f64 {
         60.0 / self.bpm() / f64::from(self.ppq)
+    }
+}
+
+impl AudioClip {
+    /// Make the fades fit into the clip. Fades that would cross both shrink by the same share, so
+    /// that they meet and keep their proportion.
+    pub(crate) fn fit_fades(&mut self) {
+        let [start, end] = [self.fade_in_ticks, self.fade_out_ticks].map(|x| x.unwrap_or(0));
+        let total = u64::from(start) + u64::from(end);
+        let length = self.duration_ticks;
+        if total <= u64::from(length) {
+            return;
+        }
+        let share = f64::from(start) * f64::from(length) / total as f64;
+        let start = aeon_dsp::math::js_round(share) as u32;
+        self.fade_in_ticks = Some(start);
+        self.fade_out_ticks = Some(length - start);
     }
 }
