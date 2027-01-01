@@ -18,6 +18,8 @@ export class SwitchSynth implements Synth {
   private readonly values: Record<string, number> = {};
   /** The notes that have not started */
   private waiting: SynthNote[] = [];
+  /** Notes up to this time have started. */
+  private started = -Infinity;
   private spareLeft = new Float32Array(128);
   private spareRight = new Float32Array(128);
 
@@ -54,8 +56,15 @@ export class SwitchSynth implements Synth {
   }
 
   add(notes: readonly SynthNote[]) {
-    this.waiting.push(...notes);
-    this.current.add(notes);
+    const late = this.ending.at(-1);
+    for (const note of notes) {
+      // A note that has started may come again with a new end, for the version that plays it.
+      if (late && note.start <= this.started) late.add([note]);
+      else {
+        this.waiting.push(note);
+        this.current.add([note]);
+      }
+    }
   }
 
   clear() {
@@ -73,9 +82,9 @@ export class SwitchSynth implements Synth {
     const { length } = left;
     this.current.render(left, right, time);
     // A note starts with the sample that is nearest to it, as in the signal models.
-    const started = time + (length - 0.5) / this.rate;
+    this.started = time + (length - 0.5) / this.rate;
     let kept = 0;
-    for (const note of this.waiting) if (note.start > started) this.waiting[kept++] = note;
+    for (const note of this.waiting) if (note.start > this.started) this.waiting[kept++] = note;
     this.waiting.length = kept;
     if (!this.ending.length) return;
     if (this.spareLeft.length !== length) {

@@ -20,6 +20,20 @@ pub struct Note {
     pub beat: Option<f64>,
 }
 
+impl Note {
+    /// Whether all of it can be played. Only the end may be infinite.
+    pub fn is_sound(&self) -> bool {
+        let Self {
+            start,
+            end,
+            pitch,
+            velocity,
+            ..
+        } = self;
+        start.is_finite() && !end.is_nan() && pitch.is_finite() && velocity.is_finite()
+    }
+}
+
 /// One control of an instrument. The list comes from the TypeScript of the studio.
 #[derive(Debug)]
 pub struct Param {

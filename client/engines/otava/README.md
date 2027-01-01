@@ -176,3 +176,7 @@ tuned by ear.
   from turning Semi, which moves in semitone steps.
 - The LFO is shared by all voices and has no fade-in.
 - A change of program while notes sound keeps the phases of the playing voices.
+
+## In Rust
+
+The studio plays the signal model in Rust ([`native/crates/otava`](../../../native/crates/otava), [ADR 0035](../../../docs/adr/0035-rust-instrument-cores.md)) as WebAssembly. Of 144 renders, which are the phrase of `parity.test.ts` with every program at two pitches and two rates, 143 have the same samples as in TypeScript and the other one differs by less than −280 dBFS. It takes 65 % of the time in Node.

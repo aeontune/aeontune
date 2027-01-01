@@ -7,8 +7,10 @@ The sound of the instruments, shared by the studio and, later, by plugins for a 
 | `crates/aeon-dsp` | The contract `Instrument`, notes, controls and arithmetic that is the same everywhere |
 | `crates/ukko` | The signal model of Ukko. `src/spec.rs` is generated. |
 | `crates/louhi` | The signal model of Louhi. `src/spec.rs` is generated. |
+| `crates/otava` | The signal model of Otava. `src/spec.rs` is generated. |
 | `crates/testing` | Tests that every instrument has to pass |
 | `crates/web` | Functions for JavaScript around any instrument |
+| `wasm/otava` | Otava as WebAssembly |
 | `wasm/louhi` | Louhi as WebAssembly |
 | `wasm/ukko` | Ukko as WebAssembly |
 

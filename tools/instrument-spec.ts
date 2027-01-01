@@ -2,6 +2,8 @@ import type { EngineParam, EngineProgram } from '../client/engines/engine.js';
 import { LOUHI_PARAMS } from '../client/engines/louhi/params.js';
 import { LOUHI_PROGRAMS } from '../client/engines/louhi/programs.js';
 import { MOTIONS } from '../client/engines/ukko/motion.js';
+import { OTAVA_PARAMS } from '../client/engines/otava/params.js';
+import { OTAVA_PROGRAMS } from '../client/engines/otava/programs.js';
 import { RAMP_BEATS, SYNC_BEATS, UKKO_PARAMS } from '../client/engines/ukko/params.js';
 import { UKKO_PROGRAMS } from '../client/engines/ukko/programs.js';
 
@@ -103,5 +105,6 @@ const files = (id: string) => ({
 /** The instruments with a signal model in Rust */
 export const INSTRUMENTS: readonly (ReturnType<typeof files> & { spec: () => string })[] = [
   { ...files('louhi'), spec: plainSpec(LOUHI_PARAMS, LOUHI_PROGRAMS) },
+  { ...files('otava'), spec: plainSpec(OTAVA_PARAMS, OTAVA_PROGRAMS) },
   { ...files('ukko'), spec: ukkoSpec },
 ];

@@ -46,6 +46,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "otava"
+version = "0.0.0"
+dependencies = [
+ "aeon-dsp",
+ "aeon-testing",
+]
+
+[[package]]
+name = "otava-wasm"
+version = "0.0.0"
+dependencies = [
+ "aeon-web",
+ "otava",
+]
+
+[[package]]
 name = "ukko"
 version = "0.0.0"
 dependencies = [

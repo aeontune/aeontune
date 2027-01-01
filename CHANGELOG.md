@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.112 – 2027-01-01
+
+### Changed
+
+- **Otava** runs as WebAssembly from a signal model in Rust ([#228](https://github.com/aeontune/aeontune/issues/228)). Of 144 renders of its programs 143 have the same samples as before, and the other one differs by less than −280 dBFS. It takes 65 % of the time to compute in Node.
+- A note that sounds and comes again with a new end goes to the version that plays it, when **Engine** was pressed in between.
+
 ## 0.1.111 – 2027-01-01
 
 ### Changed

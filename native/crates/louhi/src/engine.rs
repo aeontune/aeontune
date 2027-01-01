@@ -622,18 +622,10 @@ impl Instrument for Louhi {
     fn set_bpm(&mut self, _bpm: f64) {}
 
     fn add(&mut self, note: Note) {
-        let Note {
-            start,
-            end,
-            pitch,
-            velocity,
-            ..
-        } = note;
-        let known = start.is_finite() && !end.is_nan() && pitch.is_finite();
-        if self.queue.len() >= MAX_QUEUE || !known || !velocity.is_finite() {
+        if self.queue.len() >= MAX_QUEUE || !note.is_sound() {
             return;
         }
-        let at = self.queue.partition_point(|next| next.start <= start);
+        let at = self.queue.partition_point(|next| next.start <= note.start);
         self.queue.insert(at, note);
     }
 

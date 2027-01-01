@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { engineValues } from './engine.js';
+import { Otava } from './otava/dsp.js';
+import { createOtavaWasm } from './otava/wasm.js';
 import { SwitchSynth } from './switch-synth.js';
 import { Ukko } from './ukko/dsp.js';
 import ukko from './ukko/engine.js';
@@ -80,6 +82,32 @@ describe('An instrument that changes its signal model', () => {
     const [left, right] = [new Float32Array(BLOCK), new Float32Array(BLOCK)];
     for (let i = 0; i < 2000 && !synth.finished; i++)
       synth.render(left, right, 0.5 + (i * BLOCK) / RATE);
+    expect(synth.finished).toBe(true);
+  });
+
+  it('gives the new end of a sounding note to the version that plays it', () => {
+    const held = { start: 0.1, end: 9, pitch: 57, velocity: 1 };
+    const synth = new SwitchSynth(
+      (model) => (model === 'wasm' ? createOtavaWasm(RATE) : new Otava(RATE)),
+      'wasm',
+      RATE,
+    );
+    synth.add([held]);
+    const [left, right] = [new Float32Array(BLOCK), new Float32Array(BLOCK)];
+    const loudest = (from: number, to: number) => {
+      let most = 0;
+      for (let i = Math.round((from * RATE) / BLOCK); i < (to * RATE) / BLOCK; i++) {
+        synth.render(left, right, (i * BLOCK) / RATE);
+        most = Math.max(most, ...left.map(Math.abs));
+      }
+      return most;
+    };
+    expect(loudest(0, 1)).toBeGreaterThan(0.01);
+    synth.use('ts');
+    synth.add([{ ...held, end: 1.5 }]);
+    expect(loudest(1, 1.5)).toBeGreaterThan(0.01);
+    loudest(1.5, 4);
+    expect(loudest(4, 5)).toBe(0);
     expect(synth.finished).toBe(true);
   });
 });

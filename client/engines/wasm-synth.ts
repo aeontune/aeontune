@@ -51,6 +51,9 @@ export interface Synth {
   free?(): void;
 }
 
+/** Also says how many voices sound and are not fading out after a cut. */
+export type CountedSynth = Synth & { readonly sounding: number };
+
 const DIGITS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
 export function decodeBase64(text: string) {
@@ -125,8 +128,11 @@ export class WasmSynth implements Synth {
 
   add(notes: readonly SynthNote[]) {
     if (!this.player) return;
-    for (const { start, end, pitch, velocity, slideFrom = NaN, beat = NaN } of notes)
+    for (const { start, end, pitch, velocity, slideFrom = NaN, beat = NaN } of notes) {
+      // Only a plugin has keys without an end.
+      if (![start, end, pitch, velocity].every(Number.isFinite)) continue;
       this.wasm.aeon_add(this.player, start, end, pitch, velocity, slideFrom, beat);
+    }
   }
 
   clear() {
