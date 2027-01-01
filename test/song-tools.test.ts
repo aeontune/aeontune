@@ -52,7 +52,7 @@ function tones(notes: readonly Tone[], rate: number, seconds: number) {
 function beat(rows: Readonly<Record<string, string>>, bars: number, swing = 0) {
   const out = new Float32Array(Math.round((BAR1 + bars * 16 * STEP + 0.5) * RATE));
   for (const [id, row] of Object.entries(rows)) {
-    const shot = renderDrum('GM', id as Parameters<typeof renderDrum>[1], RATE);
+    const shot = renderDrum('gm', id as Parameters<typeof renderDrum>[1], RATE);
     for (let step = 0; step < bars * 16; step++) {
       if (row[step % 16] !== 'x') continue;
       const at = Math.round((BAR1 + (step + (step % 2 ? swing / 120 : 0)) * STEP) * RATE);
@@ -218,23 +218,23 @@ describe('transcription', () => {
 
 describe('matching', () => {
   it('finds the drum that was played, at another level', () => {
-    const shot = (kit: 'GM' | 'Chip' | 'TR-606', id: 'SD' | 'BD') => renderDrum(kit, id, RATE);
+    const shot = (kit: 'gm' | 'chip' | 'tr-606', id: 'SD' | 'BD') => renderDrum(kit, id, RATE);
     const wanted = noteShape(
-      shot('GM', 'SD').map((value) => value / 5),
+      shot('gm', 'SD').map((value) => value / 5),
       RATE,
       [0],
       { length: 0.2 },
     );
     const apart = (samples: Float32Array) =>
       likeness(noteShape(samples, RATE, [0], { length: 0.2 }), wanted).distance;
-    expect(apart(shot('GM', 'SD'))).toBeLessThan(0.1);
-    expect(apart(shot('Chip', 'SD'))).toBeGreaterThan(1);
-    expect(apart(shot('GM', 'BD'))).toBeGreaterThan(apart(shot('Chip', 'SD')));
+    expect(apart(shot('gm', 'SD'))).toBeLessThan(0.1);
+    expect(apart(shot('chip', 'SD'))).toBeGreaterThan(1);
+    expect(apart(shot('gm', 'BD'))).toBeGreaterThan(apart(shot('chip', 'SD')));
   });
 
   it('turns the controls of a hi-hat to those of the one that was played', () => {
     const heard = (shape?: DrumShape) =>
-      noteShape(renderDrum('Kohina', 'OH', RATE, shape), RATE, [0], { length: 0.4 });
+      noteShape(renderDrum('kohina', 'OH', RATE, shape), RATE, [0], { length: 0.4 });
     const wanted = heard({ length: 1.5, tone: -6 });
     const apart = (shape: DrumShape) => likeness(heard(shape), wanted).distance;
     const found = closestShape(['tune', 'length', 'tone'], apart);
@@ -246,7 +246,7 @@ describe('matching', () => {
 
   it('turns the controls of a kick to those of the kick that was played', () => {
     const heard = (shape?: DrumShape) =>
-      noteShape(renderDrum('Hex', 'BD', RATE, shape), RATE, [0], { length: 0.4 });
+      noteShape(renderDrum('hex', 'BD', RATE, shape), RATE, [0], { length: 0.4 });
     const wanted = heard({ tune: -4, length: 2 });
     const apart = (shape: DrumShape) => likeness(heard(shape), wanted).distance;
     const found = closestShape(['tune', 'length'], apart);

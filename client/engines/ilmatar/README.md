@@ -73,14 +73,14 @@ to move, and the consonants lean towards the vowel beside them. The first forman
 that is higher than it. **The nose** has six formants of its own and one frequency that the closed
 mouth takes out, which is what tells an M from an N and an NG.
 
-**The pitch** is a mass on a spring that is pulled to the note. **Autotune** sets how hard: from
+**The pitch** is a mass on a spring that is pulled to the note. **Hard tune** sets how hard: from
 5 ms from note to note at full, where the voice stands on its notes like steps, to 140 ms and a
 little overshoot at 0. It also flattens the vibrato and the drift. The vibrato starts after 0.28 s
 of a held note and widens.
 
 **Color** makes a held note live. Every note gets its own curve of strength: it swells, falls or
 does both, and its loudness, its tension, the opening of the mouth and the treble follow the same
-curve. Notes after a rest, leaps up and long notes are often reached from below, which full Autotune
+curve. Notes after a rest, leaps up and long notes are often reached from below, which full Hard tune
 turns into a quick step. **Turns** lets some notes of more than 0.9 s visit a neighbouring pitch
 for 130 ms, and only one that the line has sung already. Those visits are not in the notes, so 0
 leaves the melody as it is written. All of this is chosen by seeded numbers: the same notes give the
@@ -97,7 +97,7 @@ not help, since it lets the hiss through and takes the body.
 | Group | Controls                                                                                 |
 | ----- | ---------------------------------------------------------------------------------------- |
 | Words | Language, Sound (without words), Speed of the consonants (×0.5 to ×2), Sibilance         |
-| Pitch | Autotune (5 to 140 ms from note to note), Vibrato, Turns, Octave (±2)                    |
+| Pitch | Hard tune (5 to 140 ms from note to note), Vibrato, Turns, Octave (±2)                    |
 | Voice | Size of the head (−6 to +8 semitones), Color, Tension, Breath, Inhale, Nose, Bright      |
 | Choir | Voices (1 to 4 for each note), Spread                                                    |
 | Amp   | Attack (8 to 480 ms), Release (30 ms to 1.2 s), Compress, Level (dB)                     |
@@ -115,8 +115,8 @@ consonant starts before the beat: put a step into the rest before a phrase and n
 written: give a low voice low notes and a high voice high ones.
 
 - **Lead** (5): Studio voice, the sound of a new track, High and Deep studio voice, with half of
-  Autotune, and Free voice and High free voice, without it
-- **Autotune** (4): Hard tune, High hard tune, Deep hard tune, and Turning tune, whose long notes
+  Hard tune, and Free voice and High free voice, without it
+- **Hard tune** (4): Hard tune, High hard tune, Deep hard tune, and Turning tune, whose long notes
   visit their neighbours
 - **Soft** (3): Soft voice, High soft voice, Deep soft voice
 - **Hum** (4): Humming, High humming, Deep humming, Tuned humming
@@ -127,9 +127,9 @@ written: give a low voice low notes and a high voice high ones.
 
 On offline renders at 48 kHz:
 
-- From one note to the next it takes about 5 ms at full Autotune, 30 to 65 ms at half and 95 ms at 0, and a
+- From one note to the next it takes about 5 ms at full Hard tune, 30 to 65 ms at half and 95 ms at 0, and a
   held note strays by about 5, 25 and 50 cents, its vibrato included.
-- The brightness of a held hum moves over 7 dB at full Autotune and its level over 3 dB. Without
+- The brightness of a held hum moves over 7 dB at full Hard tune and its level over 3 dB. Without
   Color it was 0.8 and 1.9 dB, which sounded like one fixed tone.
 - The noise over 8 kHz is about 60 dB under a held "aah" at a Breath of 30%, and about 50 dB at
   55%. A test keeps it under the voice by 50 dB in every program.

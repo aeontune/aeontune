@@ -28,7 +28,7 @@ describe('Ilmatar panel', () => {
   it('shows the controls in real units', () => {
     expect(shown('language', 1)).toBe('Finnish');
     expect(shown('sound', 0)).toBe('Mm');
-    // Autotune shows how long the voice takes from note to note.
+    // Hard tune shows how long the voice takes from note to note.
     expect(shown('tune', 1)).toBe('5 ms');
     expect(shown('tune', 0)).toBe('140 ms');
     expect(shown('size', -2.5)).toBe('-2.5 st');
@@ -58,9 +58,9 @@ describe('Ilmatar programs', () => {
 
   it('has hums, vowels, hard tuning, soft voices and choirs', () => {
     const categories = [...new Set(ilmatar.programs.map(({ category }) => category))];
-    expect(categories).toEqual(['Lead', 'Autotune', 'Soft', 'Hum', 'Vowel', 'Choir']);
+    expect(categories).toEqual(['Lead', 'Hard tune', 'Soft', 'Hum', 'Vowel', 'Choir']);
     for (const { id, category, values } of ilmatar.programs) {
-      if (category === 'Autotune') expect(values.tune, id).toBe(1);
+      if (category === 'Hard tune') expect(values.tune, id).toBe(1);
       if (category === 'Choir') expect(values.voices, id).toBeGreaterThan(0);
       if (category === 'Hum') expect(values.sound, id).toBe(0);
     }

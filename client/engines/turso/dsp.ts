@@ -375,7 +375,7 @@ export class Turso {
         : octave === 1
           ? pitch - 12
           : pitch;
-    // The capacitor of a TB-303 in short: every accent leaves a charge that lifts the next one.
+    // The capacitor of Hiisi in short: every accent leaves a charge that lifts the next one.
     if (feel.accented) {
       this.lift = Math.min(1, this.heat / HEAT_FULL) * target[P.buildUp];
       this.heat += HEAT_SHARE * (1 - this.heat);
@@ -480,7 +480,7 @@ export class Turso {
     const sustain = this.held ? smooth[P.sustain] * (1 - damp) : 0;
     const ringTime = bodySeconds(smooth[P.bodyDecay]);
     const ampFall = this.held ? fall(ringTime * (muteTime / ringTime) ** damp) : release;
-    // An accent decays faster in the filter, as on a TB-303, and a row of them stays open longer.
+    // An accent decays faster in the filter, as on Hiisi, and a row of them stays open longer.
     const sweepTime = decaySeconds(smooth[P.decay]) * (1 - 0.35 * this.accent * smooth[P.accent]);
     const sweepFall = fall(
       Math.max(0.01, sweepTime * (Math.min(1, muteTime / sweepTime) || 1) ** damp),

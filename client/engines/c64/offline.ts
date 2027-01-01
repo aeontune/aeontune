@@ -10,7 +10,7 @@ export interface OfflineOptions {
   before?: (synth: C64, seconds: number) => void;
 }
 
-/** Render the C-64 without an audio context, for tests and measurements. */
+/** Render Ahjo Kantele without an audio context, for tests and measurements. */
 export function renderOffline(
   values: C64Values,
   notes: readonly C64Note[],

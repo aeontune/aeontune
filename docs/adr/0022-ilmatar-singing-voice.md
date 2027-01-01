@@ -2,6 +2,8 @@
 
 Status: accepted, 2026-12-31 ([#180](https://github.com/aeontune/aeontune/issues/180)).
 
+Names have changed since: Autotune is Hard tune ([ADR 0034](0034-names-apart-from-ids.md)).
+
 Context: Vipunen speaks and sings through a vocoder and sounds like a machine on purpose. Songs also need a voice that is nearer to a person: hums, held vowels, backing vocals and sung lines in the manner of vocals that are tuned hard. The words of a note, their syllables and their pronunciation in four languages exist ([ADR 0013](0013-words-on-notes.md)). A neural singer needs a GPU service, licences for weights and voices, and the security gate ([VOCAL_ENGINE.md](../VOCAL_ENGINE.md)).
 
 Decision:

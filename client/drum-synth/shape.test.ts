@@ -160,7 +160,7 @@ describe.each(KITS)('hi-hats of the %s', (kit) => {
 });
 
 describe('recorded hi-hats', () => {
-  const hats = (['TR-808', 'TR-909'] as const).flatMap((kit) =>
+  const hats = (['tr-808', 'tr-909'] as const).flatMap((kit) =>
     HATS.map((id) => [kit, id] as const),
   );
 
@@ -207,11 +207,11 @@ describe('recorded hi-hats', () => {
   });
 
   it('do not change the recording', () => {
-    const plain = recordings.get('TR-909/OH')!;
+    const plain = recordings.get('tr-909/OH')!;
     const before = plain.slice();
-    strike('TR-909', 'OH', { tune: 3, length: 2, tone: 6 });
+    strike('tr-909', 'OH', { tune: 3, length: 2, tone: 6 });
     expect(plain).toEqual(before);
-    expect(() => reshape('TR-909', 'CY', plain, RATE, { length: 2 })).toThrow(RangeError);
+    expect(() => reshape('tr-909', 'CY', plain, RATE, { length: 2 })).toThrow(RangeError);
   });
 });
 
@@ -224,7 +224,7 @@ describe('noise hats of the Kohina', () => {
     ['OH', 0.2],
   ] as const)('%s is cut after %s seconds and does not fade before', (id, time) => {
     for (const length of [0.5, 1, 3]) {
-      const samples = strike('Kohina', id, { length });
+      const samples = strike('kohina', id, { length });
       const end = time * length;
       const start = level(samples, 0.001, end / 4);
       expect(level(samples, (3 * end) / 4, end - 0.002)).toBeGreaterThan(start - 8);
@@ -247,8 +247,8 @@ describe('noise hats of the Kohina', () => {
         );
       return 20 * Math.log10(energy(300, 1200) / energy(6000, 12_000));
     };
-    expect(body('Kohina')).toBeGreaterThan(-4);
-    for (const kit of ['CR-78', 'TR-606', 'Hex'] as const) expect(body(kit)).toBeLessThan(-20);
+    expect(body('kohina')).toBeGreaterThan(-4);
+    for (const kit of ['cr-78', 'tr-606', 'hex'] as const) expect(body(kit)).toBeLessThan(-20);
   });
 });
 
@@ -281,12 +281,12 @@ describe('fall of a kick', () => {
   );
 
   it('is no control of a drum whose pitch stands still', () => {
-    expect(drumControls('CR-78', 36)).toEqual(['tune', 'length', 'body']);
-    expect(drumControls('TR-909', 35)).toEqual(['tune', 'length', 'body', 'fall']);
-    expect(drumControls('TR-909', 38)).toEqual(['tune', 'length']);
-    expect(drumControls('TR-909', 44)).toEqual(['tune', 'length', 'tone']);
-    expect(drumControls('TR-909', 46)).toEqual(['tune', 'length', 'tone']);
-    expect(drumControls('TR-909', 39)).toEqual([]);
+    expect(drumControls('cr-78', 36)).toEqual(['tune', 'length', 'body']);
+    expect(drumControls('tr-909', 35)).toEqual(['tune', 'length', 'body', 'fall']);
+    expect(drumControls('tr-909', 38)).toEqual(['tune', 'length']);
+    expect(drumControls('tr-909', 44)).toEqual(['tune', 'length', 'tone']);
+    expect(drumControls('tr-909', 46)).toEqual(['tune', 'length', 'tone']);
+    expect(drumControls('tr-909', 39)).toEqual([]);
   });
 });
 

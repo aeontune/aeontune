@@ -5,11 +5,11 @@
 // sounds that no machine has are simple new ones. The values of the new sounds
 // are estimates by description, not measurements.
 import { bandpass, bent, burst, highpass, metal, mix, struck } from './analog.js';
-import { cr78 } from './cr78.js';
+import { mielikki } from './mielikki.js';
 import { Biquad, decay, finish, seconds, whiteNoise } from './dsp.js';
 import type { Render } from './dsp.js';
 import { hex } from './hex.js';
-import { tr606 } from './tr606.js';
+import { sampsa } from './sampsa.js';
 
 // Square oscillators that are not in tune with each other, for the cymbals
 const CYMBAL = [1130, 1741, 2659, 3310, 4210];
@@ -132,18 +132,18 @@ export const gm: Readonly<Record<string, Render>> = {
   MT: hex.MT,
   HT: hex.HT,
   CY: hex.CY,
-  CH: tr606.CH,
-  OH: tr606.OH,
+  CH: sampsa.CH,
+  OH: sampsa.OH,
   // The Latin percussion of the rhythm box
-  RS: cr78.RS,
-  CB: cr78.CB,
-  HB: cr78.HB,
-  LB: cr78.LB,
-  LC: cr78.LC,
-  MA: cr78.MA,
-  CL: cr78.CL,
-  TB: cr78.TB,
-  GU: cr78.GU,
+  RS: mielikki.RS,
+  CB: mielikki.CB,
+  HB: mielikki.HB,
+  LB: mielikki.LB,
+  LC: mielikki.LC,
+  MA: mielikki.MA,
+  CL: mielikki.CL,
+  TB: mielikki.TB,
+  GU: mielikki.GU,
 
   // Ride cymbal: a long thin shimmer with the ping of the stick
   RD: (sampleRate) =>

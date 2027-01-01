@@ -2,6 +2,8 @@
 
 Status: proposed, 2026-12-31 ([#188](https://github.com/aeontune/aeontune/issues/188), first part). Verified by measurement, and nobody has judged it by ear yet.
 
+Names have changed since: TB-303 is Hiisi ([ADR 0034](0034-names-apart-from-ids.md)).
+
 Context: a channel had one filter with two modes. Two faults in one track, such as one at 300 Hz and one at 3 kHz, could not both be corrected. The highpass of that filter has a slope of 12 dB per octave and still cuts at 80 Hz at its lowest setting, so a kick or a bass whose highpass is automated loses its low end where the filter should be off. A mono synth stays in the middle, and nothing in the mixer could widen it. Saved songs have to sound as they did.
 
 Decision:

@@ -8,7 +8,7 @@ import { RackGroup, RackOption } from './rack-group.js';
 
 const percent = (value: number) => String(Math.round(value * 100));
 
-const TB303_GROUPS = [
+const HIISI_GROUPS = [
   { label: 'Oscillator', knobs: [['tuning', 'Tuning', -1]] },
   {
     label: 'Filter',
@@ -22,8 +22,8 @@ const TB303_GROUPS = [
   { label: 'Accent', knobs: [['accent', 'Accent', 0]] },
 ] as const;
 
-/** The panel of the TB-303. Every knob but Tuning follows, takes over and records its lane. */
-export function Tb303Panel({
+/** The panel of Hiisi. Every knob but Tuning follows, takes over and records its lane. */
+export function HiisiPanel({
   track,
   lanes,
   settings,
@@ -38,7 +38,7 @@ export function Tb303Panel({
 }) {
   return (
     <div className="rack-panel">
-      {TB303_GROUPS.map(({ label, knobs }, group) => (
+      {HIISI_GROUPS.map(({ label, knobs }, group) => (
         <RackGroup key={label} label={label} columns={knobs.length + (group ? 0 : 1)}>
           {!group && (
             <RackOption

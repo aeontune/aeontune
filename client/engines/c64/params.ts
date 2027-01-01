@@ -2,7 +2,7 @@ import type { EngineParam } from '../engine.js';
 import { WAVE_TABLES } from './tables.js';
 
 /**
- * The controls of the C-64 and the curves that turn a control position into a physical value. The
+ * The controls of Ahjo Kantele and the curves that turn a control position into a physical value. The
  * panel and the player both read them from here, so what a knob shows is what it does. The
  * controls that are registers of the chip keep the range of the register.
  */
@@ -43,7 +43,8 @@ export const MODE_MONO = 0;
 export const MODE_LEGATO = 1;
 export const MODE_POLY = 2;
 export const MODE_ARP_UP = 3;
-export const CHIPS = ['6581', '8580'] as const;
+/** The 6581 and the 8580, its later version */
+export const CHIPS = ['Early', 'Late'] as const;
 export const SPEEDS = ['1×', '2×', '4×', '8×'] as const;
 
 /** Seconds of a full attack for each rate, from the data sheet of the chip */

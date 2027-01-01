@@ -2,6 +2,8 @@
 
 Status: proposed, 2026-12-30 ([#151](https://github.com/aeontune/aeontune/issues/151)).
 
+Names have changed since: TB-303 is Hiisi ([ADR 0034](0034-names-apart-from-ids.md)).
+
 Context: a distorted rhythm guitar cannot be played by the synth engines, and the General MIDI guitar only approximates one. Such a part is more than pitches: the same riff has muted notes and open ones, accents, bends, scrapes of the pick and, in places, open chords of six strings through one amplifier, often through a flanger or a wah. A note of a project has a pitch, a velocity, a start, a length, an accent and a slide ([project model](../PROJECT_MODEL.md)). An engine is a folder of its own that the studio finds ([ADR 0008](0008-instrument-engines.md)), and its sound passes through the filter, the inserts and the fader of its channel. The channel has a Delay, an Overdrive, a Reverb and a Compressor, and no flanger or wah.
 
 Decision:

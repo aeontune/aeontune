@@ -25,7 +25,7 @@ describe('Waiting for an audio worklet', () => {
 
   const worklets = {
     ...import.meta.glob('./engines/*/worklet.ts'),
-    ...import.meta.glob('./tb303-worklet.ts'),
+    ...import.meta.glob('./hiisi-worklet.ts'),
   };
 
   it('knows the worklets of all instruments', () => {

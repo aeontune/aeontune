@@ -3,7 +3,7 @@ import { TURSO_PARAMS } from '../client/engines/turso/params.js';
 import { TURSO_PROGRAMS } from '../client/engines/turso/programs.js';
 import { renderOffline } from '../client/engines/turso/offline.js';
 import type { TursoValues } from '../client/engines/turso/dsp.js';
-import { Tb303 } from '../client/tb303.js';
+import { Hiisi } from '../client/hiisi.js';
 import { automationValue } from '../shared/automation.js';
 import type { AutomationPoint } from '../shared/project.js';
 import {
@@ -42,7 +42,7 @@ const line = (swing: number, silent: readonly number[] = []) =>
 type Line = ReturnType<typeof line>;
 
 function acid(notes: Line, lane: readonly AutomationPoint[], envMod = 0.2) {
-  const synth = new Tb303(RATE);
+  const synth = new Hiisi(RATE);
   Object.assign(synth.knobs, { wave: 'saw', cutoff: 0.5, resonance: 0.3, envMod });
   synth.add(notes.map((note) => ({ accent: false, slide: false, level: 1, ...note })));
   const out = new Float32Array(Math.ceil(DURATION * SECOND * RATE));
@@ -90,8 +90,8 @@ const mean = (values: readonly number[]) =>
 // The synths are rendered a dozen times for each lane, which takes a slow computer some seconds.
 describe('the filter lane of a recording', { timeout: 30_000 }, () => {
   it.each([
-    ['TB-303', acid, 0],
-    ['TB-303 with a swing', acid, 24],
+    ['Hiisi', acid, 0],
+    ['Hiisi with a swing', acid, 24],
     ['Turso', turso, 0],
   ] as const)('finds a known movement of a %s', async (_, synth, swing) => {
     const notes = line(swing);

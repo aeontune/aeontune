@@ -7,7 +7,7 @@ import type { DrumLevels, Project, ProjectGroup, ProjectTrack } from '../../shar
 import { DEFAULT_TB303 } from '../../shared/tb303-settings.js';
 import type { Tb303Settings } from '../../shared/tb303-settings.js';
 import type { Lanes } from '../automation-lanes.js';
-import { kitId, trackKit } from '../drum-kit.js';
+import { KIT_NAMES, trackKit } from '../drum-kit.js';
 import { DrumPanel } from '../drum-levels.js';
 import type { EditProject } from '../editor-controls.js';
 import { Icon } from '../icons.js';
@@ -20,7 +20,7 @@ import { InstrumentBadge } from './badge.js';
 import { EnginePanel, ProgramBar, ProgramList } from './engine-panel.js';
 import { dropPlace, landing } from './reorder.js';
 import { isDark, skinOf, SKINS, skinStyle } from './skins.js';
-import { Tb303Panel } from './sound-panels.js';
+import { HiisiPanel } from './sound-panels.js';
 import { MIDI_INSTRUMENT_ID } from '../../shared/midi-instrument.js';
 import { SAMPLER_ID } from '../../shared/sampler.js';
 import { silences } from '../../shared/track-groups.js';
@@ -30,7 +30,7 @@ import { MidiPanel } from '../midi-io/midi-panel.js';
 export interface RackSounds {
   preview: (track: ProjectTrack, patch: Partial<Channel>) => void;
   commitMix: (track: ProjectTrack, mix: Partial<TrackMix>) => void;
-  commitTb303: (track: ProjectTrack, settings: Tb303Settings) => void;
+  commitHiisi: (track: ProjectTrack, settings: Tb303Settings) => void;
   commitPatch: (track: ProjectTrack, patch: InstrumentPatch) => void;
   commitDrumLevels: (track: ProjectTrack, levels: DrumLevels) => void;
   commitDrumShapes: (track: ProjectTrack, shapes: DrumShapes) => void;
@@ -51,7 +51,7 @@ export function moduleModel(track: ProjectTrack, channel: Channel) {
   if (track.kind === 'audio') return { id: 'audio', name: 'Audio' };
   if (track.channel === 9 && !channel.engine) {
     const kit = trackKit(track);
-    return { id: kitId(kit), name: kit as string };
+    return { id: kit as string, name: KIT_NAMES[kit] };
   }
   if (channel.engine) return { id: channel.engine.engine.id, name: channel.engine.engine.label };
   return { id: channel.preset as string, name: presets[channel.preset].label };
@@ -434,12 +434,12 @@ function RackModule({
                     commit={(patch) => sounds.commitPatch(track, patch)}
                   />
                 ) : (
-                  <Tb303Panel
+                  <HiisiPanel
                     track={track}
                     lanes={lanes}
                     settings={channel.acid ?? DEFAULT_TB303}
                     change={(acid) => sounds.preview(track, { acid })}
-                    commit={(acid) => sounds.commitTb303(track, acid)}
+                    commit={(acid) => sounds.commitHiisi(track, acid)}
                   />
                 )}
               </div>

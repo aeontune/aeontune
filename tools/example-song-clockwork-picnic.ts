@@ -1,8 +1,8 @@
 import { hits, line, Song, times } from './example-song-kit.js';
 
 /*
- * Clockwork Picnic: a bouncy synth novelty tune in G major, in the manner of the Moog pop
- * records of the early 1970s. An original piece written for AeonTune.
+ * Clockwork Picnic: a bouncy synth novelty tune in G major, in the manner of the
+ * synthesizer pop records of the early 1970s. An original piece written for AeonTune.
  *
  * Intro 1-4, A 5-12, A again with strings 13-20, bridge 21-28, A with everything 29-36,
  * ending 37-40.
@@ -111,7 +111,7 @@ const ARP_A = `
   G3+B3+D4:16 | G3+B3+E4:16 | A3+C4+E4:16 | A3+D4+F#4:16`;
 const ARP_END = `G3+B3+D4:16 | G3+C4+E4:16 | A3+D4+F#4:16 | G3+B3+D4:8 -:8`;
 
-// CR-78: kick 36, rim 37, snare 38, hi-hats 42 and 46, cymbal 49, tambourine 54, cowbell 56,
+// Mielikki: kick 36, rim 37, snare 38, hi-hats 42 and 46, cymbal 49, tambourine 54, cowbell 56,
 // bongos 60 and 61, maracas 70, claves 75.
 const HAT = 'x.o.x.o.x.o.x.o.';
 const SHAKE = '.g.g.g.g.g.g.g.g';
@@ -154,8 +154,8 @@ export function clockworkPicnic() {
     bars: 40,
   });
 
-  song.track('drums', 'CR-78', { kit: 'cr-78' }, { gain: 0.8 });
-  song.track('toms', 'TR-606 hats and toms', { kit: 'tr-606' }, { gain: 0.5, pan: 0.2 });
+  song.track('drums', 'Mielikki', { kit: 'cr-78' }, { gain: 0.8 });
+  song.track('toms', 'Sampsa hats and toms', { kit: 'tr-606' }, { gain: 0.5, pan: 0.2 });
   song.track(
     'bass',
     'Walking bass',
@@ -250,7 +250,7 @@ export function clockworkPicnic() {
   song.place(drumsMain, 29, 8);
   song.place(drumsEnd, 37, 4);
 
-  // TR-606: sixteenths on the hi-hat, a cymbal on the first beat and toms in the last bar
+  // Sampsa: sixteenths on the hi-hat, a cymbal on the first beat and toms in the last bar
   const toms = song.pattern(
     'toms',
     'hats',

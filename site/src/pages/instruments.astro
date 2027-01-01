@@ -44,10 +44,12 @@ function sound(file: string) {
         <h2 id={anchor}>{title}</h2>
         <p>{text}</p>
         <div class="instrument-list">
-          {instruments.map(({ id, name, text, programs, tags, samples, alt }) => (
+          {instruments.map(({ id, slug = id, name, text, programs, tags, samples, alt }) => (
             <article class="instrument">
               <div>
-                <h3 id={id}>{name}</h3>
+                {/* Links from before an instrument had its name lead to its ID. */}
+                {slug !== id && <span id={id} />}
+                <h3 id={slug}>{name}</h3>
                 <p>{text}</p>
                 {samples.length > 0 && (
                   <div class="samples" role="group" aria-label={`Samples of ${name}`}>
@@ -77,9 +79,9 @@ function sound(file: string) {
               </div>
               {alt && (
                 <Image
-                  src={picture(id)}
+                  src={picture(slug)}
                   alt={alt}
-                  width={Math.round(picture(id).width / 2)}
+                  width={Math.round(picture(slug).width / 2)}
                   densities={[1, 2]}
                   quality={85}
                 />

@@ -1,4 +1,4 @@
-import { loadTb303 } from './tb303-node.js';
+import { loadHiisi } from './hiisi-node.js';
 import { DEFAULT_TB303 } from '../shared/tb303-settings.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -16,7 +16,7 @@ import { NO_LANE } from './engines/lane-controls.js';
 
 describe('compact drum kits', () => {
   it('shows the sounds of the drum machine first and keeps other notes', () => {
-    const rows = [...drumRows('TR-909', [{ pitch: 56 }, { pitch: 36 }, { pitch: 35 }])];
+    const rows = [...drumRows('tr-909', [{ pitch: 56 }, { pitch: 36 }, { pitch: 35 }])];
     expect(rows.slice(0, 5).map(([, name]) => name)).toEqual([
       'Kick',
       'Snare',
@@ -28,14 +28,14 @@ describe('compact drum kits', () => {
       [35, 'Acoustic bass drum'],
       [56, 'Cowbell'],
     ]);
-    expect(drumRows('TR-808', [])).toHaveLength(16);
-    expect(trackKit({ presetId: null })).toBe('TR-808');
-    expect(trackKit({ presetId: 'tr-909' })).toBe('TR-909');
+    expect(drumRows('tr-808', [])).toHaveLength(16);
+    expect(trackKit({ presetId: null })).toBe('tr-808');
+    expect(trackKit({ presetId: 'tr-909' })).toBe('tr-909');
   });
 
   it.each([
-    ['TR-808', 16],
-    ['TR-909', 11],
+    ['tr-808', 16],
+    ['tr-909', 11],
   ] as const)('maps %s drum notes to distinct PCM samples', (kit, count) => {
     const pitches = new Set<number>();
     const kitVoices = voices.filter((voice) => voice.levels[kit] !== undefined);
@@ -60,7 +60,7 @@ describe('compact drum kits', () => {
 });
 
 const channel = {
-  kit: 'TR-808' as const,
+  kit: 'tr-808' as const,
   gain: 0.6,
   pan: 0,
   solo: false,
@@ -202,7 +202,7 @@ describe('Web Audio playback', () => {
     const mix = {
       master: 1,
       channels: [channel, channel],
-      kits: new Map([['TR-808' as const, samples]]),
+      kits: new Map([['tr-808' as const, samples]]),
     };
     const finished = vi.fn();
     const player = new Transport(
@@ -309,7 +309,7 @@ describe('Web Audio playback', () => {
     }));
     const drums = song.tracks.map((track) => ({ ...track, notes: hits }));
     const sample = { buffer: kick as unknown as AudioBuffer, level: 0.5 };
-    const hex = { ...channel, kit: 'Hex' as const };
+    const hex = { ...channel, kit: 'hex' as const };
     const player = new Transport(
       context as unknown as AudioContext,
       { ...song, tracks: drums },
@@ -317,7 +317,7 @@ describe('Web Audio playback', () => {
       {
         ...mix,
         channels: [{ ...hex, drumShapes: { 36: { length: 2 } } }, hex],
-        kits: new Map([['Hex' as const, new Map([35, 36].map((pitch) => [pitch, sample]))]]),
+        kits: new Map([['hex' as const, new Map([35, 36].map((pitch) => [pitch, sample]))]]),
       },
       vi.fn(),
       vi.fn(),
@@ -366,12 +366,12 @@ describe('Web Audio playback', () => {
         channels: [
           {
             ...channel,
-            kit: 'Kohina',
+            kit: 'kohina',
             // The open hat lasts 0.8 s and the closed one 0.16 s. A step is 0.125 s.
             drumShapes: { 42: { length: 4 }, 46: { length: 4, tone: 3 } },
           },
         ],
-        kits: new Map([['Kohina' as const, new Map([42, 46].map((pitch) => [pitch, sample]))]]),
+        kits: new Map([['kohina' as const, new Map([42, 46].map((pitch) => [pitch, sample]))]]),
       },
       vi.fn(),
       vi.fn(),
@@ -603,7 +603,7 @@ describe('Web Audio playback', () => {
     player.stop();
   });
 
-  it('plays a TB-303 track as one voice whose lanes turn its own knobs', async () => {
+  it('plays a Hiisi track as one voice whose lanes turn its own knobs', async () => {
     type Sent = { type: string; notes?: { start: number; end: number; slide: boolean }[] };
     const sent: Sent[] = [];
     const params = new Map<string, Record<string, ReturnType<typeof vi.fn>>>();
@@ -626,7 +626,7 @@ describe('Web Audio playback', () => {
     try {
       const { player, song, clock, starts, mix } = fixture();
       const audioWorklet = { addModule: () => Promise.resolve() };
-      await loadTb303(Object.assign(clock, { audioWorklet }) as unknown as AudioContext);
+      await loadHiisi(Object.assign(clock, { audioWorklet }) as unknown as AudioContext);
       const q = song.ppq / 4;
       const tracks = [
         {

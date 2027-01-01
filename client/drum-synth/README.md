@@ -1,13 +1,13 @@
 # Synthesised drum machines
 
-Seven drum kits that AeonTune makes from code. They ship no recordings: every sound is rendered into a buffer when the kit loads, from oscillators, filters and seeded noise. The two sampled kits (TR-808, TR-909) are in [`client/samples/`](../samples/README.md). Of this code only [their controls](#controls-of-the-kick-the-snare-and-the-hi-hats) touch them.
+Seven drum kits that AeonTune makes from code. They ship no recordings: every sound is rendered into a buffer when the kit loads, from oscillators, filters and seeded noise. The two sampled kits (Tuoni, Kaleva) are in [`client/samples/`](../samples/README.md). Of this code only [their controls](#controls-of-the-kick-the-snare-and-the-hi-hats) touch them.
 
 | Kit | Stored sound (`presetId`) | Character |
 | --- | --- | --- |
-| CR-78 | `cr-78` | Preset rhythm box of 1978: soft tuned drums, noise hats, Latin percussion, metallic beat |
-| TR-606 | `tr-606` | Thin and tight analogue kit, hats and cymbal from six square oscillators |
+| Mielikki | `cr-78` | Preset rhythm box of the late 1970s: soft tuned drums, noise hats, Latin percussion, metallic beat |
+| Sampsa | `tr-606` | Thin and tight analogue kit, hats and cymbal from six square oscillators |
 | Chip | `chip` | 8-bit console sound chip: triangle, pulse and shift-register noise in 60 Hz frames |
-| SID | `sid` | 6581-style home-computer voice: wave tables in 50 Hz frames through a driven filter |
+| Ahjo Vasara | `sid` | 6581-style home-computer voice: wave tables in 50 Hz frames through a driven filter |
 | Hex | `hex` | Hexagonal-pad drum synthesiser of the early 1980s: falling pitch and closing filter |
 | Kohina | `kohina` | Hi-hats of noise with a body, cut instead of fading, with short drums of other kits |
 | GM | `gm` | No machine: a sound for every key of the General MIDI percussion map (35 to 81) |
@@ -26,20 +26,20 @@ Seven drum kits that AeonTune makes from code. They ship no recordings: every so
 
 A kick has Tune, Length, Body and Fall, a snare has Tune and Length ([ADR 0023](../../docs/adr/0023-kick-and-snare-controls.md)), and the closed and the open hi-hat have Tune, Length and Tone ([ADR 0033](../../docs/adr/0033-hi-hat-controls-and-noise-hats.md)). `renderDrum` takes them as a fourth argument, a `DrumShape` in semitones, factors and decibels, and `shape.ts` turns it into a `Strike` of factors for the renderers. A shape that changes nothing gives the cached sound itself.
 
-- **Synthesised kits:** the renderer multiplies its pitches, decay times and the time of its pitch envelope. The Chip and SID kits still work in whole video frames, so their Length moves in steps of 1/60 and 1/50 s. The kick of the CR-78 has one pitch and no Fall. The noise of the chip has only pitches that are an octave apart, so Tune of its hats changes the clock of the whole chip.
-- **TR-808 and TR-909:** [`recorded.ts`](recorded.ts) takes the recording apart into a tone and a rest. The tone is the fundamental, its overtones up to the fourth and a slow offset, each with a level that moves over time, along a phase that was read from the file once and is in the code. The rest is what is left: the click and the noise. The tone is played again with another pitch, length and fall, and the rest is added as recorded. Tone and rest add up to the recording again.
+- **Synthesised kits:** the renderer multiplies its pitches, decay times and the time of its pitch envelope. Chip and Ahjo Vasara still work in whole video frames, so their Length moves in steps of 1/60 and 1/50 s. The kick of Mielikki has one pitch and no Fall. The noise of the chip has only pitches that are an octave apart, so Tune of its hats changes the clock of the whole chip.
+- **Tuoni and Kaleva:** [`recorded.ts`](recorded.ts) takes the recording apart into a tone and a rest. The tone is the fundamental, its overtones up to the fourth and a slow offset, each with a level that moves over time, along a phase that was read from the file once and is in the code. The rest is what is left: the click and the noise. The tone is played again with another pitch, length and fall, and the rest is added as recorded. Tone and rest add up to the recording again.
 - **The noise of a recorded snare** is stretched with overlapping grains of 24 ms from scattered places. The first 12 ms stay whole.
 - **Body** is a gain on everything behind the click, of any kit. It rises from 4 to 24 ms after the start.
 - **Recorded hats:** [`recorded-hat.ts`](recorded-hat.ts) divides the recording by its level over time, up to where it is 60 dB down. That leaves a texture at an even level. Tune reads the texture faster or slower, and Length stretches the level. While the texture lasts it stays one piece. A longer hat goes on as overlapping pieces of 24 ms from places up to 40 ms away, half of them upside down. The first 12 ms stay whole.
 - **Tone** is a high shelf at 8 kHz on the finished hat of any kit. The hat keeps its energy.
 
-Limits: the click and the noise of a recording are not tuned. After the first 10 ms the rest of the kicks is about 37 dB (TR-909) and 41 dB (TR-808) below the sound, and that much stays at its old pitch. A stretched snare or recorded hat is a texture made of its own noise and not a longer recording. For a hat the likeness of 30 ms to what follows within 100 ms was measured, where a loop gives 1: the recordings have 0.20 to 0.47, and at 400 % the highest is 0.57 (TR-808, open). That is why Length has its whole range there. The open hat then lasts 1.5 s (TR-808) and 2.4 s (TR-909). A hit does not cut the last one, so long kicks overlap. The owner approved the prototype, and then the snare of the TR-909 with a correction: its stroke had grown by up to 7 dB when it was tuned.
+Limits: the click and the noise of a recording are not tuned. After the first 10 ms the rest of the kicks is about 37 dB (Kaleva) and 41 dB (Tuoni) below the sound, and that much stays at its old pitch. A stretched snare or recorded hat is a texture made of its own noise and not a longer recording. For a hat the likeness of 30 ms to what follows within 100 ms was measured, where a loop gives 1: the recordings have 0.20 to 0.47, and at 400 % the highest is 0.57 (Tuoni, open). That is why Length has its whole range there. The open hat then lasts 1.5 s (Tuoni) and 2.4 s (Kaleva). A hit does not cut the last one, so long kicks overlap. The owner approved the prototype, and then the snare of Kaleva with a correction: its stroke had grown by up to 7 dB when it was tuned.
 
 ## Pitch map
 
 MIDI export keeps these pitches. The first pitch is the row of the step editor and the others are aliases that play the same sound.
 
-| Sound | Pitches | CR-78 | TR-606 | Chip | SID | Hex | Kohina | GM |
+| Sound | Pitches | Mielikki | Sampsa | Chip | Ahjo Vasara | Hex | Kohina | GM |
 | --- | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
 | Kick (BD) | 36, 35 | ● | ● | ● | ● | ● | ● | ● |
 | Snare (SD) | 38, 40 | ● | ● | ● | ● | ● | ● | ● |
@@ -82,19 +82,19 @@ MIDI export keeps these pitches. The first pitch is the row of the step editor a
 
 General MIDI has no metallic beat. It uses 81 (open triangle), the nearest metal percussion. The new sounds (54, 60, 61, 73, 81) have one pitch each, so no pitch that an existing project uses changes its meaning. The hats of every kit are on 42, 44 and 46, which is what makes them choke each other.
 
-The GM kit has all 38 rows, which cover the 47 keys from 35 to 81. Keys that share a row play one sound: both kicks (35, 36), both snares (38, 40), the closed and the pedal hat (42, 44), the pairs of toms (41 and 43, 45 and 47, 48 and 50), both crashes (49, 57) and the two rides with the ride bell (51, 53, 59). The TR-808 has its high and mid conga on 62 and 63, where General MIDI has the mute and the open high conga, so those two rows have another name in the GM kit, as the güiro and the metallic beat do.
+The GM kit has all 38 rows, which cover the 47 keys from 35 to 81. Keys that share a row play one sound: both kicks (35, 36), both snares (38, 40), the closed and the pedal hat (42, 44), the pairs of toms (41 and 43, 45 and 47, 48 and 50), both crashes (49, 57) and the two rides with the ride bell (51, 53, 59). Tuoni has its high and mid conga on 62 and 63, where General MIDI has the mute and the open high conga, so those two rows have another name in the GM kit, as the güiro and the metallic beat do.
 
 ## The kits
 
 "Modelled" below means that the code follows documented behaviour of the hardware. "Estimate" means a value chosen from descriptions of the sound and not measured from a machine or a schematic. No audio of any machine was analysed or copied.
 
-### CR-78 ([`cr78.ts`](cr78.ts))
+### Mielikki ([`mielikki.ts`](mielikki.ts))
 
 - **Modelled in spirit:** the structure of the analogue voices. Tuned sounds (kick, bongos, conga, claves, rim, the body of the snare) are a two-pole resonator that a short trigger pulse sets ringing (`struck`), as a pulsed tuned circuit does. Hats, cymbal, snare rattle, maracas and tambourine are white noise through band-pass and high-pass filters and a decay envelope. The metallic beat, the shimmer of the cymbal and the jingle of the tambourine come from a cluster of six square oscillators through a band-pass; the cowbell is two squares through a band-pass. The güiro is a stream of ticks that speeds up from 48 to 138 per second, each ringing a band at 2.7 kHz.
 - **Estimates:** every frequency, decay time, filter setting and mix level. Tunings: kick 66 Hz, snare body 215 Hz, low conga 200 Hz, low bongo 350 Hz, high bongo 520 Hz, rim 1750 Hz with 470 Hz, claves 2450 Hz, cowbell 545 and 815 Hz, metal cluster 485 to 2113 Hz.
 - **Not modelled:** component tolerances, the accent circuit, the way the real hats share one noise source and envelope generator, and the filter slopes of the real circuits.
 
-### TR-606 ([`tr606.ts`](tr606.ts))
+### Sampsa ([`sampsa.ts`](sampsa.ts))
 
 - **Modelled in spirit:** closed hat, open hat and cymbal are six square oscillators that are not in tune with each other, summed, band-passed and high-passed, with a short, a medium and a long decay. The cymbal mixes a high band (7.1 kHz, long) and a low band (3.4 kHz, shorter). Kick and toms are a sine that falls a little in pitch as it starts; the snare is two short resonators and high-passed noise.
 - **Estimates:** the six oscillator frequencies (245, 306, 365, 415, 437 and 619 Hz), the band centres, all decays, and the tunings (kick 58 Hz, snare 185 and 330 Hz, low tom 125 Hz, high tom 190 Hz).
@@ -110,7 +110,7 @@ A drum is a table of register values with one row per 60 Hz video frame (`chipFr
 - **Departures from the hardware:** the pulse and noise channels swing around zero instead of up from zero, which keeps a low thump out of every hat (the console's own high-pass filters remove most of it, more slowly). The frame tables themselves are new and are not taken from any game or tracker module. The delta-modulation channel, the sweep units and the length counters are not modelled.
 - Each channel is integrated exactly over every output sample at twice the sample rate and then low-passed and halved, so the stair-steps of the chip are kept but folded-back aliases, which the hardware does not have, are reduced.
 
-### SID ([`sid.ts`](sid.ts))
+### Ahjo Vasara ([`ahjo-vasara.ts`](ahjo-vasara.ts))
 
 A drum is one voice whose waveform and pitch change on every 50 Hz frame (`sidDrums`), in the manner of the wave tables of home-computer music drivers: one frame of noise for the stick, then pulse or triangle falling fast in pitch.
 
@@ -129,26 +129,26 @@ A drum is one voice whose waveform and pitch change on every 50 Hz frame (`sidDr
 ### Kohina ([`kohina.ts`](kohina.ts))
 
 - **New, all estimates:** the two hats. White noise through a high-pass at 300 Hz and a low-pass at 15 kHz falls by 6 dB and is then cut in 1.5 ms, after 40 ms (closed) or 200 ms (open). The hats of the other machines have little below their band and fade out. Up to 25 ms of silence follow, so that the fade that playback puts on the end of every sound misses the noise. Tune moves both filters.
-- **Borrowed:** kick, snare and crash are the renders of the TR-606 and the clap that of the Hex, with the levels they have there.
+- **Borrowed:** kick, snare and crash are the renders of Sampsa and the clap that of the Hex, with the levels they have there.
 - The kit follows no machine. The ID is saved in projects.
 
 ### GM ([`gm.ts`](gm.ts))
 
 A compatibility kit, not a model of anything: a drum part that was written for a General MIDI player finds a sound on every key. It belongs to the [General MIDI instrument](../engines/general-midi/README.md) in purpose, and works on any drum track.
 
-- **Borrowed:** 18 sounds are the renders of the other kits, sample for sample. Kick, snare, clap, the three toms and the crash come from Hex, the closed and open hat from the TR-606, and rim, cowbell, bongos, low conga, maracas, claves, tambourine and short güiro from the CR-78. Their levels are those of the kit they come from.
+- **Borrowed:** 18 sounds are the renders of the other kits, sample for sample. Kick, snare, clap, the three toms and the crash come from Hex, the closed and open hat from Sampsa, and rim, cowbell, bongos, low conga, maracas, claves, tambourine and short güiro from Mielikki. Their levels are those of the kit they come from.
 - **New, all estimates:** 20 simple sounds from the same building blocks. Ride, Chinese cymbal and splash are five square oscillators that are not in tune, band-passed, with noise. The triangles are three resonators at 4480, 6120 and 9300 Hz, ringing for about a second or damped. Congas and timbales are a tuned resonator with a short noise slap (mute conga 320 Hz, open conga 300 Hz, timbales 520 and 350 Hz with a ringing shell). Agogos (1180 and 790 Hz) and wood blocks (1100 and 760 Hz) are two resonators each. The cabasa is a short burst of high noise. The whistles are a tone that flutters in pitch and level. The long güiro and the vibraslap are streams of ticks that ring a band near 2.8 kHz, speeding up for the güiro and slowing down for the vibraslap. The cuícas are a tone that glides up in pitch.
 - **Not modelled:** any real instrument. The pedal hat is the closed hat, the ride bell is the ride, and the second kick, snare and crash of General MIDI are the first.
 
 ## Levels
 
-Each level in the voice table was computed, not chosen by ear: it brings the loudest 50 ms of the sound (RMS) to about that of the same kind of sound in the TR-808 and TR-909 kits at their levels (kick 0.19, snare 0.10, toms 0.13, hats 0.05, cymbal 0.06, percussion 0.05 to 0.12). Equal RMS is not equal loudness, in particular for the bright chip sounds, so these are a starting point.
+Each level in the voice table was computed, not chosen by ear: it brings the loudest 50 ms of the sound (RMS) to about that of the same kind of sound in Tuoni and Kaleva kits at their levels (kick 0.19, snare 0.10, toms 0.13, hats 0.05, cymbal 0.06, percussion 0.05 to 0.12). Equal RMS is not equal loudness, in particular for the bright chip sounds, so these are a starting point.
 
 ## Render time
 
-Measured in Node 22.23.5 on an Apple M5 Max, at 48 kHz, in a fresh process (nothing warmed up): all 56 sounds of the five machines, 19.3 seconds of audio, render in **about 80 ms** (five runs: 78 to 96 ms, while other work was running on the machine). CR-78 25 ms, TR-606 8 ms, Chip 16 ms, SID 21 ms, Hex 9 ms. A second render in the same process takes about 45 to 50 ms. The 38 sounds of the GM kit, 15.3 seconds of audio, take another 75 to 79 ms in a fresh process (three runs); the kit renders its borrowed sounds again and does not share the cache of the kit they come from.
+Measured in Node 22.23.5 on an Apple M5 Max, at 48 kHz, in a fresh process (nothing warmed up): all 56 sounds of the five machines, 19.3 seconds of audio, render in **about 80 ms** (five runs: 78 to 96 ms, while other work was running on the machine). Mielikki 25 ms, Sampsa 8 ms, Chip 16 ms, Ahjo Vasara 21 ms, Hex 9 ms. A second render in the same process takes about 45 to 50 ms. The 38 sounds of the GM kit, 15.3 seconds of audio, take another 75 to 79 ms in a fresh process (three runs); the kit renders its borrowed sounds again and does not share the cache of the kit they come from.
 
-In the browser pane of the desktop app on the same machine, `decodeKit` for the five machines took 58 ms at 44.1 kHz (with the CR-78 already rendered) and 83 ms at 96 kHz. The GM kit was not timed in the browser.
+In the browser pane of the desktop app on the same machine, `decodeKit` for the five machines took 58 ms at 44.1 kHz (with Mielikki already rendered) and 83 ms at 96 kHz. The GM kit was not timed in the browser.
 
 Playback loads every kit before it starts, so this is paid once per page load and sample rate on the main thread; after that `renderDrum` returns the cached samples. A slower machine will take longer; that was not measured.
 
@@ -161,10 +161,10 @@ Playback loads every kit before it starts, so this is paid once per page load an
 - kicks, toms and tuned percussion have most of their energy in the expected pitch range, and drums of one family are ordered by pitch;
 - hats are bright (spectral centroid above 5 kHz), the noise hats of Kohina are measured on their own, the open hat sounds at least three times longer than the closed one, and the cymbal longer still;
 - the Chip kit steps pitch and volume once per 60 Hz frame, plays timer-quantised pitches, and its short noise mode has the pitch of a 93-step loop;
-- the SID kit switches waveform and pitch once per 50 Hz frame, its envelope follows the stepped decay curve, and each of its sounds differs in spectrum from the Chip sound of the same name;
+- Ahjo Vasara switches waveform and pitch once per 50 Hz frame, its envelope follows the stepped decay curve, and each of its sounds differs in spectrum from the Chip sound of the same name;
 - the band-limited square and the downsampler suppress aliases;
 - the GM kit has a row for every key from 35 to 81, its borrowed sounds equal those of the kit they come from, and of each pair the long sound is longer than the short one (triangles, whistles, güiros, cuícas, congas);
 - the controls ([`shape.test.ts`](shape.test.ts)): a shape that changes nothing gives the same samples, the pitch and the length follow, the click stays under Body, a tuned recording keeps the level of its stroke, and the ends of the ranges are finite and end in silence. The hats of every kit get longer, shorter, higher, lower, brighter and darker, a recorded hat at 400 % repeats itself no more than the limit that the test states, and the hats of Kohina reach down to 300 Hz and end at once;
-- the kit table: stored ids, `trackKit`, `drumRows`, distinct pitches, a renderer and a balanced level for every row, unchanged TR-808 and TR-909 rows, and `decodeKit` building buffers at the rate of the context.
+- the kit table: stored ids, `trackKit`, `drumRows`, distinct pitches, a renderer and a balanced level for every row, unchanged Tuoni and Kaleva rows, and `decodeKit` building buffers at the rate of the context.
 
 What they cannot tell: whether a sound is pleasant, whether it resembles the machine it is named after, and whether the kits sit well in a mix.

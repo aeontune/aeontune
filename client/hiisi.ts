@@ -1,5 +1,5 @@
 /*!
- * Signal model of a monophonic bass synthesizer after the Roland TB-303.
+ * Signal model of Hiisi (`acid`), a monophonic bass synthesizer after the Roland TB-303.
  *
  * The diode ladder update, its coefficient fits, the measured cutoff and envelope modulation
  * mapping and the corner frequencies of the coupling filters come from Open303:
@@ -29,7 +29,7 @@ import {
 } from '../shared/tb303-settings.js';
 import type { Tb303Settings } from '../shared/tb303-settings.js';
 
-export interface Tb303Note {
+export interface HiisiNote {
   /** Seconds on the clock of the caller */
   start: number;
   end: number;
@@ -170,13 +170,13 @@ export class DiodeLadder {
   }
 }
 
-export class Tb303 {
+export class Hiisi {
   readonly knobs = { ...DEFAULT_TB303 } as {
     -readonly [K in keyof Tb303Settings]: Tb303Settings[K];
   };
   private readonly smoothed = { ...DEFAULT_TB303 } as Record<(typeof TB303_KNOBS)[number], number>;
-  private queue: Tb303Note[] = [];
-  private current?: Tb303Note;
+  private queue: HiisiNote[] = [];
+  private current?: HiisiNote;
   private gate = false;
   private idle = true;
   private settled = false;
@@ -215,7 +215,7 @@ export class Tb303 {
   }
 
   /** Add notes in time order. A note that already sounds only takes its new end. */
-  add(notes: readonly Tb303Note[]) {
+  add(notes: readonly HiisiNote[]) {
     for (const note of notes) {
       if (this.current && Math.abs(this.current.start - note.start) < 1e-4) this.current = note;
       else this.queue.push(note);
@@ -239,7 +239,7 @@ export class Tb303 {
     this.gate = false;
   }
 
-  private strike(note: Tb303Note) {
+  private strike(note: HiisiNote) {
     const slide = note.slide && this.gate;
     if (!slide) {
       if (this.idle) {

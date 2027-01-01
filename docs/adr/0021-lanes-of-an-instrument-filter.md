@@ -2,6 +2,8 @@
 
 Status: proposed, 2026-12-31 ([#179](https://github.com/aeontune/aeontune/issues/179)).
 
+Names have changed since: TB-303 is Hiisi ([ADR 0034](0034-names-apart-from-ids.md)).
+
 Context: a bass line often moves by the filter of the instrument over many bars. The controls of a synth engine have no automation lanes ([ADR 0008](0008-instrument-engines.md)): `cutoff` and `resonance` move the filter of the channel, which sits behind the drive of the instrument and does not know its envelope. The way around it has been a track for each sound. The TB-303 is the exception. Its lanes `cutoff`, `resonance`, `envMod`, `decay` and `accent` turn the knobs of the instrument. Turso, the rhythm bass, needs the same, and other engines may want it later.
 
 Decision:

@@ -79,7 +79,7 @@ the body and leaves the sub and the attack in the middle. In mono the sides canc
 ## Automation
 
 The lanes `cutoff`, `resonance`, `envMod`, `decay` and `accent` of a track turn the knobs of those
-names in the instrument, as they do on the TB-303
+names in the instrument, as they do on Hiisi
 ([ADR 0021](../../../docs/adr/0021-lanes-of-an-instrument-filter.md)). The voice gives an audio
 parameter for each. A knob without points keeps the value of the panel, and the filter of the channel
 has lanes of its own, `channel.cutoff` and `channel.resonance`

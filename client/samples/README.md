@@ -2,7 +2,7 @@
 
 The AeonTune owner supplied these recordings and authorized their distribution in the public AeonTune repository and website. The samples are separate from the AGPL-3.0-only software license. This notice grants no additional license for standalone sample redistribution. See [Licensing](../../docs/LICENSING.md).
 
-Each kit contains one one-shot per instrument at its original tuning, in 44.1 kHz mono 16-bit PCM. The WAVs retain the source audio with ancillary metadata removed. Long near-silent tails were shortened with a 10 ms fade at the cut. The [voice map](../drum-kit.ts) contains note assignments and playback levels.
+The TR-808 recordings are the kit **Tuoni** (`tr-808`) and the TR-909 recordings the kit **Kaleva** (`tr-909`). Each kit contains one one-shot per instrument at its original tuning, in 44.1 kHz mono 16-bit PCM. The WAVs retain the source audio with ancillary metadata removed. Long near-silent tails were shortened with a 10 ms fade at the cut. The [voice map](../drum-kit.ts) contains note assignments and playback levels.
 
 | Voice | TR-808 source | TR-909 source |
 | --- | --- | --- |

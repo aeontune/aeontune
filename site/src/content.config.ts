@@ -42,8 +42,10 @@ const instruments = defineCollection({
         text: z.string(),
         instruments: z.array(
           z.object({
-            // The ID of the sound in the studio. The picture has the same name.
+            // The ID of the sound in the studio
             id: z.string(),
+            // The anchor and the name of the picture, where they are not the ID
+            slug: z.string().optional(),
             name: z.string(),
             text: z.string(),
             programs: z.number().optional(),
