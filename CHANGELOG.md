@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.115 – 2027-01-01
+
+### Changed
+
+- **Ahjo Kantele** runs as WebAssembly from a signal model in Rust ([#228](https://github.com/aeontune/aeontune/issues/228)). All 228 renders of its programs have the same samples as before. It takes 37 % of the time to compute in Node.
+- The resampler of Ahjo Kantele is computed once for a sample rate, and no longer for every track.
+
 ## 0.1.114 – 2027-01-01
 
 ### Changed

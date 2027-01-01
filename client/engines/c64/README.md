@@ -241,3 +241,7 @@ sound like the machine, need a listener who knows it.
 - Poly uses the sound of oscillator 1 for every note, and its notes share the one filter.
 - The controls have no automation lanes; the host turns them through `set`.
 - A turned control is heard on the next frame, up to 20 ms later at the lowest Speed.
+
+## In Rust
+
+The studio plays the signal model in Rust ([`native/crates/c64`](../../../native/crates/c64), [ADR 0035](../../../docs/adr/0035-rust-instrument-cores.md)) as WebAssembly. All 228 renders, which are the phrase of `parity.test.ts` with every program at two pitches and two rates, have the same samples as in TypeScript. It takes 37 % of the time in Node.

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { PAL_CLOCK, PAL_FRAME } from './chip.js';
+import { PAL_CLOCK, PAL_FRAME, SidChip } from './chip.js';
 import { HARD_RESTART_SECONDS, MAX_VOICES } from './dsp.js';
-import type { C64, C64Note, C64Values } from './dsp.js';
+import type { CountedSynth } from '../wasm-synth.js';
+import type { C64Note, C64Values } from './dsp.js';
 import { renderOffline } from './offline.js';
 import type { OfflineOptions } from './offline.js';
 import {
@@ -54,17 +55,17 @@ const render = (
 ) => renderOffline(values, notes, seconds, options);
 
 /** Calls back once, before the first block that starts at or after a time */
-const once = (time: number, action: (synth: C64) => void) => {
+const once = (time: number, action: (synth: CountedSynth) => void) => {
   let done = false;
-  return (synth: C64, seconds: number) => {
+  return (synth: CountedSynth, seconds: number) => {
     if (done || seconds < time) return;
     done = true;
     action(synth);
   };
 };
 const both =
-  (...calls: ((synth: C64, seconds: number) => void)[]) =>
-  (synth: C64, seconds: number) =>
+  (...calls: ((synth: CountedSynth, seconds: number) => void)[]) =>
+  (synth: CountedSynth, seconds: number) =>
     calls.forEach((call) => call(synth, seconds));
 
 const slice = (samples: Float32Array, from: number, to: number) =>
@@ -122,7 +123,7 @@ describe('Ahjo Kantele notes', () => {
     expect(peak(slice(left, 0, 0.1))).toBe(0);
     // The chip answers a third of a millisecond after its registers are written.
     expect(onset(left, 0.1)).toBeLessThan(0.001);
-    expect(synth.latency).toBeLessThan(0.00035);
+    expect(new SidChip(RATE).latency).toBeLessThan(0.00035);
     expect(Math.abs(cents(pitchOf(left, 0.2, 0.55), 440))).toBeLessThan(0.3);
     expect(rms(slice(left, 0.62, 0.7))).toBeLessThan(rms(slice(left, 0.3, 0.5)) / 50);
     expect(synth.finished).toBe(true);

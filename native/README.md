@@ -10,8 +10,10 @@ The sound of the instruments, shared by the studio and, later, by plugins for a 
 | `crates/otava` | The signal model of Otava. `src/spec.rs` is generated. |
 | `crates/kullervo` | The signal model of Kullervo. `src/spec.rs` is generated. |
 | `crates/ilmarinen` | The signal model of Ilmarinen. `src/spec.rs` is generated. |
+| `crates/c64` | The signal model of Ahjo Kantele. `src/spec.rs` is generated. |
 | `crates/testing` | Tests that every instrument has to pass |
 | `crates/web` | Functions for JavaScript around any instrument |
+| `wasm/c64` | Ahjo Kantele as WebAssembly |
 | `wasm/ilmarinen` | Ilmarinen as WebAssembly |
 | `wasm/kullervo` | Kullervo as WebAssembly |
 | `wasm/otava` | Otava as WebAssembly |

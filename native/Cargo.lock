@@ -24,6 +24,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "c64"
+version = "0.0.0"
+dependencies = [
+ "aeon-dsp",
+ "aeon-testing",
+]
+
+[[package]]
+name = "c64-wasm"
+version = "0.0.0"
+dependencies = [
+ "aeon-web",
+ "c64",
+]
+
+[[package]]
 name = "ilmarinen"
 version = "0.0.0"
 dependencies = [

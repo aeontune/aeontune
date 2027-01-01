@@ -1,4 +1,7 @@
 import type { EngineParam, EngineProgram } from '../client/engines/engine.js';
+import { C64_PARAMS } from '../client/engines/c64/params.js';
+import { C64_PROGRAMS } from '../client/engines/c64/programs.js';
+import { WAVE_TABLES } from '../client/engines/c64/tables.js';
 import { ILMARINEN_PARAMS } from '../client/engines/ilmarinen/params.js';
 import { ILMARINEN_PROGRAMS } from '../client/engines/ilmarinen/programs.js';
 import { KULLERVO_PARAMS } from '../client/engines/kullervo/params.js';
@@ -69,6 +72,33 @@ const plainSpec = (params: readonly EngineParam[], programs: readonly EngineProg
     '\n',
   );
 
+function c64Spec() {
+  const option = (value: string | undefined) => (value === undefined ? 'None' : `Some(${value})`);
+  return [
+    ...HEADER,
+    'use crate::tables::{TableStep, WaveTable};',
+    'use aeon_dsp::{Param, Program};',
+    '',
+    ...instrument(C64_PARAMS, C64_PROGRAMS),
+    '',
+    `pub(crate) const WAVE_TABLES: [WaveTable; ${WAVE_TABLES.length}] = [`,
+    ...WAVE_TABLES.map(
+      ({ steps, loop }) =>
+        `    WaveTable { turn: ${option(loop?.toString())}, steps: &[\n` +
+        steps
+          .map(
+            ({ wave, semi = 0, fixed }) =>
+              `        TableStep { wave: ${option(wave?.toString())}, semi: ${float(semi)}, ` +
+              `fixed: ${option(fixed === undefined ? undefined : float(fixed))} },\n`,
+          )
+          .join('') +
+        '    ] },',
+    ),
+    '];',
+    '',
+  ].join('\n');
+}
+
 function ukkoSpec() {
   return [
     ...HEADER,
@@ -108,6 +138,7 @@ const files = (id: string) => ({
 
 /** The instruments with a signal model in Rust */
 export const INSTRUMENTS: readonly (ReturnType<typeof files> & { spec: () => string })[] = [
+  { ...files('c64'), spec: c64Spec },
   { ...files('ilmarinen'), spec: plainSpec(ILMARINEN_PARAMS, ILMARINEN_PROGRAMS) },
   { ...files('kullervo'), spec: plainSpec(KULLERVO_PARAMS, KULLERVO_PROGRAMS) },
   { ...files('louhi'), spec: plainSpec(LOUHI_PARAMS, LOUHI_PROGRAMS) },
