@@ -1,4 +1,4 @@
-import { nextAutomationPoint } from '../shared/automation.js';
+import { linePoints, nextAutomationPoint } from '../shared/automation.js';
 import {
   activeCutoff,
   DEFAULT_EQ,
@@ -70,10 +70,11 @@ class Section {
 
 /** Where a lane opens the low cut fully and where it closes it again, as ticks with what follows */
 export function openings(
-  points: readonly AutomationPoint[],
+  lane: readonly AutomationPoint[],
   { first, last }: { first: number; last: number },
   base: number,
 ) {
+  const points = linePoints(lane);
   const opens = (index: number) => {
     // Up to the first point the value of the knob applies.
     if (index < 0) return base === 0;

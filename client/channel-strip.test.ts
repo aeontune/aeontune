@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { CHANNEL_FILTER_LANES } from '../shared/project.js';
 import { ChannelStrip } from './channel-strip.js';
 import type { StripSettings } from './channel-strip.js';
 
@@ -98,7 +99,7 @@ describe('channel strip', () => {
     expect(fake(parts[1].strip.input).reaches(master)).toBe(true);
   });
 
-  it('follows its lanes, and leaves the filter to the knob when the lanes belong to the sound', () => {
+  it('follows its lanes, and lanes of another name when cutoff belongs to the sound', () => {
     const settings: StripSettings = {
       gain: 0.5,
       pan: 0,
@@ -114,13 +115,35 @@ describe('channel strip', () => {
       expect.closeTo(20_000),
       1,
     );
-    const others = strip(settings, new FakeNode());
-    others.strip.schedule(lanes, false);
-    expect(others.filters[0].frequency.setValueAtTime).toHaveBeenLastCalledWith(
-      expect.closeTo(80),
-      1,
-    );
+    const scheduled = (automation: StripSettings['automation']) => {
+      const others = strip({ ...settings, automation }, new FakeNode());
+      others.strip.schedule(lanes, CHANNEL_FILTER_LANES);
+      return others.filters[0];
+    };
+    const still = scheduled(settings.automation);
+    expect(still.frequency.setValueAtTime).toHaveBeenLastCalledWith(expect.closeTo(80), 1);
+    const moved = scheduled({
+      ...settings.automation,
+      'channel.cutoff': [{ tick: 0, value: 1 }],
+      'channel.resonance': [{ tick: 0, value: 0.5 }],
+    });
+    expect(moved.frequency.setValueAtTime).toHaveBeenLastCalledWith(expect.closeTo(20_000), 1);
+    expect(moved.Q.setValueAtTime).toHaveBeenLastCalledWith(9, 1);
     expect(own.level.gain.setValueAtTime).toHaveBeenCalledWith(0.8, 1);
+  });
+
+  it('writes the lane of its filter anew when only that one changes', () => {
+    const settings: StripSettings = {
+      gain: 0.5,
+      pan: 0,
+      filter: { mode: 'lowpass', enabled: true, cutoff: 0, resonance: 0 },
+    };
+    const { strip: made, filters } = strip(settings, new FakeNode());
+    made.schedule(lanes, CHANNEL_FILTER_LANES);
+    const automation = { 'channel.cutoff': [{ tick: 0, value: 1 }] };
+    made.update({ ...settings, automation }, { silent: false }, lanes);
+    made.schedule(lanes, CHANNEL_FILTER_LANES);
+    expect(filters[0].frequency.setValueAtTime).toHaveBeenLastCalledWith(expect.closeTo(20_000), 1);
   });
 
   it('stays silent whatever its volume lane says', () => {

@@ -687,10 +687,19 @@ export class Song {
   /**
    * Points of an automation lane as a bar, which can have a fraction, and a value from 0 to 1. A
    * lane that turns a control of the instrument, such as `turso.wobbleRate`, has the values of
-   * the control.
+   * the control. A line leads from point to point, and `'hold'` after the value keeps it until the
+   * next one: `song.automate('bass', 'cutoff', [1, 0.3, 'hold'], [1.25, 0.6, 'hold'])`.
    */
-  automate(id: string, parameter: LaneName, ...points: (readonly [bar: number, value: number])[]) {
-    const lane = points.map(([bar, value]) => ({ tick: Math.round((bar - 1) * BAR), value }));
+  automate(
+    id: string,
+    parameter: LaneName,
+    ...points: (readonly [bar: number, value: number, shape?: 'hold'])[]
+  ) {
+    const lane = points.map(([bar, value, shape]) => ({
+      tick: Math.round((bar - 1) * BAR),
+      value,
+      ...(shape === 'hold' && { hold: true as const }),
+    }));
     const moved = <T extends ProjectTrack | ProjectGroup>(owner: T): T => ({
       ...owner,
       automation: { ...owner.automation, [parameter]: lane },

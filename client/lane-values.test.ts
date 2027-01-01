@@ -21,19 +21,26 @@ const TURSO = ['turso.sub', 'turso.wobble', 'turso.wobbleRate'];
 describe('lanes of the controls of an instrument', () => {
   it('follow the sound of the track', () => {
     expect(trackLanes(track('turso')).slice(-3)).toEqual(TURSO);
-    expect(trackLanes(track('turso'))).toContain('cutoff');
+    expect(trackLanes(track('turso'))).toEqual(
+      expect.arrayContaining(['cutoff', 'channel.cutoff', 'channel.resonance']),
+    );
     expect(trackLanes(track('otava')).some((lane) => lane.includes('.'))).toBe(false);
     // The drum channel plays a kit, whatever the preset says.
-    expect(trackLanes(track('turso', { channel: 9 })).some((lane) => lane.includes('.'))).toBe(
-      false,
-    );
+    const drums = trackLanes(track('turso', { channel: 9 }));
+    expect(drums.some((lane) => lane.startsWith('turso.'))).toBe(false);
   });
 
   it('name the control that they turn, and the other way round', () => {
     const rate = laneControl(track('turso'), 'turso.wobbleRate')!;
     expect(rate.id).toBe('wobbleRate');
     expect(controlName(track('turso'), 'turso.wobbleRate')).toBe('Wobble rate');
-    expect(controlName(track('turso'), 'cutoff')).toBeUndefined();
+    // Where the sound has the lanes of its filter, both filters say whose they are.
+    expect(controlName(track('turso'), 'cutoff')).toBe('Turso cutoff');
+    expect(controlName(track('turso'), 'channel.cutoff')).toBe('Filter cutoff');
+    expect(controlName(track('acid'), 'resonance')).toBe('TB-303 resonance');
+    expect(controlName(track('acid'), 'channel.resonance')).toBe('Filter resonance');
+    expect(controlName(track('acid'), 'envMod')).toBeUndefined();
+    expect(controlName(track('otava'), 'cutoff')).toBeUndefined();
     // The channel has a filter of its own, whose lane is called Filter cutoff.
     expect(controlName(track('ukko'), 'ukko.cutoff')).toBe('Ukko cutoff');
     expect(controlName(track('ukko'), 'ukko.subLevel')).toBe('Sub');
@@ -69,6 +76,9 @@ describe('lanes of the controls of an instrument', () => {
       expect(lanePositions(knob, ends).map(({ value }) => value)).toEqual([0, 1]);
       expect(laneValues(knob, lanePositions(knob, ends))).toEqual(ends);
     }
+    const held = [{ tick: 0, value: 2, hold: true as const }];
+    expect(lanePositions(rate, held)[0].hold).toBe(true);
+    expect(laneValues(rate, lanePositions(rate, held))).toEqual(held);
     // A lane with positions as its values stays as it is.
     expect(lanePositions(undefined, points)).toBe(points);
     expect(laneValues(undefined, points)).toBe(points);
@@ -90,12 +100,16 @@ describe('lanes of the controls of an instrument', () => {
     const choices = laneChoices(track('turso', { automation }), (lane) => lane);
     const group = (name: string) =>
       choices.filter((choice) => choice.group === name).map(({ value }) => value);
-    expect(group('Channel')).toEqual(['volume', 'pan', 'lowCut', 'velocity']);
+    const channel = ['volume', 'pan', 'lowCut', 'channel.cutoff', 'channel.resonance', 'velocity'];
+    expect(group('Channel')).toEqual(channel);
     expect(group('Turso').slice(-3)).toEqual(TURSO);
     expect(group('Turso')).toContain('cutoff');
     expect(choices.filter(({ marked }) => marked).map(({ value }) => value)).toEqual([
       'turso.wobble',
     ]);
+    const acid = laneChoices(track('acid'), (lane) => lane);
+    expect(acid.filter((choice) => choice.group === 'TB-303')).toHaveLength(5);
+    expect(acid.filter((choice) => choice.group === 'Channel')).toHaveLength(6);
     // A short list needs no groups.
     for (const choice of laneChoices(track('otava'), (lane) => lane))
       expect(choice).not.toHaveProperty('group');

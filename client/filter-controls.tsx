@@ -2,7 +2,7 @@ import { DEFAULT_TRACK_FILTER } from '../shared/project.js';
 import type { TrackFilter } from '../shared/project.js';
 import { BackToAutomation, hasFilterLanes, TAKE_OVER_HINT } from './automation-lanes.js';
 import type { Lanes } from './automation-lanes.js';
-import { isLocked, soundLanes } from './channel-owner.js';
+import { isLocked, lanePoints, ownerFilterLanes } from './channel-owner.js';
 import type { ChannelOwner } from './channel-owner.js';
 import { formatCutoff, formatResonance, openCutoff, withMode } from './filter-values.js';
 import { Knob } from './knob.js';
@@ -20,11 +20,11 @@ export function FilterControls({
   preview: (filter: TrackFilter) => void;
   change: (filter: TrackFilter) => void;
 }) {
-  // The lanes of a TB-303 and of Turso turn their own knobs.
-  const own = !soundLanes(track);
+  const names = ownerFilterLanes(track);
+  const parameters = Object.values(names);
   const locked = isLocked(track);
   // A track with automation and no saved filter plays through a filter in each voice.
-  const voiced = own && !!(track.automation?.cutoff?.length || track.automation?.resonance?.length);
+  const voiced = parameters.some((lane) => lanePoints(track, lane)?.length);
   const filter = saved ?? { ...DEFAULT_TRACK_FILTER, enabled: voiced };
 
   function knob(parameter: 'cutoff' | 'resonance') {
@@ -32,7 +32,7 @@ export function FilterControls({
     const turned = (value: number) => ({ ...filter, enabled: true, [parameter]: value });
     const show = (value: number) => preview(turned(value));
     const save = (value: number) => change(turned(value));
-    return own ? lanes.knob(track, parameter, show, save) : { change: show, commit: save };
+    return lanes.knob(track, names[parameter], show, save);
   }
 
   return (
@@ -80,8 +80,8 @@ export function FilterControls({
             {...knob('resonance')}
           />
         </div>
-        {own && <BackToAutomation track={track} lanes={lanes} />}
-        {own && hasFilterLanes(track, lanes) && <small>{TAKE_OVER_HINT}</small>}
+        <BackToAutomation track={track} lanes={lanes} parameters={parameters} />
+        {hasFilterLanes(track, lanes, parameters) && <small>{TAKE_OVER_HINT}</small>}
       </fieldset>
     </details>
   );

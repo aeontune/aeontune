@@ -1,4 +1,4 @@
-import { ownLanes } from '../shared/project.js';
+import { filterLanes, ownLanes } from '../shared/project.js';
 import type {
   AutomationPoint,
   LaneName,
@@ -19,6 +19,16 @@ export const isLocked = (owner: ChannelOwner) => isTrack(owner) && owner.locked;
 
 /** The lanes that turn the knobs of the sound of a track in place of its channel filter */
 export const soundLanes = (owner: ChannelOwner) => (isTrack(owner) ? ownLanes(owner) : undefined);
+
+/** The lanes that move the channel filter of a track or a group */
+export const ownerFilterLanes = (owner: ChannelOwner) =>
+  filterLanes(isTrack(owner) ? owner : undefined);
+
+/** What a lane turns on the channel filter, if it moves that one */
+export function filterParameter(owner: ChannelOwner, lane: LaneName) {
+  const { cutoff, resonance } = ownerFilterLanes(owner);
+  return lane === cutoff ? 'cutoff' : lane === resonance ? 'resonance' : undefined;
+}
 
 /** The points of a lane. A group has some of the lanes of a track. */
 export const lanePoints = (

@@ -1,5 +1,6 @@
 import { laneOfPan } from '../shared/automation.js';
-import type { AutomationPoint, ProjectTrack } from '../shared/project.js';
+import { CHANNEL_FILTER_LANES, filterLanes } from '../shared/project.js';
+import type { AutomationPoint, LaneName, ProjectTrack } from '../shared/project.js';
 import type { ClipTiming } from './audio-track/clip-player.js';
 import { ChannelAlign } from './channel-align.js';
 import { ChannelEffects } from './channel-effects.js';
@@ -26,6 +27,12 @@ export interface LaneWindow {
 export interface StripState {
   readonly silent: boolean;
 }
+
+/** Every lane that can move the filter */
+const FILTER_LANES: readonly LaneName[] = [
+  ...Object.values(filterLanes()),
+  ...Object.values(CHANNEL_FILTER_LANES),
+];
 
 const levelOf = ({ gain }: StripSettings, { silent }: StripState) => (silent ? 0 : gain);
 const volumePoints = ({ automation }: StripSettings, { silent }: StripState) =>
@@ -170,8 +177,7 @@ export class ChannelStrip {
       this.filter &&
       (made ||
         filter !== old?.filter ||
-        automation?.cutoff !== old?.automation?.cutoff ||
-        automation?.resonance !== old?.automation?.resonance)
+        FILTER_LANES.some((lane) => automation?.[lane] !== old?.automation?.[lane]))
     ) {
       if (filter) this.filter.node.type = filter.mode;
       this.dry.gain.setTargetAtTime(Number(!filter?.enabled), now, 0.006);
@@ -182,23 +188,26 @@ export class ChannelStrip {
 
   /**
    * Write the lanes up to the horizon. The `cutoff` and `resonance` lanes move the filter, unless
-   * they belong to the sound that plays into the strip.
+   * they belong to the sound that plays into the strip. The filter then has lanes of its own.
    */
-  schedule({ passes, now, horizon }: LaneWindow, filterLanes = true) {
+  schedule({ passes, now, horizon }: LaneWindow, names = filterLanes()) {
     this.tone.schedule(passes, now, horizon);
-    this.scheduleFilter({ passes, now, horizon }, filterLanes);
+    this.scheduleFilter({ passes, now, horizon }, names);
     const behind = this.behindInserts({ passes, now, horizon });
     this.volumeLane.schedule(behind.passes, now, horizon);
     this.panLane.schedule(behind.passes, now, horizon);
   }
 
-  private scheduleFilter({ passes, now, horizon }: LaneWindow, filterLanes: boolean) {
+  private scheduleFilter(
+    { passes, now, horizon }: LaneWindow,
+    names: ReturnType<typeof filterLanes>,
+  ) {
     const { filter } = this;
     const setting = this.settings?.filter;
     if (!filter || !setting?.enabled) return;
-    const lanes = filterLanes ? this.settings?.automation : undefined;
-    const cutoff = lanes?.cutoff ?? NO_POINTS;
-    const resonance = lanes?.resonance ?? NO_POINTS;
+    const lanes = this.settings?.automation;
+    const cutoff = lanes?.[names.cutoff] ?? NO_POINTS;
+    const resonance = lanes?.[names.resonance] ?? NO_POINTS;
     // Without points the filter keeps the values that the first cycle gave it.
     if (filter.nextCycle !== undefined && !cutoff.length && !resonance.length) return;
     const highest = this.context.sampleRate * 0.45;

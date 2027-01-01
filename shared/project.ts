@@ -84,10 +84,24 @@ export type ControlParameter = Exclude<AutomationParameter, 'velocity' | 'lowCut
  */
 export type ControlLane = `${string}.${string}`;
 export type LaneName = AutomationParameter | ControlLane;
+/**
+ * The lanes of the channel filter on a track whose `cutoff` and `resonance` belong to its sound. No
+ * engine has the ID `channel`.
+ */
+export const CHANNEL_FILTER_LANES = {
+  cutoff: 'channel.cutoff',
+  resonance: 'channel.resonance',
+} as const;
+type FilterParameter = keyof typeof CHANNEL_FILTER_LANES;
+const PLAIN_FILTER_LANES = { cutoff: 'cutoff', resonance: 'resonance' } as const;
+const isChannelLane = (name: LaneName) =>
+  Object.values<LaneName>(CHANNEL_FILTER_LANES).includes(name);
 const CONTROL_LANE = /^[a-z0-9]+(-[a-z0-9]+)*\.[A-Za-z][A-Za-z0-9]{0,31}$/;
 export const isControlLane = (name: string): name is ControlLane => CONTROL_LANE.test(name);
-/** Lanes of engine controls that a track can keep, those of its earlier sounds included */
+/** Lanes with a dot in their name that a track can keep, those of its earlier sounds included */
 const MAX_CONTROL_LANES = 64;
+/** Points of a lane. Safari takes the longer for each point the more there are (ADR 0032). */
+export const MAX_LANE_POINTS = 4096;
 /** Lanes of every track: the fader, the pan, the low cut, the filter and the velocity of the notes */
 const TRACK_PARAMETERS: readonly AutomationParameter[] = [
   'volume',
@@ -111,11 +125,30 @@ export const ownLanes = ({ presetId }: { presetId: string | null }) =>
   presetId !== null && Object.hasOwn(OWN_LANES, presetId) ? OWN_LANES[presetId] : undefined;
 
 /** The lanes that the sound of a track plays. A track keeps its other lanes without playing them. */
-export function automationParameters(track: {
-  presetId: string | null;
-}): readonly AutomationParameter[] {
+export function automationParameters(track: { presetId: string | null }): readonly LaneName[] {
   const own = ownLanes(track);
-  return own ? ['volume', 'pan', 'lowCut', ...own, 'velocity'] : TRACK_PARAMETERS;
+  return own
+    ? ['volume', 'pan', 'lowCut', ...Object.values(CHANNEL_FILTER_LANES), ...own, 'velocity']
+    : TRACK_PARAMETERS;
+}
+
+/** The lanes that move the channel filter of a track or, without a sound, of a group */
+export const filterLanes = (sound?: {
+  presetId: string | null;
+}): Readonly<Record<FilterParameter, LaneName>> =>
+  sound && ownLanes(sound) ? CHANNEL_FILTER_LANES : PLAIN_FILTER_LANES;
+
+/**
+ * The filter that a track plays through. The lanes of a channel filter beside the filter of the
+ * sound are heard also where nobody has switched that filter on, as those of a group are.
+ */
+export function trackFilter({
+  presetId,
+  filter,
+  automation,
+}: Pick<ProjectTrack, 'presetId' | 'filter' | 'automation'>): TrackFilter | undefined {
+  const moved = Object.values(CHANNEL_FILTER_LANES).some((lane) => automation?.[lane]?.length);
+  return filter ?? (moved && ownLanes({ presetId }) ? OPEN_TRACK_FILTER : undefined);
 }
 
 /** Lanes of a group: its fader, its pan, its low cut and its filter */
@@ -130,9 +163,11 @@ export interface AutomationPoint {
   readonly tick: number;
   /**
    * From 0 to 1. A volume is the gain of the fader, and a pan goes from left at 0 to right at 1.
-   * In a `ControlLane` it is a value of the control.
+   * In a `ControlLane` of an engine it is a value of the control.
    */
   readonly value: number;
+  /** The value stays until the next point and jumps there. A line leads to the next one without it. */
+  readonly hold?: true;
 }
 export type TrackAutomation = Partial<Record<LaneName, readonly AutomationPoint[]>>;
 
@@ -150,6 +185,8 @@ export const DEFAULT_TRACK_FILTER: TrackFilter = {
   cutoff: 1,
   resonance: 0,
 };
+
+const OPEN_TRACK_FILTER: TrackFilter = { ...DEFAULT_TRACK_FILTER, enabled: true };
 
 /** How the studio arranges a track. Both workflows edit the same patterns and clips. */
 export const WORKFLOWS = ['pattern', 'timeline'] as const;
@@ -690,15 +727,25 @@ function validateFilter(value: unknown): TrackFilter {
   };
 }
 
-/** The points of a lane, in the order of their ticks */
-function validateLane(value: unknown, parameter: LaneName, durationTicks: number) {
-  const [least, most] = isControlLane(parameter) ? [-1e6, 1e6] : [0, 1];
+/** The points of a lane, in the order of their ticks. `owner` is the name of its track or group. */
+function validateLane(value: unknown, parameter: LaneName, durationTicks: number, owner: unknown) {
+  const [least, most] =
+    isControlLane(parameter) && !isChannelLane(parameter) ? [-1e6, 1e6] : [0, 1];
   let last = -1;
-  return list(value, parameter, 4096).map((value): AutomationPoint => {
+  if (Array.isArray(value) && value.length > MAX_LANE_POINTS)
+    invalid(
+      `automation: the lane ${parameter} of ${String(owner)} has ${value.length} points, and ` +
+        `a lane takes up to ${MAX_LANE_POINTS}`,
+    );
+  return list(value, parameter).map((value): AutomationPoint => {
     const point = record(value, 'automation point');
     const tick = int(point.tick, last + 1, durationTicks - 1, 'automation tick');
     last = tick;
-    return { tick, value: number(point.value, least, most, 'automation value') };
+    return {
+      tick,
+      value: number(point.value, least, most, 'automation value'),
+      ...(point.hold !== undefined && boolean(point.hold, 'automation hold') && { hold: true }),
+    };
   });
 }
 
@@ -714,7 +761,7 @@ function validateGroup(
       if (lanes[name] === undefined) return [];
       // A group has no notes and no instrument, so other lanes would do nothing.
       const lane = option(name, GROUP_LANES, 'group lane');
-      return [[lane, validateLane(lanes[lane], lane, durationTicks)]];
+      return [[lane, validateLane(lanes[lane], lane, durationTicks, group.name)]];
     }),
   );
   const tone = group.tone === undefined ? {} : validateTone(group.tone);
@@ -795,7 +842,12 @@ export function validateProject(value: unknown): Project {
       if (controls.length > MAX_CONTROL_LANES) invalid('automation lanes');
       for (const parameter of [...AUTOMATION_PARAMETERS, ...controls]) {
         if (lanes[parameter] === undefined) continue;
-        automation[parameter] = validateLane(lanes[parameter], parameter, durationTicks);
+        automation[parameter] = validateLane(
+          lanes[parameter],
+          parameter,
+          durationTicks,
+          track.name,
+        );
       }
     }
     return {

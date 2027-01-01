@@ -27,7 +27,12 @@ import {
   patternNumbers,
   patternSong,
 } from '../shared/pattern-workflow.js';
-import { isControlLane, DEFAULT_MASTER_GAIN, DEFAULT_TRACK_FILTER } from '../shared/project.js';
+import {
+  DEFAULT_MASTER_GAIN,
+  DEFAULT_TRACK_FILTER,
+  isControlLane,
+  trackFilter,
+} from '../shared/project.js';
 import type {
   AutomationParameter,
   AutomationPoint,
@@ -62,7 +67,7 @@ import { Icon } from './icons.js';
 import { trackColor } from './track-controls.js';
 import { Knob } from './knob.js';
 import { BackToAutomation, MIX_PARAMETERS } from './automation-lanes.js';
-import { isLocked, isTrack, lanePoints, soundLanes } from './channel-owner.js';
+import { filterParameter, isLocked, isTrack, lanePoints, soundLanes } from './channel-owner.js';
 import type { ChannelOwner } from './channel-owner.js';
 import type { Lanes } from './automation-lanes.js';
 import {
@@ -120,7 +125,7 @@ export function initialChannel(track: ProjectTrack): Channel {
     preset: defaultPreset(presetId),
     kit: track.channel === 9 ? trackKit(track) : undefined,
     automation: track.automation,
-    filter: track.filter,
+    filter: trackFilter(track),
     tone: track.tone,
     groupId: track.groupId,
     drumLevels: track.drumLevels,
@@ -384,6 +389,8 @@ function baseValue(track: ChannelOwner, parameter: LaneName) {
   if (parameter === 'volume') return track.gain;
   if (parameter === 'pan') return laneOfPan(track.pan);
   if (parameter === 'lowCut') return track.tone?.lowCut?.cutoff ?? 0;
+  const filter = filterParameter(track, parameter);
+  if (filter) return (track.filter ?? DEFAULT_TRACK_FILTER)[filter];
   const control = laneControl(track, parameter);
   if (control && isTrack(track))
     return knobPosition(control, engineValues(engineOf(track.presetId)!, track.patch)[control.id]);
@@ -392,8 +399,7 @@ function baseValue(track: ChannelOwner, parameter: LaneName) {
   const engine = isTrack(track) && soundLanes(track) && engineOf(track.presetId);
   if (engine) return engineValues(engine, track.patch)[parameter];
   // Only sounds with lanes of their own play the lanes of the other knobs.
-  if (parameter !== 'cutoff' && parameter !== 'resonance') return DEFAULT_TB303[parameter];
-  return track.filter?.[parameter] ?? (parameter === 'cutoff' ? 1 : 0);
+  return DEFAULT_TB303[parameter];
 }
 
 const LANE_NAMES: Record<AutomationParameter, string> = {
@@ -1153,8 +1159,7 @@ export function Playback({
 
   /** The filter that a recording switches on so that its lane is heard */
   function recordingFilter(track: ChannelOwner, parameter: LaneName) {
-    const filtered = parameter === 'cutoff' || parameter === 'resonance';
-    if (!filtered || soundLanes(track) || track.filter?.enabled) return undefined;
+    if (!filterParameter(track, parameter) || track.filter?.enabled) return undefined;
     return { ...(track.filter ?? DEFAULT_TRACK_FILTER), enabled: true };
   }
 
@@ -1287,6 +1292,15 @@ export function Playback({
         save: (cutoff: number) => commitTone(owner, turned(cutoff)),
       };
     }
+    const filtered = filterParameter(owner, parameter);
+    if (filtered) {
+      const filter = { ...(channel?.filter ?? DEFAULT_TRACK_FILTER), enabled: true };
+      return {
+        value: filter[filtered],
+        show: (value: number) => change(owner, { filter: { ...filter, [filtered]: value } }),
+        save: (value: number) => commitFilter(owner, { ...filter, [filtered]: value }),
+      };
+    }
     if (isTrack(owner)) {
       const track = owner;
       const sound = channel?.engine;
@@ -1323,14 +1337,6 @@ export function Playback({
           save: (value: number) => commitTb303(track, { ...acid, [parameter]: value }),
         };
       }
-    }
-    if (parameter === 'cutoff' || parameter === 'resonance') {
-      const filter = { ...(channel?.filter ?? DEFAULT_TRACK_FILTER), enabled: true };
-      return {
-        value: filter[parameter],
-        show: (value: number) => change(owner, { filter: { ...filter, [parameter]: value } }),
-        save: (value: number) => commitFilter(owner, { ...filter, [parameter]: value }),
-      };
     }
     return { value: baseValue(owner, parameter) };
   }
@@ -1387,8 +1393,7 @@ export function Playback({
               ? 'Hold and turn the knob to record.'
               : 'Start playback to record.'
             : `${points} ${points === 1 ? 'point' : 'points'} · Turn on Rec to record`}
-          {(parameter === 'cutoff' || parameter === 'resonance') &&
-            !soundLanes(track) &&
+          {filterParameter(track, parameter) &&
             track.filter?.enabled === false &&
             ' · Filter bypassed'}
           {parameter === 'lowCut' && track.tone?.bypass && ' · Tone bypassed'}
