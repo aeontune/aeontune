@@ -4,6 +4,7 @@ mod drag;
 mod layout;
 #[rustfmt::skip]
 mod look;
+mod marks;
 mod parts;
 #[cfg(test)]
 mod tests;
@@ -28,6 +29,10 @@ pub struct Look {
 
 /// The colours of a module. `client/rack/skins.ts` says what each is for.
 pub struct Skin {
+    /// Names its marks
+    pub name: &'static str,
+    /// Whether light falls on the plate as a faint edge
+    pub dark: bool,
     pub plate: u32,
     pub ink: u32,
     pub quiet: u32,

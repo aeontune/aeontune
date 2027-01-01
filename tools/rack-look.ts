@@ -1,8 +1,8 @@
-import { KIT_NAMES, KITS } from '../client/drum-sounds.js';
+import { drumNames, KIT_NAMES, KITS } from '../client/drum-sounds.js';
 import { engines } from '../client/engines/registry.js';
 import { presets } from '../client/instruments.js';
 import { badgeOf, GLYPHS } from '../client/rack/badge.js';
-import { skinOf, SKINS } from '../client/rack/skins.js';
+import { isDark, skinOf, SKINS } from '../client/rack/skins.js';
 import type { Skin } from '../client/rack/skins.js';
 
 /*
@@ -34,7 +34,7 @@ export function rackLook() {
     const fields = Object.entries(colors).map(
       ([key, value]: [string, string]) => `${snake(key)}: ${color(value)}`,
     );
-    return `    Skin { ${fields.join(', ')} },`;
+    return `    Skin { name: ${text(name)}, dark: ${isDark(colors)}, ${fields.join(', ')} },`;
   };
   const look = ({ id, name, plays }: ReturnType<typeof sounds>[number]) => {
     const worn = skinOf(id);
@@ -56,6 +56,11 @@ export function rackLook() {
     '/// Every sound in the order of the menus',
     'pub static LOOKS: &[Look] = &[',
     ...sounds().map(look),
+    '];',
+    '',
+    '/// Names of pitches that a drum machine has no sound of its own for',
+    'pub static DRUM_NAMES: &[(u8, &str)] = &[',
+    ...[...drumNames].map(([pitch, name]) => `    (${pitch}, ${text(name)}),`),
     '];',
     '',
   ].join('\n');

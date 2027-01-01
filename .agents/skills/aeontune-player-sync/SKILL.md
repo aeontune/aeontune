@@ -17,6 +17,7 @@ The web version plays with Web Audio, and the native app with the crate `native/
 | Mix and tracks as files | `wav-export.ts` | `plans.rs`, `offline.rs`, `export.rs`, `wav.rs` |
 | Loudness and true peak of a file | `../shared/loudness.ts` | `loudness.rs` |
 | Words for a value, sections and programs of a panel | `engines/`, `rack/` | `texts.rs`, `panel.rs` |
+| Knobs of a drum machine | `drum-knobs.ts`, `drum-levels.tsx` | `drum_panel.rs` |
 | Instruments | `engines/` | `instruments.rs`, `pluck.rs`, `kits.rs`, `drums.rs`, `resample.rs` |
 
 ## Change something

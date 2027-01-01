@@ -1,5 +1,6 @@
 use super::drag::drop_place;
 use super::layout::Place;
+use super::view::CONTROLS;
 use super::{available, choices, look, look_of};
 use crate::session::Session;
 use crate::tests::{Studio, open};
@@ -88,7 +89,7 @@ fn every_instrument_of_the_player_is_in_the_menu() {
 const HIISI_TRACK: usize = 2;
 const REESE: usize = 3;
 /// The knob Position of Osc A of Ukko, which plays the Reese bass
-const POSITION: (&str, usize) = ("control", REESE * 1000 + 1);
+const POSITION: (&str, usize) = ("control", REESE * CONTROLS + 1);
 
 /// Warehouse Sunrise with the rack at the top of the window
 fn rack(cx: &mut TestAppContext) -> Studio {
@@ -96,6 +97,16 @@ fn rack(cx: &mut TestAppContext) -> Studio {
     studio.run(cx, |window, cx, _| {
         window.click("fold-rack", cx);
         window.dispatch_action(Box::new(crate::ShowRack), cx);
+    });
+    studio
+}
+
+/// The rack with its drum machines folded, so that the Reese bass is in view
+fn synths(cx: &mut TestAppContext) -> Studio {
+    let studio = rack(cx);
+    studio.run(cx, |window, cx, _| {
+        window.click(("fold", 0usize), cx);
+        window.click(("fold", 1usize), cx);
     });
     studio.run(cx, |window, _, _| {
         assert!(window.find(POSITION).visible());
@@ -122,7 +133,7 @@ fn act<Done>(studio: &Studio, cx: &mut App, act: impl FnOnce(&mut Session) -> Do
 
 #[gpui_kit::test]
 fn a_knob_turns_the_sound_as_one_step(cx: &mut TestAppContext) {
-    rack(cx).run(cx, |window, cx, studio| {
+    synths(cx).run(cx, |window, cx, studio| {
         let knob = window.find(POSITION);
         assert_eq!(knob.role(), Some(Role::Slider));
         assert_eq!(knob.label(), Some("Osc A Position of Reese bass"));
@@ -143,7 +154,7 @@ fn a_knob_turns_the_sound_as_one_step(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn two_clicks_return_a_knob_to_its_program(cx: &mut TestAppContext) {
-    rack(cx).run(cx, |window, cx, studio| {
+    synths(cx).run(cx, |window, cx, studio| {
         let Sound::Kind(kind) = Sound::of(Some("ukko")) else {
             panic!("Ukko is an instrument of the player");
         };
@@ -159,10 +170,10 @@ fn two_clicks_return_a_knob_to_its_program(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn hiisi_keeps_a_panel_of_its_own(cx: &mut TestAppContext) {
-    rack(cx).run(cx, |window, cx, studio| {
+    synths(cx).run(cx, |window, cx, studio| {
         let control = |id: &str| {
             let place = HIISI.params.iter().position(|param| param.id == id);
-            ("control", HIISI_TRACK * 1000 + place.unwrap())
+            ("control", HIISI_TRACK * CONTROLS + place.unwrap())
         };
         let panel = |cx: &App| track(studio, HIISI_TRACK, cx).hiisi.unwrap();
         let before = panel(cx);
@@ -185,7 +196,7 @@ fn hiisi_keeps_a_panel_of_its_own(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn the_sound_of_a_locked_track_stays(cx: &mut TestAppContext) {
-    let studio = rack(cx);
+    let studio = synths(cx);
     studio.run(cx, |_, cx, studio| {
         let track_id = track(studio, REESE, cx).id;
         act(studio, cx, |session| {
@@ -211,7 +222,7 @@ fn the_sound_of_a_locked_track_stays(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn programs_are_stepped_through_reset_and_listed(cx: &mut TestAppContext) {
-    rack(cx).run(cx, |window, cx, studio| {
+    synths(cx).run(cx, |window, cx, studio| {
         let program = |cx: &App| track(studio, REESE, cx).patch.unwrap().program;
         let first = program(cx);
         window.click(("next", REESE), cx);
@@ -241,7 +252,7 @@ fn programs_are_stepped_through_reset_and_listed(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_folded_module_gives_its_room(cx: &mut TestAppContext) {
-    rack(cx).run(cx, |window, cx, _| {
+    synths(cx).run(cx, |window, cx, _| {
         let top = window.find(("module", REESE)).bounds().top();
         window.click(("fold", HIISI_TRACK), cx);
         window.render_frame(cx);
@@ -255,7 +266,7 @@ fn a_folded_module_gives_its_room(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_module_moves_with_the_pointer_and_the_keys(cx: &mut TestAppContext) {
-    rack(cx).run(cx, |window, cx, studio| {
+    synths(cx).run(cx, |window, cx, studio| {
         let order = names(studio, cx);
         let from = window.find(("grip", 0usize)).bounds().center();
         // A press that hardly moves is not a drag.
@@ -277,7 +288,7 @@ fn a_module_moves_with_the_pointer_and_the_keys(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn mute_and_solo_are_those_of_the_mixer(cx: &mut TestAppContext) {
-    rack(cx).run(cx, |window, cx, studio| {
+    synths(cx).run(cx, |window, cx, studio| {
         window.click(("rack-mute", 0usize), cx);
         window.click(("rack-solo", 1usize), cx);
         assert!(track(studio, 0, cx).muted);
@@ -301,5 +312,48 @@ fn a_track_is_offered_the_sounds_of_its_kind(cx: &mut TestAppContext) {
         assert!(all.iter().any(|look| look.plays == Plays::Notes));
         assert!(all.iter().any(|look| look.plays == Plays::Audio));
         assert_eq!(all.iter().filter(|look| look.id == "midi").count(), 1);
+    });
+}
+
+const KALEVA_TRACK: usize = 0;
+const TUNE_OF_KICK: (&str, usize) = ("control", 128 + 36 * 8);
+
+#[gpui_kit::test]
+fn the_drums_of_a_kit_turn_in_musical_amounts(cx: &mut TestAppContext) {
+    rack(cx).run(cx, |window, cx, studio| {
+        let before = track(studio, KALEVA_TRACK, cx);
+        window.click(("control", 36usize), cx);
+        window.press("home", cx);
+        assert_eq!(
+            track(studio, KALEVA_TRACK, cx).drum_levels.unwrap()[&36],
+            0.0
+        );
+        let knob = window.find(TUNE_OF_KICK);
+        assert_eq!(knob.label(), Some("Kick Tune of Kaleva break"));
+        assert_eq!(knob.value(), Some("0.0 st"));
+        window.click(TUNE_OF_KICK, cx);
+        window.press("up", cx);
+        assert_eq!(window.find(TUNE_OF_KICK).value(), Some("+0.1 st"));
+        let shapes = track(studio, KALEVA_TRACK, cx).drum_shapes;
+        assert_eq!(shapes[&36]["tune"], 0.1);
+        // Back at its first value the sound has no shape of its own.
+        window.double_click(TUNE_OF_KICK, cx);
+        assert!(track(studio, KALEVA_TRACK, cx).drum_shapes.is_empty());
+        act(studio, cx, |session| session.undo());
+        act(studio, cx, |session| session.undo());
+        act(studio, cx, |session| session.undo());
+        assert_eq!(track(studio, KALEVA_TRACK, cx), before);
+    });
+}
+
+#[gpui_kit::test]
+fn a_drum_machine_shows_the_sounds_that_its_patterns_use(cx: &mut TestAppContext) {
+    rack(cx).run(cx, |window, _, _| {
+        let volume = |track: usize, pitch: usize| ("control", track * CONTROLS + pitch);
+        // Kaleva has no notes for its rim, and Tuoni none for its kick.
+        assert!(window.try_find(volume(KALEVA_TRACK, 49)).is_some());
+        assert!(window.try_find(volume(KALEVA_TRACK, 37)).is_none());
+        assert!(window.try_find(volume(1, 56)).is_some());
+        assert!(window.try_find(volume(1, 36)).is_none());
     });
 }

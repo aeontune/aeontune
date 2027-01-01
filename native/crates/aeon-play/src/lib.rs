@@ -4,6 +4,7 @@
 pub mod block;
 mod channel;
 mod desk;
+pub mod drum_panel;
 mod drums;
 pub mod effects;
 pub mod export;

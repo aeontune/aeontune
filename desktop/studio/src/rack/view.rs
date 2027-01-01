@@ -2,16 +2,20 @@
 
 use super::drag::drop_place;
 use super::layout::{
-    self, CONTROL, Cell, EDGE, GAP, LABEL, Layout, Module, NAME, NOTE, PLATE, Shape, arrange,
+    self, CONTROL, Cell, EDGE, GAP, Group, Item, KNOB, LABEL, Layout, Module, NAME, PLATE, Panel,
+    Shape, arrange,
 };
 use super::parts::{Choice, DRAWBAR, Follows, Paint, badge, name, option, press, rotary, switch};
 use super::{Look, MIDI, available, choices, is_hiisi, kind_of, look_of};
+use super::{look, marks};
 use crate::TogglePlay;
-use crate::colors::{AMBER, Colors, GREEN, track_color};
-use crate::controls::{Drags, MUTE, Plate, SOLO, Value, icon};
+use crate::colors::{AMBER, Colors, track_color};
+use crate::controls::{Drags, MUTE, Plate, SOLO, Value, decibels, icon};
 use crate::mixer::settle;
 use crate::session::{Channel, Session};
+use aeon_play::drum_panel::{Drum, MAX_LEVEL, volume_columns};
 use aeon_play::instruments::{Kind, limit};
+use aeon_play::kits::Kit;
 use aeon_play::panel::{knob_position, knob_value};
 use aeon_project::{
     Change, Landing, Patch, Plays, Project, Switches, Track, empty_track, landing, silences,
@@ -32,6 +36,8 @@ const DRAG_START: f32 = 5.0;
 const TITLE: f32 = CONTROL * 4.0 + 16.0 + 30.0;
 const NAME_ROOM: f32 = 180.0;
 const MENU: f32 = 180.0;
+/// What a strip needs to say that its instrument is not available
+const MISSING: f32 = 140.0;
 
 pub struct Rack {
     session: Entity<Session>,
@@ -56,12 +62,79 @@ pub struct Rack {
     /// Where the rack is in the window
     corner: Rc<Slot<Point<Pixels>>>,
     /// The widths of the names of the controls
-    widths: RefCell<HashMap<&'static str, f32>>,
+    widths: RefCell<HashMap<SharedString, f32>>,
 }
+
+/// More than the controls of a track, whose names count them over all tracks
+pub const CONTROLS: usize = 2000;
+/// A control of a panel of drums: the volume of a pitch, or after these one of its knobs
+const SHAPES: usize = 128;
+const KNOBS: usize = 8;
 
 /// Names a control of a track
 fn control_id(track: usize, control: usize) -> ElementId {
-    ("control", track * 1000 + control).into()
+    ("control", track * CONTROLS + control).into()
+}
+
+/// The drums that a track plays, if the player has its kit
+fn drums_of(project: &Project, track: &Track) -> Option<Vec<Drum>> {
+    if Plays::of(track) != Plays::Drums || !available(look_of(track)) {
+        return None;
+    }
+    Kit::of(track.preset_id.as_deref()).map(|kit| kit.drums(project, &track.id))
+}
+
+fn drum_name(drum: &Drum) -> SharedString {
+    let other = || {
+        look::DRUM_NAMES
+            .iter()
+            .find(|(pitch, _)| *pitch == drum.pitch)
+    };
+    let name = drum.name.or_else(|| other().map(|(_, name)| *name));
+    name.map_or_else(|| format!("Note {}", drum.pitch).into(), Into::into)
+}
+
+/// The volume of each sound, and the controls of those that have some
+fn drum_panel(drums: &[Drum]) -> Panel {
+    let volumes = Group {
+        name: "Drum volumes".into(),
+        columns: volume_columns(drums.len()),
+        drawbars: false,
+        items: drums
+            .iter()
+            .map(|drum| Item {
+                control: drum.pitch.into(),
+                label: drum_name(drum),
+                columns: 1,
+                height: KNOB,
+            })
+            .collect(),
+    };
+    let shaped = drums.iter().filter(|drum| !drum.knobs.is_empty());
+    let shapes = shaped.map(|drum| Group {
+        name: drum_name(drum),
+        columns: drum.columns,
+        drawbars: false,
+        items: drum
+            .knobs
+            .iter()
+            .enumerate()
+            .map(|(place, knob)| Item {
+                control: SHAPES + usize::from(drum.pitch) * KNOBS + place,
+                label: knob.label.into(),
+                columns: 1,
+                height: KNOB,
+            })
+            .collect(),
+    });
+    let groups: Vec<_> = [volumes].into_iter().chain(shapes).collect();
+    Panel {
+        groups: if drums.is_empty() { Vec::new() } else { groups },
+        note: drums
+            .is_empty()
+            .then_some("Add drum notes to set their volumes."),
+        programs: false,
+    }
 }
 
 fn text_width(window: &Window, text: SharedString, size: f32, weight: FontWeight) -> f32 {
@@ -136,8 +209,12 @@ impl Rack {
             Some(kind) if !is_hiisi(kind) && self.listed.as_ref() == Some(&track.id) => {
                 Shape::Programs(kind)
             }
-            Some(kind) => Shape::Panel(kind),
-            None => Shape::Plain,
+            Some(kind) => Shape::Panel(layout::panel(kind)),
+            None => match drums_of(project, track) {
+                Some(drums) => Shape::Panel(drum_panel(&drums)),
+                None if available(look_of(track)) => Shape::Plain(0.0),
+                None => Shape::Plain(MENU + MISSING),
+            },
         }
     }
 
@@ -153,8 +230,8 @@ impl Rack {
         arrange(&shapes, self.width, &|label| {
             let mut widths = self.widths.borrow_mut();
             *widths
-                .entry(label)
-                .or_insert_with(|| text_width(window, label.into(), NAME, FontWeight::NORMAL))
+                .entry(label.clone())
+                .or_insert_with(|| text_width(window, label.clone(), NAME, FontWeight::NORMAL))
         })
     }
 
@@ -696,24 +773,79 @@ impl Rack {
                 option(follows, menu, paint)
             }
         };
-        div()
-            .absolute()
-            .left(cell.place.origin.x)
-            .top(cell.place.origin.y)
-            .w(cell.place.size.width)
-            .flex()
-            .flex_col()
-            .items_center()
-            .child(drawn)
-            .child(name(param.label, width, shown, paint))
+        stand(cell, drawn, param.label.into(), shown, paint)
+    }
+
+    /// The volume or another knob of a drum
+    fn drum_control(
+        &self,
+        (index, track): (usize, &Track),
+        drums: &[Drum],
+        (cell, place): (&Cell, usize),
+        paint: &Paint,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let control = cell.control;
+        let pitch = if control < SHAPES {
+            control
+        } else {
+            (control - SHAPES) / KNOBS
+        };
+        let drum = drums.iter().find(|drum| usize::from(drum.pitch) == pitch);
+        let drum = drum.expect("a control of the panel has its drum");
+        let (pitch, name) = (drum.pitch, drum_name(drum));
+        let knob = (control >= SHAPES).then(|| drum.knobs[(control - SHAPES) % KNOBS]);
+        let (label, about, text, value, step, initial) = match knob {
+            None => {
+                let levels = track.drum_levels.as_ref();
+                let level = levels.and_then(|x| x.get(&pitch)).copied().unwrap_or(1.0);
+                let about = format!("Volume of {name} of {}", track.name);
+                let share = level / MAX_LEVEL;
+                (name, about, decibels(level), share, 0.01, 1.0 / MAX_LEVEL)
+            }
+            Some(knob) => {
+                let shape = track.drum_shapes.get(&pitch);
+                let amount = shape.and_then(|x| x.get(knob.id)).copied();
+                let amount = amount.unwrap_or(knob.initial);
+                let about = format!("{name} {} of {}", knob.label, track.name);
+                let (place, initial) = (knob.place(amount), knob.place(knob.initial));
+                let text = knob.text(amount);
+                (knob.label.into(), about, text, place, knob.step(), initial)
+            }
+        };
+        let shown = (self.turned == Some((index, control))).then(|| text.clone());
+        let (session, settled) = (self.session.clone(), self.session.clone());
+        let this = cx.entity().downgrade();
+        let turned = Value {
+            id: control_id(index, control),
+            name: about,
+            text,
+            value,
+            min: 0.0,
+            step,
+            initial,
+            pull: None,
+            disabled: track.locked,
+            change: Rc::new(move |place, _, cx| {
+                let amount = knob.map_or(place * MAX_LEVEL, |knob| knob.amount(place));
+                session.update(cx, |session, cx| {
+                    session.turn_drum(index, pitch, knob.map(|knob| knob.id), amount);
+                    cx.notify();
+                });
+                let _ = this.update(cx, |this, cx| this.show_value(index, control, cx));
+            }),
+            done: Rc::new(move |cx| settle(&settled, cx)),
+        };
+        let cap = marks::cap(look_of(track).skin, place);
+        let drawn = rotary(&turned, cap, Follows::Nothing, &self.drags, paint);
+        stand(cell, drawn, label, shown, paint)
     }
 
     fn section(
         &self,
         (index, track): (usize, &Track),
-        kind: &'static Kind,
+        source: &Source,
         section: &layout::Box,
-        values: &[f64],
         paint: &Paint,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -724,28 +856,41 @@ impl Rack {
             .w(section.place.size.width);
         if section.cells.is_empty() {
             return frame
-                .w(px(NOTE))
                 .text_size(px(12.0))
                 .line_height(px(17.0))
                 .text_color(rgb(paint.quiet))
-                .child(
-                    "Use Accent and Slide on notes. Consecutive accents open the filter further.",
-                )
+                .child(section.name.clone())
                 .into_any_element();
         }
-        let cells: Vec<_> = section
-            .cells
-            .iter()
-            .enumerate()
-            .map(|(place, cell)| {
-                self.control((index, track), kind, (cell, place), values, paint, cx)
+        let cells = section.cells.iter().enumerate();
+        let cells: Vec<_> = cells
+            .map(|cell| match source {
+                Source::Kind(kind, values) => {
+                    let cell = (cell.1, cell.0);
+                    let control = self.control((index, track), kind, cell, values, paint, cx);
+                    control.into_any_element()
+                }
+                Source::Drums(drums) => {
+                    let cell = (cell.1, cell.0);
+                    let control = self.drum_control((index, track), drums, cell, paint, cx);
+                    control.into_any_element()
+                }
             })
             .collect();
         let id = SharedString::from(format!("section-{index}-{}", section.name));
+        let underline = paint.underline.map(|color| {
+            div()
+                .absolute()
+                .top(px(LABEL))
+                .left_0()
+                .w_full()
+                .h(px(2.0))
+                .bg(rgb(color))
+        });
         frame
             .id(id)
             .role(Role::Group)
-            .aria_label(section.name)
+            .aria_label(section.name.clone())
             .h(section.place.size.height)
             .border_1()
             .border_color(rgb(paint.line))
@@ -763,6 +908,7 @@ impl Rack {
                     .whitespace_nowrap()
                     .child(section.name.to_uppercase()),
             )
+            .children(underline)
             .children(cells)
             .into_any_element()
     }
@@ -861,22 +1007,26 @@ impl Rack {
         track: &Track,
         module: &Module,
         (places, audible, empty): (Rc<[layout::Place]>, bool, bool),
+        drums: Option<Vec<Drum>>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let colors = self.colors;
         let look = look_of(track);
         let paint = Paint::of(look, colors);
-        let folded = matches!(module.shape, Shape::Folded);
+        let folded = module.folded;
         let grip = self
             .grip((index, count), track, places, cx)
             .into_any_element();
-        let header = self.header(index, track, look, grip, folded, cx);
-        let (kind, listing) = match module.shape {
-            Shape::Folded | Shape::Plain => (None, false),
-            Shape::Panel(kind) => (Some(kind), false),
-            Shape::Programs(kind) => (Some(kind), true),
+        let source = match kind_of(track) {
+            _ if folded => None,
+            Some(kind) => Some(Source::Kind(kind, kind.track_values(track))),
+            None => drums.map(Source::Drums),
         };
+        let header = self.header(index, track, look, grip, folded, cx);
+        let kind = kind_of(track).filter(|_| !folded);
+        let listing = kind.is_some() && module.boxes.is_empty();
         let width = f32::from(module.place.size.width) - 2.0 * EDGE;
+        let room = look.skin.map_or(0.0, marks::strip_room);
         let strip = (!folded).then(|| {
             div()
                 .flex_none()
@@ -886,9 +1036,17 @@ impl Rack {
                 .items_center()
                 .gap(px(GAP))
                 .border_t_1()
-                .when(kind.is_some(), |this| this.border_b_1())
+                .when(source.is_some(), |this| this.border_b_1())
                 .border_color(rgb(0x0b0b0b))
-                .bg(glossy(paint.strip))
+                .relative()
+                .bg(rgb(paint.strip))
+                .children(
+                    // The marks have their place beside the program.
+                    look.skin
+                        .filter(|_| available(look))
+                        .map(|skin| marks::strip(skin, audible)),
+                )
+                .when(module.wide, |this| this.pr(px(GAP + room)))
                 .child(self.sounds(index, track, look, empty, paint))
                 .children(
                     kind.filter(|kind| !is_hiisi(kind))
@@ -905,21 +1063,20 @@ impl Rack {
                     )
                 })
         });
-        let stage = kind.map(|kind| {
-            let values = kind.track_values(track);
+        let stage = source.map(|source| {
             let body = div()
                 .relative()
                 .flex_1()
                 .min_w_0()
                 .min_h_0()
                 .overflow_hidden();
-            let body = if listing {
+            let body = if let Some(kind) = kind.filter(|_| listing) {
                 body.child(self.list(index, track, kind, width - 2.0 * GAP, &paint, cx))
             } else {
                 let sections: Vec<_> = module
                     .boxes
                     .iter()
-                    .map(|section| self.section((index, track), kind, section, &values, &paint, cx))
+                    .map(|section| self.section((index, track), &source, section, &paint, cx))
                     .collect();
                 body.children(sections)
             };
@@ -927,8 +1084,10 @@ impl Rack {
                 .flex_1()
                 .min_h_0()
                 .flex()
+                .relative()
                 .when(module.wide, Styled::flex_col)
                 .bg(rgb(paint.plate))
+                .children(look.skin.map(marks::faceplate))
                 .text_color(rgb(paint.ink))
                 .child(body)
                 .when(!listing, |this| {
@@ -980,6 +1139,32 @@ impl Rack {
     }
 }
 
+/// What a panel turns
+enum Source {
+    Kind(&'static Kind, Vec<f64>),
+    Drums(Vec<Drum>),
+}
+
+/// A control at its place with its name below it. The value takes its place while it is turned.
+fn stand(
+    cell: &Cell,
+    drawn: Div,
+    label: SharedString,
+    shown: Option<String>,
+    paint: &Paint,
+) -> impl IntoElement + use<> {
+    div()
+        .absolute()
+        .left(cell.place.origin.x)
+        .top(cell.place.origin.y)
+        .w(cell.place.size.width)
+        .flex()
+        .flex_col()
+        .items_center()
+        .child(drawn)
+        .child(name(label, f32::from(cell.place.size.width), shown, paint))
+}
+
 /// What the title strip says
 fn title(track: &Track) -> String {
     let name = track.name.to_uppercase();
@@ -1016,13 +1201,13 @@ fn strip_button(id: impl Into<ElementId>, name: impl Into<SharedString>) -> impl
 fn glossy(color: u32) -> Background {
     linear_gradient(
         180.0,
-        linear_color_stop(rgb(Paint::gloss(color)), 0.49),
+        linear_color_stop(rgb(crate::controls::mix(color, 0xffffff, 0.14)), 0.49),
         linear_color_stop(rgb(color), 0.51),
     )
 }
 
 /// The end of the faceplate: a lamp, the badge, the name of the instrument and the vents
-fn model_plate(look: &Look, wide: bool, audible: bool, paint: &Paint) -> impl IntoElement {
+fn model_plate(look: &'static Look, wide: bool, audible: bool, paint: &Paint) -> impl IntoElement {
     let rivet = || {
         div()
             .flex_none()
@@ -1036,7 +1221,11 @@ fn model_plate(look: &Look, wide: bool, audible: bool, paint: &Paint) -> impl In
         .size(px(8.0))
         .border_1()
         .border_color(rgb(0x0b0b0b))
-        .bg(rgb(if audible { GREEN } else { 0x6f7a71 }));
+        .bg(rgb(if audible {
+            marks::lamp(look.skin)
+        } else {
+            0x6f7a71
+        }));
     let letters = look.name.to_uppercase();
     let name = div()
         .text_size(px(11.0))
@@ -1052,46 +1241,24 @@ fn model_plate(look: &Look, wide: bool, audible: bool, paint: &Paint) -> impl In
                 .map(|letter| div().h(px(12.0)).child(letter.to_string())),
         )
     };
-    let ink = paint.ink;
-    let vents = canvas(
-        |_, _, _| (),
-        move |bounds, (), window, _| {
-            let length = f32::from(if wide {
-                bounds.size.width
-            } else {
-                bounds.size.height
-            });
-            let mut at = 0.0;
-            while at + 2.0 <= length {
-                let slot = if wide {
-                    Bounds::new(
-                        bounds.origin + point(px(at), px(0.0)),
-                        size(px(2.0), px(12.0)),
-                    )
-                } else {
-                    Bounds::new(
-                        bounds.origin + point(px(0.0), px(at)),
-                        size(px(12.0), px(2.0)),
-                    )
-                };
-                window.paint_quad(fill(slot, Hsla::from(rgb(ink)).opacity(0.45)));
-                at += 6.0;
-            }
-        },
-    )
-    .flex_1();
+    let vents = marks::vents(look.skin, wide).flex_1();
     let vents = if wide {
-        vents.h(px(12.0))
+        vents.h(px(marks::VENTS))
     } else {
-        vents.w(px(12.0)).min_h_0()
+        vents.w(px(marks::VENTS)).min_h_0()
     };
+    let cheek = look.skin.and_then(marks::cheek);
+    let ink = cheek.unwrap_or(paint.ink);
     div()
         .flex_none()
         .flex()
         .items_center()
         .gap(px(7.0))
         .border_color(rgb(0x0b0b0b))
+        .relative()
         .bg(rgb(paint.ruler))
+        .text_color(rgb(ink))
+        .children(cheek.map(|_| marks::wood(wide)))
         .overflow_hidden()
         .map(|this| {
             if wide {
@@ -1106,7 +1273,7 @@ fn model_plate(look: &Look, wide: bool, audible: bool, paint: &Paint) -> impl In
         })
         .child(rivet())
         .child(lamp)
-        .child(badge(look.badge, paint.ink))
+        .child(badge(look.badge, ink))
         .child(name)
         .child(vents)
         .child(rivet())
@@ -1149,6 +1316,7 @@ impl Render for Rack {
                     track,
                     module,
                     (places.clone(), !quiet[index], empty),
+                    drums_of(&project, track),
                     cx,
                 )
                 .into_any_element()

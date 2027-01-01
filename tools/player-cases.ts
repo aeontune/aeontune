@@ -12,6 +12,9 @@ import kullervo from '../client/engines/kullervo/engine.js';
 import louhi from '../client/engines/louhi/engine.js';
 import otava from '../client/engines/otava/engine.js';
 import ukko from '../client/engines/ukko/engine.js';
+import { DRUM_KNOBS } from '../client/drum-knobs.js';
+import { drumControls, KITS } from '../client/drum-sounds.js';
+import { DRUM_CONTROLS, DRUM_SETTINGS } from '../shared/drum-shapes.js';
 import { groupColumns, knobValue, panelGroups } from '../client/rack/patch.js';
 
 /*
@@ -43,6 +46,25 @@ function texts(engine: InstrumentEngine) {
     };
   });
 }
+
+/** What the knobs of a drum machine make of their places, and which sounds have them */
+const drums = () => ({
+  knobs: DRUM_CONTROLS.map((id) => {
+    const { label, step, place, amount, format } = DRUM_KNOBS[id];
+    const at = Array.from({ length: TEXTS + 1 }, (_, turn) => turn / TEXTS);
+    return {
+      id,
+      label,
+      step,
+      initial: DRUM_SETTINGS[id].initial,
+      turns: at.map((turn) => [turn, amount(turn), format(amount(turn)), place(amount(turn))]),
+    };
+  }),
+  kits: KITS.map((kit) => ({
+    id: kit,
+    controls: [35, 36, 38, 39, 42, 44, 46].map((pitch) => [pitch, drumControls(kit, pitch)]),
+  })),
+});
 
 /** The engines that the player has. A new one gets a line here and in `instruments.rs`. */
 const ENGINES: readonly InstrumentEngine[] = [otava, ukko, louhi, kullervo, ilmarinen, c64];
@@ -133,6 +155,7 @@ export function playerCases() {
     loudness: [hits(), voice(), parts()].map(loudness),
     vocalHard: vocal({ ...sung, deEss: 50, compress: 60, double: 15 }),
     vocalSoft: vocal({ ...treated, deEss: 0, compress: 0, double: 0 }),
+    drums: drums(),
     engines: ENGINES.map((engine) => ({
       id: engine.id,
       automated: engine.automated ?? [],

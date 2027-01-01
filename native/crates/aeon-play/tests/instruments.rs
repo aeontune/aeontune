@@ -2,6 +2,7 @@
 //! `npm run cases:player` writes the cases.
 
 use aeon_play::instruments::KINDS;
+use aeon_play::kits::KITS;
 use aeon_project::{Direction, Patch};
 use serde_json::Value;
 
@@ -66,6 +67,36 @@ fn panels_have_the_same_sections_and_say_the_same() {
                 let name = format!("{} {} at {value}", kind.id, param.id);
                 assert_eq!(text[1], kind.text(param, value), "{name}");
             }
+        }
+    }
+}
+
+#[test]
+fn drum_machines_have_the_same_knobs_and_say_the_same() {
+    let cases: Value = serde_json::from_str(include_str!("cases.json")).unwrap();
+    let drums = &cases["drums"];
+    for kit in KITS {
+        let mut kits = drums["kits"].as_array().unwrap().iter();
+        let case = kits.find(|case| case["id"] == kit.id).unwrap();
+        for control in case["controls"].as_array().unwrap() {
+            let pitch = control[0].as_u64().unwrap() as u8;
+            let knobs = kit.knobs(pitch).into_iter().map(|knob| knob.id);
+            assert_eq!(control[1], serde_json::json!(knobs.collect::<Vec<_>>()));
+        }
+    }
+    // The kick and a hi-hat have all controls between them.
+    let knobs = [36, 42].map(|pitch| KITS[0].knobs(pitch)).concat();
+    for case in drums["knobs"].as_array().unwrap() {
+        let knob = knobs.iter().find(|knob| case["id"] == knob.id).unwrap();
+        assert_eq!(case["label"], knob.label);
+        assert_eq!(case["step"], knob.step());
+        assert_eq!(case["initial"].as_f64().unwrap(), knob.initial);
+        for turn in case["turns"].as_array().unwrap() {
+            let number = |at: usize| turn[at].as_f64().unwrap();
+            let name = format!("{} at {}", knob.id, number(0));
+            assert_eq!(knob.amount(number(0)), number(1), "{name}");
+            assert_eq!(turn[2], knob.text(number(1)), "{name}");
+            assert!((knob.place(number(1)) - number(3)).abs() < 1e-12, "{name}");
         }
     }
 }

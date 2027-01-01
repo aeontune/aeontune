@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.122 – 2027-01-01
+
+### Added
+
+- The native app has the panels of Kaleva and Tuoni ([#233](https://github.com/aeontune/aeontune/issues/233)): a volume for each sound that the patterns use, and the controls of the kick, the snare and the hi-hats. They turn in the same steps and say the same as in the web version.
+- Modules in the native app wear the marks of their skins, such as the stars of Otava and the warning stripes of Ukko, and knobs catch the light.
+
+The web app does not change.
+
 ## 0.1.121 – 2027-01-01
 
 ### Added

@@ -388,6 +388,9 @@ pub fn knob(value: Value, label: &'static str, drags: &Drags, colors: &'static C
         .child(div().text_color(rgb(colors.quiet)).child(value.text))
 }
 
+/// Rings of the light on the cap of a knob
+const SHINE: f32 = 8.0;
+
 /// The colours of a knob
 #[derive(Clone, Copy)]
 pub struct Dial {
@@ -460,16 +463,20 @@ pub fn dial(bounds: Bounds<Pixels>, share: f32, look: &Dial, window: &mut Window
         )
     };
     // The shadow on the plate
-    disc(
-        center + point(px(0.0), px(2.0)),
-        20.0,
-        rgb(0x0b0b0b).into(),
-        0.0,
-        0x0b0b0b,
-    );
+    let below = center + point(px(0.0), px(2.0));
+    disc(below, 20.0, rgb(0x0b0b0b).into(), 0.0, 0x0b0b0b);
     disc(center, 20.0, shine(look.light, look.shade), 2.0, look.rim);
-    let (lit, dim) = (mix(look.cap, 0xffffff, 0.45), mix(look.cap, 0x000000, 0.08));
-    disc(center, 13.5, shine(lit, dim), 1.5, look.ring);
+    disc(center, 16.7, rgb(look.cap).into(), 1.7, look.ring);
+    // The light on the cap fades in rings, as a quad has no round gradient.
+    let light = center + point(px(-5.2), px(-8.0));
+    let strength = |ring: f32| 0.95 * ring / SHINE;
+    let mut ring = 1.0;
+    while ring <= SHINE {
+        let alpha = 1.0 - (1.0 - strength(ring)) / (1.0 - strength(ring - 1.0));
+        let radius = 11.3 * (1.0 - (ring - 1.0) / SHINE);
+        disc(light, radius, hsla(0.0, 0.0, 1.0, alpha).into(), 0.0, 0);
+        ring += 1.0;
+    }
     let mut pointer = PathBuilder::stroke(px(4.0));
     pointer.move_to(at(share, 0.0));
     pointer.line_to(at(share, 17.5));

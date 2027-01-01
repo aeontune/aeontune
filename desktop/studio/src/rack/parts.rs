@@ -34,6 +34,8 @@ pub struct Paint {
     pub display_ink: u32,
     pub display_quiet: u32,
     pub accent: u32,
+    /// A line under the name of a section
+    pub underline: Option<u32>,
     pub dial: Dial,
 }
 
@@ -58,6 +60,7 @@ impl Paint {
                 display_ink: colors.ink,
                 display_quiet: colors.quiet,
                 accent: colors.focus,
+                underline: None,
                 dial: Dial {
                     ticks: colors.quiet,
                     ..Dial::PLAIN
@@ -83,6 +86,7 @@ impl Paint {
             display_ink: skin.display_ink,
             display_quiet: skin.display_quiet,
             accent: skin.accent,
+            underline: (skin.name == "kullervo").then_some(skin.accent),
             dial: Dial {
                 ticks: skin.quiet,
                 cap: skin.cap,
@@ -93,11 +97,6 @@ impl Paint {
                 pointer: skin.pointer,
             },
         }
-    }
-
-    /// The glossy upper half of a strip
-    pub fn gloss(color: u32) -> u32 {
-        mix(color, WHITE, 0.16)
     }
 }
 
@@ -275,14 +274,14 @@ pub enum Follows {
 fn dot(follows: Follows, paint: &Paint) -> Div {
     div()
         .size(px(7.0))
-        .mb(px(2.0))
+        .mb(px(4.0))
         .flex_none()
         .rounded_full()
         .when(follows == Follows::Lane, |this| this.bg(rgb(paint.focus)))
 }
 
 /// The name below a control. The value takes its place while it is turned.
-pub fn name(label: &'static str, width: f32, value: Option<String>, paint: &Paint) -> Div {
+pub fn name(label: SharedString, width: f32, value: Option<String>, paint: &Paint) -> Div {
     let text = div()
         .w(px(width))
         .text_size(px(NAME))
@@ -421,15 +420,15 @@ pub fn switch(
         .child(options[at])
 }
 
-/// A control with positions, which stands at the height of the knobs beside it
+/// A control with positions, with the space above its name
 pub fn option(follows: Follows, control: impl IntoElement, paint: &Paint) -> Div {
+    let dot = div().absolute().top(px(-10.0)).child(dot(follows, paint));
     div()
-        .h(px(63.0))
+        .relative()
         .flex()
         .flex_col()
         .items_center()
-        .justify_end()
-        .pb(px(7.0))
-        .child(dot(follows, paint))
+        .pb(px(6.0))
+        .child(dot)
         .child(control)
 }

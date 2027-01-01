@@ -5,7 +5,7 @@
 use super::is_hiisi;
 use aeon_play::instruments::Kind;
 use aeon_play::panel::{Section, cells};
-use gpui_kit::{Bounds, Pixels, point, px, size};
+use gpui_kit::{Bounds, Pixels, SharedString, point, px, size};
 
 pub const GAP: f32 = 6.0;
 pub const EDGE: f32 = 2.0;
@@ -26,8 +26,11 @@ const NARROW_CELL: f32 = 34.0;
 const INSET: f32 = 6.0;
 /// Between two rows of controls
 const BETWEEN: f32 = 8.0;
-const KNOB: f32 = 78.0;
+/// The heights of the controls with their names
+pub const KNOB: f32 = 78.0;
 const DRAWBAR: f32 = 112.0;
+const MENU: f32 = 51.0;
+const SWITCH: f32 = 63.0;
 /// A label that takes a second line
 const LINE: f32 = 13.0;
 pub const NAME: f32 = 11.0;
@@ -55,27 +58,52 @@ pub struct Cell {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Box {
-    /// A note has no name and no controls.
-    pub name: &'static str,
+    /// A note in words has no controls, and is its name.
+    pub name: SharedString,
     /// From the corner of the panel
     pub place: Place,
     pub cells: Vec<Cell>,
 }
 
+/// A control that waits for its place
+pub struct Item {
+    /// Its place in the list of the instrument, or a number that the caller gives
+    pub control: usize,
+    pub label: SharedString,
+    /// A menu is as wide as two knobs.
+    pub columns: usize,
+    pub height: f32,
+}
+
+/// A section that waits for its place
+pub struct Group {
+    pub name: SharedString,
+    pub columns: usize,
+    pub drawbars: bool,
+    pub items: Vec<Item>,
+}
+
+/// What a panel shows
+pub struct Panel {
+    pub groups: Vec<Group>,
+    pub note: Option<&'static str>,
+    /// Whether the strip has programs, which take some width
+    pub programs: bool,
+}
+
 /// What a module shows
-#[derive(Clone, Copy)]
 pub enum Shape {
     /// Only its title
     Folded,
-    /// Its title and its sound
-    Plain,
-    Panel(&'static Kind),
+    /// Its title and its sound, with the least width of these
+    Plain(f32),
+    Panel(Panel),
     /// The programs in place of the panel
     Programs(&'static Kind),
 }
 
 pub struct Module {
-    pub shape: Shape,
+    pub folded: bool,
     /// From the corner of the rack
     pub place: Place,
     /// It fills a row, and its plate lies along the bottom.
@@ -88,79 +116,104 @@ pub struct Layout {
     pub height: f32,
 }
 
-/// The sections of an instrument as the panel shows them
-fn sections(kind: &Kind) -> Vec<Section> {
-    if !is_hiisi(kind) {
-        return kind.sections();
-    }
+const HIISI_NOTE: &str =
+    "Use Accent and Slide on notes. Consecutive accents open the filter further.";
+
+/// The panel of an instrument
+pub fn panel(kind: &Kind) -> Panel {
     let section = |name, controls: &[&str]| Section {
         name,
         controls: controls.iter().filter_map(|id| kind.index(id)).collect(),
         columns: controls.len(),
     };
-    vec![
-        section("Oscillator", &["wave", "tuning"]),
-        section("Filter", &["cutoff", "resonance", "envMod", "decay"]),
-        section("Accent", &["accent"]),
-    ]
+    let sections = if is_hiisi(kind) {
+        vec![
+            section("Oscillator", &["wave", "tuning"]),
+            section("Filter", &["cutoff", "resonance", "envMod", "decay"]),
+            section("Accent", &["accent"]),
+        ]
+    } else {
+        kind.sections()
+    };
+    let group = |section: Section| Group {
+        name: section.name.into(),
+        columns: section.columns,
+        drawbars: kind.is_drawbar(&kind.params[section.controls[0]]),
+        items: section
+            .controls
+            .iter()
+            .map(|&control| Item {
+                control,
+                label: kind.params[control].label.into(),
+                columns: cells(&kind.params[control]),
+                height: match kind.params[control].options.len() {
+                    0 if kind.is_drawbar(&kind.params[control]) => DRAWBAR,
+                    0 => KNOB,
+                    2 => SWITCH,
+                    _ => MENU,
+                },
+            })
+            .collect(),
+    };
+    Panel {
+        groups: sections.into_iter().map(group).collect(),
+        note: is_hiisi(kind).then_some(HIISI_NOTE),
+        programs: !is_hiisi(kind),
+    }
 }
 
+type Measure<'a> = &'a dyn Fn(&SharedString) -> f32;
+
 /// A section with its controls, at the corner of the panel
-fn section(kind: &Kind, section: &Section, measure: &dyn Fn(&'static str) -> f32) -> Box {
-    let drawbars = kind.is_drawbar(&kind.params[section.controls[0]]);
-    let cell = if drawbars { NARROW_CELL } else { CELL };
-    let tall = if drawbars { DRAWBAR } else { KNOB };
-    let mut rows: Vec<Vec<(usize, usize, usize)>> = vec![Vec::new()];
+fn section(group: &Group, measure: Measure) -> Box {
+    let cell = if group.drawbars { NARROW_CELL } else { CELL };
+    let mut rows: Vec<Vec<(&Item, usize)>> = vec![Vec::new()];
     let mut column = 0;
-    for &control in &section.controls {
-        let wide = cells(&kind.params[control]);
-        if column + wide > section.columns {
+    for item in &group.items {
+        if column + item.columns > group.columns {
             rows.push(Vec::new());
             column = 0;
         }
         let row = rows.last_mut().expect("there is a first row");
-        row.push((control, column, wide));
-        column += wide;
+        row.push((item, column));
+        column += item.columns;
     }
     let mut y = 1.0 + LABEL + INSET;
     let mut placed = Vec::new();
     for row in rows {
         let second = row
             .iter()
-            .any(|(control, _, wide)| measure(kind.params[*control].label) > *wide as f32 * cell);
+            .any(|(item, _)| measure(&item.label) > item.columns as f32 * cell);
+        let tall = row.iter().map(|(item, _)| item.height).fold(0.0, f32::max);
         let height = tall + if second { LINE } else { 0.0 };
-        placed.extend(row.into_iter().map(|(control, column, wide)| Cell {
-            control,
+        placed.extend(row.into_iter().map(|(item, column)| Cell {
+            control: item.control,
             place: place(
                 1.0 + INSET + column as f32 * cell,
-                y,
-                wide as f32 * cell,
+                // The names of a row stand beside each other.
+                y + tall - item.height,
+                item.columns as f32 * cell,
                 height,
             ),
         }));
         y += height + BETWEEN;
     }
-    let width = section.columns as f32 * cell + 2.0 * (INSET + 1.0);
+    let width = group.columns as f32 * cell + 2.0 * (INSET + 1.0);
     Box {
-        name: section.name,
+        name: group.name.clone(),
         place: place(0.0, 0.0, width, y - BETWEEN + INSET + 1.0),
         cells: placed,
     }
 }
 
-fn boxes(kind: &Kind, measure: &dyn Fn(&'static str) -> f32) -> Vec<Box> {
-    let mut boxes: Vec<Box> = sections(kind)
-        .iter()
-        .map(|found| section(kind, found, measure))
-        .collect();
-    if is_hiisi(kind) {
-        boxes.push(Box {
-            name: "",
-            place: place(0.0, 0.0, NOTE, NOTE_HEIGHT),
-            cells: Vec::new(),
-        });
-    }
-    boxes
+fn boxes(panel: &Panel, measure: Measure) -> Vec<Box> {
+    let groups = panel.groups.iter().map(|group| section(group, measure));
+    let note = panel.note.map(|note| Box {
+        name: note.into(),
+        place: place(0.0, 0.0, NOTE, NOTE_HEIGHT),
+        cells: Vec::new(),
+    });
+    groups.chain(note).collect()
 }
 
 /// Let the sections fill the height first and then grow to the right.
@@ -214,54 +267,57 @@ fn programs_height(kind: &Kind, width: f32) -> f32 {
 }
 
 /// Find the places of the modules, which are given as what they show and the width of their title.
-pub fn arrange(
-    shapes: &[(Shape, f32)],
-    room: f32,
-    measure: &dyn Fn(&'static str) -> f32,
-) -> Layout {
+pub fn arrange(shapes: &[(Shape, f32)], room: f32, measure: Measure) -> Layout {
     let frame = 2.0 * EDGE;
     let mut modules = Vec::new();
     let (mut x, mut y, mut tall) = (0.0, 0.0, 0.0_f32);
-    for &(shape, title) in shapes {
+    for (shape, title) in shapes {
+        let narrow = title.max(NARROWEST);
         let mut found = Vec::new();
         let mut wide = false;
-        let narrow = title.max(NARROWEST);
+        // The width of the panel, and the least one of its module
+        let mut stand = |panel: &Panel| {
+            found = boxes(panel, measure);
+            let stage = ROW - frame - HEADER - STRIP;
+            let width = stand_up(&mut found, stage - 2.0 * GAP) + 2.0 * GAP + PLATE + frame;
+            let least = if panel.programs {
+                WITH_PROGRAMS
+            } else {
+                narrow
+            };
+            wide = width.max(least) > room;
+            width.max(least)
+        };
+        let inner = room - frame - 2.0 * GAP;
+        let around = 2.0 * GAP + HEADER + STRIP + frame;
         let (width, height) = match shape {
             Shape::Folded => (narrow, CONTROL + frame),
-            Shape::Plain => (narrow.max(NARROWEST), HEADER + STRIP - 1.0 + frame),
-            Shape::Panel(kind) | Shape::Programs(kind) => {
-                found = boxes(kind, measure);
-                let stage = ROW - frame - HEADER - STRIP;
-                let panel = stand_up(&mut found, stage - 2.0 * GAP);
-                let least = if is_hiisi(kind) {
-                    narrow
-                } else {
-                    WITH_PROGRAMS
-                };
-                let width = (panel + 2.0 * GAP + PLATE + frame).max(least);
-                wide = width > room;
+            Shape::Plain(least) => (narrow.max(*least), HEADER + STRIP - 1.0 + frame),
+            Shape::Panel(panel) => {
+                let width = stand(panel);
                 if wide {
-                    let inner = room - frame - 2.0 * GAP;
-                    let panel = if matches!(shape, Shape::Programs(_)) {
-                        programs_height(kind, inner)
-                    } else {
-                        lie_down(&mut found, inner) + PLATE
-                    };
-                    (room, panel + 2.0 * GAP + HEADER + STRIP + frame)
+                    (room, lie_down(&mut found, inner) + PLATE + around)
+                } else {
+                    (width, ROW)
+                }
+            }
+            Shape::Programs(kind) => {
+                // The list is as large as the panel that it covers, unless that fills a row.
+                let width = stand(&panel(kind));
+                found.clear();
+                if wide {
+                    (room, programs_height(kind, inner) + around)
                 } else {
                     (width, ROW)
                 }
             }
         };
-        if matches!(shape, Shape::Programs(_)) {
-            found.clear();
-        }
         let width = width.min(room);
         if x > 0.0 && x + width > room {
             (x, y, tall) = (0.0, y + tall + GAP, 0.0);
         }
         modules.push(Module {
-            shape,
+            folded: matches!(shape, Shape::Folded),
             place: place(x, y, width, height),
             wide,
             boxes: found,

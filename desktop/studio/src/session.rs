@@ -489,6 +489,29 @@ impl Session {
         self.give();
     }
 
+    /// Turn the volume of a drum, or with its name one of its controls. It is heard at once, and
+    /// `settle` makes it a step of the song.
+    pub fn turn_drum(&mut self, index: usize, pitch: u8, control: Option<&'static str>, to: f64) {
+        self.take_hold(Turning::Sound(index));
+        let Some(song) = self.song_mut() else { return };
+        if song.project.tracks.get(index).is_none_or(|x| x.locked) {
+            return;
+        }
+        song.turning = Some(Turning::Sound(index));
+        let track = &mut Arc::make_mut(&mut song.project).tracks[index];
+        match control {
+            None => {
+                let levels = track.drum_levels.get_or_insert_default();
+                levels.insert(pitch, to);
+            }
+            Some(control) => {
+                let shape = track.drum_shapes.entry(pitch).or_default();
+                shape.insert(control, to);
+            }
+        }
+        self.give();
+    }
+
     /// Turn something in the mixer. It is heard at once, and `settle` makes it a step of the song.
     pub fn mix(&mut self, channel: Channel, change: impl FnOnce(&mut Strip)) {
         self.take_hold(Turning::Mix(channel));
@@ -578,21 +601,30 @@ impl Session {
             &song.history.current().tracks[index],
             &song.project.tracks[index],
         );
-        let Instrument::Kind(kind) = Instrument::of(now.preset_id.as_deref()) else {
-            return;
-        };
         let track_id = now.id.clone();
+        let kind = match Instrument::of(now.preset_id.as_deref()) {
+            Instrument::Kind(kind) => Some(kind),
+            _ => None,
+        };
+        let values = |track| kind.map(|kind| kind.track_values(track));
         let change = match (&now.patch, now.hiisi) {
+            _ if saved.drum_levels != now.drum_levels => Change::SetDrumLevels {
+                track_id,
+                levels: now.drum_levels.clone().unwrap_or_default(),
+            },
+            // One that is back at its first value leaves the song here.
+            _ if saved.drum_shapes != now.drum_shapes => Change::SetDrumShapes {
+                track_id,
+                shapes: now.drum_shapes.clone(),
+            },
             (_, Some(panel)) if saved.hiisi.unwrap_or_default() != panel => Change::SetTrackTb303 {
                 track_id,
                 tb303: panel,
             },
-            (Some(patch), _) if kind.track_values(saved) != kind.track_values(now) => {
-                Change::SetTrackPatch {
-                    track_id,
-                    patch: patch.clone(),
-                }
-            }
+            (Some(patch), _) if values(saved) != values(now) => Change::SetTrackPatch {
+                track_id,
+                patch: patch.clone(),
+            },
             _ => {
                 if let Some(song) = self.song_mut() {
                     song.refresh();

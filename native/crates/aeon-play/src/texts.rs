@@ -6,7 +6,7 @@ use aeon_dsp::Param;
 use aeon_dsp::math::js_round;
 
 /// A number with so many digits behind the point, as `toFixed` writes it: half goes away from zero
-fn fixed(value: f64, digits: i32) -> String {
+pub(crate) fn fixed(value: f64, digits: i32) -> String {
     let scaled = value.abs() * 10_f64.powi(digits);
     let half = scaled.fract() == 0.5 && (value * 2_f64.powi(digits + 1)).fract() == 0.0;
     let value = if half {
