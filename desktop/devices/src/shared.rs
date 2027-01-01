@@ -1,5 +1,6 @@
 //! What the audio thread tells the others, without a lock
 
+use aeon_play::loudness::Reading;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering, fence};
 use std::time::Instant;
 
@@ -43,6 +44,8 @@ pub(crate) struct Shared {
     pub ended: AtomicBool,
     meters: Box<[AtomicU32]>,
     master: AtomicU32,
+    /// Loudness and limiter of the output. No number where there is no reading.
+    reading: [AtomicU32; 2],
     load: AtomicU32,
     pub late: AtomicU32,
 }
@@ -71,6 +74,7 @@ impl Shared {
             ended: AtomicBool::new(false),
             meters: (0..METERS).map(|_| AtomicU32::new(0)).collect(),
             master: AtomicU32::new(0),
+            reading: [f32::NAN; 2].map(|none| AtomicU32::new(none.to_bits())),
             load: AtomicU32::new(0),
             late: AtomicU32::new(0),
         }
@@ -120,6 +124,22 @@ impl Shared {
 
     pub fn raise_master(&self, level: f32) {
         raise(&self.master, level);
+    }
+
+    pub fn write_reading(&self, reading: Option<Reading>) {
+        let values = reading.map_or([f64::NAN; 2], |x| [x.short_term, x.reduction]);
+        for (place, value) in self.reading.iter().zip(values) {
+            place.store((value as f32).to_bits(), Ordering::Relaxed);
+        }
+    }
+
+    pub fn reading(&self) -> Option<Reading> {
+        let [short_term, reduction] =
+            [0, 1].map(|at| f64::from(f32::from_bits(self.reading[at].load(Ordering::Relaxed))));
+        (!short_term.is_nan() && !reduction.is_nan()).then_some(Reading {
+            short_term,
+            reduction,
+        })
     }
 
     pub fn raise_load(&self, share: f32) {

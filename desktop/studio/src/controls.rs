@@ -95,7 +95,7 @@ impl Drags {
 }
 
 /// The icons of the web version, from `client/icons.tsx`
-const ICONS: [(&str, &str); 12] = [
+const ICONS: [(&str, &str); 14] = [
     (
         "undo",
         "M6 2v3h4a4 4 0 0 1 0 9H4v-2h6a2 2 0 0 0 0-5H6v3L1 6z",
@@ -115,6 +115,11 @@ const ICONS: [(&str, &str); 12] = [
     ("minus", "M2 7h12v2H2z"),
     ("left", "M10 2v12L3 8z"),
     ("right", "M6 2v12l7-6z"),
+    ("chevron", "M5 2l7 6-7 6V11l3.5-3L5 5z"),
+    (
+        "remove",
+        "M6 1h4v1h4v2H2V2h4zM3 5h10v10H3zm2 2v6h2V7zm4 0v6h2V7z",
+    ),
     (
         "grip",
         "M4 2h3v3H4zM9 2h3v3H9zM4 6.5h3v3H4zM9 6.5h3v3H9zM4 11h3v3H4zM9 11h3v3H9z",
@@ -194,6 +199,26 @@ pub fn lit_button(
         .focus_visible(move |style| style.border_2().border_color(focus))
         .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
         .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+}
+
+/// A line that can be pressed, without a plate of its own
+pub fn settled_press(
+    id: impl Into<ElementId>,
+    name: impl Into<SharedString>,
+    colors: &Colors,
+) -> impl Plate + 'static {
+    let focus = rgb(colors.focus);
+    div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(name)
+        .test_support()
+        .tab_index(0)
+        .flex()
+        .items_center()
+        .cursor_pointer()
+        .focus_visible(move |style| style.border_2().border_color(focus))
+        .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
 }
 
 /// Something that can be pressed and turned. In tests it is another type than in the app.
@@ -616,6 +641,17 @@ pub fn decibels(gain: f64) -> String {
     } else {
         "−∞ dB".into()
     }
+}
+
+/// `-14.2 LUFS`, as `formatLevel` of the web version writes it
+pub fn level(value: f64, unit: &str, digits: usize) -> String {
+    if !value.is_finite() {
+        return "–".into();
+    }
+    let text = format!("{value:.digits$}");
+    let zero = text.trim_start_matches(['-', '0', '.']).is_empty();
+    let sign = if value < 0.0 && !zero { "−" } else { "" };
+    format!("{sign}{} {unit}", text.trim_start_matches('-'))
 }
 
 pub fn pan(pan: f64) -> String {

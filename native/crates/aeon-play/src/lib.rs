@@ -3,6 +3,7 @@
 
 pub mod block;
 mod channel;
+pub mod channel_panel;
 mod desk;
 pub mod drum_panel;
 mod drums;

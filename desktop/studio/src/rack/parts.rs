@@ -44,27 +44,32 @@ impl Paint {
     pub fn of(look: &Look, colors: &Colors) -> Self {
         match look.skin {
             Some(skin) => Self::skin(skin),
-            None => Self {
-                plate: colors.surface,
-                ink: colors.ink,
-                quiet: colors.quiet,
-                field: colors.surface,
-                ruler: colors.ruler,
-                strip: colors.ruler,
-                line: colors.line,
-                control: colors.control,
-                focus: colors.focus,
-                label: colors.ruler,
-                label_ink: colors.ink,
-                display: colors.surface,
-                display_ink: colors.ink,
-                display_quiet: colors.quiet,
-                accent: colors.focus,
-                underline: None,
-                dial: Dial {
-                    ticks: colors.quiet,
-                    ..Dial::PLAIN
-                },
+            None => Self::plain(colors),
+        }
+    }
+
+    /// The studio without a skin
+    pub fn plain(colors: &Colors) -> Self {
+        Self {
+            plate: colors.surface,
+            ink: colors.ink,
+            quiet: colors.quiet,
+            field: colors.surface,
+            ruler: colors.ruler,
+            strip: colors.ruler,
+            line: colors.line,
+            control: colors.control,
+            focus: colors.focus,
+            label: colors.ruler,
+            label_ink: colors.ink,
+            display: colors.surface,
+            display_ink: colors.ink,
+            display_quiet: colors.quiet,
+            accent: colors.focus,
+            underline: None,
+            dial: Dial {
+                ticks: colors.quiet,
+                ..Dial::PLAIN
             },
         }
     }
@@ -169,16 +174,16 @@ impl Choice {
     pub fn new(
         id: impl Into<ElementId>,
         name: impl Into<SharedString>,
-        current: &'static str,
+        current: impl Into<SharedString>,
         width: f32,
         paint: Paint,
     ) -> Self {
-        let focus = rgb(paint.focus);
+        let (focus, current) = (rgb(paint.focus), current.into());
         let base = div()
             .id(id)
             .role(Role::ComboBox)
             .aria_label(name)
-            .aria_value(current)
+            .aria_value(current.clone())
             .tab_index(0)
             .flex()
             .items_center()

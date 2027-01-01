@@ -2,6 +2,7 @@
 
 use crate::shared::{Heard, Shared};
 use aeon_play::block::BLOCK;
+use aeon_play::loudness::Meter;
 use aeon_play::{Desk, Player};
 use rtrb::{Consumer, Producer};
 use std::sync::Arc;
@@ -19,6 +20,7 @@ pub(crate) enum Command {
 
 pub(crate) struct Callback {
     player: Player,
+    meter: Meter,
     channels: usize,
     rate: f64,
     commands: Consumer<Command>,
@@ -40,6 +42,7 @@ impl Callback {
     ) -> Self {
         Self {
             player,
+            meter: Meter::new(rate),
             channels,
             rate,
             commands,
@@ -71,6 +74,8 @@ impl Callback {
                 Ok(Command::Play(tick)) => {
                     self.shared.ended.store(false, Ordering::Relaxed);
                     self.player.play(tick);
+                    self.meter.reset();
+                    self.shared.write_reading(None);
                 }
                 Ok(Command::Seek(tick)) => self.player.seek(tick),
                 Ok(Command::Pause) => self.player.pause(),
@@ -92,6 +97,10 @@ impl Callback {
             let (mut left, mut right) = ([0.0; BLOCK], [0.0; BLOCK]);
             let count = output.len() / channels;
             self.player.fill(&mut left[..count], &mut right[..count]);
+            let gain = self.player.limiter_gain();
+            if self.meter.add(&left[..count], &right[..count], gain) {
+                self.shared.write_reading(self.meter.reading());
+            }
             for (frame, output) in output.chunks_exact_mut(channels).enumerate() {
                 match output {
                     [only] => *only = (left[frame] + right[frame]) / 2.0,

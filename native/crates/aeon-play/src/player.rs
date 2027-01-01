@@ -166,6 +166,11 @@ impl Player {
         self.desk.peaks.get(channel).copied().unwrap_or(0.0)
     }
 
+    /// The lowest gain of the limiter in the last block, from 0 to 1
+    pub fn limiter_gain(&self) -> f64 {
+        self.limiter.gain
+    }
+
     /// The loudest sample of the output in the last block
     pub fn master_peak(&self) -> f32 {
         self.peak

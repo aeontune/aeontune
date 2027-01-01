@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.123 – 2027-01-01
+
+### Added
+
+- The mixer of the native app shapes the sound of tracks and groups ([#233](https://github.com/aeontune/aeontune/issues/233)): the filter, the tone with its curve, and the effects with their order, the vocal processor and the sidechain of a compressor. Everything is heard while it turns and supports Undo.
+- The master of the native app shows the loudness of the last 3 seconds and the work of the limiter.
+- Groups in the mixer of the native app fold their tracks.
+
+### Fixed
+
+- In the native app, a mouse wheel over the mixer scrolls the page and no longer moves the channels sideways.
+
+The web app does not change.
+
 ## 0.1.122 – 2027-01-01
 
 ### Added

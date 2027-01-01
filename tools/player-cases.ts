@@ -3,7 +3,13 @@ import { Limiter } from '../client/effects/limiter.js';
 import { Reverb } from '../client/effects/reverb.js';
 import { VocalProcessor } from '../client/effects/vocal/vocal.js';
 import { Width } from '../client/effects/width.js';
-import { measureLoudness, measurePeaks } from '../shared/loudness.js';
+import {
+  LoudnessSteps,
+  loudnessOfSteps,
+  measureLoudness,
+  measurePeaks,
+  SHORT_TERM_STEP_COUNT,
+} from '../shared/loudness.js';
 import { engineValues, formatValue } from '../client/engines/engine.js';
 import type { InstrumentEngine } from '../client/engines/engine.js';
 import c64 from '../client/engines/c64/engine.js';
@@ -12,6 +18,18 @@ import kullervo from '../client/engines/kullervo/engine.js';
 import louhi from '../client/engines/louhi/engine.js';
 import otava from '../client/engines/otava/engine.js';
 import ukko from '../client/engines/ukko/engine.js';
+import { effectKnob } from '../client/effect-values.js';
+import { formatCutoff, formatResonance, openCutoff } from '../client/filter-values.js';
+import { formatLowCut, toneDb, toneKnobs } from '../client/tone-values.js';
+import {
+  EFFECT_SETTINGS,
+  EFFECT_TYPES,
+  MAX_CHANNEL_EFFECTS,
+  newEffect,
+} from '../shared/channel-effects.js';
+import { DEFAULT_EQ, EQ_BANDS, toneTurned } from '../shared/channel-tone.js';
+import type { ChannelTone } from '../shared/channel-tone.js';
+import { VOCAL_PRESETS } from '../shared/vocal.js';
 import { DRUM_KNOBS } from '../client/drum-knobs.js';
 import { drumControls, KITS } from '../client/drum-sounds.js';
 import { DRUM_CONTROLS, DRUM_SETTINGS } from '../shared/drum-shapes.js';
@@ -73,6 +91,108 @@ const drums = () => ({
     controls: [35, 36, 38, 39, 42, 44, 46].map((pitch) => [pitch, drumControls(kit, pitch)]),
   })),
 });
+
+/** What a knob makes of its places: a value, its words and the place of that value */
+function turns(knob: {
+  label: string;
+  min?: number;
+  step: number;
+  turn: (value: number) => number;
+  read: (turned: number) => number;
+  format: (turned: number) => string;
+}) {
+  const { label, min = 0, step } = knob;
+  const places = Array.from({ length: TEXTS + 1 }, (_, at) =>
+    steady(min + ((1 - min) * at) / TEXTS),
+  );
+  return {
+    label,
+    min,
+    step: steady(step),
+    turns: places.map((place) => {
+      const value = steady(knob.read(place));
+      const back = knob.turn(value);
+      return [place, value, knob.format(back), steady(back)];
+    }),
+  };
+}
+
+const TONES: readonly ChannelTone[] = [
+  {},
+  { lowCut: { cutoff: 0.4, slope: 48 } },
+  { lowCut: { cutoff: 0.6, slope: 12 }, bypass: true },
+  {
+    eq: {
+      low: { hz: 120, gainDb: 6 },
+      lowMid: { hz: 400, gainDb: -9, q: 2.5 },
+      highMid: { hz: 2500, gainDb: 4.5, q: 0.5 },
+      high: { hz: 9000, gainDb: -12 },
+    },
+  },
+  { width: 100, spread: 0, eq: { low: { hz: 50, gainDb: 0 } } },
+  { spread: 20 },
+  { width: 60 },
+];
+
+/** The knobs of a channel, the curve of its tone, and its effects as they are added */
+function channel() {
+  const same = (value: number) => value;
+  const share = (label: string, format: (value: number) => string) =>
+    turns({ label, step: 0.01, turn: same, read: same, format });
+  const tone = (id: keyof typeof toneKnobs) => {
+    const knob = toneKnobs[id];
+    return turns({ ...knob, format: (turned) => knob.format(turned) });
+  };
+  const hz = Array.from({ length: 25 }, (_, at) => steady(20 * 1000 ** (at / 24)));
+  return {
+    knobs: {
+      cutoff: share('Cutoff', formatCutoff),
+      resonance: share('Resonance', formatResonance),
+      lowCut: share('Cutoff', formatLowCut),
+      hz: tone('hz'),
+      gainDb: tone('gainDb'),
+      q: tone('q'),
+      width: tone('width'),
+      spread: tone('spread'),
+    },
+    open: [openCutoff('lowpass'), openCutoff('highpass')],
+    bands: EQ_BANDS.map((name) => DEFAULT_EQ[name]),
+    tones: TONES.map((tone) => ({
+      tone,
+      turned: toneTurned(tone),
+      curve: hz.map((hz) => [hz, steady(toneDb(tone, hz))]),
+    })),
+    maxEffects: MAX_CHANNEL_EFFECTS,
+    effects: EFFECT_TYPES.map((type) => {
+      const effect = newEffect(type, 'new');
+      const settings = Object.keys(EFFECT_SETTINGS) as (keyof typeof EFFECT_SETTINGS)[];
+      return {
+        effect,
+        knobs: settings
+          .filter((id) => id in effect)
+          .map((id) => ({ id, ...turns(effectKnob(id)) })),
+      };
+    }),
+    vocalPresets: VOCAL_PRESETS.map(({ name, values }) => ({ name, values })),
+  };
+}
+
+/** The loudness of the last 3 seconds after each part of a sound, as the master meter reads it */
+function shortTerm(sound: Sound) {
+  const meter = new LoudnessSteps(RATE, 2);
+  const steps: number[] = [];
+  return Array.from({ length: 7 }, (_, part) => {
+    const from = part * FRAMES;
+    meter.add(
+      sound.map((side) => side.subarray(from, from + FRAMES)),
+      (energy) => {
+        steps.push(energy);
+        if (steps.length > SHORT_TERM_STEP_COUNT) steps.shift();
+      },
+    );
+    return loudnessOfSteps(steps, meter.frames);
+  });
+}
 
 /** The engines that the player has. A new one gets a line here and in `instruments.rs`. */
 const ENGINES: readonly InstrumentEngine[] = [otava, ukko, louhi, kullervo, ilmarinen, c64];
@@ -161,8 +281,10 @@ export function playerCases() {
       limiter.process(input, output, { gainDb: 3.233, ceilingDb: -1 }),
     ),
     loudness: [hits(), voice(), parts()].map(loudness),
+    shortTerm: shortTerm(parts()),
     vocalHard: vocal({ ...sung, deEss: 50, compress: 60, double: 15 }),
     vocalSoft: vocal({ ...treated, deEss: 0, compress: 0, double: 0 }),
+    channel: channel(),
     drums: drums(),
     engines: ENGINES.map((engine) => ({
       id: engine.id,

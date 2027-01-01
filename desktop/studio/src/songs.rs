@@ -24,7 +24,7 @@ pub const BUILT_IN: [(&str, &[u8]); 3] = [
     ),
 ];
 
-const NOTES: [&str; 12] = [
+pub const NOTES: [&str; 12] = [
     "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
 ];
 /// A note as a clip shows it, in shares of the picture

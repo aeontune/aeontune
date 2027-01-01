@@ -23,7 +23,8 @@ pub use automation::{automation_value, holds_at, lane_of_pan, line_points, stepp
 pub use compile::{Arrangement, PlayedClip, PlayedNote, PlayedSection, PlayedTrack, compile};
 pub use edits::*;
 pub use groups::{
-    Landing, Silences, Switches, can_join, group_filter, landing, sidechain_sources, silences,
+    Landing, Silences, Switches, can_join, can_listen, group_filter, landing, sidechain_sources,
+    silences,
 };
 pub use history::History;
 pub use lyrics::{LineFields, LyricsChange, SungLyric, sung_lyrics};

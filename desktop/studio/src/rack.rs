@@ -10,6 +10,7 @@ mod parts;
 mod tests;
 mod view;
 
+pub use parts::{Choice, Paint};
 pub use view::Rack;
 
 use aeon_play::instruments::{HIISI, Kind, Sound};

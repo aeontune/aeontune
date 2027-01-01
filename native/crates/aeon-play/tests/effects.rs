@@ -6,7 +6,7 @@ use aeon_play::effects::reverb::Reverb;
 use aeon_play::effects::vocal::{Vocal, VocalSettings};
 use aeon_play::effects::width::Width;
 use aeon_play::limiter::{Limiter, MASTER_GAIN_DB};
-use aeon_play::loudness::{Loudness, measure};
+use aeon_play::loudness::{Loudness, Meter, measure};
 use aeon_project::VocalScale;
 use serde_json::Value;
 
@@ -171,4 +171,37 @@ fn a_file_is_as_loud_as_in_the_web_version() {
     };
     assert_eq!(measure(&silent, RATE, || true), Some(nothing));
     assert_eq!(measure(&silent, RATE, || false), None);
+}
+
+#[test]
+fn the_meter_of_the_output_reads_the_last_three_seconds() {
+    let parts = [0.5, 0.0001, 0.02, 0.8, 0.3, 0.5, 0.002];
+    let mut meter = Meter::new(RATE);
+    assert_eq!(meter.reading(), None);
+    let cases = cases();
+    for (level, web) in parts.iter().zip(cases["shortTerm"].as_array().unwrap()) {
+        let [left, right] = [0, 1].map(|side| -> Vec<f32> {
+            let part = hits().into_iter();
+            part.map(|x| (level * f64::from(x[side])) as f32).collect()
+        });
+        for (left, right) in left.chunks(128).zip(right.chunks(128)) {
+            meter.add(left, right, 1.0);
+        }
+        let reading = meter.reading().unwrap();
+        assert!((reading.short_term - web.as_f64().unwrap()).abs() < 1e-9);
+        assert_eq!(reading.reduction, 0.0);
+    }
+    // The work of the limiter is seen for a second.
+    let step = [0.0; 4800];
+    let mut pressed = |gain: f64| {
+        meter.add(&step, &step, gain);
+        meter.reading().unwrap().reduction
+    };
+    let half = 20.0 * 0.5_f64.log10();
+    // The sound before ended in the middle of a step.
+    pressed(0.5);
+    let seen: Vec<bool> = (0..12).map(|_| pressed(1.0) == half).collect();
+    assert!(seen[..9].iter().all(|seen| *seen) && !seen[11]);
+    meter.reset();
+    assert_eq!(meter.reading(), None);
 }

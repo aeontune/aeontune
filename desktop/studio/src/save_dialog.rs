@@ -1,7 +1,7 @@
 //! The dialog of Save WAV, as `client/wav-dialog.tsx` has it. The system asks for the place first.
 
 use crate::colors::Colors;
-use crate::controls::{Plate, button};
+use crate::controls::{Plate, button, level};
 use crate::save::{Failure, ending, folder, save, suggested};
 use aeon_files::{shown, with_ending};
 use aeon_play::export::Kind;
@@ -89,17 +89,6 @@ pub struct SaveDialog {
 }
 
 impl EventEmitter<DismissEvent> for SaveDialog {}
-
-/// `-14.2 LUFS`, as `formatLevel` of the web version writes it
-fn level(value: f64, unit: &str, digits: usize) -> String {
-    if !value.is_finite() {
-        return "–".into();
-    }
-    let text = format!("{value:.digits$}");
-    let zero = text.trim_start_matches(['-', '0', '.']).is_empty();
-    let sign = if value < 0.0 && !zero { "−" } else { "" };
-    format!("{sign}{} {unit}", text.trim_start_matches('-'))
-}
 
 fn many(count: usize, one: &str, more: &str) -> String {
     format!("{count} {}", if count == 1 { one } else { more })

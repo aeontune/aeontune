@@ -1,6 +1,6 @@
 //! Tracks that play through one channel, and who hears whom
 
-use crate::model::{COLORS, Effect, EffectKind, Filter, Group, Track};
+use crate::model::{COLORS, Effect, EffectKind, Filter, Group, Project, Track};
 use std::collections::{HashMap, HashSet};
 
 /// The tracks and groups that the compressors of a channel listen to
@@ -42,6 +42,16 @@ pub(crate) fn stand_together(tracks: &[Track]) -> bool {
 /// Whether a compressor hears itself through groups: a group hears everything on its tracks, so it
 /// depends on each group that a compressor on one of them listens to.
 pub(crate) fn sidechain_circle(tracks: &[Track], groups: &[Group]) -> bool {
+    circle(tracks, groups, None)
+}
+
+/// Whether a compressor of a track or a group can listen to another track or group
+pub fn can_listen(project: &Project, listener: &str, source: &str) -> bool {
+    listener != source && !circle(&project.tracks, &project.groups, Some((listener, source)))
+}
+
+/// @param more A track with a compressor that would listen to a source
+fn circle(tracks: &[Track], groups: &[Group], more: Option<(&str, &str)>) -> bool {
     let mut heard: HashMap<&str, HashSet<&str>> = groups
         .iter()
         .map(|group| (group.id.as_str(), HashSet::new()))
@@ -50,7 +60,8 @@ pub(crate) fn sidechain_circle(tracks: &[Track], groups: &[Group]) -> bool {
         let Some(group) = track.group_id.as_deref() else {
             continue;
         };
-        for source in sidechain_sources(&track.effects) {
+        let more = more.filter(|(listener, _)| *listener == track.id);
+        for source in sidechain_sources(&track.effects).chain(more.map(|(_, source)| source)) {
             if heard.contains_key(source)
                 && let Some(sources) = heard.get_mut(group)
             {
@@ -316,5 +327,37 @@ mod tests {
         assert_eq!(landing(&tracks(), 1, 0), Some(Landing::Before(0)));
         assert_eq!(landing(&tracks(), 0, 2), Some(Landing::Before(3)));
         assert_eq!(landing(&tracks(), 1, 3), Some(Landing::After(3)));
+    }
+
+    #[test]
+    fn a_compressor_does_not_hear_itself_through_a_group() {
+        let project = |sources: &str| -> Project {
+            let mut tracks = tracks();
+            tracks[2].group_id = Some("low".into());
+            tracks[2].effects = serde_json::from_str(sources).unwrap();
+            let mut project =
+                crate::parse(include_str!("../../aeon-play/tests/mixer-song.json")).unwrap();
+            let group = |id: &str| Group {
+                id: id.into(),
+                ..serde_json::from_value(serde_json::json!({
+                    "id": id, "name": id, "muted": false, "solo": false, "gain": 1.0, "pan": 0.0,
+                }))
+                .unwrap()
+            };
+            project.groups = vec![group("drums"), group("low")];
+            project.tracks = tracks;
+            project
+        };
+        let free = project("[]");
+        assert!(can_listen(&free, "bass", "kick") && can_listen(&free, "bass", "drums"));
+        assert!(!can_listen(&free, "bass", "bass"));
+        // The bass is heard in its own group.
+        assert!(!can_listen(&free, "bass", "low"));
+        let ducked = project(
+            r#"[{"id":"x","type":"compressor","bypass":false,"mix":100,"thresholdDb":-24,"ratio":4,
+                "attackMs":10,"releaseMs":150,"makeupDb":0,"sidechainTrackId":"drums"}]"#,
+        );
+        assert!(!can_listen(&ducked, "kick", "low"));
+        assert!(can_listen(&ducked, "kick", "bass"));
     }
 }

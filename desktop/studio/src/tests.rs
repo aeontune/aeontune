@@ -2,9 +2,11 @@
 //! screen reader
 
 use crate::session::{Channel, Mode, Session};
+use crate::songs::{Origin, Song};
 use crate::view::MIN_BAR;
 use crate::workspace::Workspace;
 use aeon_devices::Sound;
+use aeon_play::channel_panel::EffectType;
 use gpui_kit::base::Root;
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
 // Not everything of it, because its `test` would take the place of the one of Rust.
@@ -37,7 +39,7 @@ pub fn open_song(cx: &mut TestAppContext, song: usize) -> Studio {
     });
     let session = cx.new(|_| Session::new(Sound::unheard()));
     let mut workspace = None;
-    let window = cx.open_window(size(px(1440.0), px(900.0)), |window, cx| {
+    let window = cx.open_window(size(px(1440.0), px(1020.0)), |window, cx| {
         let view = cx.new(|cx| Workspace::new(session.clone(), window, cx));
         workspace = Some(view.clone());
         Root::new(view, window, cx)
@@ -855,5 +857,130 @@ fn the_page_scrolls_where_the_panels_need_more_room(cx: &mut TestAppContext) {
     studio.run(cx, |window, _, _| {
         assert!(window.try_find(("module", 0usize)).is_none());
         assert!(window.find(("gain", 0usize)).visible());
+    });
+}
+
+/// The window with a song that has groups, tones and effects, and the instruments folded
+fn open_mixer_song(cx: &mut TestAppContext) -> Studio {
+    let studio = open(cx);
+    studio.run(cx, |_, cx, studio| {
+        let json = include_str!("../../../native/crates/aeon-play/tests/mixer-song.json");
+        let project = aeon_project::parse(json).unwrap();
+        studio.session.update(cx, |session, cx| {
+            session.show(Song::new(project, Origin::New));
+            cx.notify();
+        });
+    });
+    studio
+}
+
+#[gpui_kit::test]
+fn a_filter_opens_in_its_channel_and_turns(cx: &mut TestAppContext) {
+    let studio = open_mixer_song(cx);
+    let filter = |studio: &Studio, cx: &App| {
+        let session = studio.session.read(cx);
+        session.owner(Channel::Track(0)).unwrap().filter
+    };
+    studio.run(cx, |window, cx, _| {
+        assert!(window.try_find(("cutoff", 0usize)).is_none());
+        window.click(("filter", 0usize), cx);
+    });
+    studio.run(cx, |window, cx, _| {
+        window.scroll(
+            "channels",
+            ScrollDelta::Pixels(point(px(0.0), px(-300.0))),
+            cx,
+        );
+        window.render_frame(cx);
+        window.click(("cutoff", 0usize), cx);
+        window.press("pagedown", cx);
+    });
+    studio.run(cx, |window, cx, studio| {
+        // Turning a knob switches the filter on.
+        let now = filter(studio, cx).unwrap();
+        assert!(now.enabled && now.cutoff == 0.9);
+        assert_eq!(window.find(("cutoff", 0usize)).value(), Some("11.5 kHz"));
+        window.click(("high-pass", 0usize), cx);
+        window.click(("filter-on", 0usize), cx);
+        let now = filter(studio, cx).unwrap();
+        assert_eq!(now.mode, aeon_project::FilterMode::HighPass);
+        assert!(!now.enabled);
+    });
+}
+
+#[gpui_kit::test]
+fn the_tone_opens_below_the_channels(cx: &mut TestAppContext) {
+    let studio = open_mixer_song(cx);
+    let tone = |studio: &Studio, cx: &App| {
+        let session = studio.session.read(cx);
+        session.owner(Channel::Track(0)).unwrap().tone
+    };
+    studio.run(cx, |window, cx, _| window.click(("open-tone", 0usize), cx));
+    studio.run(cx, |window, cx, studio| {
+        window.render_frame(cx);
+        let gain = window.find(("band", 0usize));
+        assert!(gain.visible());
+        assert_eq!(gain.label(), Some("Kick low shelf gain"));
+        window.click(("band", 0usize), cx);
+        window.press("up", cx);
+        window.press("up", cx);
+        assert_eq!(window.find(("band", 0usize)).value(), Some("+1.0 dB"));
+        let open = window.find(("open-tone", 0usize));
+        assert_eq!(open.label(), Some("Tone of Kick (on)"));
+        window.click("tone-bypass", cx);
+        assert!(tone(studio, cx).unwrap().bypass);
+        window.click("tone-reset", cx);
+        assert_eq!(tone(studio, cx), None);
+    });
+}
+
+#[gpui_kit::test]
+fn effects_are_added_turned_moved_and_removed(cx: &mut TestAppContext) {
+    let studio = open_mixer_song(cx);
+    let names = |studio: &Studio, cx: &App| {
+        let session = studio.session.read(cx);
+        let effects = session.owner(Channel::Track(0)).unwrap().effects.to_vec();
+        let names = effects.iter().map(|effect| EffectType::of(effect).name());
+        names.collect::<Vec<_>>()
+    };
+    studio.run(cx, |window, cx, _| {
+        window.click(("open-effects", 0usize), cx)
+    });
+    studio.run(cx, |window, cx, studio| {
+        window.render_frame(cx);
+        window.click(("add-effect", 0usize), cx);
+        window.click(("add-effect", 2usize), cx);
+        assert_eq!(names(studio, cx), ["Delay", "Reverb"]);
+    });
+    // The page goes along to what was added.
+    studio.run(cx, |window, cx, studio| {
+        window.render_frame(cx);
+        window.click(("setting", 0usize), cx);
+        window.press("up", cx);
+        let time = window.find(("setting", 0usize));
+        assert_eq!(time.label(), Some("Delay 1 of Kick: Time"));
+        assert_eq!(time.value(), Some("255 ms"));
+        window.click(("later", 0usize), cx);
+        assert_eq!(names(studio, cx), ["Reverb", "Delay"]);
+        window.click(("remove", 0usize), cx);
+        assert_eq!(names(studio, cx), ["Delay"]);
+        window.click("undo", cx);
+        assert_eq!(names(studio, cx), ["Reverb", "Delay"]);
+    });
+}
+
+#[gpui_kit::test]
+fn a_group_folds_its_tracks_in_the_mixer(cx: &mut TestAppContext) {
+    let studio = open_mixer_song(cx);
+    // Groups count on after the ten tracks. Two of those play through the first group.
+    studio.run(cx, |window, cx, _| {
+        assert!(window.try_find(("gain", 5usize)).is_some());
+        let fold = window.find(("fold-group", 10usize));
+        assert_eq!(fold.label(), Some("Tracks of Ducks"));
+        window.click(("fold-group", 10usize), cx);
+    });
+    studio.run(cx, |window, _, _| {
+        assert!(window.try_find(("gain", 5usize)).is_none());
+        assert!(window.try_find(("gain", 10usize)).is_some());
     });
 }

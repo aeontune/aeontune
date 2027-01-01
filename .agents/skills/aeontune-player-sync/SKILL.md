@@ -18,6 +18,7 @@ The web version plays with Web Audio, and the native app with the crate `native/
 | Loudness and true peak of a file | `../shared/loudness.ts` | `loudness.rs` |
 | Words for a value, sections and programs of a panel | `engines/`, `rack/` | `texts.rs`, `panel.rs` |
 | Knobs of a drum machine | `drum-knobs.ts`, `drum-levels.tsx` | `drum_panel.rs` |
+| Knobs, curve and presets of a channel's filter, tone and effects | `filter-values.ts`, `tone-values.ts`, `effect-values.ts`, `shared/channel-effects.ts`, `shared/vocal.ts` | `channel_panel.rs` |
 | Instruments | `engines/` | `instruments.rs`, `pluck.rs`, `kits.rs`, `drums.rs`, `resample.rs` |
 
 ## Change something
@@ -27,7 +28,7 @@ The web version plays with Web Audio, and the native app with the crate `native/
 
    | Command | Writes | From |
    | --- | --- | --- |
-   | `npm run cases:player` | Effects, and the programs, sections and value texts of the instruments | TypeScript |
+   | `npm run cases:player` | Effects, the knobs of channels and drums, and the programs, sections and value texts of the instruments | TypeScript |
    | `npm run build:rack` | Names, badges and colors of the rack, in `desktop/studio/src/rack/look.rs` | TypeScript |
    | `npm run cases:nodes` | The nodes of the browser | Chromium |
    | `npm run cases:mixer` | A song that uses the whole mixer | The WAV export in Chromium |

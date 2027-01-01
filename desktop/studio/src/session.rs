@@ -1,14 +1,20 @@
 //! What the screens share: the open song, where it plays and what the mixer does to it. The rules
 //! of the transport are those of `client/playback.tsx`.
 
+mod channels;
+
+pub use channels::Owner;
+
 use crate::songs::{BUILT_IN, Origin, Song, unpack};
 use aeon_devices::{Notice, Sound, Status};
 use aeon_dsp::Param;
 use aeon_files::{Home, Left, Recent, Recovery, Sounds, left};
 use aeon_play::Range;
 use aeon_play::instruments::{HIISI, Sound as Instrument};
+use aeon_play::loudness::Reading;
 use aeon_project::{
-    Change, DEFAULT_MASTER_GAIN, GroupChanges, HiisiPanel, History, Mix, Project, Refused, Wave,
+    Change, DEFAULT_MASTER_GAIN, Group, GroupChanges, HiisiPanel, History, Mix, Project, Refused,
+    Wave,
 };
 use std::path::Path;
 use std::sync::Arc;
@@ -37,6 +43,9 @@ pub enum Channel {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Turning {
     Mix(Channel),
+    Filter(Channel),
+    Tone(Channel),
+    Effects(Channel),
     /// The instrument of a track
     Sound(usize),
 }
@@ -431,7 +440,8 @@ impl Session {
         strip(&self.song()?.project, channel)
     }
 
-    /// The channels in the order of the mixer: a group stands in front of its tracks.
+    /// The channels in the order of the mixer: a group stands in front of its tracks, and one
+    /// without tracks at the end.
     pub fn channels(&self) -> Vec<Channel> {
         let Some(song) = self.song() else {
             return Vec::new();
@@ -449,6 +459,13 @@ impl Session {
             before = group;
             channels.push(Channel::Track(index));
         }
+        let empty = |group: &Group| {
+            !tracks
+                .iter()
+                .any(|x| x.group_id.as_ref() == Some(&group.id))
+        };
+        let empty = groups.iter().enumerate().filter(|(_, group)| empty(group));
+        channels.extend(empty.map(|(index, _)| Channel::Group(index)));
         channels
     }
 
@@ -557,6 +574,9 @@ impl Session {
         let channel = match song.turning.take() {
             Some(Turning::Mix(channel)) => channel,
             Some(Turning::Sound(index)) => return self.settle_sound(index),
+            Some(Turning::Filter(channel)) => return self.settle_filter(channel),
+            Some(Turning::Tone(channel)) => return self.settle_tone(channel),
+            Some(Turning::Effects(channel)) => return self.settle_effects(channel),
             None => return,
         };
         let saved = song.history.current();
@@ -681,6 +701,12 @@ impl Session {
             Channel::Master => self.levels.len().wrapping_sub(1),
         };
         self.levels.get(at).copied().unwrap_or(0.0)
+    }
+
+    /// What the numbers of the master say while the song plays
+    pub fn reading(&self) -> Option<Reading> {
+        let playing = self.mode() == Mode::Playing;
+        self.sound.reading().filter(|_| playing)
     }
 
     /// Whether the screen has to be drawn again and again

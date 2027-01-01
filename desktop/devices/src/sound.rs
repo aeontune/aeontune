@@ -4,6 +4,7 @@ use crate::control::{Control, Request};
 use crate::device::{Backend, DeviceInfo, System};
 use crate::shared::{Load, Shared};
 use aeon_play::Range;
+use aeon_play::loudness::Reading;
 use aeon_project::Project;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
@@ -192,6 +193,11 @@ impl Sound {
     /// The loudest sample of the output since the last call
     pub fn master(&self) -> f32 {
         self.shared.master()
+    }
+
+    /// The loudness of the output and the work of its limiter, once it has played for a moment
+    pub fn reading(&self) -> Option<Reading> {
+        self.shared.reading()
     }
 
     pub fn load(&self) -> Load {

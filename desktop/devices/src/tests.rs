@@ -252,6 +252,20 @@ fn it_pauses_and_goes_on() {
 }
 
 #[test]
+fn the_output_is_measured_from_each_start() {
+    let mut studio = Studio::new();
+    studio.sound.play(0);
+    assert_eq!(studio.sound.reading(), None);
+    studio.hear(96);
+    let reading = studio.sound.reading().unwrap();
+    assert!((-60.0..0.0).contains(&reading.short_term));
+    assert!((-20.0..=0.0).contains(&reading.reduction));
+    studio.sound.play(0);
+    studio.hear(1);
+    assert_eq!(studio.sound.reading(), None);
+}
+
+#[test]
 fn a_song_changes_while_it_plays() {
     let mut studio = Studio::new();
     studio.sound.play(0);

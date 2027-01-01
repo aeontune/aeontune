@@ -2,7 +2,7 @@
 
 use crate::colors::{AMBER, Colors, DARK, GREEN, LIGHT, WELL};
 use crate::controls::{Drags, Plate, button, icon, lit_button};
-use crate::mixer::{self, Mixer};
+use crate::mixer::{self, Mixer, Opened};
 use crate::rack::Rack;
 use crate::save_dialog::SaveDialog;
 use crate::session::{Mode, Session};
@@ -64,6 +64,7 @@ pub struct Workspace {
     instruments: bool,
     mixer: bool,
     channels: ScrollHandle,
+    opened: Entity<Opened>,
     saving: Option<Entity<SaveDialog>>,
     examples: Vec<Card>,
     /// Reads a file. Another one that is opened meanwhile takes its place.
@@ -82,6 +83,10 @@ struct Places {
     lanes: Size<f32>,
     rack: f32,
     mixer: f32,
+    /// The height of the mixer without its bar
+    inside: f32,
+    /// Where the panel below the channels begins in the mixer
+    below: f32,
 }
 
 /// What can be seen of the built-in songs before one is opened
@@ -148,6 +153,14 @@ impl Workspace {
         });
         // A module that folds changes the height of its panel.
         cx.observe(&rack, |_, _, cx| cx.notify()).detach();
+        let opened = cx.new(|_| Opened::default());
+        cx.observe_in(&opened, window, |this, opened, window, cx| {
+            if opened.update(cx, |opened, _| std::mem::take(&mut opened.reveal)) {
+                this.reveal_mixer(window, cx);
+            }
+            cx.notify();
+        })
+        .detach();
         cx.observe_in(&session, window, |this, _, window, cx| {
             this.animate(window, cx);
             this.name_window(window, cx);
@@ -202,6 +215,7 @@ impl Workspace {
             instruments: true,
             mixer: true,
             channels: ScrollHandle::new(),
+            opened,
             saving: None,
             examples: cards(),
             reading: None,
@@ -359,7 +373,12 @@ impl Workspace {
         let panel =
             |open: bool, height: f32| EDGE * 2.0 + PANEL_BAR + if open { height } else { 0.0 };
         let rack = panel(self.instruments, rack);
-        let mixer = panel(self.mixer, mixer::HEIGHT);
+        let open = self.session.read(cx).open();
+        self.opened.update(cx, |opened, _| opened.follow(open));
+        let (opened, session) = (self.opened.read(cx), self.session.read(cx));
+        let inside = opened.height(session, width + NAMES);
+        let below = EDGE + PANEL_BAR + opened.strips(session);
+        let mixer = panel(self.mixer, inside);
         let chrome = EDGE * 2.0 + PANEL_BAR + RULER + OVERVIEW;
         let page = f32::from(size_of.height) - (MARGIN + TRANSPORT + GAP);
         let song = self.session.read(cx).song();
@@ -379,6 +398,20 @@ impl Workspace {
             lanes,
             rack: rack_top,
             mixer: rack_top + rack + GAP,
+            inside,
+            below,
+        }
+    }
+
+    /// Show the panel that has opened below the channels.
+    fn reveal_mixer(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let places = self.measure(window, cx);
+        let end = places.mixer + 2.0 * EDGE + PANEL_BAR + places.inside + MARGIN;
+        let seen = f32::from(window.viewport_size().height) - (MARGIN + TRANSPORT + GAP);
+        let from = -f32::from(self.page.offset().y);
+        if end > from + seen {
+            let to = (end - seen).min(places.mixer + places.below);
+            self.page.set_offset(point(px(0.0), px(-to)));
         }
     }
 
@@ -1229,6 +1262,7 @@ impl Workspace {
             .children(self.overview(cx));
         let mixer = Mixer {
             session: &self.session,
+            opened: &self.opened,
             drags: &self.drags,
             colors,
             scroll: &self.channels,
@@ -1286,7 +1320,7 @@ impl Workspace {
                 let shown = self.page.bounds().size.height == px(0.0) || px(places.mixer) < seen;
                 this.child(
                     div()
-                        .h(px(mixer::HEIGHT))
+                        .h(px(places.inside))
                         .children(shown.then(|| mixer.draw(cx))),
                 )
             });
