@@ -8,7 +8,7 @@
 
 ### Changed
 
-- Studio opens directly. A folder button opens the Projects dialog, and the Save menu groups project storage and exports. The account icon opens Account, Settings, Administration for administrators, and Sign out.
+- Studio opens with the Projects dialog ready. A folder button reopens it, and the Save menu groups project storage and exports. The app shares the content site navigation. The account icon opens Account, Settings, Administration for administrators, and Sign out.
 
 ## 0.1.110 – 2027-01-01
 

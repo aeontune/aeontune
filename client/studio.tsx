@@ -105,6 +105,22 @@ function newProject(brief: Brief | SongPlan) {
   };
 }
 
+const DEFAULT_BLANK_TITLE = 'Untitled project';
+const DEFAULT_BLANK_BARS = 8;
+
+function newBlankProject(title: string, bpm: number, bars: number): Project {
+  const project = newProject({ ...DEFAULT_BRIEF, title, bpm });
+  return {
+    ...project,
+    durationTicks: project.ppq * 4 * bars,
+    tracks: [],
+    patterns: [],
+    clips: [],
+    harmony: [],
+    sections: [],
+  };
+}
+
 export function Studio({
   subject,
   showStudio,
@@ -129,9 +145,13 @@ export function Studio({
   const [acid, setAcid] = useState(() => ({ title: '', bpm: 120, seed: randomSeed() }));
   const [blankTitle, setBlankTitle] = useState('');
   const [blankBpm, setBlankBpm] = useState(DEFAULT_BRIEF.bpm);
-  const [blankBars, setBlankBars] = useState(8);
-  const [history, setHistory] = useState<ProjectHistory | null>(null);
-  const project = history?.current;
+  const [blankBars, setBlankBars] = useState(DEFAULT_BLANK_BARS);
+  const [history, setHistory] = useState(() =>
+    createProjectHistory(
+      newBlankProject(DEFAULT_BLANK_TITLE, DEFAULT_BRIEF.bpm, DEFAULT_BLANK_BARS),
+    ),
+  );
+  const project = history.current;
   const latestHistory = useRef(history);
   latestHistory.current = history;
   const [opened, setOpened] = useState(0);
@@ -166,12 +186,12 @@ export function Studio({
   const [showProposal, setShowProposal] = useState(false);
   // An edit of the project makes the proposals out of date.
   const proposals = latestProposals.filter(
-    ({ plan }) => plan.expectedRevision === project?.revisionId,
+    ({ plan }) => plan.expectedRevision === project.revisionId,
   );
   const proposal = proposals.find(({ variation }) => variation === chosenVariation);
   const comparing = !!proposal && showProposal;
   const shown = comparing ? proposal.project : project;
-  const song = useMemo(() => shown && compileProject(shown), [shown]);
+  const song = useMemo(() => compileProject(shown), [shown]);
   const [status, setStatus] = useState('');
   const [loopSelection, setLoopBars] = useState({ start: 1, end: 4 });
   const endBar = song ? Math.ceil(song.duration / (song.ppq * 4)) : 1;
@@ -273,7 +293,7 @@ export function Studio({
   }
 
   function changeArrangement(commit: (previous: ProjectHistory) => ProjectHistory) {
-    if (!history || busy) return;
+    if (busy) return;
     if (comparing) {
       setEditStatus('Accept or reject the proposals, or choose Current, before you edit.');
       return;
@@ -295,65 +315,48 @@ export function Studio({
       commitProjectEdit(previous, { ...change, expectedRevision: previous.current.revisionId }),
     );
 
-  const aiEditing: AiEditing | undefined =
-    aiEdits && project
-      ? {
-          current: project,
-          proposals,
-          chosen: proposal,
-          outdated: latestProposals.length > 0 && !proposals.length,
-          shown: comparing,
-          ask: (request, signal) => askAi('/api/v1/edit', request, signal, signedIn),
-          propose(next, variation) {
-            setProposals(next);
-            setChosenVariation(variation);
-            setShowProposal(true);
-            setEditStatus('');
-          },
-          show(variation) {
-            if (variation !== undefined) setChosenVariation(variation);
-            setShowProposal(variation !== undefined);
-            setEditStatus('');
-          },
-          accept() {
-            if (!proposal || !history) return;
-            const { change, expectedRevision } = proposal.plan;
-            setHistory(commitProjectEdit(history, { ...change, expectedRevision }));
-            setProposals([]);
-            setDirty(true);
-            setFileStatus('');
-            setEditStatus('');
-          },
-          reject() {
-            setProposals([]);
-            setEditStatus('');
-          },
-        }
-      : undefined;
+  const aiEditing: AiEditing | undefined = aiEdits
+    ? {
+        current: project,
+        proposals,
+        chosen: proposal,
+        outdated: latestProposals.length > 0 && !proposals.length,
+        shown: comparing,
+        ask: (request, signal) => askAi('/api/v1/edit', request, signal, signedIn),
+        propose(next, variation) {
+          setProposals(next);
+          setChosenVariation(variation);
+          setShowProposal(true);
+          setEditStatus('');
+        },
+        show(variation) {
+          if (variation !== undefined) setChosenVariation(variation);
+          setShowProposal(variation !== undefined);
+          setEditStatus('');
+        },
+        accept() {
+          if (!proposal) return;
+          const { change, expectedRevision } = proposal.plan;
+          setHistory(commitProjectEdit(history, { ...change, expectedRevision }));
+          setProposals([]);
+          setDirty(true);
+          setFileStatus('');
+          setEditStatus('');
+        },
+        reject() {
+          setProposals([]);
+          setEditStatus('');
+        },
+      }
+    : undefined;
 
   function generate(blank: boolean) {
     try {
-      const next = newProject(
-        blank
-          ? { ...DEFAULT_BRIEF, title: blankTitle.trim() || 'Untitled project', bpm: blankBpm }
-          : // A seed of its own gives each song its own instruments and dynamics.
-            { ...brief, seed: randomSeed() },
-      );
+      const next = blank
+        ? newBlankProject(blankTitle.trim() || DEFAULT_BLANK_TITLE, blankBpm, blankBars)
+        : newProject({ ...brief, seed: randomSeed() });
       if (!confirmDiscard()) return;
-      showProject(
-        blank
-          ? {
-              ...next,
-              durationTicks: next.ppq * 4 * blankBars,
-              tracks: [],
-              patterns: [],
-              clips: [],
-              harmony: [],
-              sections: [],
-            }
-          : next,
-        null,
-      );
+      showProject(next, null);
       setFileStatus('');
     } catch {
       setStatus('Check the composition fields.');
@@ -499,7 +502,7 @@ export function Studio({
         saved: savedSoundHashes,
         open() {
           const open = latestHistory.current;
-          return open ? [open.current, ...open.past, ...open.future] : [];
+          return [open.current, ...open.past, ...open.future];
         },
       },
       (count, bytes) =>
@@ -522,7 +525,7 @@ export function Studio({
   }
 
   function openSaved(id: string) {
-    if (project?.projectId === id) {
+    if (project.projectId === id) {
       onOpen();
       return;
     }
@@ -751,7 +754,7 @@ export function Studio({
                       <input
                         value={blankTitle}
                         maxLength={100}
-                        placeholder="Untitled project"
+                        placeholder={DEFAULT_BLANK_TITLE}
                         onChange={(event) => setBlankTitle(event.target.value)}
                       />
                     </label>
@@ -898,217 +901,197 @@ export function Studio({
       <div
         className="studio-layout"
         hidden={!showStudio}
-        data-assistant={(assistantOpen && !!project) || undefined}
+        data-assistant={assistantOpen || undefined}
         style={{ '--assistant-width': assistantWidth + 'px' } as CSSProperties}
       >
-        {project && shown && song ? (
-          <section className="studio-arrangement" aria-labelledby="project-heading">
-            <Playback
-              key={`playback-${opened}`}
-              controls={playback}
-              loopBars={loopBars}
-              playhead={setPlayhead}
-              edit={edit}
-              song={song}
-              project={shown}
-              masterGain={shown.masterGain}
-              title={
-                <div className="project-title">
-                  <h2 id="project-heading" ref={projectHeading} tabIndex={-1}>
-                    {project.title}
-                  </h2>
-                  <p role="status">
-                    {[dirty && 'Unsaved', showStudio && fileStatus].filter(Boolean).join(' · ')}
-                  </p>
+        <section className="studio-arrangement" aria-labelledby="project-heading">
+          <Playback
+            key={`playback-${opened}`}
+            controls={playback}
+            loopBars={loopBars}
+            playhead={setPlayhead}
+            edit={edit}
+            song={song}
+            project={shown}
+            masterGain={shown.masterGain}
+            title={
+              <div className="project-title">
+                <h2 id="project-heading" ref={projectHeading} tabIndex={-1}>
+                  {project.title}
+                </h2>
+                <p role="status">
+                  {[dirty && 'Unsaved', showStudio && fileStatus].filter(Boolean).join(' · ')}
+                </p>
+              </div>
+            }
+            keyName={`${KEYS[project.key.root]} ${project.key.mode === 'minor' ? 'min' : 'maj'}`}
+            tools={
+              <>
+                <div
+                  className="button-group project-history"
+                  role="group"
+                  aria-label="Project history"
+                >
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label="Undo"
+                    title="Undo"
+                    disabled={busy || comparing || !history.past.length}
+                    onClick={() =>
+                      changeArrangement((value) => undoProjectEdit(value, value.current.revisionId))
+                    }
+                  >
+                    <Icon name="undo" />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label="Redo"
+                    title="Redo"
+                    disabled={busy || comparing || !history.future.length}
+                    onClick={() =>
+                      changeArrangement((value) => redoProjectEdit(value, value.current.revisionId))
+                    }
+                  >
+                    <Icon name="redo" />
+                  </button>
                 </div>
-              }
-              keyName={`${KEYS[project.key.root]} ${project.key.mode === 'minor' ? 'min' : 'maj'}`}
-              tools={
-                <>
+                <div className="button-group project-files" role="group" aria-label="Project files">
+                  <a
+                    className="button-link icon-button"
+                    href="#projects"
+                    aria-label="Open projects"
+                    title="Open projects"
+                    aria-haspopup="dialog"
+                  >
+                    <Icon name="folder" />
+                  </a>
+                  <button
+                    type="button"
+                    className="project-save-button"
+                    aria-label="Save and export"
+                    title="Save and export"
+                    popoverTarget={saveMenuId}
+                    data-unsaved={dirty || undefined}
+                  >
+                    <Icon name="save" />
+                    <span>Save</span>
+                  </button>
                   <div
-                    className="button-group project-history"
+                    id={saveMenuId}
+                    className="project-save-menu"
                     role="group"
-                    aria-label="Project history"
+                    aria-label="Save and export"
+                    popover="auto"
                   >
                     <button
                       type="button"
-                      className="icon-button"
-                      aria-label="Undo"
-                      title="Undo"
-                      disabled={busy || comparing || !history?.past.length}
-                      onClick={() =>
-                        changeArrangement((value) =>
-                          undoProjectEdit(value, value.current.revisionId),
-                        )
-                      }
-                    >
-                      <Icon name="undo" />
-                    </button>
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label="Redo"
-                      title="Redo"
-                      disabled={busy || comparing || !history?.future.length}
-                      onClick={() =>
-                        changeArrangement((value) =>
-                          redoProjectEdit(value, value.current.revisionId),
-                        )
-                      }
-                    >
-                      <Icon name="redo" />
-                    </button>
-                  </div>
-                  <div
-                    className="button-group project-files"
-                    role="group"
-                    aria-label="Project files"
-                  >
-                    <a
-                      className="button-link icon-button"
-                      href="#projects"
-                      aria-label="Open projects"
-                      title="Open projects"
-                      aria-haspopup="dialog"
-                    >
-                      <Icon name="folder" />
-                    </a>
-                    <button
-                      type="button"
-                      className="project-save-button"
-                      aria-label="Save and export"
-                      title="Save and export"
                       popoverTarget={saveMenuId}
-                      data-unsaved={dirty || undefined}
+                      popoverTargetAction="hide"
+                      aria-label="Save project"
+                      title="Save project"
+                      disabled={busy}
+                      onClick={() =>
+                        void fileAction(
+                          (signal) => save(signal, project),
+                          'Could not save this project in the browser.',
+                        )
+                      }
                     >
-                      <Icon name="save" />
-                      <span>Save</span>
+                      <Icon name="save" /> Save project
                     </button>
-                    <div
-                      id={saveMenuId}
-                      className="project-save-menu"
-                      role="group"
-                      aria-label="Save and export"
-                      popover="auto"
-                    >
-                      <button
-                        type="button"
-                        popoverTarget={saveMenuId}
-                        popoverTargetAction="hide"
-                        aria-label="Save project"
-                        title="Save project"
-                        disabled={busy}
-                        onClick={() =>
-                          void fileAction(
-                            (signal) => save(signal, project),
-                            'Could not save this project in the browser.',
-                          )
-                        }
-                      >
-                        <Icon name="save" /> Save project
-                      </button>
-                      <button
-                        type="button"
-                        popoverTarget={saveMenuId}
-                        popoverTargetAction="hide"
-                        aria-label="Export .aeon"
-                        title="Export .aeon"
-                        disabled={busy}
-                        onClick={() =>
-                          void fileAction(
-                            (signal) => exportProject(signal, project),
-                            'Could not export this project.',
-                          )
-                        }
-                      >
-                        <Icon name="download" /> Export .aeon
-                      </button>
-                      <button
-                        type="button"
-                        popoverTarget={saveMenuId}
-                        popoverTargetAction="hide"
-                        aria-label="Export MIDI"
-                        title="Export MIDI"
-                        onClick={() =>
-                          download(
-                            project.title,
-                            '.mid',
-                            new Blob([new Uint8Array(exportMidi(project)).buffer], {
-                              type: 'audio/midi',
-                            }),
-                          )
-                        }
-                      >
-                        <Icon name="download" /> Export MIDI
-                      </button>
-                      <button
-                        type="button"
-                        popoverTarget={saveMenuId}
-                        popoverTargetAction="hide"
-                        aria-label="Save WAV"
-                        title="Save WAV"
-                        aria-haspopup="dialog"
-                        disabled={!project.tracks.length}
-                        onClick={() => playback.current?.saveWav()}
-                      >
-                        <Icon name="download" /> Save WAV
-                      </button>
-                    </div>
-                  </div>
-                  <div className="studio-tools">
                     <button
-                      ref={assistantToggle}
                       type="button"
-                      className="assistant-toggle"
-                      aria-label="Assistant"
-                      title={assistantOpen ? 'Close the assistant' : 'Open the assistant'}
-                      aria-expanded={assistantOpen}
-                      aria-controls="assistant"
-                      onClick={() => setWorkspaceSizes({ assistantOpen: !assistantOpen })}
+                      popoverTarget={saveMenuId}
+                      popoverTargetAction="hide"
+                      aria-label="Export .aeon"
+                      title="Export .aeon"
+                      disabled={busy}
+                      onClick={() =>
+                        void fileAction(
+                          (signal) => exportProject(signal, project),
+                          'Could not export this project.',
+                        )
+                      }
                     >
-                      <Icon name="chat" /> <span>Assistant</span>
+                      <Icon name="download" /> Export .aeon
                     </button>
-                    {showStudio && accountControl}
+                    <button
+                      type="button"
+                      popoverTarget={saveMenuId}
+                      popoverTargetAction="hide"
+                      aria-label="Export MIDI"
+                      title="Export MIDI"
+                      onClick={() =>
+                        download(
+                          project.title,
+                          '.mid',
+                          new Blob([new Uint8Array(exportMidi(project)).buffer], {
+                            type: 'audio/midi',
+                          }),
+                        )
+                      }
+                    >
+                      <Icon name="download" /> Export MIDI
+                    </button>
+                    <button
+                      type="button"
+                      popoverTarget={saveMenuId}
+                      popoverTargetAction="hide"
+                      aria-label="Save WAV"
+                      title="Save WAV"
+                      aria-haspopup="dialog"
+                      disabled={!project.tracks.length}
+                      onClick={() => playback.current?.saveWav()}
+                    >
+                      <Icon name="download" /> Save WAV
+                    </button>
                   </div>
-                </>
-              }
-            >
-              {(audio) => (
-                <ProjectEditor
-                  audio={audio}
-                  key={`editor-${opened}`}
-                  ai={aiEditing}
-                  assistant={{
-                    open: assistantOpen,
-                    close: () => {
-                      setWorkspaceSizes({ assistantOpen: false });
-                      assistantToggle.current?.focus();
-                    },
-                    history: chats,
-                    setHistory: setChats,
-                  }}
-                  project={shown}
-                  edit={edit}
-                  loopBars={loopBars}
-                  setLoopBars={setLoopBars}
-                  playhead={playhead}
-                  status={editStatus}
-                  busy={busy}
-                />
-              )}
-            </Playback>
-          </section>
-        ) : (
-          <section className="studio-empty">
-            <div className="studio-empty-heading">
-              <h2>Studio</h2>
-              {showStudio && accountControl}
-            </div>
-            <a className="button-link" href="#projects" aria-haspopup="dialog">
-              Open projects
-            </a>
-          </section>
-        )}
+                </div>
+                <div className="studio-tools">
+                  <button
+                    ref={assistantToggle}
+                    type="button"
+                    className="assistant-toggle"
+                    aria-label="Assistant"
+                    title={assistantOpen ? 'Close the assistant' : 'Open the assistant'}
+                    aria-expanded={assistantOpen}
+                    aria-controls="assistant"
+                    onClick={() => setWorkspaceSizes({ assistantOpen: !assistantOpen })}
+                  >
+                    <Icon name="chat" /> <span>Assistant</span>
+                  </button>
+                  {showStudio && accountControl}
+                </div>
+              </>
+            }
+          >
+            {(audio) => (
+              <ProjectEditor
+                audio={audio}
+                key={`editor-${opened}`}
+                ai={aiEditing}
+                assistant={{
+                  open: assistantOpen,
+                  close: () => {
+                    setWorkspaceSizes({ assistantOpen: false });
+                    assistantToggle.current?.focus();
+                  },
+                  history: chats,
+                  setHistory: setChats,
+                }}
+                project={shown}
+                edit={edit}
+                loopBars={loopBars}
+                setLoopBars={setLoopBars}
+                playhead={playhead}
+                status={editStatus}
+                busy={busy}
+              />
+            )}
+          </Playback>
+        </section>
       </div>
     </>
   );

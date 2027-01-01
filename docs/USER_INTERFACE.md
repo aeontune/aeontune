@@ -2,9 +2,9 @@
 
 ## Current hosted workspace
 
-The studio is at `/app/`. Choose **App** or **Sign in** in the top menu of the content pages. The app has a bar of its own with its pages, the guide and **Sign out**. The logo leads back to the front page.
+The studio is at `/app/`. Choose **App** or **Sign in** in the top menu of the content pages. The shared site navigation appears above the workspace, and its logo leads back to the front page. **Sign out** is in the Studio account menu.
 
-After signing in, the app opens in an empty **Studio**. Choose **Open projects** to create, import or open a project saved in this browser. Once a project is open, the folder button opens the same dialog over the arrangement. The same studio runs offline in local development.
+After signing in, the **Projects** dialog opens over an untitled, empty project. Use the dialog to create, import or open a project saved in this browser. Close the dialog to work in the empty project. A different project can replace the untouched starter without a confirmation. Once a project is open, the folder button opens the same dialog over the arrangement. The same studio runs offline in local development.
 
 If the sign-in service is slow, the page shows a startup message after four seconds. If the check fails or reaches its 20-second limit, choose **Retry** to check the session again.
 
