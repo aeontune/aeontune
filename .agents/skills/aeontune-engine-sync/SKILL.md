@@ -39,7 +39,7 @@ Kaleva plays recordings, so only what its controls do to them is in both version
 | Body, Tone, and factors of the controls | `shape.ts`, `dsp.ts` | `shape.rs`, by hand |
 | Measured phases, sounds, pitches, levels | `RECORDINGS`, `../drum-sounds.ts` | `spec.rs` of `native/crates/kaleva`, generated |
 
-The tests are `client/engines/kaleva/parity.test.ts` and `native/crates/kaleva/tests/sound.rs`. Tuoni shares the TypeScript and has no version in Rust, so a change of these files changes Tuoni too. Another drum machine implements `DrumKit` of `native/crates/drums`, and uses `export_drum_kit!`. The studio does not load these versions yet: `client/drum-kit.ts` calls TypeScript.
+The tests are `client/engines/kaleva/parity.test.ts` and `native/crates/kaleva/tests/sound.rs`. Tuoni shares the TypeScript and has no version in Rust, so a change of these files changes Tuoni too. Another drum machine implements `DrumKit` of `native/crates/drums`, uses `export_drum_kit!` and joins `RUST_KITS` in `client/drum-kit.ts`, which lists it in Settings too.
 
 ## Change something
 
@@ -106,7 +106,7 @@ Never raise the limit of −100 dBFS (`INAUDIBLE` in `client/engines/parity.ts`)
 
 - Steps 4 and 6 passed after the last edit. Report the result, and what was not run.
 - The tests cover every program, some turned controls and a cut. They do not cover every value of every control, so add a case to `parity.test.ts` for a control that no program uses.
-- A change of the sound needs the ear of the owner.
+- A change of the sound needs the ear of the owner. Use **Experimental WASM instruments** in Settings to compare the two signal models.
 
 ## Add or retire a version
 

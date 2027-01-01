@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { GM_KIT_ID, GM_PERCUSSION_FIRST, GM_PERCUSSION_LAST } from '../shared/general-midi.js';
 import {
   decodeKit,
@@ -16,6 +16,9 @@ import { randomSteps } from './drum-steps.js';
 import { PEAK } from './drum-synth/dsp.js';
 import { isSynthKit, renderDrum, SYNTH_KITS } from './drum-synth/index.js';
 import { rms } from './drum-synth/spectrum.js';
+import { loadKalevaWasm } from './engines/kaleva/wasm.js';
+import { enableWasmInstrument, enableWasmInstruments } from './engines/signal-model.js';
+import { decodeWav } from '../tools/audio-file.js';
 
 const SAMPLED: readonly Kit[] = ['tr-808', 'tr-909'];
 const synthesised = KITS.filter((kit) => !SAMPLED.includes(kit));
@@ -294,5 +297,34 @@ describe('drum machines', () => {
       shapeSample(context, 'hex', 36, kick, { tune: step / 10 + 0.1 });
     expect(shapeSample(context, 'hex', 36, kick, { length: 2 }).buffer).not.toBe(long.buffer);
     expect(kick.buffer.getChannelData(0)).toEqual(before);
+  });
+
+  it('shapes Kaleva in the version that is chosen, and the recording alone in none', async () => {
+    const { context } = fakeContext(44_100);
+    const decode = async (bytes: ArrayBuffer) => {
+      const [samples] = decodeWav(new Uint8Array(bytes)).channels;
+      const buffer = context.createBuffer(1, samples.length, 44_100);
+      buffer.getChannelData(0).set(samples);
+      return buffer;
+    };
+    const kit = await decodeKit('tr-909', Object.assign(context, { decodeAudioData: decode }));
+    const kick = kit.get(36)!;
+    const inRust = vi.spyOn(loadKalevaWasm(), 'reshape');
+    const shape = { tune: 4, body: 3 };
+    try {
+      enableWasmInstruments(true);
+      const rust = shapeSample(context, 'tr-909', 36, kick, shape).buffer;
+      expect(inRust).toHaveBeenCalledTimes(1);
+      expect(shapeSample(context, 'tr-909', 36, kick, shape).buffer).toBe(rust);
+      enableWasmInstrument('tr-909', false);
+      const typescript = shapeSample(context, 'tr-909', 36, kick, shape).buffer;
+      expect(inRust).toHaveBeenCalledTimes(1);
+      expect(typescript).not.toBe(rust);
+      expect(typescript.length).toBe(rust.length);
+    } finally {
+      enableWasmInstrument('tr-909', true);
+      enableWasmInstruments(false);
+      inRust.mockRestore();
+    }
   });
 });

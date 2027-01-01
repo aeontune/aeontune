@@ -1,11 +1,21 @@
 # Changelog
 
+## 0.1.111 – 2027-01-01
+
+### Added
+
+- **Experimental WASM instruments** in Settings enables the Rust engines for playback and WAV export, with a choice for each supported instrument, Hiisi and the drum machine Kaleva among them ([#228](https://github.com/aeontune/aeontune/issues/228)). The switch starts off and the browser remembers the choices.
+
+### Changed
+
+- Studio opens with the Projects dialog ready. A folder button reopens it, and the Save menu groups project storage and exports. The app shares the content site navigation. The account icon opens Account, Settings, Administration for administrators, and Sign out.
+
 ## 0.1.110 – 2027-01-01
 
 ### Added
 
 - Bundle the Rust/WebAssembly versions of Ahjo Kantele, Hiisi, Ilmarinen, Kullervo, Louhi, Otava and Ukko ([#228](https://github.com/aeontune/aeontune/issues/228)). Studio playback and WAV export use TypeScript by default. CI rebuilds the committed WASM and checks parity.
-- The controls of the sounds of the drum machine **Kaleva** have a version in Rust too, with a contract that other drum machines can share. The studio does not load it yet.
+- The controls of the sounds of the drum machine **Kaleva** have a version in Rust too, with a contract that other drum machines can share.
 
 ### Fixed
 

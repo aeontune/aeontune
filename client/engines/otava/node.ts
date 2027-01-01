@@ -1,6 +1,7 @@
 import workletUrl from './worklet.ts?worker&url';
 import type { EngineNote, EngineValues, EngineVoice } from '../engine.js';
 import type { InstrumentMessage, InstrumentOptions } from '../instrument-worklet.js';
+import { followSignalModel, signalModel } from '../signal-model.js';
 import { synced } from '../../worklet-sync.js';
 
 const ready = new WeakSet<BaseAudioContext>();
@@ -24,6 +25,7 @@ export function loadOtava(context: BaseAudioContext) {
 
 export class OtavaVoice implements EngineVoice {
   readonly node: AudioWorkletNode;
+  private readonly unfollow: () => void;
 
   /** Undefined until the context has loaded the voice */
   static create(context: BaseAudioContext, values: EngineValues, bpm: number) {
@@ -34,7 +36,7 @@ export class OtavaVoice implements EngineVoice {
     const processorOptions: InstrumentOptions = {
       values: { ...values },
       bpm,
-      model: 'ts',
+      model: signalModel(context, 'otava'),
     };
     this.node = new AudioWorkletNode(context, 'otava', {
       numberOfInputs: 0,
@@ -42,6 +44,9 @@ export class OtavaVoice implements EngineVoice {
       outputChannelCount: [2],
       processorOptions,
     });
+    this.unfollow = followSignalModel(context, 'otava', (model) =>
+      this.send({ type: 'model', model }),
+    );
   }
 
   private send(message: InstrumentMessage) {
@@ -61,6 +66,7 @@ export class OtavaVoice implements EngineVoice {
     this.send({ type: 'silence' });
   }
   finish(ended?: () => void) {
+    this.unfollow();
     if (ended) this.node.port.onmessage = () => ended();
     this.send({ type: 'finish' });
   }

@@ -3,17 +3,18 @@ import type { UserAccess } from '../server/access.js';
 import { AccountPanel, AdministrationPanel } from './account.js';
 import { AiUsagePanel } from './ai-usage-panel.js';
 import { accountRequest } from './api.js';
-import { AppPage } from './app-page.js';
+import { AppPage, ProfileMenu } from './app-page.js';
+import { SettingsPanel } from './settings.js';
 import { Studio } from './studio.js';
 
-type WorkspacePage = 'home' | 'projects' | 'studio' | 'account' | 'administration';
+type WorkspacePage = 'projects' | 'studio' | 'account' | 'settings' | 'administration';
 
 function currentPage(): WorkspacePage {
-  if (window.location.hash === '#projects') return 'projects';
   if (window.location.hash === '#studio') return 'studio';
+  if (window.location.hash === '#settings') return 'settings';
   if (window.location.hash === '#account') return 'account';
   if (window.location.hash === '#administration') return 'administration';
-  return 'home';
+  return 'projects';
 }
 
 export function Workspace({
@@ -24,7 +25,6 @@ export function Workspace({
   signOut?: () => void;
 }) {
   const [page, setPage] = useState(currentPage);
-  const [hasProject, setHasProject] = useState(false);
   const [unsaved, setUnsaved] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [notice, setNotice] = useState('');
@@ -66,44 +66,60 @@ export function Workspace({
     }
   }
 
+  const showStudio = page === 'studio' || page === 'projects';
+  function goToStudio() {
+    setPage('studio');
+    window.location.hash = 'studio';
+  }
+
   const isAdministrator = access?.administrator === true;
-  const items: { page: WorkspacePage; label: string }[] = [
-    { page: 'home', label: 'Home' },
-    { page: 'projects', label: 'Projects' },
+  const accountLinks = [
+    { href: '#account', label: 'Account', current: page === 'account' },
+    { href: '#settings', label: 'Settings', current: page === 'settings' },
   ];
-  if (hasProject) items.push({ page: 'studio', label: 'Studio' });
-  if (user) items.push({ page: 'account', label: 'Account' });
-  if (isAdministrator) items.push({ page: 'administration', label: 'Administration' });
+  if (isAdministrator)
+    accountLinks.push({
+      href: '#administration',
+      label: 'Administration',
+      current: page === 'administration',
+    });
+
+  const accountControl = user ? (
+    <ProfileMenu
+      email={user.email}
+      accountLinks={accountLinks}
+      signingOut={signingOut}
+      notice={notice}
+      signOut={() => void logout()}
+    />
+  ) : (
+    <a className="button-link" href="#settings">
+      Settings
+    </a>
+  );
 
   return (
-    <AppPage
-      session={user && { signingOut, notice, signOut: () => void logout() }}
-      navigation={
-        <nav className="workspace-nav" aria-label="Workspace">
-          {items.map((item) => (
-            <a
-              key={item.page}
-              href={`#${item.page}`}
-              aria-current={page === item.page ? 'page' : undefined}
-            >
-              {item.label}
-            </a>
-          ))}
-        </nav>
-      }
-    >
-      <main className={page === 'studio' ? 'workspace workspace-studio' : 'workspace'}>
+    <AppPage>
+      <main className={showStudio ? 'workspace workspace-studio' : 'workspace'}>
         <h1 className="visually-hidden">AeonTune studio</h1>
+        {!showStudio && (
+          <div className="workspace-subpage-controls">
+            <a className="button-link" href="#studio">
+              Back to Studio
+            </a>
+            {user && accountControl}
+          </div>
+        )}
         <Studio
           subject={subject}
-          page={page === 'home' || page === 'projects' || page === 'studio' ? page : 'hidden'}
+          showStudio={showStudio}
+          accountControl={accountControl}
+          projectsOpen={page === 'projects'}
           onUnsavedChange={setUnsaved}
-          onOpen={() => {
-            setHasProject(true);
-            setPage('studio');
-            window.location.hash = 'studio';
-          }}
+          onOpen={goToStudio}
+          onCloseProjects={goToStudio}
         />
+        {page === 'settings' && <SettingsPanel />}
         {page === 'account' && user && (
           <AccountPanel email={user.email} access={access} accessFailed={accessFailed} />
         )}
@@ -124,7 +140,6 @@ export function Workspace({
                     ? 'Administrator access is required.'
                     : 'Checking account access…'}
               </p>
-              <a href="#home">Back to Home</a>
             </section>
           ))}
       </main>

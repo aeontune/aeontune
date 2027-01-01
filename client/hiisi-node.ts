@@ -1,6 +1,7 @@
 import workletUrl from './hiisi-worklet.ts?worker&url';
 import { hiisiValues } from './engines/hiisi/params.js';
 import type { InstrumentMessage, InstrumentOptions } from './engines/instrument-worklet.js';
+import { followSignalModel, signalModel } from './engines/signal-model.js';
 import type { HiisiNote } from './hiisi.js';
 import { TB303_KNOBS } from '../shared/tb303-settings.js';
 import type { Tb303Settings } from '../shared/tb303-settings.js';
@@ -27,6 +28,7 @@ export async function loadHiisi(context: BaseAudioContext) {
 
 export class HiisiVoice {
   readonly node: AudioWorkletNode;
+  private readonly unfollow: () => void;
 
   /** Undefined until the context has loaded the voice */
   static create(context: BaseAudioContext, settings: Tb303Settings) {
@@ -39,7 +41,7 @@ export class HiisiVoice {
   ) {
     const processorOptions: InstrumentOptions = {
       values: hiisiValues(settings),
-      model: 'ts',
+      model: signalModel(context, 'acid'),
     };
     this.node = new AudioWorkletNode(context, 'hiisi', {
       numberOfInputs: 0,
@@ -48,6 +50,9 @@ export class HiisiVoice {
     });
     for (const [name, value] of Object.entries(hiisiValues(settings)))
       this.param(name).value = value;
+    this.unfollow = followSignalModel(context, 'acid', (model) =>
+      this.send({ type: 'model', model }),
+    );
   }
 
   param(name: string) {
@@ -78,6 +83,7 @@ export class HiisiVoice {
   }
   /** Let the notes end and free the processor. */
   finish(ended?: () => void) {
+    this.unfollow();
     if (ended) this.node.port.onmessage = ended;
     this.send({ type: 'finish' });
   }

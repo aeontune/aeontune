@@ -146,7 +146,7 @@ Each level in the voice table was computed, not chosen by ear: it brings the lou
 
 ## In Rust
 
-The controls of Kaleva are in Rust too ([`native/crates/drums`](../../native/crates/drums), [ADR 0035](../../docs/adr/0035-rust-instrument-cores.md)). It is built as WebAssembly and compared in the tests, and the studio still renders them with TypeScript. Of 550 shaped sounds at two rates, 525 have the same samples as in TypeScript and the others differ by less than −150 dBFS. In Node the kick and the snare take about 60 and 50 % of the time of TypeScript, and the hats as long as there. The other kits, Tuoni among them, are TypeScript alone.
+The controls of Kaleva are in Rust too ([`native/crates/drums`](../../native/crates/drums), [ADR 0035](../../docs/adr/0035-rust-instrument-cores.md)). The studio renders them as WebAssembly when Kaleva is chosen under **Experimental WASM instruments** in Settings, and with TypeScript otherwise. Of 550 shaped sounds at two rates, 525 have the same samples as in TypeScript and the others differ by less than −150 dBFS. In Node the kick and the snare take about 60 and 50 % of the time of TypeScript, and the hats as long as there. The other kits, Tuoni among them, are TypeScript alone.
 
 ## Render time
 

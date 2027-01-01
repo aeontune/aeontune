@@ -1,6 +1,7 @@
 import workletUrl from './worklet.ts?worker&url';
 import type { EngineNote, EngineValues, EngineVoice } from '../engine.js';
 import type { InstrumentMessage, InstrumentOptions } from '../instrument-worklet.js';
+import { followSignalModel, signalModel } from '../signal-model.js';
 import { synced } from '../../worklet-sync.js';
 
 const ready = new WeakSet<BaseAudioContext>();
@@ -24,6 +25,7 @@ export function loadIlmarinen(context: BaseAudioContext) {
 
 export class IlmarinenVoice implements EngineVoice {
   readonly node: AudioWorkletNode;
+  private readonly unfollow: () => void;
 
   /** Undefined until the context has loaded the voice */
   static create(context: BaseAudioContext, values: EngineValues, bpm: number) {
@@ -34,7 +36,7 @@ export class IlmarinenVoice implements EngineVoice {
     const processorOptions: InstrumentOptions = {
       values: { ...values },
       bpm,
-      model: 'ts',
+      model: signalModel(context, 'ilmarinen'),
     };
     this.node = new AudioWorkletNode(context, 'ilmarinen', {
       numberOfInputs: 0,
@@ -42,6 +44,9 @@ export class IlmarinenVoice implements EngineVoice {
       outputChannelCount: [2],
       processorOptions,
     });
+    this.unfollow = followSignalModel(context, 'ilmarinen', (model) =>
+      this.send({ type: 'model', model }),
+    );
   }
 
   /** The parameter of a control with a lane. It keeps the value of `set` while no lane moves it. */
@@ -68,6 +73,7 @@ export class IlmarinenVoice implements EngineVoice {
     this.send({ type: 'silence' });
   }
   finish(ended?: () => void) {
+    this.unfollow();
     if (ended) this.node.port.onmessage = () => ended();
     this.send({ type: 'finish' });
   }
