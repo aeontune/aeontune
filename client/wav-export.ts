@@ -9,7 +9,11 @@ import type { WavFormat } from './audio-track/wav.js';
 import { insertLatency } from './channel-effects.js';
 import { limiterLatency } from './effects/limiter.js';
 import { loadEffects } from './effects/node.js';
-import { instrumentSettings, setOfflineInstrumentSettings } from './engines/signal-model.js';
+import {
+  instrumentSettings,
+  setOfflineInstrumentSettings,
+  signalModel,
+} from './engines/signal-model.js';
 import { decodeKit } from './drum-kit.js';
 import type { Kit, Samples } from './drum-kit.js';
 import { everOpen, playbackEvents, Transport, TRANSPORT_LEAD } from './preview.js';
@@ -339,7 +343,7 @@ const SILENCE = 1e-4;
 const PAD_SECONDS = 0.1;
 /** Seconds of the fade where a sound is cut that has not ended */
 const FADE_SECONDS = 0.05;
-/** Notes that the voice of a synth engine keeps waiting. Without stops they all wait at once. */
+/** Notes that the voice of a synth engine, or Hiisi in Rust, keeps waiting. Without stops they all wait at once. */
 const MAX_WAITING_NOTES = 4096;
 /** The floats of all tracks of a multitrack save are in memory at once. */
 const MAX_STEM_BYTES = 1.5 * 2 ** 30;
@@ -499,6 +503,28 @@ export function lateFrames({ tap, channels, groups }: RenderPlan) {
   return tap.raw ? 0 : late(channels[tap.track]);
 }
 
+/**
+ * Whether a track has more notes than its voice keeps waiting. Hiisi keeps any number in
+ * TypeScript, and its version in Rust has the limit of the synth engines.
+ */
+export function tooManyWaiting(
+  events: Iterable<{ readonly track: number }>,
+  tracks: readonly Pick<Track, 'channel'>[],
+  channels: readonly Pick<Channel, 'engine' | 'preset'>[],
+  hiisiInRust: boolean,
+) {
+  const waiting = new Map<number, number>();
+  for (const { track } of events) {
+    const { engine, preset } = channels[track];
+    const hiisi = !engine && preset === 'acid' && tracks[track].channel !== 9;
+    if (!engine && !(hiisi && hiisiInRust)) continue;
+    const count = (waiting.get(track) ?? 0) + 1;
+    if (count > MAX_WAITING_NOTES) return true;
+    waiting.set(track, count);
+  }
+  return false;
+}
+
 /** The two channels of a plan, from the first tick of its song to the end of the tail */
 async function render(plan: RenderPlan, sounds: Sounds, options: RenderOptions) {
   const { song, channels, groups } = plan;
@@ -513,11 +539,8 @@ async function render(plan: RenderPlan, sounds: Sounds, options: RenderOptions) 
   setOfflineInstrumentSettings(context, sounds.instruments);
   const range = { start: 0, end: song.duration, loop: false };
   if (!('suspend' in context)) {
-    const waiting = new Map<number, number>();
-    for (const { track } of playbackEvents(song, range, channels)) {
-      if (channels[track].engine) waiting.set(track, (waiting.get(track) ?? 0) + 1);
-    }
-    if ([...waiting.values()].some((count) => count > MAX_WAITING_NOTES))
+    const hiisiInRust = signalModel(context, 'acid') === 'wasm';
+    if (tooManyWaiting(playbackEvents(song, range, channels), song.tracks, channels, hiisiInRust))
       throw new WavExportError(
         'This song has too many notes to save in this browser. Try Chrome, Edge or Safari.',
       );
