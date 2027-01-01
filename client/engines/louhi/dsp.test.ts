@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HIGHEST_TONE, LOWEST_TONE, Louhi, MAX_VOICES } from './dsp.js';
 import { renderOffline } from './offline.js';
-import { barGain, barPosition, DRAWBARS, strikePosition } from './params.js';
+import { barGain, barPosition, cutoffPosition, DRAWBARS, strikePosition } from './params.js';
 import { LOUHI_PROGRAMS } from './programs.js';
 import { hertz, level, note, peak, PLAIN, plain, probe, RATE, sound } from './test-helpers.js';
 
@@ -66,14 +66,14 @@ describe('Louhi drawbars', () => {
 describe('Louhi percussion', () => {
   const struck = (turned: Record<string, number>, notes = [note(0, 1)], seconds = 1) =>
     render(
-      plain('000000000', { strike: 0.8, strikeTone: 3, strikeBright: 0, ...turned }),
+      plain('000000000', { percussion: 0.8, harmonic: 3, strike: 0, ...turned }),
       notes,
       seconds,
     );
 
   it.each([0, 1, 2, 3])('strikes a pure tone of its own, at position %i', (strikeTone) => {
     const hz = hertz(48 + [0, 7, 12, 19][strikeTone]);
-    const audio = struck({ strikeTone });
+    const audio = struck({ harmonic: strikeTone });
     expect(probe(audio, hz, 0, 0.1)).toBeGreaterThan(-30);
     for (const overtone of [2, 3])
       expect(probe(audio, overtone * hz, 0, 0.1)).toBeLessThan(probe(audio, hz, 0, 0.1) - 40);
@@ -81,20 +81,20 @@ describe('Louhi percussion', () => {
 
   it('falls to a tenth in the time of Decay, and leaves the drawbars alone', () => {
     for (const seconds of [0.1, 0.3]) {
-      const values = { strikeDecay: strikePosition(seconds) };
+      const values = { percussionDecay: strikePosition(seconds) };
       const audio = struck(values);
       const fall = level(audio, 0.02, 0.04) - level(audio, 0.02 + seconds, 0.04 + seconds);
       expect(fall).toBeCloseTo(20, 0);
     }
     const held = (strike: number) =>
-      probe(render(plain('808000000', { strike }), [note(0, 1)]), hertz(48), 0.1, 0.9);
+      probe(render(plain('808000000', { percussion: strike }), [note(0, 1)]), hertz(48), 0.1, 0.9);
     expect(held(0.8)).toBeCloseTo(held(0), 1);
   });
 
-  it('goes from a pure tone to a strike of overtones with Brightness', () => {
+  it('goes from a pure tone to a strike of overtones with Strike', () => {
     const root = hertz(67);
     const of = (strikeBright: number, overtone: number) =>
-      probe(struck({ strikeBright }), overtone * root, 0, 0.08);
+      probe(struck({ strike: strikeBright }), overtone * root, 0, 0.08);
     for (const overtone of [2, 3, 4, 5])
       expect(of(0.8, overtone), String(overtone)).toBeGreaterThan(of(0.2, overtone) + 6);
     expect(of(0.8, 2)).toBeGreaterThan(of(0.8, 1) + 12);
@@ -104,27 +104,33 @@ describe('Louhi percussion', () => {
   it('strikes with every note, or only with the first of connected notes', () => {
     const line = [note(0, 0.5, 48), note(0.4, 1, 52), note(1, 1.5, 48)];
     const at = (strikeMode: number, start: number) =>
-      level(struck({ strikeMode }, line, 1.5), start + 0.005, start + 0.05);
+      level(struck({ percussionMode: strikeMode }, line, 1.5), start + 0.005, start + 0.05);
     expect(at(0, 0.4)).toBeCloseTo(at(0, 0), 0);
     expect(at(1, 0.4)).toBeLessThan(at(1, 0) - 15);
     // Every key was up at one second, so the percussion is ready again.
     expect(at(1, 1)).toBeCloseTo(at(1, 0), 0);
     // All notes of a chord get it.
     const chord = (strikeMode: number) =>
-      struck({ strikeMode }, [note(0, 0.5, 48), note(0, 0.5, 52), note(0, 0.5, 55)]);
+      struck({ percussionMode: strikeMode }, [
+        note(0, 0.5, 48),
+        note(0, 0.5, 52),
+        note(0, 0.5, 55),
+      ]);
     expect(chord(1)).toEqual(chord(0));
   });
 
   it('follows the velocity apart from the drawbars, or not at all', () => {
     const at = (velocity: number, turned: Record<string, number>) =>
       level(
-        struck({ velocityStrike: 0, velocityLevel: 0, ...turned }, [note(0, 1, 48, velocity)]),
+        struck({ velocityPercussion: 0, velocityLevel: 0, ...turned }, [note(0, 1, 48, velocity)]),
         0,
         0.1,
       );
     expect(at(1, {})).toBe(at(0.3, {}));
     expect(at(1, { velocityLevel: 1 })).toBe(at(0.3, { velocityLevel: 1 }));
-    expect(at(1, { velocityStrike: 0.5 })).toBeGreaterThan(at(0.3, { velocityStrike: 0.5 }) + 8);
+    expect(at(1, { velocityPercussion: 0.5 })).toBeGreaterThan(
+      at(0.3, { velocityPercussion: 0.5 }) + 8,
+    );
   });
 });
 
@@ -152,24 +158,44 @@ describe('Louhi as a bass', () => {
     }
   });
 
-  it('keeps the lows in the middle while the speaker turns', () => {
-    for (const speaker of [0, 1]) {
-      const values = plain('888000000', { speaker, motion: 1, speed: 1 });
-      const { left, right } = renderOffline(values, [note(0, 2, 36)], 2);
-      const side = left.map((value, i) => (value - right[i]) / 2);
-      const middle = left.map((value, i) => (value + right[i]) / 2);
-      for (const hz of [hertz(24), hertz(36)])
-        expect(probe(side, hz, 0.2, 1.9), `${speaker} ${hz}`).toBeLessThan(
-          probe(middle, hz, 0.2, 1.9) - 24,
-        );
-      const turning = renderOffline(
-        plain('008888888', { speaker, motion: 1, speed: 1 }),
-        [note(0, 2, 72)],
-        2,
+  it('holds the three lowest partials within half a decibel', () => {
+    const audio = render(sound('struck-pipes'), [note(0, 2, 38)], 2);
+    for (const harmonic of [1, 2, 3]) {
+      const levels = [0.05, 0.4, 0.9, 1.5].map((from) =>
+        probe(audio, harmonic * hertz(26), from, from + 0.3),
       );
-      const wide = turning.left.map((value, i) => (value - turning.right[i]) / 2);
-      expect(level(wide, 0.2, 1.9)).toBeGreaterThan(level(turning.left, 0.2, 1.9) - 20);
+      expect(Math.max(...levels) - Math.min(...levels), String(harmonic)).toBeLessThan(0.5);
     }
+  });
+
+  it('keeps the two lowest tones even at every velocity in Mono', () => {
+    const at = (mode: number, velocity: number, harmonic: number) =>
+      probe(
+        render(plain('888000000', { mode, velocityLevel: 1 }), [note(0, 1, 48, velocity)]),
+        harmonic * hertz(36),
+        0.1,
+        0.9,
+      );
+    for (const harmonic of [1, 2]) expect(at(1, 1, harmonic)).toBeCloseTo(at(1, 0.4, harmonic), 1);
+    expect(at(1, 1, 3)).toBeGreaterThan(at(1, 0.4, 3) + 15);
+    expect(at(0, 1, 1)).toBeGreaterThan(at(0, 0.4, 1) + 15);
+  });
+
+  it.each([1, 2])('keeps what is below 200 Hz in the middle, with movement %i', (movement) => {
+    const moved = (bars: string, pitch: number) => {
+      const values = plain(bars, { movement, depth: 1, speed: 1 });
+      const { left, right } = renderOffline(values, [note(0, 2, pitch)], 2);
+      return {
+        side: left.map((value, i) => (value - right[i]) / 2),
+        middle: left.map((value, i) => (value + right[i]) / 2),
+      };
+    };
+    for (const pitch of [28, 36, 41, 48]) {
+      const { side, middle } = moved('008000000', pitch);
+      expect(level(side, 0.2, 1.9), String(pitch)).toBeLessThan(level(middle, 0.2, 1.9) - 24);
+    }
+    const { side, middle } = moved('008888888', 72);
+    expect(level(side, 0.2, 1.9)).toBeGreaterThan(level(middle, 0.2, 1.9) - 20);
   });
 
   it('slides to a connected note without a new percussion', () => {
@@ -222,6 +248,52 @@ describe('Louhi as an instrument', () => {
     expect(between).toBeLessThan(probe(audio, root, 0.2, 0.9) - 60);
   });
 
+  it.each([28, 47, 66, 84])('has nothing folded back from above at pitch %i', (pitch) => {
+    const values = plain('888888888', { mode: 1, percussion: 1, harmonic: 3, strike: 0.9 });
+    const audio = render(values, [note(0, 2, pitch)], 2);
+    const root = hertz(pitch - 12);
+    const harmonics = Math.floor(20_000 / root);
+    let between = -200;
+    // At 60 places between the harmonics, up to the top
+    for (let place = 1; place <= 60; place++) {
+      const harmonic = Math.ceil((place / 60) * harmonics) - 1;
+      between = Math.max(between, probe(audio, (harmonic + 0.37) * root, 0.05, 1.95));
+    }
+    const loudest = probe(audio, 2 * root, 0.05, 1.95);
+    expect(between).toBeLessThan(loudest - 60);
+  });
+
+  it('opens its filter with every key and closes it again', () => {
+    const values = plain('888888888', { cutoff: cutoffPosition(300), envMod: 0.5, resonance: 0.4 });
+    const audio = render(values, [note(0, 0.5, 48), note(0.5, 1, 48)]);
+    const high = (from: number) => probe(audio, hertz(48 + 24), from, from + 0.05);
+    for (const start of [0, 0.5]) expect(high(start)).toBeGreaterThan(high(start + 0.4) + 6);
+    const hard = (velocity: number, velocityFilter: number) =>
+      probe(
+        render({ ...values, velocityLevel: 0, velocityFilter }, [note(0, 1, 48, velocity)]),
+        hertz(72),
+        0.3,
+        0.9,
+      );
+    expect(hard(1, 1)).toBeGreaterThan(hard(0.4, 1) + 12);
+    expect(hard(1, 0)).toBeCloseTo(hard(0.4, 0), 3);
+  });
+
+  it('strikes brighter with the velocity, if it is told to', () => {
+    const at = (velocity: number, velocityStrike: number) => {
+      const turned = { percussion: 0.8, strike: 0.4, velocityPercussion: 0, velocityStrike };
+      const audio = render(plain('000000000', turned), [note(0, 1, 48, velocity)]);
+      return probe(audio, 4 * hertz(67), 0, 0.1) - probe(audio, hertz(67), 0, 0.1);
+    };
+    expect(at(1, 1)).toBeGreaterThan(at(0.5, 1) + 6);
+    expect(at(1, 0)).toBeCloseTo(at(0.5, 0), 3);
+  });
+
+  it('lets a key go without a click of its own', () => {
+    const tail = (click: number) => render(plain('008000000', { click }), [note(0, 0.3, 48)]);
+    expect(tail(1).subarray(0.25 * RATE)).toEqual(tail(0).subarray(0.25 * RATE));
+  });
+
   it('changes the tone and not the level of a plain note with the drive', () => {
     const at = (drive: number) => render(plain('888000000', { drive }), [note(0, 1, 48)]);
     const clean = at(0);
@@ -239,6 +311,7 @@ describe('Louhi as an instrument', () => {
       before: (synth, seconds) => {
         synth.turn('bar8', seconds > 0.3 && seconds < 0.6 ? 0 : 1);
         synth.turn('speed', seconds > 0.5 ? 1 : 0);
+        synth.turn('movement', seconds > 0.7 ? 2 : seconds > 0.4 ? 1 : 0);
       },
     }).left;
     expect(steps(turned)).toBeLessThan(1.3 * steps(still));

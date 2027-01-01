@@ -5,8 +5,8 @@
  * in Node for tests and measurements. Every key adds to one bus, as in an organ with an amplifier:
  *
  *   drawbars    9 sines ─ envelope ──────┐
- *   percussion  a tone with overtones ───┼─ drive (4x) ─ tone ─┬─ below 200 Hz ─────────┬─ volume
- *   click       a tick of noise ─────────┘                     └─ rotary or chorus (L/R) ┘
+ *   percussion  a tone with overtones ───┼─ drive (4x) ─ filter ─┬─ below 200 Hz ─────────┬─ volume
+ *   click       a tick of noise ─────────┘                       └─ rotary or chorus (L/R) ┘
  *
  * In Poly all keys share the tones of one set of wheels, so a tone that two keys have in common
  * never cancels. In Mono a note starts its tones anew, so every note of a bass line hits alike.
@@ -15,8 +15,10 @@ import {
   attackSeconds,
   barGain,
   clickHz,
+  cutoffHz,
   DRAWBARS,
   DRIVE_DECIBELS,
+  ENVELOPE_OCTAVES,
   fadeSeconds,
   LOUHI_PARAMS,
   PLAIN_VELOCITY,
@@ -24,8 +26,9 @@ import {
   slideSeconds,
   STRIKE_BARS,
   strikeSeconds,
-  toneHz,
+  sweepSeconds,
   VELOCITY_DECIBELS,
+  VELOCITY_OCTAVES,
 } from './params.js';
 
 export interface LouhiNote {
@@ -48,6 +51,8 @@ const P = Object.fromEntries(LOUHI_PARAMS.map(({ id }, index) => [id, index])) a
 /** Switches change at once or count from the next note, and knobs move smoothly. */
 const SWITCHES = LOUHI_PARAMS.map(({ options }) => !!options);
 const BARS = DRAWBARS.length;
+/** The two lowest tones, whose level follows no velocity in Mono: the floor of a bass stays even. */
+const EVEN = DRAWBARS.map(({ harmonic }) => harmonic <= 2);
 const BAR_PARAMS = DRAWBARS.map(({ id }) => P[id]);
 
 /** Keys that sound at once before the oldest one gives way */
@@ -77,12 +82,15 @@ const OVERTONES = 10;
 /** The overtones fall faster than the tone, each by this share more */
 const OVERTONE_HASTE = 0.1;
 const CLICK_SECONDS = 0.006;
-/** The click when a key is let go, against the one when it is struck */
-const RELEASE_CLICK = 0.3;
 /** One drawbar at its top, which leaves the amplifier room for chords on many of them */
 const BAR_LEVEL = 0.12;
-/** Below this the sound stays in the middle and does not turn. */
-const STILL_HZ = 200;
+/**
+ * The sound below this stays in the middle and does not turn. The split falls by 24 dB an octave
+ * and lies a little above 200 Hz, so that what is below 200 Hz is still.
+ */
+const STILL_HZ = 250;
+/** The time in which a struck key opens the filter, so that it does not click */
+const SWEEP_SECONDS = 0.001;
 /** Where the horn of the rotary speaker takes over from the drum */
 const HORN_HZ = 800;
 /** Turns in a second of the horn and the drum, slow and fast */
@@ -91,6 +99,9 @@ const DRUM_TURNS = [0.66, 5.7];
 /** Seconds in which they get most of the way to another speed */
 const HORN_INERTIA = 0.45;
 const DRUM_INERTIA = 1.6;
+/** Positions of the movement switch */
+const OFF = 0;
+const CHORUS = 1;
 const CHORUS_TURNS = [0.55, 5.2];
 /** The longest way of the sound through the speaker */
 const TAIL_SECONDS = 0.03;
@@ -103,13 +114,41 @@ const hertz = (pitch: number) => 440 * 2 ** ((pitch - 69) / 12);
 const clamp = (value: number, low: number, high: number) =>
   value < low ? low : value > high ? high : value;
 
-const SINE_SIZE = 4096;
-const SINE = Float64Array.from({ length: SINE_SIZE + 1 }, (_, i) => Math.sin((TAU * i) / 4096));
+const SINE_SIZE = 16_384;
+const SINE = Float64Array.from({ length: SINE_SIZE + 1 }, (_, i) =>
+  Math.sin((TAU * i) / SINE_SIZE),
+);
 /** The sine of a phase in turns, from a table. Its error is below -120 dB. */
 function sine(turns: number) {
   const at = (turns - Math.floor(turns)) * SINE_SIZE;
   const whole = at | 0;
   return SINE[whole] + (at - whole) * (SINE[whole + 1] - SINE[whole]);
+}
+
+/**
+ * Add a sine to a few samples. `turn` is its step in turns, `at` how many steps it has made before
+ * the second sample, and the gain runs in a straight line. Only the first two samples are looked up.
+ */
+function addSine(
+  bus: Float64Array,
+  length: number,
+  turn: number,
+  at: number,
+  from: number,
+  to: number,
+) {
+  const slope = (to - from) / length;
+  const twice = 2 * sine(turn + 0.25);
+  let before = sine(turn * (at - 1));
+  let now = sine(turn * at);
+  let level = from + slope;
+  for (let i = 0; i < length; i++) {
+    bus[i] += level * before;
+    level += slope;
+    const next = twice * now - before;
+    before = now;
+    now = next;
+  }
 }
 
 /** The hyperbolic tangent to within 2.5%, and flat beyond 3 */
@@ -201,6 +240,8 @@ class Voice {
   /** In Mono, the harmonic of each drawbar, and in Poly the turns of its wheel in a sample */
   readonly harmonics = new Float64Array(BARS);
   readonly turns = new Float64Array(BARS);
+  /** In Poly, the wheel of each drawbar, which is its pitch */
+  readonly wheels = new Uint8Array(BARS);
   /** The contact of the key: 0 to 1, and down again when it is let go */
   contact = 0;
   rising = true;
@@ -212,6 +253,8 @@ class Voice {
   level = 1;
   levelAim = 1;
   strikeLevel = 1;
+  /** What the velocity adds to Strike */
+  brighter = 0;
   /** The tick of the contacts: seconds since it began, and its noise */
   clickAge = Infinity;
   clickLevel = 0;
@@ -250,9 +293,31 @@ export class Louhi {
   private readonly barSteps = new Float64Array(BARS);
   private readonly barsNow = new Float64Array(BARS);
   private readonly overtones = new Float64Array(OVERTONES);
+  /** The same for a key whose velocity makes its percussion brighter or darker */
+  private readonly own = new Float64Array(OVERTONES);
   /** The gain of each overtone of the percussion at the start of a block, and its step */
   private readonly from = new Float64Array(OVERTONES);
   private readonly steps = new Float64Array(OVERTONES);
+  /** What all keys together ask of each wheel, at the start and at the end of a block */
+  private readonly wheelFrom = new Float64Array(128);
+  private readonly wheelTo = new Float64Array(128);
+  private readonly wheelTurns: Float64Array;
+  private readonly pace = {
+    letGo: 0,
+    swell: 0,
+    hold: 0,
+    fade: 0,
+    levelNear: 0,
+    clickGain: 0,
+    clickShare: 0,
+    clickFall: 0,
+    strikeFall: 0,
+    corner: 0,
+    sweepFall: 0,
+    push: 1,
+  };
+  /** A knob is on its way, or everything has to be worked out for the first time */
+  private moving = true;
   private strikeGain = 0;
   private volume = 0;
 
@@ -263,12 +328,25 @@ export class Louhi {
   private readonly down2 = new HalfBand(8);
   private tone1 = 0;
   private tone2 = 0;
+  /** The envelope of the filter, which every struck key opens anew for all of them */
+  private sweep = 0;
+  private sweepAim = 0;
+  private octaves = 0;
+  private opened = 0;
+  private g = 0;
   private offset = 0;
 
   // The speaker
-  private readonly split = new Float64Array(3);
+  private readonly split = new Float64Array(6);
+  private readonly still: number;
+  private readonly stillGain: number;
+  private below = 0;
+  private above = 0;
   private drum1 = 0;
   private horn = 0;
+  /** The movement that is heard, and its depth */
+  private shown = 0;
+  private depth = 0;
   private drum = 0;
   private hornTurns = 0;
   private drumTurns = 0;
@@ -282,7 +360,10 @@ export class Louhi {
     private readonly rate: number,
     values: LouhiValues = {},
   ) {
+    this.wheelTurns = Float64Array.from({ length: 128 }, (_, pitch) => hertz(pitch) / rate);
     this.cutSamples = Math.max(1, Math.round(CUT_SECONDS * rate));
+    this.still = Math.tan((Math.PI * STILL_HZ) / rate);
+    this.stillGain = 1 / (1 + this.still * (this.still + Math.SQRT2));
     const size = Math.ceil(TAIL_SECONDS * rate) + 4;
     this.high = new Float64Array(size);
     this.middle = new Float64Array(size);
@@ -330,17 +411,20 @@ export class Louhi {
   /** Put every control where it was turned, while nothing sounds. */
   private settle() {
     this.smooth.set(this.target);
+    this.moving = true;
     for (let bar = 0; bar < BARS; bar++) this.bars[bar] = barGain(this.target[BAR_PARAMS[bar]]);
     this.strikeGain = this.strikeVolume();
     this.volume = 2 * this.target[P.volume] ** 2;
     const fast = Math.round(this.target[P.speed]);
-    const rotary = Math.round(this.target[P.speaker]) === 0;
+    const rotary = Math.round(this.target[P.movement]) !== CHORUS;
+    this.shown = Math.round(this.target[P.movement]);
+    this.depth = this.shown === OFF ? 0 : this.target[P.depth];
     this.hornTurns = (rotary ? HORN_TURNS : CHORUS_TURNS)[fast];
     this.drumTurns = DRUM_TURNS[fast];
   }
 
   private strikeVolume() {
-    return 1.5 * this.smooth[P.strike] ** 2;
+    return 1.5 * this.smooth[P.percussion] ** 2;
   }
 
   private reset() {
@@ -349,6 +433,7 @@ export class Louhi {
     this.shared = 0;
     for (const filter of [this.up1, this.up2, this.down1, this.down2]) filter.reset();
     this.tone1 = this.tone2 = this.offset = 0;
+    this.sweep = this.sweepAim = this.octaves = this.opened = this.g = 0;
     this.split.fill(0);
     this.drum1 = this.horn = this.drum = 0;
     this.high.fill(0);
@@ -390,11 +475,13 @@ export class Louhi {
       this.rested = false;
       this.settle();
     }
-    const pitch = clamp(note.pitch, LOWEST_PITCH, HIGHEST_PITCH);
     const force = clamp(note.velocity, 0, 1) - PLAIN_VELOCITY;
     const level = gain(VELOCITY_DECIBELS * target[P.velocityLevel] * force);
-    const strikeLevel = gain(VELOCITY_DECIBELS * target[P.velocityStrike] * force);
+    const strikeLevel = gain(VELOCITY_DECIBELS * target[P.velocityPercussion] * force);
     const mono = Math.round(target[P.mode]) === 1;
+    // The wheels have the pitches of the keys and none between them.
+    const key = clamp(note.pitch, LOWEST_PITCH, HIGHEST_PITCH);
+    const pitch = mono ? key : Math.round(key);
     if (mono) {
       const before = voices.find(
         (voice) =>
@@ -416,7 +503,7 @@ export class Louhi {
       for (const voice of voices) if (voice.active) this.give(voice);
     }
     // The first note strikes the percussion, and the others get what is left of it.
-    const first = Math.round(target[P.strikeMode]) === 1;
+    const first = Math.round(target[P.percussionMode]) === 1;
     if (!first || !voices.some(({ active, held }) => active && held)) this.shared = 1;
     if (!this.sounding) this.turned = 0;
 
@@ -437,6 +524,7 @@ export class Louhi {
       while (pitch + semitones + 12 * octaves < LOWEST_TONE) octaves++;
       while (pitch + semitones + 12 * octaves > HIGHEST_TONE) octaves--;
       voice.harmonics[bar] = harmonic * 2 ** octaves;
+      voice.wheels[bar] = pitch + semitones + 12 * octaves;
       voice.turns[bar] = hertz(pitch + semitones + 12 * octaves) / rate;
     }
     voice.contact = 0;
@@ -444,10 +532,13 @@ export class Louhi {
     voice.tone = 0;
     voice.swelling = true;
     voice.strike = this.shared;
-    const tone = clamp(Math.round(target[P.strikeTone]), 0, STRIKE_BARS.length - 1);
+    const tone = clamp(Math.round(target[P.harmonic]), 0, STRIKE_BARS.length - 1);
     voice.strikeBar = STRIKE_BARS[tone];
     voice.level = voice.levelAim = level;
     voice.strikeLevel = strikeLevel;
+    voice.brighter = target[P.velocityStrike] * force;
+    this.sweepAim = 1;
+    this.octaves = VELOCITY_OCTAVES * target[P.velocityFilter] * force;
     voice.tick(strikeLevel);
   }
 
@@ -492,33 +583,42 @@ export class Louhi {
 
   /** A few samples with the same controls */
   private block(left: Float32Array, right: Float32Array, position: number, length: number) {
-    const { target, smooth, rate, bars, barSteps, overtones, bus } = this;
+    const { target, smooth, rate, bars, barSteps, bus } = this;
     const near = 1 - Math.exp(-length / (SMOOTHING_SECONDS * rate));
-    for (let i = 0; i < smooth.length; i++)
-      smooth[i] = SWITCHES[i] ? target[i] : smooth[i] + near * (target[i] - smooth[i]);
+    let { moving } = this;
+    this.moving = false;
+    for (let i = 0; i < smooth.length; i++) {
+      if (smooth[i] === target[i]) continue;
+      moving = true;
+      const next = smooth[i] + near * (target[i] - smooth[i]);
+      // Arriving ends the work that a turned knob makes.
+      if (SWITCHES[i] || Math.abs(target[i] - next) < 1e-7) smooth[i] = target[i];
+      else {
+        smooth[i] = next;
+        this.moving = true;
+      }
+    }
 
     // A pure tone lets every step of its level be heard, so the gains move with each sample.
     for (let bar = 0; bar < BARS; bar++)
-      barSteps[bar] = (barGain(smooth[BAR_PARAMS[bar]]) - bars[bar]) / length;
+      barSteps[bar] = moving ? (barGain(smooth[BAR_PARAMS[bar]]) - bars[bar]) / length : 0;
     const strikeFrom = this.strikeGain;
     this.strikeGain = this.strikeVolume();
 
-    /*
-     * The percussion goes from a pure tone to a strike that is all overtones. At the
-     * upper end a fifth that is held can stay even while only its overtones strike.
-     */
-    const bright = smooth[P.strikeBright];
-    overtones[0] = (1 - bright) ** 2;
-    const colour = 0.15 + 0.75 * bright;
-    for (let k = 1; k < OVERTONES; k++)
-      overtones[k] =
-        Math.min(1, 2 * bright) ** 1.5 * colour ** (k - 1) * (k === OVERTONES - 1 ? 0.5 : 1);
-    const strikeFall = Math.exp((-TENTH * length) / (strikeSeconds(smooth[P.strikeDecay]) * rate));
+    if (moving) this.turnPace();
+    const strikeFall = Math.exp(-this.pace.strikeFall * length);
     this.shared *= strikeFall;
 
     bus.fill(0, 0, length);
     for (const voice of this.voices)
       if (voice.active) this.play(voice, length, strikeFrom, strikeFall);
+    for (let wheel = LOWEST_TONE; wheel <= HIGHEST_TONE; wheel++) {
+      const from = this.wheelFrom[wheel];
+      const to = this.wheelTo[wheel];
+      if (from === 0 && to === 0) continue;
+      addSine(bus, length, this.wheelTurns[wheel], this.turned + 2, from, to);
+      this.wheelFrom[wheel] = this.wheelTo[wheel] = 0;
+    }
     for (let bar = 0; bar < BARS; bar++) bars[bar] += length * barSteps[bar];
     this.turned += length;
     this.quiet = this.sounding ? 0 : this.quiet + length;
@@ -529,47 +629,83 @@ export class Louhi {
     if (faded || (this.quiet > TAIL_SECONDS * rate && loudest < QUIET)) this.reset();
   }
 
+  /** What all keys have in common, worked out again only while a control moves */
+  private turnPace() {
+    const { smooth, rate, pace } = this;
+    pace.letGo = Math.exp(-TENTH / (releaseSeconds(smooth[P.release]) * rate));
+    pace.swell = 1 / Math.max(1, attackSeconds(smooth[P.attack]) * rate);
+    pace.hold = smooth[P.hold];
+    pace.fade = Math.exp(-TENTH / (fadeSeconds(smooth[P.fade]) * rate));
+    pace.levelNear = 1 - Math.exp(-1 / (0.006 * rate));
+    pace.clickGain = 0.9 * smooth[P.click] ** 1.5;
+    pace.clickShare =
+      2 * Math.sin((Math.PI * Math.min(clickHz(smooth[P.clickTone]), rate / 7)) / rate);
+    pace.clickFall = TENTH / (CLICK_SECONDS * rate);
+    pace.strikeFall = TENTH / (strikeSeconds(smooth[P.percussionDecay]) * rate);
+    pace.corner = cutoffHz(smooth[P.cutoff]) / rate;
+    pace.sweepFall = TENTH / (sweepSeconds(smooth[P.envDecay]) * rate);
+    pace.push = gain(DRIVE_DECIBELS * smooth[P.drive]);
+    this.colour(this.overtones, smooth[P.strike]);
+  }
+
+  /**
+   * The level of each overtone of the percussion, from a pure tone to a strike that is all
+   * overtones. At the upper end a fifth that is held can stay even while only its overtones strike.
+   */
+  private colour(overtones: Float64Array, strike: number) {
+    overtones[0] = (1 - strike) ** 2;
+    const fall = 0.15 + 0.75 * strike;
+    let next = Math.min(1, 2 * strike) ** 1.5;
+    for (let k = 1; k < OVERTONES; k++) {
+      overtones[k] = k === OVERTONES - 1 ? 0.5 * next : next;
+      next *= fall;
+    }
+  }
+
   /** Add a key to the bus. */
   private play(voice: Voice, length: number, strikeFrom: number, strikeFall: number) {
-    const { smooth, rate, bars, barSteps, barsNow, overtones, bus } = this;
+    const { smooth, rate, bars, barSteps, barsNow, bus, from, steps } = this;
+    const { swell, hold, fade, levelNear, clickGain, clickShare, clickFall } = this.pace;
     const contactStep = 1 / Math.max(1, CONTACT_SECONDS * rate);
-    const letGo = voice.giving ? 0 : Math.exp(-TENTH / (releaseSeconds(smooth[P.release]) * rate));
     const giveStep = 1 / (GIVE_SECONDS * rate);
-    const swell = 1 / Math.max(1, attackSeconds(smooth[P.attack]) * rate);
-    const hold = smooth[P.hold];
-    const fade = Math.exp(-TENTH / (fadeSeconds(smooth[P.fade]) * rate));
-    const levelNear = 1 - Math.exp(-1 / (0.006 * rate));
-    const clickGain = 0.9 * smooth[P.click] ** 1.5;
-    const clickShare =
-      2 * Math.sin((Math.PI * Math.min(clickHz(smooth[P.clickTone]), rate / 7)) / rate);
-    const clickFall = TENTH / (CLICK_SECONDS * rate);
+    const letGo = voice.giving ? 0 : this.pace.letGo;
 
-    if (!voice.held) {
-      if (voice.released === 0 && !voice.giving) voice.tick(RELEASE_CLICK * voice.strikeLevel);
-      voice.released += length;
-    }
+    if (!voice.held) voice.released += length;
 
     // The percussion, whose overtones each have a fall of their own
     const { mono, strikeBar } = voice;
     const strikeTo = voice.strike * strikeFall;
     const struck = this.strikeGain + strikeFrom > 0 && voice.strike > 1e-5;
-    const from = this.from;
-    const steps = this.steps;
     const base = mono
       ? voice.harmonics[strikeBar] * (hertz(voice.pitch - 12) / rate)
       : voice.turns[strikeBar];
     let partials = 0;
+    let { overtones } = this;
+    if (struck && voice.brighter) {
+      overtones = this.own;
+      this.colour(overtones, clamp(smooth[P.strike] + voice.brighter, 0, 1));
+    }
     if (struck) {
+      // Each overtone falls by a share more than the one below it.
+      let share = voice.strike;
+      let shareTo = strikeTo;
+      const more = share ** OVERTONE_HASTE;
+      const moreTo = shareTo ** OVERTONE_HASTE;
       for (let k = 0; k < OVERTONES && base * (k + 1) < 0.42; k++) {
-        const haste = 1 + OVERTONE_HASTE * k;
-        const start = strikeFrom * overtones[k] * voice.strike ** haste;
+        const start = strikeFrom * overtones[k] * share;
+        // The higher ones fall faster, so none behind one that has faded is left.
+        if (k && start < 1e-5 && voice.contact > 0 && voice.strike < 0.5) break;
         from[k] = start;
-        steps[k] = (this.strikeGain * overtones[k] * strikeTo ** haste - start) / length;
+        steps[k] = (this.strikeGain * overtones[k] * shareTo - start) / length;
+        share *= more;
+        shareTo *= moreTo;
         partials = k + 1;
       }
     }
 
     barsNow.set(bars);
+    const { contact: contactFrom } = voice;
+    const heldFrom = contactFrom * voice.tone * voice.level;
     let turns = hertz(voice.pitch - 12) / rate;
     const sliding = voice.glide < 1;
     for (let i = 0; i < length; i++) {
@@ -595,6 +731,7 @@ export class Louhi {
         turns = hertz(voice.pitch - 12) / rate;
       }
       let held = 0;
+      let even = 0;
       let hit = 0;
       if (mono) {
         voice.phase += turns;
@@ -603,22 +740,17 @@ export class Louhi {
         const { phase, harmonics } = voice;
         for (let bar = 0; bar < BARS; bar++) {
           barsNow[bar] += barSteps[bar];
-          if (barsNow[bar] > 0) held += barsNow[bar] * sine(harmonics[bar] * phase);
+          if (barsNow[bar] <= 0) continue;
+          const tone = barsNow[bar] * sine(harmonics[bar] * phase);
+          if (EVEN[bar]) even += tone;
+          else held += tone;
         }
         const root = harmonics[strikeBar] * phase;
         for (let k = 0; k < partials; k++)
           hit += (from[k] + (i + 1) * steps[k]) * sine((k + 1) * root);
-      } else {
-        const turned = this.turned + i + 1;
-        for (let bar = 0; bar < BARS; bar++) {
-          barsNow[bar] += barSteps[bar];
-          if (barsNow[bar] > 0) held += barsNow[bar] * sine(voice.turns[bar] * turned);
-        }
-        const root = voice.turns[strikeBar] * turned;
-        for (let k = 0; k < partials; k++)
-          hit += (from[k] + (i + 1) * steps[k]) * sine((k + 1) * root);
       }
-      let sound = voice.contact * (held * voice.tone * voice.level + hit * voice.strikeLevel);
+      let sound =
+        voice.contact * ((held * voice.level + even) * voice.tone + hit * voice.strikeLevel);
 
       if (voice.clickAge < Infinity) {
         let { seed } = voice;
@@ -635,6 +767,20 @@ export class Louhi {
       }
       bus[i] += BAR_LEVEL * sound;
     }
+    if (!mono) {
+      // The sines of a key in Poly are added for the whole block.
+      const heldTo = voice.contact * voice.tone * voice.level;
+      for (let bar = 0; bar < BARS; bar++) {
+        const wheel = voice.wheels[bar];
+        this.wheelFrom[wheel] += BAR_LEVEL * bars[bar] * heldFrom;
+        this.wheelTo[wheel] += BAR_LEVEL * Math.max(0, bars[bar] + length * barSteps[bar]) * heldTo;
+      }
+      const loud = BAR_LEVEL * voice.strikeLevel;
+      for (let k = 0; k < partials; k++) {
+        const to = loud * voice.contact * (from[k] + length * steps[k]);
+        addSine(bus, length, base * (k + 1), this.turned + 2, loud * contactFrom * from[k], to);
+      }
+    }
     voice.strike = strikeTo;
     if (!voice.held && voice.contact < 1e-5 && voice.clickAge === Infinity) {
       voice.active = false;
@@ -642,19 +788,23 @@ export class Louhi {
     }
   }
 
-  /** One sample through one of the low-passes of a single pole */
-  private lowPass(index: number, x: number, share: number) {
-    const step = (x - this.split[index]) * share;
-    const y = step + this.split[index];
-    this.split[index] = y + step;
-    return y;
+  /** One sample through a filter of two poles, into what is below its corner and what is above */
+  private halve(index: number, x: number) {
+    const { split, still, stillGain } = this;
+    const high = (x - (Math.SQRT2 + still) * split[index] - split[index + 1]) * stillGain;
+    const band = still * high + split[index];
+    const low = still * band + split[index + 1];
+    split[index] = still * high + band;
+    split[index + 1] = still * band + low;
+    this.below = low;
+    this.above = high;
   }
 
   /** The bus through the amplifier and the speaker. Returns the highest sample. */
   private speak(left: Float32Array, right: Float32Array, position: number, length: number) {
     const { smooth, target, rate, bus, up1, up2, down1, down2, high, middle } = this;
     const drive = smooth[P.drive];
-    const push = gain(DRIVE_DECIBELS * drive);
+    const { push } = this.pace;
     // The level of a full registration stays as the drive is turned up, and its first part fades
     // the stage in, so that no drive leaves the sines as they are.
     const mix = Math.min(1, 10 * drive);
@@ -662,14 +812,35 @@ export class Louhi {
     const lean = 0.15;
     const leant = soft(lean);
     const block = Math.exp((-TAU * 8) / rate);
-    // A low-pass of two poles in state-variable form, flat up to its corner
-    const g = Math.tan(Math.PI * Math.min(toneHz(smooth[P.tone]) / rate, 0.45));
-    const a1 = 1 / (1 + g * (g + Math.SQRT2));
-    const a2 = g * a1;
-    const a3 = g * a2;
+    // A low-pass of two poles in state-variable form, flat up to its corner without resonance
+    if (this.sweepAim > 0) {
+      this.sweep += length / (SWEEP_SECONDS * rate);
+      if (this.sweep >= 1) {
+        this.sweep = 1;
+        this.sweepAim = 0;
+      }
+    } else this.sweep *= Math.exp(-this.pace.sweepFall * length);
+    this.opened += (1 - Math.exp(-length / (0.002 * rate))) * (this.octaves - this.opened);
+    const corner =
+      this.pace.corner * 2 ** (this.opened + ENVELOPE_OCTAVES * smooth[P.envMod] * this.sweep);
+    const aim = Math.tan(Math.PI * clamp(corner, 30 / rate, 0.42));
+    let g = this.g || aim;
+    const gStep = (aim - g) / length;
+    this.g = aim;
+    const damping = Math.SQRT2 * (1 - 0.92 * smooth[P.resonance]);
 
-    const depth = smooth[P.motion];
-    const rotary = Math.round(target[P.speaker]) === 0;
+    // The depth goes down and up again where the movement is switched.
+    const depthFrom = this.depth;
+    this.depth +=
+      (1 - Math.exp(-length / (SMOOTHING_SECONDS * rate))) *
+      ((this.shown === Math.round(target[P.movement]) ? smooth[P.depth] : 0) - this.depth);
+    if (this.shown !== Math.round(target[P.movement]) && this.depth < 0.002)
+      this.shown = Math.round(target[P.movement]);
+    const movement = this.shown;
+    if (movement === OFF) this.depth = 0;
+    const depthStep = (this.depth - depthFrom) / length;
+    let depth = depthFrom;
+    const rotary = movement !== CHORUS;
     const fast = Math.round(target[P.speed]);
     const hornAim = (rotary ? HORN_TURNS : CHORUS_TURNS)[fast];
     const drumAim = DRUM_TURNS[fast];
@@ -677,8 +848,6 @@ export class Louhi {
     this.drumTurns += (1 - Math.exp(-length / (DRUM_INERTIA * rate))) * (drumAim - this.drumTurns);
     const hornStep = this.hornTurns / rate;
     const drumStep = this.drumTurns / rate;
-    const stillG = Math.tan((Math.PI * STILL_HZ) / rate);
-    const still = stillG / (1 + stillG);
     const split = 1 - Math.exp((-TAU * HORN_HZ) / rate);
     const size = high.length;
     /** A line of a few milliseconds, read between two samples */
@@ -711,6 +880,10 @@ export class Louhi {
         this.offset += (1 - block) * (amplified - this.offset);
         amplified -= mix * this.offset;
       }
+      g += gStep;
+      const a1 = 1 / (1 + g * (g + damping));
+      const a2 = g * a1;
+      const a3 = g * a2;
       const v3 = amplified - this.tone2;
       const v1 = a1 * this.tone1 + a2 * v3;
       const v2 = this.tone2 + a2 * this.tone1 + a3 * v3;
@@ -718,11 +891,13 @@ export class Louhi {
       this.tone2 = 2 * v2 - this.tone2;
 
       // The speaker: what is low stays in the middle, and the rest goes round. The two halves
-      // fall by 12 dB an octave and add up to a level that is flat.
-      const low = this.lowPass(0, v2, still);
-      const lowest = this.lowPass(1, low, still);
-      const highest = v2 - low;
-      const rest = this.lowPass(2, highest, still) - highest;
+      // add up to a level that is flat.
+      this.halve(0, v2);
+      const upper = this.above;
+      this.halve(2, this.below);
+      const lowest = this.below;
+      this.halve(4, upper);
+      const rest = this.above;
       this.drum1 += split * (rest - this.drum1);
       this.horn += hornStep;
       if (this.horn >= 1) this.horn -= 1;
@@ -731,6 +906,7 @@ export class Louhi {
       this.at = (this.at + 1) % size;
       high[this.at] = rest - this.drum1;
       middle[this.at] = this.drum1;
+      depth += depthStep;
       let l = rest;
       let r = rest;
       if (depth > 0) {

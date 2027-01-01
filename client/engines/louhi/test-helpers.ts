@@ -31,7 +31,7 @@ export const sound = (program: string, turned: Record<string, number> = {}) => (
 export const plain = (bars: string, turned: Record<string, number> = {}) => ({
   ...LOUHI_INITIAL,
   ...Object.fromEntries(DRAWBARS.map(({ id }, index) => [id, Number(bars[index] ?? 0) / 8])),
-  strike: 0,
+  percussion: 0,
   click: 0,
   ...turned,
 });
