@@ -2,9 +2,9 @@
 
 ## Current hosted workspace
 
-The studio is at `/app/`. Choose **App** or **Sign in** in the top menu of the content pages. The app has a bar of its own with its pages, the guide and **Sign out**. The logo leads back to the front page.
+The studio is at `/app/`. Choose **App** or **Sign in** in the top menu of the content pages. The shared site navigation appears above the workspace, and its logo leads back to the front page. **Sign out** is in the Studio account menu.
 
-After signing in, use **Home** for recent projects, **Projects** to create, import and open projects saved on this browser, **Studio** to return to the open arrangement, **Account** for your email and role, and **Administration** for authorized account management. The same studio runs offline in local development.
+After signing in, the **Projects** dialog opens over an untitled, empty project. Use the dialog to create, import or open a project saved in this browser. Close the dialog to work in the empty project. A different project can replace the untouched starter without a confirmation. Once a project is open, the folder button opens the same dialog over the arrangement. The same studio runs offline in local development.
 
 If the sign-in service is slow, the page shows a startup message after four seconds. If the check fails or reaches its 20-second limit, choose **Retry** to check the session again.
 
@@ -34,11 +34,15 @@ Under **What can change**, choose the tracks and the chord progression: the trac
 
 Each prompt keeps its outcome in the thread: proposed, accepted, rejected, dropped, failed or cancelled. **New chat** starts an empty thread. **Earlier chats** lists the chats of this visit with their prompts, what could change and the outcomes, and opens one to read. Chats are kept in the memory of the page only: closing or reloading the page forgets them, and nothing about them is stored in the browser or sent anywhere.
 
+## Settings
+
+**Settings** in the account menu opens a page that has no settings yet. They will be added there later.
+
 ## Visual direction
 
 The app is one flat, light surface with square controls in clear boxes ([#100](https://github.com/aeontune/aeontune/issues/100)). A box has a black edge, a title strip with its tools, and the content below it. All controls share one height: 32 px with a mouse and 44 px on touch. Icon buttons are square, and each has a name for screen readers and a tooltip. Black marks what is on. Other colours carry a meaning: green plays, amber loops, red records, and violet marks the selection and the main action. Each track has a color of its own, which its patterns, notes and mixer channel share. The number and the shade tell its patterns apart. The controls are defined with their colours at the top of `client/style.css`.
 
-One bar at the top holds the pages of the app. The transport bar below it holds playback, the position, tempo and key, **Sync**, the project name, Undo and Redo, the project files and the **Assistant** button. It stays in view while the studio scrolls. On a phone the project name, the project files and the **Assistant** button are a row that scrolls away, so that the transport buttons, the position, Undo and Redo stay, and below 380 px the display shows the position alone. A track is one row: its name, sound, recording, automation and the arrow for the other menus.
+The transport bar holds playback, the position, tempo and key, **Sync**, the project name, Undo and Redo, the folder button, **Save**, **Assistant** and the account icon. **Save** opens the commands for project storage and .aeon, MIDI and WAV export. The account icon opens **Account** and **Settings**, offers **Sign out**, and includes **Administration** for administrators. On a phone the project name and the file, assistant and account controls share a row. A track is one row with its name, sound, recording, automation and the arrow for the other menus.
 
 An instrument is a module: a faceplate with a title strip in the color of its track, a strip for the instrument and its program, and a panel of small labelled sections with rows of knobs, switches and selects. The classes of the rack start with `rack-` and `program-` and those of the sidebar with `assistant-` in `client/style.css`, and the rack sets its sizes with `--cell`, `--rack-bar`, `--rack-height` and `--side-width`.
 
