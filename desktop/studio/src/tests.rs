@@ -446,6 +446,29 @@ impl Drop for Files {
 }
 
 impl Studio {
+    /// Turn a fader, which is a change of the song.
+    fn turn(&self, cx: &mut TestAppContext, gain: f64) {
+        self.run(cx, |_, cx, studio| {
+            studio.session.update(cx, |session, cx| {
+                session.mix(Channel::Track(3), |strip| strip.gain = gain);
+                session.settle();
+                cx.notify();
+            });
+        });
+    }
+
+    fn about(&self, cx: &mut TestAppContext) -> String {
+        let mut about = String::new();
+        self.run(cx, |window, _, _| {
+            about = window.find("about").label().unwrap().into();
+        });
+        about
+    }
+
+    fn message(&self, cx: &App) -> Option<String> {
+        self.session.read(cx).message.clone()
+    }
+
     fn title(&self, cx: &App) -> Option<String> {
         let session = self.session.read(cx);
         session.song().map(|song| song.project.title.clone())
@@ -453,9 +476,10 @@ impl Studio {
 
     fn open_path(&self, cx: &mut TestAppContext, path: &std::path::Path) {
         let paths = [path.to_path_buf()];
-        cx.update(|cx| {
-            self.workspace
-                .update(cx, |workspace, cx| workspace.open_files(&paths, cx));
+        self.run(cx, |window, cx, studio| {
+            studio.workspace.update(cx, |workspace, cx| {
+                workspace.open_files(&paths, window, cx);
+            });
         });
         cx.run_until_parked();
     }
@@ -495,23 +519,21 @@ fn a_file_is_read_again_only_after_it_changed(cx: &mut TestAppContext) {
     let files = Files::new("again");
     let studio = open(cx);
     studio.open_path(cx, &files.song());
-    studio.run(cx, |_, cx, studio| {
-        studio.session.update(cx, |session, _| {
-            session.mix(Channel::Track(3), |strip| strip.gain = 0.125);
-        });
-    });
+    studio.turn(cx, 0.125);
     let gain = |cx: &App, studio: &Studio| {
         let session = studio.session.read(cx);
         session.strip(Channel::Track(3)).unwrap().gain
     };
-    studio.run(cx, |window, cx, _| window.press("cmd-w", cx));
     studio.open_path(cx, &files.song());
+    assert!(!cx.has_pending_prompt());
     studio.run(cx, |_, cx, studio| {
         assert_eq!(gain(cx, studio), 0.125);
         studio.session.update(cx, |session, _| session.play(false));
     });
     files.write(2);
     studio.open_path(cx, &files.song());
+    cx.simulate_prompt_answer("Don’t Save");
+    cx.run_until_parked();
     studio.run(cx, |_, cx, studio| {
         assert_eq!(studio.title(cx).as_deref(), Some("Clockwork Picnic"));
         assert_eq!(studio.mode(cx), Mode::Stopped);
@@ -572,4 +594,235 @@ fn a_double_click_gives_the_path_of_the_file() {
     ];
     let paths = crate::paths(urls.map(String::from).into());
     assert_eq!(paths, [PathBuf::from("/Songs/Min låt.aeon")]);
+}
+
+/// The fader that `turn` turns, as a file has it
+fn gain_in(path: &std::path::Path) -> f64 {
+    aeon_files::open(path).ok().unwrap().0.project.tracks[3].gain
+}
+
+#[gpui_kit::test]
+fn a_song_is_saved_in_its_file_and_under_another_name(cx: &mut TestAppContext) {
+    let files = Files::new("save");
+    let studio = open(cx);
+    studio.turn(cx, 0.25);
+    assert_eq!(studio.about(cx), "Example song · Edited");
+    // An example has no file of its own, so the system asks for one.
+    studio.run(cx, |window, cx, _| window.click("save-song", cx));
+    let path = files.0.join("My song.aeon");
+    let typed = files.0.join("My song");
+    cx.simulate_new_path_selection(|_| Some(typed));
+    cx.run_until_parked();
+    assert_eq!(studio.about(cx), "My song.aeon");
+    assert_eq!(gain_in(&path), 0.25);
+    studio.turn(cx, 0.5);
+    assert_eq!(studio.about(cx), "My song.aeon · Edited");
+    studio.run(cx, |window, cx, _| window.press("cmd-s", cx));
+    cx.run_until_parked();
+    assert!(!cx.did_prompt_for_new_path());
+    assert_eq!(gain_in(&path), 0.5);
+    studio.run(cx, |window, cx, studio| {
+        // Undo goes back behind the file, and forward to it.
+        window.press("cmd-z", cx);
+        assert_eq!(studio.session.read(cx).recent.entries()[0].path, path);
+    });
+    assert_eq!(studio.about(cx), "My song.aeon · Edited");
+    studio.run(cx, |window, cx, _| window.press("cmd-shift-z", cx));
+    assert_eq!(studio.about(cx), "My song.aeon");
+    studio.turn(cx, 0.75);
+    studio.run(cx, |window, cx, _| window.press("cmd-shift-s", cx));
+    cx.run_until_parked();
+    let other = files.0.join("Other.aeon");
+    let chosen = other.clone();
+    cx.simulate_new_path_selection(|_| Some(chosen));
+    cx.run_until_parked();
+    assert_eq!(studio.about(cx), "Other.aeon");
+    assert_eq!((gain_in(&path), gain_in(&other)), (0.5, 0.75));
+}
+
+#[gpui_kit::test]
+fn a_song_with_changes_is_left_only_after_a_question(cx: &mut TestAppContext) {
+    let files = Files::new("leave");
+    let studio = open(cx);
+    studio.open_path(cx, &files.song());
+    studio.turn(cx, 0.25);
+    let close = |cx: &mut TestAppContext, answer: &str| {
+        studio.run(cx, |window, cx, _| window.press("cmd-w", cx));
+        cx.run_until_parked();
+        let (question, _) = cx.pending_prompt().unwrap();
+        assert!(question.contains("Pocket Quest"));
+        cx.simulate_prompt_answer(answer);
+        cx.run_until_parked();
+        cx.update(|cx| studio.title(cx))
+    };
+    assert!(close(cx, "Cancel").is_some());
+    assert_eq!(close(cx, "Save"), None);
+    assert_eq!(gain_in(&files.song()), 0.25);
+    studio.open_path(cx, &files.song());
+    studio.turn(cx, 0.5);
+    assert_eq!(close(cx, "Don’t Save"), None);
+    assert_eq!(gain_in(&files.song()), 0.25);
+    // A song without changes goes at once, and so does the window.
+    studio.open_path(cx, &files.song());
+    let may_close = |cx: &mut TestAppContext| {
+        let mut may = false;
+        studio.run(cx, |window, cx, studio| {
+            may = studio
+                .workspace
+                .update(cx, |workspace, cx| workspace.may_close(window, cx));
+        });
+        cx.run_until_parked();
+        may
+    };
+    assert!(may_close(cx));
+    studio.turn(cx, 0.75);
+    assert!(!may_close(cx));
+    assert!(cx.has_pending_prompt());
+}
+
+#[gpui_kit::test]
+fn a_file_that_changed_elsewhere_is_not_written_over(cx: &mut TestAppContext) {
+    let files = Files::new("conflict");
+    let studio = open(cx);
+    studio.open_path(cx, &files.song());
+    studio.turn(cx, 0.25);
+    files.write(2);
+    let save = |cx: &mut TestAppContext, answer: &str| {
+        studio.run(cx, |window, cx, _| window.press("cmd-s", cx));
+        cx.run_until_parked();
+        let (message, _) = cx.pending_prompt().unwrap();
+        cx.simulate_prompt_answer(answer);
+        cx.run_until_parked();
+        message
+    };
+    let message = save(cx, "Cancel");
+    assert_eq!(message, "Min låt.aeon was changed outside AeonTune.");
+    assert_eq!(studio.about(cx), "Min låt.aeon · Edited");
+    save(cx, "Save As…");
+    let other = files.0.join("Mine.aeon");
+    let chosen = other.clone();
+    cx.simulate_new_path_selection(|_| Some(chosen));
+    cx.run_until_parked();
+    assert_eq!(gain_in(&other), 0.25);
+    assert_eq!(studio.about(cx), "Mine.aeon");
+    std::fs::copy(files.song(), &other).unwrap();
+    studio.turn(cx, 0.5);
+    save(cx, "Read Again");
+    cx.update(|cx| {
+        assert_eq!(studio.title(cx).as_deref(), Some("Clockwork Picnic"));
+    });
+    studio.turn(cx, 0.5);
+    std::fs::remove_file(&other).unwrap();
+    let message = save(cx, "Cancel");
+    assert_eq!(message, "Mine.aeon was moved or deleted.");
+}
+
+#[gpui_kit::test]
+fn a_song_comes_back_after_a_crash(cx: &mut TestAppContext) {
+    let files = Files::new("crash");
+    let app = files.0.join("app");
+    let crashed = || {
+        let recovery = aeon_files::Recovery::start(&app).unwrap();
+        let (mut file, stamp) = aeon_files::open(&files.song()).ok().unwrap();
+        file.project.tracks[3].gain = 0.125;
+        let path = files.song();
+        let home = aeon_files::Home { path, stamp };
+        recovery.write(&file.project, Some(&home)).unwrap();
+    };
+    crashed();
+    let studio = open(cx);
+    cx.update(|cx| {
+        studio.session.update(cx, |session, cx| {
+            session.close_song();
+            session.keep_in(&app);
+            cx.notify();
+        });
+    });
+    studio.run(cx, |window, cx, _| {
+        window.click(("forget", 0usize), cx);
+    });
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    studio.run(cx, |window, cx, _| window.click(("left", 0usize), cx));
+    assert_eq!(studio.about(cx), "Min låt.aeon · Edited");
+    // The copy is now that of this run, which is alive.
+    assert!(aeon_files::left(&app).is_empty());
+    studio.run(cx, |window, cx, _| window.press("cmd-s", cx));
+    cx.run_until_parked();
+    assert_eq!(gain_in(&files.song()), 0.125);
+
+    // While a song has changes, its copy follows them every few seconds.
+    studio.turn(cx, 0.75);
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(3));
+    cx.run_until_parked();
+    cx.update(|cx| studio.session.update(cx, |session, _| session.end()));
+    let left = aeon_files::left(&app);
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].project.tracks[3].gain, 0.75);
+}
+
+#[gpui_kit::test]
+fn a_missing_sound_is_named_and_found(cx: &mut TestAppContext) {
+    let files = Files::new("sounds");
+    let sound = b"the bytes of a kick";
+    let hash = aeon_files::sha256(sound);
+    let song = serde_json::json!({
+        "schemaVersion": 2, "projectId": "song", "title": "Take", "revisionId": 0, "ppq": 480,
+        "durationTicks": 7680, "tempoMap": [{ "startTick": 0, "bpm": 120 }],
+        "meterMap": [{ "startTick": 0, "numerator": 4, "denominator": 4 }],
+        "key": { "root": 0, "mode": "minor" }, "tracks": [], "patterns": [], "clips": [],
+        "sections": [], "harmony": [], "audio": [{
+            "id": "kick", "name": "Kick", "frames": 4, "sampleRate": 48000, "channels": 1,
+            "peaks": [1], "file": { "sha256": hash, "bytes": sound.len(), "format": "wav" },
+        }],
+    });
+    let project = aeon_project::validate(&song).unwrap();
+    aeon_files::save(&project, &files.song(), None, None, None).unwrap();
+    let studio = open(cx);
+    cx.update(|cx| {
+        let app = files.0.join("app");
+        studio
+            .session
+            .update(cx, |session, _| session.keep_in(&app));
+    });
+    studio.open_path(cx, &files.song());
+    cx.update(|cx| {
+        assert!(studio.message(cx).unwrap().contains("no sound for: Kick"));
+    });
+    let wav = files.0.join("another name.wav");
+    std::fs::write(&wav, sound).unwrap();
+    studio.run(cx, |window, cx, _| {
+        window.dispatch_action(Box::new(crate::FindSounds), cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_path_prompt_response(|_| Some(vec![wav]));
+    cx.run_until_parked();
+    cx.update(|cx| assert!(studio.message(cx).is_none()));
+    studio.run(cx, |window, cx, _| window.press("cmd-s", cx));
+    cx.run_until_parked();
+    let mut file = aeon_files::open(&files.song()).ok().unwrap().0;
+    let mut found = Vec::new();
+    let take = |_: &str, bytes| {
+        found = bytes;
+        Ok(())
+    };
+    file.sounds(|_| true, take).unwrap();
+    assert_eq!(found, sound);
+}
+
+#[gpui_kit::test]
+fn the_notes_are_saved_as_a_midi_file(cx: &mut TestAppContext) {
+    let files = Files::new("midi");
+    let studio = open(cx);
+    studio.run(cx, |window, cx, _| {
+        window.dispatch_action(Box::new(crate::ExportMidi), cx);
+    });
+    cx.run_until_parked();
+    let path = files.0.join("Song.mid");
+    let chosen = path.clone();
+    cx.simulate_new_path_selection(|_| Some(chosen));
+    cx.run_until_parked();
+    assert!(std::fs::read(path).unwrap().starts_with(b"MThd"));
+    assert_eq!(studio.about(cx), "Saved Song.mid.");
 }

@@ -1,5 +1,6 @@
 //! The files that were open before. The list stays on this computer, in the folder of the app.
 
+use crate::save::write_own;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io;
@@ -76,12 +77,6 @@ impl Recent {
         let Some(file) = &self.file else {
             return Ok(());
         };
-        if let Some(folder) = file.parent() {
-            fs::create_dir_all(folder)?;
-        }
-        // Beside it first, so that a crash leaves the old list whole.
-        let next = file.with_extension("new");
-        fs::write(&next, serde_json::to_vec_pretty(&self.entries)?)?;
-        fs::rename(next, file)
+        write_own(file, &serde_json::to_vec_pretty(&self.entries)?)
     }
 }

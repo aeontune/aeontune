@@ -1,7 +1,9 @@
-//! Reads the ZIP archives that `readZip` in `shared/zip.ts` reads, and refuses the same ones
+//! Reads the ZIP archives that `readZip` in `shared/zip.ts` reads, refuses the same ones, and writes
+//! them as `zip` does
 
-use flate2::{Crc, Decompress, FlushDecompress, Status};
-use std::io::{Error, ErrorKind, Read, Result, Seek, SeekFrom};
+use flate2::write::DeflateEncoder;
+use flate2::{Compression, Crc, Decompress, FlushDecompress, Status};
+use std::io::{Error, ErrorKind, Read, Result, Seek, SeekFrom, Write};
 
 const STORED: u16 = 0;
 const DEFLATED: u16 = 8;
@@ -135,5 +137,96 @@ fn inflate(body: &[u8], size: usize) -> Result<Vec<u8>> {
             _ if after == before || bytes.len() > size => return Err(damaged()),
             _ => {}
         }
+    }
+}
+
+/// Writes an archive from its start to its end. Names are UTF-8.
+pub struct Writer<Out> {
+    out: Out,
+    /// The date and the time of every file, as the format has them
+    time: [u8; 4],
+    directory: Vec<u8>,
+    count: u16,
+    place: u32,
+}
+
+fn too_much() -> Error {
+    Error::other("too much data for an archive")
+}
+
+impl<Out: Write> Writer<Out> {
+    pub fn new(out: Out, modified: jiff::civil::DateTime) -> Self {
+        let part = |x: i8| u16::from(x.unsigned_abs());
+        let time = part(modified.hour()) << 11
+            | part(modified.minute()) << 5
+            | part(modified.second()) >> 1;
+        let year = (modified.year() - 1980).clamp(0, 127) as u16;
+        let date = year << 9 | part(modified.month()) << 5 | part(modified.day());
+        let ([a, b], [c, d]) = (time.to_le_bytes(), date.to_le_bytes());
+        Self {
+            out,
+            time: [a, b, c, d],
+            directory: Vec::new(),
+            count: 0,
+            place: 0,
+        }
+    }
+
+    /// Add a file. Sound does not get much smaller, so it is stored as it is.
+    pub fn add(&mut self, name: &str, data: &[u8], deflate: bool) -> Result<()> {
+        let packed = if deflate {
+            let mut stream = DeflateEncoder::new(Vec::new(), Compression::default());
+            stream.write_all(data)?;
+            Some(stream.finish()?)
+        } else {
+            None
+        };
+        let body = packed.as_deref().unwrap_or(data);
+        let size = |bytes: &[u8]| u32::try_from(bytes.len()).map_err(|_| too_much());
+        let mut sum = Crc::new();
+        sum.update(data);
+        let name_length = u16::try_from(name.len()).map_err(|_| too_much())?;
+        // Version 2.0, names in UTF-8, the method, then the time, checksum, sizes and name length.
+        let mut fields = vec![20, 0, 0, 8];
+        fields.extend(if deflate { DEFLATED } else { STORED }.to_le_bytes());
+        fields.extend(self.time);
+        fields.extend(sum.sum().to_le_bytes());
+        fields.extend(size(body)?.to_le_bytes());
+        fields.extend(size(data)?.to_le_bytes());
+        fields.extend(name_length.to_le_bytes());
+        fields.extend([0, 0]);
+
+        self.out.write_all(&0x0403_4b50_u32.to_le_bytes())?;
+        self.out.write_all(&fields)?;
+        self.out.write_all(name.as_bytes())?;
+        self.out.write_all(body)?;
+
+        self.directory.extend(0x0201_4b50_u32.to_le_bytes());
+        self.directory.extend([20, 0]);
+        self.directory.extend(&fields);
+        // No comment, one disk, no attributes, then the place of the file in the archive.
+        self.directory.extend([0; 10]);
+        self.directory.extend(self.place.to_le_bytes());
+        self.directory.extend(name.as_bytes());
+
+        let length = 30 + name.len() as u64 + body.len() as u64;
+        let place = u64::from(self.place) + length;
+        self.place = u32::try_from(place).map_err(|_| too_much())?;
+        self.count = self.count.checked_add(1).ok_or_else(too_much)?;
+        Ok(())
+    }
+
+    pub fn finish(mut self) -> Result<Out> {
+        let size = u32::try_from(self.directory.len()).map_err(|_| too_much())?;
+        self.place.checked_add(size).ok_or_else(too_much)?;
+        self.out.write_all(&self.directory)?;
+        self.out.write_all(&0x0605_4b50_u32.to_le_bytes())?;
+        self.out.write_all(&[0; 4])?;
+        self.out.write_all(&self.count.to_le_bytes())?;
+        self.out.write_all(&self.count.to_le_bytes())?;
+        self.out.write_all(&size.to_le_bytes())?;
+        self.out.write_all(&self.place.to_le_bytes())?;
+        self.out.write_all(&[0; 2])?;
+        Ok(self.out)
     }
 }

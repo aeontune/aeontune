@@ -17,6 +17,7 @@ The web version reads songs with `shared/`, and the native app with the crate `n
 | Groups, sidechains, mute and solo | `track-groups.ts` | `groups.rs` |
 | Words on notes | `sungLyrics` in `lyrics.ts` | `lyrics.rs` |
 | Edits, locks, Undo and Redo | `project-edits.ts`, `changeLyrics` in `song-lyrics.ts` | `edits.rs`, `history.rs`, `lyrics.rs` |
+| MIDI files | `exportMidi` in `midi.ts` | `midi.rs` |
 | New notes and chords for bars | `range-edits.ts` | `ranges.rs` |
 | The patterns of a track, and placing them | `pattern-workflow.ts` | `patterns.rs` |
 | Loops of the sampler as patterns | `sampler.ts` | `sampler.rs` |

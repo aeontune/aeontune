@@ -2,7 +2,8 @@
 
 use crate::colors::Colors;
 use crate::controls::{Plate, button};
-use crate::save::{Failure, place, save, shown, suggested};
+use crate::save::{Failure, ending, folder, save, suggested};
+use aeon_files::{shown, with_ending};
 use aeon_play::export::Kind;
 use aeon_play::loudness::Loudness;
 use aeon_play::plans::{Counts, StemMode, counts};
@@ -181,16 +182,14 @@ impl SaveDialog {
         }
         (self.error, self.saved) = (None, None);
         let kind = self.kind();
-        let home = std::env::home_dir().unwrap_or_default();
-        let music = Some(home.join("Music")).filter(|path| path.is_dir());
         let name = suggested(&self.project.title, kind);
-        let answer = cx.prompt_for_new_path(&music.unwrap_or(home), Some(&name));
+        let answer = cx.prompt_for_new_path(&folder(), Some(&name));
         self.asking = Some(cx.spawn(async move |this, cx| {
             let answer = answer.await;
             let _ = this.update(cx, |this, cx| {
                 this.asking = None;
                 match answer {
-                    Ok(Ok(Some(path))) => match place(path, kind) {
+                    Ok(Ok(Some(path))) => match with_ending(path, ending(kind)) {
                         Ok(path) => this.start(kind, path, cx),
                         Err(why) => this.error = Some(why),
                     },

@@ -23,8 +23,11 @@ fn files_open_as_in_the_web_version() {
         let answer = match read(file, |error: Error| panic!("{name}: {error}")) {
             Ok(mut file) => {
                 let mut sounds = Vec::new();
-                file.sounds(|hash, _| sounds.push(hash.to_string()))
-                    .unwrap();
+                let take = |hash: &str, _| {
+                    sounds.push(hash.to_string());
+                    Ok(())
+                };
+                file.sounds(|_| true, take).unwrap();
                 serde_json::json!({ "title": file.project.title, "sounds": sounds })
             }
             Err(error) => serde_json::json!({ "error": error }),

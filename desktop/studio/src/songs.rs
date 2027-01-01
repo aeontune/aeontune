@@ -1,12 +1,11 @@
 //! The example songs, which are built into the app, and what the screen has to know about a song.
 
 use crate::session::Channel;
-use aeon_files::{Stamp, shown};
+use aeon_files::{Home, shown};
 use aeon_play::Desk;
 use aeon_project::{History, Project, Track, TrackKind, compile};
 use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub const BUILT_IN: [(&str, &[u8]); 3] = [
@@ -223,18 +222,24 @@ fn same_picture(a: &Project, b: &Project) -> bool {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Origin {
     BuiltIn(usize),
-    File { path: PathBuf, stamp: Stamp },
+    /// It has no file yet.
+    New,
+    File(Home),
 }
 
 impl Origin {
-    pub fn is_file(&self, file: &Path) -> bool {
-        matches!(self, Self::File { path, .. } if path == file)
+    pub fn file(&self) -> Option<&Home> {
+        match self {
+            Self::File(home) => Some(home),
+            _ => None,
+        }
     }
 
     pub fn about(&self) -> String {
         match self {
             Self::BuiltIn(_) => "Example song".into(),
-            Self::File { path, .. } => shown(path),
+            Self::New => "Not in a file yet".into(),
+            Self::File(Home { path, .. }) => shown(path),
         }
     }
 }
@@ -243,6 +248,11 @@ impl Origin {
 pub struct Song {
     pub origin: Origin,
     pub history: History,
+    /// The step that is in the file, or nothing where the file has none of them
+    saved: Option<Arc<Project>>,
+    edited: bool,
+    /// The names of the recordings without a sound
+    pub missing: Vec<String>,
     /// What is heard and shown: the project, also while a knob is still in the hand
     pub project: Arc<Project>,
     /// The channel of the mixer that is being turned. It becomes one step when it is let go.
@@ -263,14 +273,55 @@ impl Song {
             loop_bars: (1, picture.end.clamp(1, 4)),
             cursor: 0,
             project: Arc::clone(history.current()),
+            saved: Some(Arc::clone(history.current())),
+            edited: false,
+            missing: Vec::new(),
             history,
             turning: None,
             picture: Arc::new(picture),
         }
     }
 
+    /// A song with changes that are in no file
+    pub fn unsaved(project: Project, home: Option<Home>) -> Self {
+        let mut song = Self::new(project, home.map_or(Origin::New, Origin::File));
+        song.forget_saved();
+        song
+    }
+
+    /// The file does not have everything of the song, whatever Undo does.
+    pub fn forget_saved(&mut self) {
+        self.saved = None;
+        self.edited = true;
+    }
+
+    /// Whether the song has something that its file does not have
+    pub fn is_edited(&self) -> bool {
+        self.edited || self.turning.is_some()
+    }
+
+    /// A step of the song was written to a file. It may have gone on since then.
+    pub fn was_saved(&mut self, project: Arc<Project>, home: Home) {
+        self.origin = Origin::File(home);
+        self.saved = Some(project);
+        self.compare();
+    }
+
+    fn compare(&mut self) {
+        let now = self.history.current();
+        self.edited = !self.saved.as_ref().is_some_and(|saved| {
+            // Undo gives a step that comes back a revision of its own.
+            saved.revision_id == now.revision_id || {
+                let mut saved = Project::clone(saved);
+                saved.revision_id = now.revision_id;
+                saved == **now
+            }
+        });
+    }
+
     /// Show what the history has now, after a step of it. The marker and the pins stay in the song.
     pub fn refresh(&mut self) {
+        self.compare();
         let before = std::mem::replace(&mut self.project, Arc::clone(self.history.current()));
         if same_picture(&before, &self.project) {
             return;

@@ -2,8 +2,8 @@
 
 use aeon_project::{
     Arpeggio, Arrangement, Direction, PlayedNote, Point, Project, Switches, arpeggiate,
-    automation_value, compile, holds_at, line_points, parse, silences, stepped_value, sung_lyrics,
-    validate,
+    automation_value, compile, holds_at, line_points, midi_file, parse, silences, stepped_value,
+    sung_lyrics, validate,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -171,6 +171,11 @@ fn the_example_songs_give_the_same_notes() {
             tracks,
             ..
         } = compile(&example(name));
+        let hash = midi_file(&example(name))
+            .iter()
+            .fold(0x811c_9dc5, |hash: u32, byte| {
+                (hash ^ u32::from(*byte)).wrapping_mul(0x0100_0193)
+            });
         let tracks: Vec<Value> = tracks
             .iter()
             .map(|track| {
@@ -182,6 +187,7 @@ fn the_example_songs_give_the_same_notes() {
             "name": name,
             "title": title,
             "duration": duration,
+            "midi": hash,
             "sections": sections.len(),
             "tracks": tracks,
         });
@@ -282,4 +288,18 @@ fn words_reach_the_notes_that_say_them() {
         .map(|(tick, sung)| json!({ "tick": tick, "word": &*sung.word, "part": sung.part }))
         .collect();
     check(&sung, &words["sung"], "words");
+}
+
+#[test]
+fn midi_files_have_the_same_bytes() {
+    let cases = cases();
+    for case in cases["midi"].as_array().unwrap() {
+        let mut song = cases["song"].clone();
+        for change in case["changes"].as_array().unwrap() {
+            apply(&mut song, change);
+        }
+        let file = midi_file(&validate(&song).unwrap());
+        let file: String = file.iter().map(|byte| format!("{byte:02x}")).collect();
+        assert_eq!(case["file"], file, "{}", case["changes"]);
+    }
 }

@@ -213,6 +213,7 @@ version = "0.0.0"
 dependencies = [
  "aeon-project",
  "flate2",
+ "jiff 1.2.0",
  "serde",
  "serde_json",
  "sha2",
@@ -266,6 +267,7 @@ dependencies = [
  "gpui-kit",
  "jiff 1.2.0",
  "libc",
+ "serde_json",
  "url",
  "zip",
 ]

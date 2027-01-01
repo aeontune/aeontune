@@ -5,26 +5,30 @@ use crate::controls::{Drags, Plate, button, icon, lit_button};
 use crate::mixer::{self, Mixer};
 use crate::save_dialog::SaveDialog;
 use crate::session::{Mode, Session};
-use crate::songs::{self, BUILT_IN, Origin, Picture, Song, key_name};
+use crate::songs::{self, BUILT_IN, Picture, key_name};
 use crate::timeline::{BAND, NAMES, RULER, Timeline, lanes_left, marker_key};
 use crate::view::{Edge, View, bar_and_beat};
 use crate::{
-    ClearRecent, CloseSong, DarkMode, GoToStart, LightMode, OpenFile, OpenRecent, OpenSong,
-    PlayLoop, PlaySong, Redo, SaveWav, ShowMixer, Stop, SystemMode, TogglePlay, Undo, ZoomIn,
-    ZoomOut,
+    ClearRecent, CloseSong, DarkMode, ExportMidi, FindSounds, GoToStart, LightMode, OpenFile,
+    OpenRecent, OpenSong, PlayLoop, PlaySong, Redo, Save, SaveAs, SaveWav, ShowMixer, Stop,
+    SystemMode, TogglePlay, Undo, ZoomIn, ZoomOut,
 };
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::{Theme, ThemeMode};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use std::path::PathBuf;
 use std::time::{Duration, Instant};
+
+mod files;
 
 pub const MARGIN: f32 = 8.0;
 pub const EDGE: f32 = 2.0;
 const GAP: f32 = 8.0;
 const TRANSPORT: f32 = 58.0;
+/// In a window that is narrower, the transport leaves out what the menu or the songs show too, so
+/// that the name of the song and messages have room.
+const ROOMY: f32 = 1200.0;
 const PANEL_BAR: f32 = 28.0;
 const OVERVIEW: f32 = 34.0;
 /// Room for the edges of the window in the overview
@@ -53,6 +57,11 @@ pub struct Workspace {
     examples: Vec<Card>,
     /// Reads a file. Another one that is opened meanwhile takes its place.
     reading: Option<Task<()>>,
+    /// While the system asks the user something
+    asking: Option<Task<()>>,
+    writing: Option<files::Writing>,
+    /// What the window says about the song: its name and whether it has changes
+    named: (String, bool),
     /// When the meters were read last, while the screen is drawn again and again
     frame: Option<Instant>,
 }
@@ -116,6 +125,7 @@ impl Workspace {
         cx.observe(&timeline, |_, _, cx| cx.notify()).detach();
         cx.observe_in(&session, window, |this, _, window, cx| {
             this.animate(window, cx);
+            this.name_window(window, cx);
             cx.notify();
         })
         .detach();
@@ -152,6 +162,7 @@ impl Workspace {
             }
         })
         .detach();
+        Self::keep_copies(&session, cx);
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         let mut this = Self {
@@ -166,6 +177,9 @@ impl Workspace {
             saving: None,
             examples: cards(),
             reading: None,
+            asking: None,
+            writing: None,
+            named: (String::new(), false),
             frame: None,
         };
         this.show_colors(window, cx);
@@ -262,73 +276,6 @@ impl Workspace {
                 session.redo();
             }
         });
-    }
-
-    /// Ask for a file and open it.
-    fn choose_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let chosen = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: Some("Open".into()),
-        });
-        cx.spawn_in(window, async move |this, cx| {
-            let answer = chosen.await;
-            // The window may be gone by now.
-            let _ = this.update(cx, |this, cx| match answer {
-                Ok(Ok(Some(paths))) => this.open_files(&paths, cx),
-                Ok(Err(error)) => this.say(format!("No file can be chosen: {error}"), cx),
-                Ok(Ok(None)) | Err(_) => {}
-            });
-        })
-        .detach();
-    }
-
-    fn say(&self, message: String, cx: &mut Context<Self>) {
-        self.act(cx, |session| session.message = Some(message));
-    }
-
-    /// Open the first of these files. The song that is open stays until the other one is read, and
-    /// where it cannot be read.
-    pub fn open_files(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
-        let Some(path) = paths.first().cloned() else {
-            return;
-        };
-        if self.saving.is_some() {
-            self.say("Close the dialog and open the file again.".into(), cx);
-            return;
-        }
-        let known = self.session.read(cx);
-        // A file has one name here, whatever way leads to it.
-        let path = path.canonicalize().unwrap_or(path);
-        let before = known.stamp(&path);
-        let reading = cx.background_spawn(async move {
-            let song = aeon_files::open(&path).map(|(file, stamp)| {
-                let origin = Origin::File {
-                    path: path.clone(),
-                    stamp,
-                };
-                (before != Some(stamp)).then(|| Song::new(file.project, origin))
-            });
-            (path, song)
-        });
-        self.reading = Some(cx.spawn(async move |this, cx| {
-            let (path, song) = reading.await;
-            let _ = this.update(cx, |this, cx| {
-                this.reading = None;
-                match song {
-                    Ok(song) => this.act(cx, |session| session.open_file(&path, song)),
-                    Err(error) => this.say(error, cx),
-                }
-            });
-        }));
-        cx.notify();
-    }
-
-    /// Open a built-in song, also while a file is being read.
-    fn open_song(&mut self, index: usize, cx: &mut Context<Self>) {
-        self.reading = None;
-        self.act(cx, |session| session.open_song(index));
     }
 
     fn save_wav(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -457,11 +404,38 @@ impl Workspace {
                 entry.title,
                 [entry.path.display().to_string()],
             )
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.open_files(std::slice::from_ref(&path), cx);
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.open_files(std::slice::from_ref(&path), window, cx);
             }))
         });
         let files: Vec<_> = files.collect();
+        let left = session.left.iter().enumerate().map(|(index, song)| {
+            let place = song.home.as_ref().map_or_else(
+                || "Not in a file yet".into(),
+                |home| home.path.display().to_string(),
+            );
+            let title = song.project.title.clone();
+            let forget = button(
+                ("forget", index),
+                format!("Delete the copy of {title}"),
+                colors,
+            )
+            .text_size(px(14.0))
+            .on_click(cx.listener(move |this, _, window, cx| this.forget(index, window, cx)))
+            .child("Delete");
+            let card = self
+                .card(("left", index), title, [place])
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.act(cx, |session| session.restore(index));
+                }));
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .child(div().flex_1().min_w_0().child(card))
+                .child(forget)
+        });
+        let left: Vec<_> = left.collect();
         let examples = self.examples.iter().enumerate().map(|(index, card)| {
             let silent = match card.missing {
                 0 => None,
@@ -474,7 +448,7 @@ impl Workspace {
             };
             let about = [card.about.clone()].into_iter().chain(silent);
             self.card(("song", index), card.title.clone(), about)
-                .on_click(cx.listener(move |this, _, _, cx| this.open_song(index, cx)))
+                .on_click(cx.listener(move |this, _, window, cx| this.open_song(index, window, cx)))
         });
         let examples: Vec<_> = examples.collect();
         div()
@@ -515,6 +489,18 @@ impl Workspace {
                             ),
                     )
                     .children(message.map(|message| self.alert(message)))
+                    .when(!left.is_empty(), |this| {
+                        this.child(
+                            group("left-songs", "Not saved")
+                                .child(heading("left-heading", 2, "Not saved"))
+                                .child(
+                                    div()
+                                        .text_size(px(14.0))
+                                        .child("These songs had changes when AeonTune ended."),
+                                )
+                                .children(left),
+                        )
+                    })
                     .when(!files.is_empty(), |this| {
                         this.child(
                             group("recent-files", "Recent files")
@@ -545,7 +531,7 @@ impl Workspace {
     }
 
     /// Dark wells with a name and a value
-    fn display(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+    fn display(&self, roomy: bool, cx: &App) -> Option<impl IntoElement + use<>> {
         let session = self.session.read(cx);
         let song = session.song()?;
         let (bar, beat) = bar_and_beat(session.position(), song.picture.bar);
@@ -573,6 +559,7 @@ impl Workspace {
                 .children(
                     cells
                         .into_iter()
+                        .take(if roomy { 4 } else { 2 })
                         .enumerate()
                         .map(|(at, (name, value, width))| {
                             div()
@@ -646,14 +633,19 @@ impl Workspace {
             })
     }
 
-    fn transport(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+    fn transport(&self, roomy: bool, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let colors = self.colors();
         let session = self.session.read(cx);
         let song = session.song()?;
         let (mode, looping) = (session.mode(), session.looping);
         let (stopped, at_start) = (mode == Mode::Stopped, song.cursor == 0);
         let title = song.project.title.clone();
-        let (message, origin) = (session.message.clone(), song.origin.about());
+        let edited = song.is_edited();
+        let message = session.message.clone();
+        let about = session.news.clone().unwrap_or_else(|| {
+            let edited = if edited { " · Edited" } else { "" };
+            format!("{}{edited}", song.origin.about())
+        });
         let (playing, paused) = (mode == Mode::Playing, mode == Mode::Paused);
         // The tip tells what the space bar would press.
         let key = |id: &'static str, name: &'static str, space: bool, on: Option<u32>| {
@@ -712,12 +704,16 @@ impl Workspace {
         let about = match message {
             Some(message) => self.alert(message).into_any_element(),
             None => div()
+                .id("about")
+                .role(Role::Status)
+                .aria_label(about.clone())
+                .test_support()
                 .text_size(px(12.0))
                 .text_color(rgb(colors.quiet))
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .text_ellipsis()
-                .child(format!("{origin} · Changes last until you quit"))
+                .child(about)
                 .into_any_element(),
         };
         Some(
@@ -739,7 +735,7 @@ impl Workspace {
                         .child(pause)
                         .child(stop),
                 )
-                .children(self.display(cx))
+                .children(self.display(roomy, cx))
                 .child(
                     div()
                         .flex_1()
@@ -769,11 +765,20 @@ impl Workspace {
                 )
                 .child(self.output(cx))
                 .child(
+                    button("save-song", "Save", colors)
+                        .text_size(px(14.0))
+                        .when(!edited, |this| this.opacity(0.45))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.save(false, None, window, cx);
+                        }))
+                        .child("Save"),
+                )
+                .children(roomy.then(|| {
                     button("save-wav", "Save WAV", colors)
                         .text_size(px(14.0))
                         .on_click(cx.listener(|this, _, window, cx| this.save_wav(window, cx)))
-                        .child("Save WAV"),
-                )
+                        .child("Save WAV")
+                }))
                 .child(
                     button("appearance", "Light or dark", colors)
                         .on_click(cx.listener(|this, _, window, cx| {
@@ -790,9 +795,7 @@ impl Workspace {
                     button("close", "All songs", colors)
                         .gap(px(6.0))
                         .text_size(px(14.0))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.act(cx, Session::close_song);
-                        }))
+                        .on_click(cx.listener(|this, _, window, cx| this.close(window, cx)))
                         .child(icon("left", rgb(colors.ink)))
                         .child("Songs"),
                 ),
@@ -1174,7 +1177,7 @@ impl Workspace {
                 .flex()
                 .flex_col()
                 .gap(px(GAP))
-                .children(self.transport(cx))
+                .children(self.transport(f32::from(window.viewport_size().width) >= ROOMY, cx))
                 .child(arrangement)
                 .child(mixer),
         )
@@ -1192,7 +1195,9 @@ impl Render for Workspace {
             timeline.view.resize(lanes.width, lanes.height)
         });
         let colors = self.colors();
-        let open = self.session.read(cx).song().is_some();
+        let song = self.session.read(cx).song();
+        let missing = song.is_some_and(|song| !song.missing.is_empty());
+        let open = song.is_some();
         div()
             .id("aeontune")
             .role(Role::Application)
@@ -1223,28 +1228,44 @@ impl Render for Workspace {
             }))
             // The menu shows what has to wait for the dialog as not available.
             .when(self.saving.is_none(), |this| {
-                this.on_action(cx.listener(|this, open: &OpenSong, _, cx| {
-                    this.open_song(open.index, cx);
+                this.on_action(cx.listener(|this, open: &OpenSong, window, cx| {
+                    this.open_song(open.index, window, cx);
                 }))
                 .on_action(cx.listener(|this, _: &OpenFile, window, cx| {
                     this.choose_file(window, cx);
                 }))
-                .on_action(cx.listener(|this, open: &OpenRecent, _, cx| {
-                    this.open_files(std::slice::from_ref(&open.path), cx);
+                .on_action(cx.listener(|this, open: &OpenRecent, window, cx| {
+                    this.open_files(std::slice::from_ref(&open.path), window, cx);
                 }))
-                .on_drop(cx.listener(|this, files: &ExternalPaths, _, cx| {
-                    this.open_files(files.paths(), cx);
-                }))
+                .on_drop(cx.listener(
+                    |this, files: &ExternalPaths, window, cx| {
+                        this.open_files(files.paths(), window, cx);
+                    },
+                ))
             })
             .when(open && self.saving.is_none(), |this| {
-                this.on_action(cx.listener(|this, _: &CloseSong, _, cx| {
-                    this.act(cx, Session::close_song);
+                this.on_action(cx.listener(|this, _: &CloseSong, window, cx| {
+                    this.close(window, cx);
                 }))
+                .on_action(cx.listener(|this, _: &Save, window, cx| {
+                    this.save(false, None, window, cx);
+                }))
+                .on_action(cx.listener(|this, _: &SaveAs, window, cx| {
+                    this.save(true, None, window, cx);
+                }))
+                .on_action(
+                    cx.listener(|this, _: &ExportMidi, window, cx| this.export_midi(window, cx)),
+                )
                 .on_action(cx.listener(|this, _: &Undo, _, cx| this.undo(cx)))
                 .on_action(cx.listener(|this, _: &Redo, _, cx| this.redo(cx)))
                 .on_action(cx.listener(|this, _: &SaveWav, window, cx| {
                     this.save_wav(window, cx);
                 }))
+            })
+            .when(missing && self.saving.is_none(), |this| {
+                this.on_action(
+                    cx.listener(|this, _: &FindSounds, window, cx| this.find_sounds(window, cx)),
+                )
             })
             .when(open, |this| {
                 // Without a song the menu shows these as not available.

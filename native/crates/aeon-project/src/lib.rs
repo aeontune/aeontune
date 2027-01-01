@@ -10,6 +10,7 @@ mod edits;
 mod groups;
 mod history;
 mod lyrics;
+mod midi;
 mod model;
 mod patterns;
 mod ranges;
@@ -24,6 +25,7 @@ pub use edits::*;
 pub use groups::{Silences, Switches, can_join, group_filter, sidechain_sources, silences};
 pub use history::History;
 pub use lyrics::{LineFields, LyricsChange, SungLyric, sung_lyrics};
+pub use midi::midi_file;
 pub use model::*;
 pub use patterns::{
     PatternCell, clip_repeats, pattern_bank, pattern_cells, pattern_numbers, pattern_song,

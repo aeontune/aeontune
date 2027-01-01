@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.120 – 2027-01-01
+
+### Added
+
+- The native app saves songs ([#233](https://github.com/aeontune/aeontune/issues/233), [ADR 0038](docs/adr/0038-songs-as-files-on-the-desktop.md)) with **Save** and **Save As…**, with their sounds and in the format of the web version. A crash or a full disk while it saves leaves the old file whole.
+- Before a song with changes is left, the app asks whether to save it, also on **Quit**. It keeps a copy of the changes, and offers it after a crash.
+- A file that something else changed is never written over without a question. The app offers to save under another name or to read the file again.
+- **Find Missing Sounds…** takes the sounds that a song lacks from files that you choose.
+- **Export MIDI…** writes the same bytes as the web version.
+
+### Changed
+
+- The native app has one song open at a time. It no longer remembers changes of a song that you left without saving.
+
+The web app does not change.
+
 ## 0.1.119 – 2027-01-01
 
 ### Added

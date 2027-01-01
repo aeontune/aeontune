@@ -1,6 +1,7 @@
 //! Writes a song as sound into a file that the user has chosen. The rules for what is in it are in
 //! `aeon_play::export`.
 
+use aeon_files::shown;
 use aeon_play::export::{self, Export, Kind, export};
 use aeon_play::loudness::Loudness;
 use aeon_project::{Arrangement, Project};
@@ -45,33 +46,11 @@ pub fn suggested(title: &str, kind: Kind) -> String {
     format!("{title}{more}.{}", ending(kind))
 }
 
-/// The place that the user chose, with the ending that the file needs. The system has asked about
-/// a file that is already there only for the name as it was typed.
-pub fn place(chosen: PathBuf, kind: Kind) -> Result<PathBuf, String> {
-    let ending = ending(kind);
-    if chosen
-        .extension()
-        .is_some_and(|x| x.eq_ignore_ascii_case(ending))
-    {
-        return Ok(chosen);
-    }
-    let mut name = chosen.into_os_string();
-    name.push(".");
-    name.push(ending);
-    let path = PathBuf::from(name);
-    if path.exists() {
-        return Err(format!(
-            "There is already a file {}. Choose another name.",
-            shown(&path)
-        ));
-    }
-    Ok(path)
-}
-
-/// The name of a file without its folder
-pub fn shown(path: &Path) -> String {
-    let name = path.file_name().unwrap_or(path.as_os_str());
-    name.to_string_lossy().into_owned()
+/// Where the system asks for a place first
+pub fn folder() -> PathBuf {
+    let home = std::env::home_dir().unwrap_or_default();
+    let music = Some(home.join("Music")).filter(|path| path.is_dir());
+    music.unwrap_or(home)
 }
 
 /// Render the song and write it.
@@ -248,15 +227,7 @@ mod tests {
     }
 
     #[test]
-    fn a_file_has_its_ending_and_never_takes_the_place_of_another_unasked() {
-        let folder = Folder::new("names");
-        let typed = |name: &str| place(folder.0.join(name), Kind::Mix);
-        assert_eq!(typed("a.WAV"), Ok(folder.0.join("a.WAV")));
-        assert_eq!(typed("No. 1"), Ok(folder.0.join("No. 1.wav")));
-        fs::write(folder.0.join("b.wav"), "").unwrap();
-        assert!(typed("b").unwrap_err().contains("b.wav"));
-        // The system has asked about this one.
-        assert!(typed("b.wav").is_ok());
+    fn a_file_has_the_name_of_the_song() {
         assert_eq!(suggested("A/B: now", Kind::Mix), "A-B- now.wav");
         assert_eq!(suggested("", TRACKS), "aeontune multitrack.zip");
     }

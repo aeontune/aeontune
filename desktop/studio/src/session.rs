@@ -3,11 +3,12 @@
 
 use crate::songs::{BUILT_IN, Origin, Song, unpack};
 use aeon_devices::{Notice, Sound, Status};
-use aeon_files::{Recent, Stamp};
+use aeon_files::{Home, Left, Recent, Recovery, Sounds, left};
 use aeon_play::Range;
 use aeon_project::{Change, DEFAULT_MASTER_GAIN, GroupChanges, History, Mix, Project, Refused};
 use std::path::Path;
 use std::sync::Arc;
+use std::time::SystemTime;
 
 /// Meters go from -60 dB to 0 dB.
 const FLOOR_DB: f64 = -60.0;
@@ -49,11 +50,18 @@ pub enum Boundary {
 pub struct Session {
     sound: Sound,
     output: Option<String>,
-    /// Every song that was open, with its number
-    songs: Vec<(u64, Song)>,
+    song: Option<Song>,
+    /// Counts the songs that were open.
     last: u64,
-    open: Option<u64>,
     pub recent: Recent,
+    /// The sounds of the songs that were open, where the computer has a folder for them
+    pub sounds: Option<Sounds>,
+    /// Keeps a copy of the song while it has changes that are not in its file.
+    recovery: Option<Arc<Recovery>>,
+    /// The step of the song that the copy has
+    copied: Option<Arc<Project>>,
+    /// The songs that were open when the app crashed
+    pub left: Vec<Left>,
     /// Whether a song is on, also while it is paused
     active: bool,
     /// Whether the loop played last, or plays
@@ -61,6 +69,8 @@ pub struct Session {
     range: Range,
     /// Something that the user has to know
     pub message: Option<String>,
+    /// Something that went well
+    pub news: Option<String>,
     /// Shares of the meters: tracks, groups and the master
     levels: Vec<f32>,
 }
@@ -70,10 +80,13 @@ impl Session {
         Self {
             sound,
             output: None,
-            songs: Vec::new(),
+            song: None,
             last: 0,
-            open: None,
             recent: Recent::default(),
+            sounds: None,
+            recovery: None,
+            copied: None,
+            left: Vec::new(),
             active: false,
             looping: false,
             range: Range {
@@ -82,6 +95,7 @@ impl Session {
                 repeat: false,
             },
             message: None,
+            news: None,
             levels: Vec::new(),
         }
     }
@@ -90,84 +104,164 @@ impl Session {
         &self.sound
     }
 
+    /// Keep what the app has to remember in this folder.
+    pub fn keep_in(&mut self, folder: &Path) {
+        self.recent = Recent::load(folder);
+        self.left = left(folder);
+        let sounds = Sounds::new(folder);
+        for song in &self.left {
+            // Asking for a sound keeps it from being cleared.
+            sounds.missing(&song.project);
+        }
+        sounds.sweep(SystemTime::now());
+        self.sounds = Some(sounds);
+        match Recovery::start(folder) {
+            Ok(recovery) => self.recovery = Some(Arc::new(recovery)),
+            Err(error) => self.message = Some(no_copy(&error)),
+        }
+    }
+
     pub fn song(&self) -> Option<&Song> {
-        self.find(self.open?)
+        self.song.as_ref()
     }
 
-    fn song_mut(&mut self) -> Option<&mut Song> {
-        let open = self.open?;
-        let mut songs = self.songs.iter_mut();
-        songs.find(|(id, _)| *id == open).map(|(_, song)| song)
-    }
-
-    fn find(&self, id: u64) -> Option<&Song> {
-        let mut songs = self.songs.iter();
-        songs.find(|(other, _)| *other == id).map(|(_, song)| song)
+    pub fn song_mut(&mut self) -> Option<&mut Song> {
+        self.song.as_mut()
     }
 
     /// The number of the song that is open. A file that was read again has another one.
     pub fn open(&self) -> Option<u64> {
-        self.open
+        self.song.as_ref().map(|_| self.last)
     }
 
-    /// Open one of the built-in songs. One that was open before is as it was left.
-    pub fn open_song(&mut self, index: usize) {
-        let origin = Origin::BuiltIn(index);
-        let known = self.songs.iter().find(|(_, song)| song.origin == origin);
-        if let Some(&(id, _)) = known {
-            self.show(id);
-            return;
-        }
-        match unpack(BUILT_IN[index].1) {
-            Ok(project) => self.add(Song::new(project, origin)),
-            Err(error) => self.message = Some(error),
-        }
+    /// The file of the song that is open
+    pub fn file(&self) -> Option<&Home> {
+        self.song()?.origin.file()
     }
 
-    /// What is known of a file that was open before
-    pub fn stamp(&self, file: &Path) -> Option<Stamp> {
-        self.songs.iter().find_map(|(_, song)| match &song.origin {
-            Origin::File { path, stamp } if path == file => Some(*stamp),
-            _ => None,
-        })
+    /// Whether the song has changes that are in no file. What is still in the hand is one.
+    pub fn is_edited(&self) -> bool {
+        self.song().is_some_and(Song::is_edited)
     }
 
-    /// Show a file that was open before as it was left, or the song that was read from it.
-    pub fn open_file(&mut self, path: &Path, song: Option<Song>) {
-        if let Some(song) = song {
-            self.recent.add(path.into(), song.project.title.clone());
-            let open = self.song().is_some_and(|song| song.origin.is_file(path));
-            if open {
-                self.stop();
-            }
-            self.songs.retain(|(_, song)| !song.origin.is_file(path));
-            self.add(song);
-            return;
-        }
-        let known = self
-            .songs
-            .iter()
-            .find(|(_, song)| song.origin.is_file(path));
-        if let Some((id, song)) = known {
-            let (id, title) = (*id, song.project.title.clone());
-            self.recent.add(path.into(), title);
-            self.show(id);
-        }
+    /// One of the built-in songs
+    pub fn example(index: usize) -> Result<Song, String> {
+        unpack(BUILT_IN[index].1).map(|project| Song::new(project, Origin::BuiltIn(index)))
     }
 
-    fn add(&mut self, song: Song) {
+    /// Show a song in place of the one that is open, whose changes are lost.
+    pub fn show(&mut self, song: Song) {
+        self.close_song();
+        if let Some(home) = song.origin.file() {
+            self.recent
+                .add(home.path.clone(), song.project.title.clone());
+        }
+        if !song.missing.is_empty() {
+            self.message = Some(format!(
+                "There is no sound for: {}. File > Find Missing Sounds looks for it.",
+                song.missing.join(", ")
+            ));
+        }
         self.last += 1;
-        self.songs.push((self.last, song));
-        self.show(self.last);
+        self.song = Some(song);
+        self.show_song();
     }
 
-    fn show(&mut self, id: u64) {
-        if self.open != Some(id) {
-            self.close_song();
-            self.open = Some(id);
-            self.show_song();
+    /// A step of the song is in this file now.
+    pub fn was_saved(&mut self, project: Arc<Project>, home: Home, missing: &[String]) {
+        let Some(song) = &mut self.song else { return };
+        self.recent.add(home.path.clone(), project.title.clone());
+        song.was_saved(project, home);
+        self.quiet();
+        if !missing.is_empty() {
+            let names = missing.join(", ");
+            self.message = Some(format!("Saved without the sound of: {names}."));
         }
-        self.message = None;
+    }
+
+    /// The user has looked for the missing sounds. Those that were found are not in the file yet.
+    pub fn found(&mut self, still_missing: std::io::Result<Vec<String>>) {
+        let Some(song) = &mut self.song else { return };
+        match still_missing {
+            Err(error) => self.message = Some(format!("The sounds cannot be read: {error}")),
+            Ok(missing) if missing.len() == song.missing.len() => {
+                self.message = Some("None of these files has a missing sound.".into());
+            }
+            Ok(missing) => {
+                song.forget_saved();
+                let left = missing.join(", ");
+                song.missing = missing;
+                self.quiet();
+                if left.is_empty() {
+                    self.news = Some("Found every sound. Save the song to keep them in it.".into());
+                } else {
+                    self.message = Some(format!("There is still no sound for: {left}."));
+                }
+            }
+        }
+    }
+
+    /// The step of the song that has no copy yet, and where to write it. A copy that is not needed
+    /// any more goes away.
+    pub fn copy_due(&mut self) -> Option<(Arc<Recovery>, Arc<Project>, Option<Home>)> {
+        let recovery = self.recovery.clone()?;
+        let Some(song) = self.song.as_ref().filter(|song| song.is_edited()) else {
+            if self.copied.take().is_some() {
+                recovery.clear();
+            }
+            return None;
+        };
+        let now = song.history.current();
+        let known = self.copied.as_ref();
+        if known.is_some_and(|copied| copied.revision_id == now.revision_id) {
+            return None;
+        }
+        self.copied = Some(now.clone());
+        Some((recovery, now.clone(), song.origin.file().cloned()))
+    }
+
+    /// Write the copy at once.
+    /// @returns Whether the song is safe
+    fn copy(&mut self) -> bool {
+        let Some((recovery, project, home)) = self.copy_due() else {
+            return self.copied.is_some();
+        };
+        let written = recovery.write(&project, home.as_ref());
+        self.copy_failed(written.as_ref().err());
+        written.is_ok()
+    }
+
+    pub fn copy_failed(&mut self, error: Option<&std::io::Error>) {
+        if let Some(error) = error {
+            self.message = Some(no_copy(error));
+        }
+    }
+
+    /// Open a song that was left behind by a crash. Its copy goes away when there is a new one.
+    pub fn restore(&mut self, index: usize) {
+        let left = &self.left[index];
+        let mut song = Song::unsaved(left.project.clone(), left.home.clone());
+        if let Some(sounds) = &self.sounds {
+            song.missing = sounds.missing(&song.project);
+        }
+        self.show(song);
+        if self.copy() {
+            self.left.remove(index).discard();
+        }
+    }
+
+    /// The app ends. Changes that nobody was asked about, as at a shutdown, wait for the next start.
+    pub fn end(&mut self) {
+        self.settle();
+        self.copy();
+        if let Some(recovery) = &self.recovery {
+            recovery.close();
+        }
+    }
+
+    /// Nothing has to be said any more.
+    fn quiet(&mut self) {
+        (self.message, self.news) = (None, None);
     }
 
     fn show_song(&mut self) {
@@ -177,12 +271,17 @@ impl Session {
         self.levels = vec![0.0; channels];
     }
 
-    /// Back to the list of songs
+    /// Back to the list of songs. Changes that are not in a file are lost.
     pub fn close_song(&mut self) {
         self.stop();
-        self.open = None;
-        self.message = None;
+        self.song = None;
+        self.quiet();
         self.levels.clear();
+        if let Some(recovery) = &self.recovery
+            && self.copied.take().is_some()
+        {
+            recovery.clear();
+        }
     }
 
     pub fn mode(&self) -> Mode {
@@ -241,7 +340,7 @@ impl Session {
         let inside = marker > range.start && marker < range.end;
         self.looping = repeat;
         self.range = range;
-        self.message = None;
+        self.quiet();
         self.active = true;
         self.give();
         self.sound.play(if inside { marker } else { range.start });
@@ -450,6 +549,7 @@ impl Session {
         song.refresh();
         let channels = song.project.tracks.len() + song.project.groups.len() + 1;
         self.levels.resize(channels, 0.0);
+        self.news = None;
         self.message = result.err().map(|refused| refused.to_string());
         if self.active {
             // The song may have another length now, or the loop another place.
@@ -557,6 +657,10 @@ fn strip(project: &Project, channel: Channel) -> Option<Strip> {
     })
 }
 
+fn no_copy(error: &std::io::Error) -> String {
+    format!("Save often. AeonTune cannot keep a copy for after a crash: {error}")
+}
+
 fn describe(notice: &Notice) -> String {
     match notice {
         Notice::Silent { why } => format!("Nothing can be heard: {why}"),
@@ -579,7 +683,7 @@ mod tests {
 
     fn session() -> Session {
         let mut session = Session::new(Sound::unheard());
-        session.open_song(0);
+        session.show(Session::example(0).unwrap());
         session
     }
 
@@ -644,19 +748,29 @@ mod tests {
     }
 
     #[test]
-    fn the_mixer_keeps_what_it_did_to_a_song() {
+    fn a_song_is_edited_until_its_last_step_is_in_the_file() {
         let mut session = session();
-        session.mix(Channel::Track(3), |strip| {
-            strip.gain = 0.25;
-            strip.solo = true;
-        });
+        assert!(!session.is_edited());
+        session.mix(Channel::Track(3), |strip| strip.gain = 0.25);
+        assert!(session.is_edited());
+        session.settle();
+        assert!(session.is_edited());
+        // Back at what the file has
+        assert!(session.undo() && !session.is_edited());
+        assert!(session.redo() && session.is_edited());
+        let written = session.song().unwrap().history.current().clone();
         session.mix(Channel::Master, |strip| strip.gain = 0.5);
-        session.open_song(1);
-        assert_eq!(session.strip(Channel::Track(3)).unwrap().gain, 0.8);
-        session.open_song(0);
-        let strip = session.strip(Channel::Track(3)).unwrap();
-        assert!(strip.gain == 0.25 && strip.solo);
-        assert_eq!(session.strip(Channel::Master).unwrap().gain, 0.5);
+        session.settle();
+        let folder = std::env::temp_dir().join(format!("aeontune-edited-{}", std::process::id()));
+        let saved = aeon_files::save(&written, &folder, None, None, None).unwrap();
+        std::fs::remove_file(&folder).unwrap();
+        let home = Home {
+            path: folder,
+            stamp: saved.stamp,
+        };
+        session.was_saved(written, home, &[]);
+        assert!(session.is_edited());
+        assert!(session.undo() && !session.is_edited());
     }
 
     #[test]
@@ -738,7 +852,7 @@ mod tests {
         let json = include_str!("../../../native/crates/aeon-play/tests/mixer-song.json");
         let mut session = session();
         let project = aeon_project::parse(json).unwrap();
-        session.add(Song::new(project, Origin::BuiltIn(9)));
+        session.show(Song::new(project, Origin::New));
         let channels = session.channels();
         let project = &session.song().unwrap().project;
         assert_eq!(channels.len(), project.tracks.len() + project.groups.len());

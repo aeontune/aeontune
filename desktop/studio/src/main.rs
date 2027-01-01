@@ -20,7 +20,7 @@ mod trial;
 mod view;
 mod workspace;
 
-use aeon_files::{Entry, Recent, app_folder, shown};
+use aeon_files::{Entry, app_folder, shown};
 use futures::StreamExt;
 use futures::channel::mpsc;
 use gpui_kit::*;
@@ -34,6 +34,10 @@ actions!(
         OpenFile,
         ClearRecent,
         CloseSong,
+        Save,
+        SaveAs,
+        FindSounds,
+        ExportMidi,
         TogglePlay,
         PlaySong,
         PlayLoop,
@@ -108,8 +112,13 @@ fn menus(recent: &[Entry]) -> Vec<Menu> {
                 MenuItem::submenu(menu("Open Example", examples.collect())),
                 MenuItem::separator(),
                 MenuItem::action("Close Song", CloseSong),
+                MenuItem::action("Save", Save),
+                MenuItem::action("Save As…", SaveAs),
+                MenuItem::separator(),
+                MenuItem::action("Find Missing Sounds…", FindSounds),
                 MenuItem::separator(),
                 MenuItem::action("Save WAV…", SaveWav),
+                MenuItem::action("Export MIDI…", ExportMidi),
             ],
         ),
         menu(
@@ -163,6 +172,8 @@ fn bind(cx: &mut App) {
         KeyBinding::new(main_key!("m"), Minimize, None),
         KeyBinding::new(main_key!("o"), OpenFile, None),
         KeyBinding::new(main_key!("w"), CloseSong, None),
+        KeyBinding::new(main_key!("s"), Save, None),
+        KeyBinding::new(main_key!("shift-s"), SaveAs, None),
         KeyBinding::new(main_key!("e"), SaveWav, None),
         KeyBinding::new(main_key!("z"), Undo, None),
         KeyBinding::new(main_key!("shift-z"), Redo, None),
@@ -171,7 +182,6 @@ fn bind(cx: &mut App) {
         KeyBinding::new(main_key!("+"), ZoomIn, None),
         KeyBinding::new(main_key!("-"), ZoomOut, None),
     ]);
-    cx.on_action(|_: &Quit, cx| cx.quit());
     cx.on_action(|_: &Minimize, cx| {
         if let Some(window) = cx.active_window() {
             // A window that is just closing has nothing to hide.
@@ -198,6 +208,28 @@ fn watch_recent(session: &Entity<session::Session>, cx: &mut App) {
         }
     })
     .detach();
+}
+
+/// Quit and the close button of the window ask about changes first.
+fn ask_before_quit(studio: &Entity<workspace::Workspace>, window: &mut Window, cx: &mut App) {
+    let (closing, handle) = (studio.downgrade(), window.window_handle());
+    window.on_window_should_close(cx, move |window, cx| {
+        let may = closing.update(cx, |studio, cx| studio.may_close(window, cx));
+        may.unwrap_or(true)
+    });
+    let studio = studio.downgrade();
+    cx.on_action(move |_: &Quit, cx| {
+        let studio = studio.clone();
+        // The window is busy with the key that was pressed until after this.
+        cx.defer(move |cx| {
+            let asked = handle.update(cx, |_, window, cx| {
+                studio.update(cx, |studio, cx| studio.quit(window, cx))
+            });
+            if !matches!(asked, Ok(Ok(()))) {
+                cx.quit();
+            }
+        });
+    });
 }
 
 fn main() {
@@ -241,23 +273,33 @@ fn main() {
         gpui_kit::open_window(options, cx, |window, cx| {
             let session = cx.new(|_| {
                 let mut session = session::Session::new(aeon_devices::Sound::new());
-                session.recent = app_folder()
-                    .map(|folder| Recent::load(&folder))
-                    .unwrap_or_default();
+                if let Some(folder) = app_folder() {
+                    session.keep_in(&folder);
+                }
                 session
             });
             watch_recent(&session, cx);
-            let workspace = cx.new(|cx| workspace::Workspace::new(session, window, cx));
-            let studio = workspace.downgrade();
-            cx.spawn(async move |cx| {
-                while let Some(files) = asked.next().await {
-                    let open = studio.update(cx, |studio, cx| studio.open_files(&files, cx));
-                    if open.is_err() {
-                        break;
-                    }
-                }
+            let ending = session.clone();
+            cx.on_app_quit(move |cx| {
+                ending.update(cx, |session, _| session.end());
+                async {}
             })
             .detach();
+            let workspace = cx.new(|cx| workspace::Workspace::new(session, window, cx));
+            ask_before_quit(&workspace, window, cx);
+            let studio = workspace.downgrade();
+            window
+                .spawn(cx, async move |cx| {
+                    while let Some(files) = asked.next().await {
+                        let open = studio.update_in(cx, |studio, window, cx| {
+                            studio.open_files(&files, window, cx);
+                        });
+                        if open.is_err() {
+                            break;
+                        }
+                    }
+                })
+                .detach();
             workspace
         })
         .detach_and_log_err(cx);

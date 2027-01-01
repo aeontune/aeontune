@@ -3,6 +3,7 @@ import { arpeggiate } from '../shared/articulation.js';
 import type { Arpeggio, PlayedNote } from '../shared/articulation.js';
 import { automationValue, holdsAt, linePoints, steppedValue } from '../shared/automation.js';
 import { sungLyrics } from '../shared/lyrics.js';
+import { exportMidi } from '../shared/midi.js';
 import { openProjectFile } from '../shared/project-file.js';
 import { compileProject, MAX_LANE_POINTS, validateProject } from '../shared/project.js';
 import type { AutomationPoint, CompiledArrangement } from '../shared/project.js';
@@ -661,6 +662,28 @@ export function noteHash(notes: CompiledArrangement['tracks'][number]['notes']) 
 
 const EXAMPLES = ['clockwork-picnic', 'pocket-quest', 'warehouse-sunrise'];
 
+const byteHash = (bytes: Uint8Array) =>
+  bytes.reduce((hash, byte) => Math.imul(hash ^ byte, 0x01000193) >>> 0, 0x811c9dc5);
+
+/** MIDI files of the song with different sounds on its first track */
+function midi() {
+  const sounds: Change[][] = [
+    [],
+    [set('title', 'Another'), set('tempoMap/0/bpm', 97.3)],
+    ...['gm-001', 'gm-128-gunshot', 'gm-129', 'gm-000', 'gm-05', 'gm-005x', 'other'].map(
+      (program) => [
+        set('tracks/0/presetId', 'general-midi'),
+        set('tracks/0/patch', { program, values: {} }),
+      ],
+    ),
+    [set('tracks/0/presetId', 'general-midi'), remove('tracks/0/patch')],
+  ];
+  return sounds.map((changes) => ({
+    changes,
+    file: Buffer.from(exportMidi(validateProject(changed(song, changes)))).toString('hex'),
+  }));
+}
+
 async function examples() {
   const songs = [];
   for (const name of EXAMPLES) {
@@ -671,6 +694,7 @@ async function examples() {
       name,
       title,
       duration,
+      midi: byteHash(exportMidi(project)),
       sections: sections.length,
       tracks: tracks.map(({ id, notes }) => ({ id, notes: notes.length, hash: noteHash(notes) })),
     });
@@ -774,6 +798,7 @@ export async function projectCases() {
     project: JSON.stringify(project),
     compiled: JSON.stringify(compiled),
     cases: lines(cases),
+    midi: lines(midi()),
     examples: lines(await examples()),
     lanes: lines(lanes()),
     arpeggios: lines(arpeggios()),

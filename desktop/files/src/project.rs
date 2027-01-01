@@ -1,12 +1,13 @@
-//! Opens `.aeon` files by the rules of `shared/project-file.ts`
+//! Opens and writes `.aeon` files by the rules of `shared/project-file.ts`
 
-use crate::zip::{Entry, damaged, entries};
-use aeon_project::Project;
+use crate::zip::{Entry, Writer, damaged, entries};
+use aeon_project::{Project, SoundFile};
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
-use std::fmt::Write;
+use std::collections::{HashMap, HashSet};
+use std::fmt::Write as _;
 use std::fs::{File, Metadata};
-use std::io::{self, ErrorKind, Read, Seek, SeekFrom};
+use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::time::SystemTime;
 
@@ -22,7 +23,7 @@ const OLD: &str =
 const OTHER: &str = "This project was made with another version of AeonTune and cannot be opened.";
 
 /// Says whether a file is still the one that was read
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Stamp {
     modified: Option<SystemTime>,
     size: u64,
@@ -137,10 +138,18 @@ pub fn sha256(bytes: &[u8]) -> String {
 }
 
 impl<Archive: Read + Seek> OpenedFile<Archive> {
-    /// Unpack the sounds of the song one after the other. Damaged and unknown files are left out.
+    /// Unpack the wanted sounds of the song one after the other. Damaged and unknown files are left
+    /// out.
+    /// @param wanted Tells by the hash of a sound whether it is
     /// @param take Gets the hash of a sound and its bytes
-    pub fn sounds(&mut self, mut take: impl FnMut(&str, Vec<u8>)) -> io::Result<()> {
-        let mut left: HashMap<&str, u32> = sounds(&self.project).collect();
+    pub fn sounds(
+        &mut self,
+        mut wanted: impl FnMut(&str) -> bool,
+        mut take: impl FnMut(&str, Vec<u8>) -> io::Result<()>,
+    ) -> io::Result<()> {
+        let mut left: HashMap<&str, u32> = sounds(&self.project)
+            .filter(|(hash, _)| wanted(hash))
+            .collect();
         let mut budget = MAX_FILE;
         for entry in &self.entries {
             if left.is_empty() {
@@ -160,9 +169,87 @@ impl<Archive: Read + Seek> OpenedFile<Archive> {
             };
             let hash = sha256(&bytes);
             if left.remove(&*hash).is_some() {
-                take(&hash, bytes);
+                take(&hash, bytes)?;
             }
         }
         Ok(())
     }
+}
+
+/// Names for the sounds in an archive: the name of the recording, and a number where it is taken.
+/// They are for people only, so they may differ from those that the web version gives.
+fn entry_name(name: &str, file: &SoundFile, taken: &mut HashSet<String>) -> String {
+    let mut base = String::new();
+    for letter in name.chars() {
+        let accent = ('\u{300}'..='\u{36f}').contains(&letter);
+        if letter.is_alphanumeric() || accent || " _.-".contains(letter) {
+            base.push(letter);
+        } else if !base.ends_with('-') {
+            base.push('-');
+        }
+    }
+    let base = base
+        .trim_start_matches([' ', '.', '-'])
+        .trim_end_matches([' ', '.']);
+    let base = if base.is_empty() { "sound" } else { base };
+    let ending = file.format.word();
+    let mut number = 1;
+    loop {
+        let name = match number {
+            1 => format!("{base}.{ending}"),
+            _ => format!("{base} {number}.{ending}"),
+        };
+        // Some file systems do not tell upper from lower case.
+        if taken.insert(name.to_lowercase()) {
+            return format!("{SOUNDS}{name}");
+        }
+        number += 1;
+    }
+}
+
+/// Write a song with its sounds as an archive.
+/// @param sound Finds the bytes of a sound
+/// @returns What was written to, and the names of the recordings whose sound was not found. They
+/// stay in the song.
+pub fn pack<Out: Write>(
+    project: &Project,
+    mut sound: impl FnMut(&SoundFile) -> Option<Vec<u8>>,
+    out: Out,
+    modified: jiff::civil::DateTime,
+) -> io::Result<(Out, Vec<String>)> {
+    let json = serde_json::to_vec(project)?;
+    if json.len() as u64 > MAX_JSON {
+        return Err(io::Error::other(
+            "The song without its sounds is larger than 64 MB.",
+        ));
+    }
+    let files: HashMap<_, _> = sounds(project).collect();
+    let bytes: u64 = files.values().map(|bytes| u64::from(*bytes)).sum();
+    if json.len() as u64 + bytes > MAX_FILE {
+        return Err(io::Error::other(TOO_LARGE));
+    }
+    let mut archive = Writer::new(out, modified);
+    archive.add(SONG, &json, true)?;
+    let (mut missing, mut taken) = (Vec::new(), HashSet::new());
+    let mut packed: HashMap<&str, bool> = HashMap::new();
+    for recording in &project.recordings {
+        let file = &recording.file;
+        let found = match packed.get(&*file.sha256) {
+            Some(found) => *found,
+            None => {
+                // Bytes that were damaged on the disk are not the sound any more.
+                let data = sound(file).filter(|data| sha256(data) == file.sha256);
+                if let Some(data) = &data {
+                    let name = entry_name(&recording.name, file, &mut taken);
+                    archive.add(&name, data, false)?;
+                }
+                packed.insert(&file.sha256, data.is_some());
+                data.is_some()
+            }
+        };
+        if !found {
+            missing.push(recording.name.clone());
+        }
+    }
+    Ok((archive.finish()?, missing))
 }
