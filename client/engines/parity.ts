@@ -4,6 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import type { EngineProgram } from './engine.js';
+import { portable } from './portable.js';
 import type { Synth, SynthNote, WasmSynth } from './wasm-synth.js';
 
 /** A difference that nobody hears. The versions agree far better, so this is already a fault. */
@@ -80,7 +81,8 @@ export function hashes(
   return programs
     .map(({ id, values }) => {
       const synth = create(48_000, 120);
-      synth.set(values);
+      // As the programs are in Rust
+      for (const [control, value] of Object.entries(values)) synth.turn(control, portable(value));
       synth.add(notes);
       const left = new Float32Array(128);
       const right = new Float32Array(128);

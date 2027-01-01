@@ -10,7 +10,8 @@
 
 ### Changed
 
-- The worklet, the comparison with TypeScript and the tests in Rust that Ukko had for itself serve every instrument that moves to Rust ([#228](https://github.com/aeontune/aeontune/issues/228)). No sound changes, and the WebAssembly of Ukko is the same file.
+- The worklet, the comparison with TypeScript and the tests in Rust that Ukko had for itself serve every instrument that moves to Rust ([#228](https://github.com/aeontune/aeontune/issues/228)). No sound changes.
+- The controls and programs that `npm run build:native` writes as Rust have 12 digits, so that every processor writes the same file.
 
 ## 0.1.109 – 2027-01-01
 
