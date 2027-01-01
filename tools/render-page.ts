@@ -4,14 +4,14 @@ import { engineLoops, loopRecordings } from '../client/sampler/loops.js';
 import { heardGroups, heardTracks, missingRecordings, renderWav } from '../client/wav-export.js';
 import type { StemMode, WavSource } from '../client/wav-export.js';
 import { DEFAULT_MASTER_GAIN, compileProject } from '../shared/project.js';
-import type { Project } from '../shared/project.js';
+import type { AutomationPoint, LaneName, Project } from '../shared/project.js';
 import { openProjectFile, soundFiles } from '../shared/project-file.js';
 import { FIRST_LOOP } from '../shared/sampler.js';
 import { groupChannel, silences } from '../shared/track-groups.js';
 import { readZip } from '../shared/zip.js';
 
 /*
- * The page that `render-song.ts` opens in a browser without a window. It takes the project from
+ * The page that `render-files.ts` opens in a browser without a window. It takes the project from
  * the server of the tool, renders it with the WAV export of the studio and sends the files back.
  */
 
@@ -27,6 +27,8 @@ export interface RenderJob {
   mute?: string[];
   /** The song ends here, in bars */
   endBar?: number;
+  /** Lanes that replace those of the project, each of a track or a group by its ID */
+  lanes?: { owner: string; parameter: LaneName; points: readonly AutomationPoint[] }[];
   /** Renders of single tracks that run at the same time */
   jobs: number;
 }
@@ -60,10 +62,20 @@ function chosen(project: Project, names: readonly string[] | undefined, what: st
   return found;
 }
 
+function withLanes(project: Project, lanes: RenderJob['lanes'] = []): Project {
+  const moved = <T extends { id: string; automation?: object }>(owner: T): T => {
+    const own = lanes.filter((lane) => lane.owner === owner.id);
+    if (!own.length) return owner;
+    const replaced = Object.fromEntries(own.map(({ parameter, points }) => [parameter, points]));
+    return { ...owner, automation: { ...owner.automation, ...replaced } };
+  };
+  return { ...project, tracks: project.tracks.map(moved), groups: project.groups?.map(moved) };
+}
+
 async function run() {
   const job = (await (await fetch('/render/job')).json()) as RenderJob;
   const opened = await openProjectFile(await (await fetch('/render/project')).blob());
-  const { project } = opened;
+  const project = withLanes(opened.project, job.lanes);
   const end = project.songEndTick ?? project.durationTicks;
   const cut = job.endBar === undefined ? end : Math.min(end, job.endBar * project.ppq * 4);
   const song = compileProject({ ...project, songEndTick: cut });

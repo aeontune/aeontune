@@ -32,6 +32,7 @@
     "voices:stem": "tsx tools/measure-voice-stem.ts",
     "transcribe": "tsx tools/transcribe.ts",
     "match": "tsx tools/match-sounds.ts",
+    "filter-lane": "tsx tools/write-filter-lane.ts",
     "auth:db": "node tools/auth-database.mjs",
     "start:app": "npm run build && node dist-server/server/index.js --serve-frontend",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit && astro check --root site",
