@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.106 – 2026-12-31
+
+### Added
+
+- A vocal writing skill for Ilmatar and Vipunen covers syllable timing, melody, harmony and listening review ([#137](https://github.com/aeontune/aeontune/issues/137)).
+- `npm run say` prints the phones for each onset in all four vocal languages. `npm run voices:stem` flags bursts and prominent partials in an isolated rendered vocal.
+
 ## 0.1.105 – 2026-12-31
 
 ### Added

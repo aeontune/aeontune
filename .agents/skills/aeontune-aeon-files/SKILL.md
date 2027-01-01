@@ -124,8 +124,8 @@ export default song.project();
 | `turso` | Rhythm bass: rolling, offbeat, plucked, funk, distorted and deep lines | Below |
 | `c64` | Sound of the SID chip: leads, basses, fast chords, effects | The Arp programs named `…-chord`, `chord-arp` and `arp-pluck` play a held chord at frame speed, and the shimmers and bubbles make their chord from one note. The chip has little sense of velocity. Drums programs are single sounds on a melodic track |
 | `general-midi` | Piano, acoustic guitar, winds, solo strings, and tracks for MIDI export | Programs are `gm-001-…` to `gm-128-…`. They only approximate the instruments |
-| `vipunen` | A machine voice that speaks and sings | Below |
-| `ilmatar` | A singing voice: hums, vowels, tuned and soft leads, backing choirs | Below |
+| `vipunen` | A machine voice that speaks and sings | [Voice instruments](#vipunen-and-ilmatar) |
+| `ilmatar` | A singing voice: hums, vowels, tuned and soft leads, backing choirs | [Voice instruments](#vipunen-and-ilmatar) |
 | `sampo` | Sliced loops, up to 32 on one track | Needs `sampler` and a recording. Slice 1 of every loop is note 36, and each next slice a semitone up. A pattern plays one loop: the first, or the one of its `loopId` |
 | `midi` | External gear | Silent in the browser and in a WAV file. `patch` is `{ "program": "external", "values": { "channel": 1 } }` |
 | `audio` | Recordings | A track of `kind: "audio"` with `audioClips` and no patterns |
@@ -166,33 +166,12 @@ One track is a whole bass: sub, body and attack are layers of the instrument, so
 - **A wobble that changes between notes** is one track with the lanes `turso.wobble` (depth, 0 to 1) and `turso.wobbleRate` (a switch: put a point on the tick of each note that changes it). `turso.sub` lets the sub swell or leave.
 - The sub does not follow the velocity. `subOctave` 2 keeps it in one low octave under a line that jumps.
 
-### Vipunen
+### Vipunen and Ilmatar
 
-- The words are the `lyric` of each note: one syllable for each note, with a hyphen at its end where the word goes on, as in `ma-` and `chine`. A note without words holds the last vowel, and a track without any words sings "ah".
-- Several words on one long note are spoken as a sentence.
-- `language` in the values is 0 for English, 1 for Finnish, 2 for French and 3 for German. Words that it says wrong can be spelled as they sound.
-- In French the E at the end of a word is silent, unless it has a note of its own: `lu-` and `ne`. Liaison is not made: write `lé zamis` for "les amis".
-- In German write the umlauts and ß as they are: `schön`, `Straße`. A long word made of several is read as one word, which can shorten a vowel or change an ST: where it sounds wrong, spell it as it sounds.
-- For a voice that has to stand in a full mix, start from the program `clear-lead`. `compress` evens out the syllables, `pink` gives the consonants and vowels more to sound with, and `triangle` adds body more than clarity. It is meant to replace a second track with `whisper`.
-- For a voice that speaks short phrases over a track, as in techno, use the program `announcer`: thin and bright, with nothing under 250 Hz. Write a syllable for each note and keep most of them on one pitch near C3, with a step down at the end of a phrase. `lowcut` is the control that thins a voice, from 50 Hz at just above 0 to 800 Hz at 1, and 0 is off.
-- For a clean vocoder that sings whole words over a beat, use the House programs: `house-lead` for one line, `house-chord` for chords, `chrome-voice` to cut through a mix and `satin-voice` for a soft one. Connect the notes of a phrase, a syllable for each note.
-- `smooth` at 1 takes away a rough undertone between the notes, and `response` near 0.55 keeps a word from breaking up. Turning `sibilance` down makes an S louder unless `deess` is 0.1 or more. `deess` lowers the S, and `bright` tilts the voice from dark (-1) to bright (1).
-- For a soft, feminine machine voice use the Soft programs, such as `silk-voice`. They sing an octave above their notes, except `night-voice`: set `octave` to 0 for a melody that is written where a woman sings.
-- Chords make the choir. Notes that start together say the same piece.
-- `vipunen.formant` (semitones), `vipunen.noise`, `vipunen.pink`, `vipunen.triangle`, `vipunen.deess`, `vipunen.smooth` and `vipunen.bright` are lanes. A formant that moves changes who speaks without another track, and `vipunen.deess` can lower the hiss of a single word.
-- These words are apart from the `lyrics` of the project, which are timed lines for people to read.
-
-### Ilmatar
-
-- It sings the `lyric` of each note with the rules, languages and hyphens of Vipunen, above. Without words a track sings what `sound` says: 0 Mm, 1 Ooh, 2 Aah, 3 Oh, 4 Eh, 5 Ee. The Hum, Vowel and most Choir programs are made for that and need no `lyric`.
-- Write a sung line as connected notes, held to the full (`_` in the kit) or with gaps under 80 ms, so that the voice goes from one to the next. A longer rest ends the phrase and leaves room for a breath.
-- Every program sings its notes as they are written. Deep programs suit about E2 to E4, the others A2 to A4 and the High ones A3 to E5.
-- `tune` is the autotune: 1 steps hard from note to note, 0.5 is a tuned studio vocal and 0 sings freely. The Autotune programs have it at 1.
-- `color` makes held notes swell and fall. `turns` lets long notes visit a neighbour that is not in the notes: set it to 0 where the melody has to stay exactly as written.
-- The consonants come before the beat by themselves. Do not move the notes for them.
-- `ilmatar.size`, `ilmatar.tension`, `ilmatar.breath` and `ilmatar.bright` are lanes for a voice that changes between a verse and a chorus, or within a held note. Put a step into the rest before the phrase, because its first consonant starts before the beat.
-- Chords are backing vocals: use the Choir programs. A lead has one note at a time.
-- `breath` above 0.5 is heard as air. Add reverb as a channel effect, because the voice is dry.
+- For a sung lead, vocoder chord or backing part, follow the [vocal writing skill](../aeontune-vocal-writing/SKILL.md). It covers timing and harmony, House programs for a sung vocoder, spelling, mixing and listening checks.
+- Both engines read note `lyric` pieces in English, Finnish, French and German (`language` 0 to 3). The project's `lyrics` are timed lines for the reader. A note without a piece carries the previous vowel. A track with no lyrics uses Ilmatar's `sound` or Vipunen's default “ah”.
+- For spoken techno phrases, Vipunen's `announcer` gives a thin voice. Several words on one long note form one utterance. The Soft programs except `night-voice` sing an octave up by default. Check `octave` against the melody.
+- Ilmatar's Deep programs suit about E2–E4, the others A2–A4 and the High ones A3–E5. Hum, Vowel and most Choir programs can play without words. The [catalogue](references/instruments.md#ilmatar-ilmatar) lists the controls and lanes.
 
 ## When the studio changes
 

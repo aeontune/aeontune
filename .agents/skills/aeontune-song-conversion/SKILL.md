@@ -16,7 +16,7 @@ Read the [skill for .aeon files](../aeontune-aeon-files/SKILL.md) before you bui
 | 3. Drums to notes | Tool: `npm run transcribe -- drums` |
 | 4. Bass, melodies and chords to notes | Tools: `npm run transcribe -- line` and `-- chords`. Several voices at once by hand |
 | 5. Instruments and sounds | Table below, and a rough ranking with `npm run match` |
-| 6. Vocals | Recording: by hand. Machine voice: no tool yet |
+| 6. Vocals | Phrase placement by hand, `say` for word sounds, `voices:stem` for rendered syllables |
 | 7. Lyrics in time | By hand |
 | 8. Build the `.aeon` file | `tools/example-song-kit.ts` and `tools/song-files.ts`. `npm run aeon` checks and describes the file |
 | 9. Compare | Tools: `npm run render` and `npm run compare` |
@@ -178,11 +178,9 @@ Every program of the engines, or every kit, plays the first four seconds of thos
 
 **Recording.** Cut the stem into phrases or sections at silence and leave the empty parts out. Cut on a zero crossing with a few milliseconds to spare. Keep the original rate. A decoded recording takes about 23 MB of memory for each minute in stereo, so do not load every stem at full length. Place each clip by its first frame and not by the first word.
 
-**Machine voice.** Vipunen sings the `lyric` of each note, in English, Finnish, French and German. It needs the melody as notes (step 4, one voice), one syllable for each note, and a hyphen where a word goes on. A line on one long note is spoken. Words it says wrong can be spelled as they sound. A machine voice that speaks over the track on one flat pitch, without a melody, is the program `announcer`: measure its pitch from the stem, write a syllable for each note at that pitch and follow the steps it takes. A vocoder that sings is another thing: start from `house-lead` for a line or `house-chord` for chords, which do not break up inside a word. `npm run voices` measures dips, sound between the notes and the level of the S for any setting, such as `npm run voices -- house-lead --set response=0.6`.
+**Voice as notes.** Follow the [vocal writing skill](../aeontune-vocal-writing/SKILL.md) for a sung line on Ilmatar or a vocoder part on Vipunen. Its recording guide covers locating vowels and ends, distinguishing doubles from harmony and checking repeated words against the stem. For flat spoken phrases, measure the pitch from the stem and follow its steps with Vipunen's `announcer`.
 
-**Sung voice as notes.** Ilmatar hums and sings with the same words on the notes. Take the melody with step 4, one voice, and connect the notes of a phrase. Set `tune` from the stem: steps between notes in under 10 ms are 1, about 30 ms is 0.5 and slow glides are 0. It is no copy of the singer. Compare it with the recording by ear, and let the owner choose which one stays.
-
-**Treatment.** A stem of a finished song is treated already, so leave it alone. An untreated take, and Ilmatar or Vipunen where it should sound finished, gets the effect `vocal` as the first insert: `{ type: 'vocal', root: 9, scale: 'minor' }` starts as the natural lead, and the [format](../aeontune-aeon-files/references/format.md#effects) lists the values of the hard tuned lead and the backing vocal. Take the key from the analysis, and `chromatic` where the melody leaves it. It is for one voice, so put each voice of a harmony on its own track. Its compressor works from fixed levels, so bring the take up with `gainDb` first. Let the owner judge the tuning by ear.
+**Treatment.** Preserve an already treated stem. For an untreated single-voice take, set its clip gain first. The [vocal insert settings](../aeontune-aeon-files/references/format.md#effects) include de-essing, compression and tuning to the measured key or a chromatic scale. Judge the tuning by ear.
 
 **Level.** The stereo song may hold the voice lower than its stem does, and not by the same amount in every section. Take the level from the stereo song for each section and put it in `gainDb` of the clips.
 
@@ -197,11 +195,11 @@ For a song with plain text only, go section by section:
 1. List the phrases of the lead vocal from its silences.
 2. Match lines to phrases in order. Repeated choruses give a check: their lines have the same length.
 3. Mark what is uncertain and give the owner the times to listen to. What is sung can differ from the text, and lines can be sung in one breath.
-4. Move the borders by ear, and only then go to words or syllables where Vipunen needs them.
+4. Move the borders by ear, and only then go to words or syllables for a synthesized part.
 
 Put the lines in the `lyrics` of the project ([project model](../../../docs/PROJECT_MODEL.md#lyrics)), so that the studio shows them while the song plays. `srtLyrics` in `shared/srt.ts` turns the cues of an SRT file into lines. Its offset is the time of bar 1 in the recording, the same as for the clips. Treat every problem that it reports as an error of the source. By hand, the **Lyrics** panel of the studio imports the same file, and **Tap timing** times a plain text while the song plays.
 
-Lines do not overlap. Where two singers sing at once, write both on one line or leave the second out. These lines are for reading, and the words that Vipunen sings go on its notes.
+Lines do not overlap. Where two singers sing at once, write both on one line or leave the second out. These lines are for reading, and the words that Ilmatar and Vipunen sing go on its notes.
 
 ## 8. Build
 

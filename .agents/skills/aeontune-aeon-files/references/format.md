@@ -183,7 +183,7 @@ A group sends several tracks through one channel: one fader, pan, filter, tone a
 
 A **pattern** has `lengthTicks`, `notes`, and optionally `type` (`drums`, `mono` or `piano`), `trackId` (its owner), `number` and `loopId` (the loop of a `sampo` track that it plays, below). A `drums` pattern belongs on channel 9 and the others do not.
 
-A **note** has `pitch` 0 to 127, `velocity` 1 to 127, `startTick` from the start of its pattern, `durationTicks` that ends inside the pattern, `origin` (`user` or `generated`) and `locked`. Optional are `accent`, `slide` (glide to the next connected note of a mono sound) and `lyric` (words for `vipunen`, up to 200 characters on one line).
+A **note** has `pitch` 0 to 127, `velocity` 1 to 127, `startTick` from the start of its pattern, `durationTicks` that ends inside the pattern, `origin` (`user` or `generated`) and `locked`. Optional are `accent`, `slide` (glide to the next connected note of a mono sound) and `lyric` (words for `vipunen` and `ilmatar`, up to 200 characters on one line).
 
 `generated` lets the AI edit and the random tools of the studio replace the note. `user` protects it from them. Use `generated` for notes that an agent composed, and keep the origin of notes that exist. The song kit writes `user`.
 
