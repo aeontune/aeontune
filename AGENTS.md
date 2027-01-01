@@ -8,6 +8,7 @@ Instructions for coding agents working on AeonTune. Read README.md and docs/PLAN
 - Write and change `.aeon` files with the [.aeon file skill](.agents/skills/aeontune-aeon-files/SKILL.md). A new or changed instrument has to reach it: run `npm run aeon -- --instruments`, and add a new instrument to that skill and to the song conversion skill.
 - Ukko has a signal model in Rust (`native/`, played as WebAssembly) and one in TypeScript, which must sound the same. Follow the [engine sync skill](.agents/skills/aeontune-engine-sync/SKILL.md) before changing either.
 - Use integer musical ticks and seeded randomness; audio timing is based on the AudioContext clock, never UI timers.
+- There are two desktop versions in `desktop/`, one around the web studio and one in Rust ([ADR 0036](docs/adr/0036-two-desktop-versions.md)). A new or changed feature of the studio needs its entry in `docs/desktop/features.json` with a status for both. `npm run compare:features` prints them. Claim *same* only with evidence.
 - No MIDI import in the planned scope. Preserve MIDI export interoperability.
 - No provider keys, tokens, private project data or unlicensed samples in source, frontend builds or logs.
 - Follow the SCORCH script conventions: lint, format, typecheck, test and build before merge once implemented. Add regression tests for changed behavior; do not skip hooks or weaken checks.

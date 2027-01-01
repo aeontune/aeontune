@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.110 – 2027-01-01
+
+### Added
+
+- Decisions for two desktop versions, one around the web studio with Tauri and one in Rust with an interface drawn by the GPU ([#232](https://github.com/aeontune/aeontune/issues/232), [#233](https://github.com/aeontune/aeontune/issues/233), [ADR 0036](docs/adr/0036-two-desktop-versions.md), [ADR 0037](docs/adr/0037-offline-desktop-and-sign-in.md)). Neither can be used yet.
+- `npm run compare:features` lists the features of the studio with their state in each desktop version. A test fails when a part of the user interface document has no entry ([#234](https://github.com/aeontune/aeontune/issues/234)).
+
+The web app does not change.
+
 ## 0.1.109 – 2027-01-01
 
 ### Added

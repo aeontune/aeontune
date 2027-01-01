@@ -9,6 +9,7 @@ Use one npm root project, following SCORCH and Sirad Morse:
 ```text
 site/               Astro content site, Markdown pages
 native/             Signal models of instruments in Rust, as WebAssembly for the client
+desktop/            Desktop versions: the web studio in Tauri, and a native app in Rust
 client/             React views, editors, audio engine, local storage
 server/             Express API, authentication, AI orchestration
 shared/             pure music core, schema, commands, protocol, MIDI

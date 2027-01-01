@@ -10,6 +10,8 @@ Status: mandatory owner decision, Google sign-in enabled in production for verif
 | Non-AI composition, editing, playback, native project storage and MIDI export | No | Yes | Yes |
 | AI generation, AI edits and other AI operations | No | No | Yes, after release gate and explicit enablement |
 
+The table is for the hosted workspace. The [desktop versions](adr/0037-offline-desktop-and-sign-in.md) are in development: there everything but AI works without an account or a network, and AI needs the same sign-in, beta grant and release gate as here. Their sign-in is not built yet.
+
 Administrator permission is separate from beta access. Beta access is granted and revoked by the owner; users cannot self-enroll. Google login alone does not grant AI access. No shared access token or provider key entered into the frontend. The hosted app must require sign-in for the workspace. Client-side code remains downloadable and local processing is not a security boundary; enforce all server-side privileges at the API.
 
 ## Authentication
