@@ -11,8 +11,14 @@ The sound of the instruments, shared by the studio and, later, by plugins for a 
 | `crates/kullervo` | The signal model of Kullervo. `src/spec.rs` is generated. |
 | `crates/ilmarinen` | The signal model of Ilmarinen. `src/spec.rs` is generated. |
 | `crates/c64` | The signal model of Ahjo Kantele. `src/spec.rs` is generated. |
+| `crates/hiisi` | The signal model of Hiisi, with the notice of Open303. `src/spec.rs` is generated. |
+| `crates/drums` | The contract `DrumKit` of the drum machines, and the controls of recorded drums |
+| `crates/kaleva` | The drum machine Kaleva. `src/spec.rs` is generated. Its host gives it the recordings. |
 | `crates/testing` | Tests that every instrument has to pass |
 | `crates/web` | Functions for JavaScript around any instrument |
+| `crates/web-drums` | Functions for JavaScript around any drum machine |
+| `wasm/kaleva` | Kaleva as WebAssembly |
+| `wasm/hiisi` | Hiisi as WebAssembly |
 | `wasm/c64` | Ahjo Kantele as WebAssembly |
 | `wasm/ilmarinen` | Ilmarinen as WebAssembly |
 | `wasm/kullervo` | Kullervo as WebAssembly |
@@ -35,6 +41,6 @@ Rules for a signal model:
 
 - No files, threads, clock or code for one platform, and no allocation in `render`.
 - Take `sin`, `pow` and the like from `aeon_dsp::math`. The methods of `f64` call the system and differ between platforms. `sqrt`, `abs`, `floor`, `ceil`, `min`, `max` and `clamp` are exact and fine.
-- While `client/engines/<id>/dsp.ts` exists, make every change of the sound there too. The [engine sync skill](../.agents/skills/aeontune-engine-sync/SKILL.md) has the steps and what to do when a check fails.
+- While `client/engines/<id>/dsp.ts` (for Hiisi `client/hiisi.ts`) exists, make every change of the sound there too. The [engine sync skill](../.agents/skills/aeontune-engine-sync/SKILL.md) has the steps and what to do when a check fails.
 
 `cargo test` compares a hash of each program with `crates/<id>/tests/hashes.txt`. After a wanted change of the sound, write them with `WRITE_HASHES=1 cargo test --release`, and say in the PR that the sound changes.

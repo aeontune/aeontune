@@ -39,10 +39,10 @@ export interface SynthNote {
 }
 
 /** An instrument as its worklet plays it, whatever its signal model is written in */
-export interface Synth {
+export interface Synth<Note = SynthNote> {
   set(values: Readonly<Record<string, number>>): void;
   turn(id: string, value: number): void;
-  add(notes: readonly SynthNote[]): void;
+  add(notes: readonly Note[]): void;
   clear(): void;
   silence(): void;
   render(left: Float32Array, right: Float32Array, time: number): void;
@@ -88,14 +88,15 @@ export function loadWasm(base64: string) {
   return exports;
 }
 
-export class WasmSynth implements Synth {
-  private player: number;
+/** All that an instrument in WebAssembly does alike, whatever its notes say */
+export class WasmPlayer {
+  protected player: number;
   private readonly most: number;
   private left: Float32Array;
   private right: Float32Array;
 
   constructor(
-    private readonly wasm: ReturnType<typeof loadWasm>,
+    protected readonly wasm: ReturnType<typeof loadWasm>,
     /** The place of each control in the list, by its ID */
     private readonly places: Readonly<Record<string, number>>,
     private readonly rate: number,
@@ -124,15 +125,6 @@ export class WasmSynth implements Synth {
     // Every object has names like `toString`, which are no controls.
     if (!this.player || !Object.hasOwn(this.places, id)) return;
     this.wasm.aeon_set(this.player, this.places[id], value);
-  }
-
-  add(notes: readonly SynthNote[]) {
-    if (!this.player) return;
-    for (const { start, end, pitch, velocity, slideFrom = NaN, beat = NaN } of notes) {
-      // Only a plugin has keys without an end.
-      if (![start, end, pitch, velocity].every(Number.isFinite)) continue;
-      this.wasm.aeon_add(this.player, start, end, pitch, velocity, slideFrom, beat);
-    }
   }
 
   clear() {
@@ -173,5 +165,16 @@ export class WasmSynth implements Synth {
   free() {
     if (this.player) this.wasm.aeon_free(this.player);
     this.player = 0;
+  }
+}
+
+export class WasmSynth extends WasmPlayer implements Synth {
+  add(notes: readonly SynthNote[]) {
+    if (!this.player) return;
+    for (const { start, end, pitch, velocity, slideFrom = NaN, beat = NaN } of notes) {
+      // Only a plugin has keys without an end.
+      if (![start, end, pitch, velocity].every(Number.isFinite)) continue;
+      this.wasm.aeon_add(this.player, start, end, pitch, velocity, slideFrom, beat);
+    }
   }
 }

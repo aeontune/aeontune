@@ -36,7 +36,7 @@ Each prompt keeps its outcome in the thread: proposed, accepted, rejected, dropp
 
 ## Settings
 
-**Experimental WASM instruments** starts off. Enable it to use the Rust engines for Ahjo Kantele, Ilmarinen, Kullervo, Louhi, Otava and Ukko. Clear an instrument’s checkbox to keep playing it with TypeScript. Existing notes finish in the engine that started them. Each WAV export uses the choices at the start of the export. The browser remembers which instruments you chose, including when you turn the experiment off. If WebAssembly is unavailable, the instruments play in TypeScript.
+**Experimental WASM instruments** starts off. Enable it to use the Rust engines for Ahjo Kantele, Hiisi, Ilmarinen, Kaleva, Kullervo, Louhi, Otava and Ukko. For Kaleva it counts once a control of one of its sounds is turned, because its recordings alone are the same in both. Clear an instrument’s checkbox to keep playing it with TypeScript. Existing notes finish in the engine that started them. A slide of Hiisi from such a note to one after the change is struck anew. Each WAV export uses the choices at the start of the export. The browser remembers which instruments you chose, including when you turn the experiment off. If WebAssembly is unavailable, the instruments play in TypeScript.
 
 ## Visual direction
 
