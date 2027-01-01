@@ -231,7 +231,9 @@ Measured before the decision of issue 227, because the recording goes once the m
 
 The page stood still for 34 ms when this was first measured. Two changes halved it, and neither changes a sample of the model: the page answers between the sounds, and the hats and the cymbal filter each band as a whole (`Biquad.run`), which brought the cymbal from 21 to about 14 ms once the code is warm. In a fresh Node process the 16 sounds take about 60 ms as before, because most of a first render is the engine warming up.
 
-Not measured: a phone or a slow machine, Safari and Firefox, and a real network, where the first use of the recording waits for its 663 kB.
+Over a network, measured once: on the PR preview from the same machine, the first use of the recording took 359 ms, which is 673 kB in 16 files, and that of the model 47 ms. Every other number was as in the table.
+
+Not measured: a phone or a slow machine, Safari and Firefox, and a slow connection.
 
 ## What the tests measure
 
