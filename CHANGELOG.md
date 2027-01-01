@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.110 – 2027-01-01
+
+### Changed
+
+- The studio opens with the **Projects** dialog over an untitled, empty project. Closing the dialog leaves that project to work in, and a folder button in the transport bar opens the dialog again. The Home and Projects pages are gone.
+- **Save** in the transport bar opens one menu with **Save project**, **Export .aeon**, **Export MIDI** and **Save WAV**.
+- The app has the same header as the content pages, with the logo and the guide. The account icon in the transport bar opens **Account**, **Settings**, **Administration** for administrators, and **Sign out**. The Settings page is empty for now.
+
 ## 0.1.109 – 2027-01-01
 
 ### Fixed

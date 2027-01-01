@@ -83,10 +83,12 @@ To add your own sound, press **+** next to **Track** and choose **Audio** from t
 
 ![The bar with playback, tempo and key, the song title, and the save, .aeon, MIDI and WAV buttons](../../assets/studio/export.webp)
 
-- The **disk** button keeps the project in this browser. Clearing the browser data deletes it.
-- **.aeon** downloads the whole project. Keep it as a backup and open it with **Import project** in **Projects**. The sounds that you imported or recorded are in the file too.
-- **MIDI** downloads the notes for your DAW.
-- **WAV** saves the sound: one stereo file of the song, or a ZIP archive with a file for each track. After a stereo mix you see its loudness and peak level.
+Choose **Save** in the bar to open these commands:
+
+- **Save project** keeps the project in this browser. Clearing the browser data deletes it.
+- **Export .aeon** downloads the whole project. Keep it as a backup and open it with **Import project** in **Projects**. The sounds that you imported or recorded are in the file too.
+- **Export MIDI** downloads the notes for your DAW.
+- **Save WAV** saves the sound: one stereo file of the song, or a ZIP archive with a file for each track. After a stereo mix you see its loudness and peak level.
 
 ## 8. Continue in your DAW
 

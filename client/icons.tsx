@@ -6,6 +6,8 @@ const paths = {
   stop: 'M3 3h10v10H3z',
   undo: 'M6 2v3h4a4 4 0 0 1 0 9H4v-2h6a2 2 0 0 0 0-5H6v3L1 6z',
   redo: 'M10 2v3H6a4 4 0 0 0 0 9h6v-2H6a2 2 0 0 1 0-5h4v3l5-4z',
+  account: 'M8 1.5a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM2 14v-1a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v1z',
+  folder: 'M1 3h6l2 2h6v9H1zm2 4v5h10V7z',
   save: 'M2 2h10l2 2v10H2zm3 1v3h5V3zm0 6v4h6V9z',
   download: 'M7 1h2v7h3l-4 4-4-4h3zM2 13h12v2H2z',
   plus: 'M7 2h2v5h5v2H9v5H7V9H2V7h5z',
