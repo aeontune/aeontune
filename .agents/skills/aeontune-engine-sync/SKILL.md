@@ -93,9 +93,9 @@ Never raise the limit of −100 dBFS in `parity.test.ts`, skip a program or writ
 
 - Steps 4 and 6 passed after the last edit. Report the result, and what was not run.
 - The tests cover every program, some turned controls and a cut. They do not cover every value of every control, so add a case to `parity.test.ts` for a control that no program uses.
-- A change of the sound needs the ear of the owner. `npm run dev` plays Rust, and `?dsp=ts` in the address of the studio plays TypeScript.
+- A change of the sound needs the ear of the owner. **Engine** in the transport bar of the studio changes between Rust (WASM) and TypeScript (TS) while a song plays.
 
 ## Add or retire a version
 
-- **Another instrument in Rust**: add it to `INSTRUMENTS`, with a crate in `native/crates/` and one in `native/wasm/`, its `wasm.ts`, and tests like `wasm.test.ts` and `parity.test.ts`. Port it without changes to the sound, and add it to this skill.
+- **Another instrument in Rust**: add it to `INSTRUMENTS`, with a crate in `native/crates/` and one in `native/wasm/`, its `wasm.ts`, a `SwitchSynth` in its worklet, the choice of `signal-model.ts` in its `node.ts`, `webAssembly: true` in its `engine.ts`, and tests like `wasm.test.ts` and `parity.test.ts`. Port it without changes to the sound, and add it to this skill.
 - **Delete the TypeScript version** only when the owner decides it. Then the tests of its sound have to run on Rust alone, and this skill, `AGENTS.md` and the ADR change with it.

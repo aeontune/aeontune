@@ -1,10 +1,8 @@
 import workletUrl from './worklet.ts?worker&url';
 import type { UkkoMessage, UkkoOptions } from './worklet.js';
 import type { EngineNote, EngineValues, EngineVoice } from '../engine.js';
+import { onSignalModel, signalModel } from '../signal-model.js';
 import { synced } from '../../worklet-sync.js';
-
-/** `?dsp=ts` in the address of the studio plays the signal model in TypeScript, to compare. */
-const typescript = new URLSearchParams(globalThis.location?.search).get('dsp') === 'ts';
 
 const ready = new WeakSet<BaseAudioContext>();
 const loading = new WeakMap<BaseAudioContext, Promise<void>>();
@@ -27,6 +25,7 @@ export function loadUkko(context: BaseAudioContext) {
 
 export class UkkoVoice implements EngineVoice {
   readonly node: AudioWorkletNode;
+  private readonly unfollow: () => void;
 
   /** Undefined until the context has loaded the processor */
   static create(context: BaseAudioContext, values: EngineValues, bpm: number) {
@@ -37,13 +36,18 @@ export class UkkoVoice implements EngineVoice {
     const processorOptions: UkkoOptions = {
       bpm,
       values: { ...values },
-      ...(typescript && { dsp: 'ts' }),
+      model: signalModel(),
     };
     this.node = new AudioWorkletNode(context, 'ukko', {
       numberOfInputs: 0,
       outputChannelCount: [2],
       processorOptions,
     });
+    // A file is rendered with the version that was chosen when it began.
+    this.unfollow =
+      'startRendering' in context
+        ? () => undefined
+        : onSignalModel(() => this.send({ type: 'model', model: signalModel() }));
   }
 
   /** The parameter of a control with a lane. It keeps the value of `set` while no lane moves it. */
@@ -81,6 +85,7 @@ export class UkkoVoice implements EngineVoice {
     this.send({ type: 'silence' });
   }
   finish(ended?: () => void) {
+    this.unfollow();
     if (ended) this.node.port.onmessage = () => ended();
     this.send({ type: 'finish' });
   }

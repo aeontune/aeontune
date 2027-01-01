@@ -153,6 +153,11 @@ export interface InstrumentEngine {
    * `arpeggio` and `monophonic` read cannot be here.
    */
   readonly automated?: readonly string[];
+  /**
+   * The engine has its signal model in WebAssembly and in TypeScript, and its voices follow the
+   * choice of `signal-model.ts`.
+   */
+  readonly webAssembly?: boolean;
   /** For an engine that says the words of its notes. The piano roll then takes a line of words. */
   readonly lyrics?: EngineLyrics;
 }

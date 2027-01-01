@@ -5,8 +5,8 @@ import { UKKO_AUTOMATED } from './params.js';
 import { wavetables } from './tables.js';
 import { createUkkoWasm, loadUkkoWasm } from './wasm.js';
 import { LaneControls, laneParameters } from '../lane-controls.js';
-import { WasmSynth } from '../wasm-synth.js';
-import type { Synth } from '../wasm-synth.js';
+import type { SignalModel } from '../signal-model.js';
+import { SwitchSynth } from '../switch-synth.js';
 import { answerSync } from '../../worklet-sync.js';
 import type { SyncMessage } from '../../worklet-sync.js';
 
@@ -16,6 +16,8 @@ export type UkkoMessage =
   /** Forget the notes that have not started. */
   | { type: 'clear' }
   | { type: 'silence' }
+  /** Play the notes that have not started with the other version of the signal model. */
+  | { type: 'model'; model: SignalModel }
   /** End the processor when the last note and its tail have faded. */
   | { type: 'finish' }
   | SyncMessage;
@@ -23,8 +25,8 @@ export type UkkoMessage =
 export interface UkkoOptions {
   bpm: number;
   values: Readonly<Record<string, number>>;
-  /** Play the signal model in TypeScript, to compare the two by ear */
-  dsp?: 'ts';
+  /** The version of the signal model. TypeScript plays where WebAssembly does not run. */
+  model: SignalModel;
 }
 
 declare const sampleRate: number;
@@ -53,14 +55,19 @@ class UkkoProcessor extends AudioWorkletProcessor {
     return laneParameters(UKKO_AUTOMATED);
   }
 
-  private readonly synth: Synth;
+  private readonly synth: SwitchSynth;
   private readonly controls: LaneControls;
   private finishing = false;
 
   constructor(options: { processorOptions: UkkoOptions }) {
     super();
-    const { bpm, values, dsp } = options.processorOptions;
-    this.synth = wasm && dsp !== 'ts' ? createUkkoWasm(sampleRate, bpm) : new Ukko(sampleRate, bpm);
+    const { bpm, values, model } = options.processorOptions;
+    this.synth = new SwitchSynth(
+      (model) =>
+        wasm && model === 'wasm' ? createUkkoWasm(sampleRate, bpm) : new Ukko(sampleRate, bpm),
+      model,
+      sampleRate,
+    );
     this.synth.set(values);
     this.controls = new LaneControls(UKKO_AUTOMATED, values, (id, value) =>
       this.synth.turn(id, value),
@@ -72,6 +79,7 @@ class UkkoProcessor extends AudioWorkletProcessor {
       } else if (data.type === 'notes') this.synth.add(data.notes);
       else if (data.type === 'clear') this.synth.clear();
       else if (data.type === 'silence') this.synth.silence();
+      else if (data.type === 'model') this.synth.use(data.model);
       else if (data.type === 'sync') answerSync(data);
       else this.finishing = true;
     };
@@ -81,7 +89,7 @@ class UkkoProcessor extends AudioWorkletProcessor {
     this.controls.read(parameters);
     this.synth.render(left, right ?? left, currentTime);
     if (!this.finishing || !this.synth.finished) return true;
-    if (this.synth instanceof WasmSynth) this.synth.free();
+    this.synth.free();
     this.port.postMessage('ended');
     return false;
   }
