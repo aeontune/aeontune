@@ -7,7 +7,8 @@ import type { Synth, SynthNote } from './wasm-synth.js';
 
 /**
  * A change cuts nothing: the notes that sound end in the version that started them, and the ones
- * that wait go to the other.
+ * that wait go to the other. The other starts anew with everything else, so an LFO that runs free
+ * begins its cycle again. For a comparison to the sample, choose the version and then start the song.
  */
 export class SwitchSynth implements Synth {
   private model: SignalModel;

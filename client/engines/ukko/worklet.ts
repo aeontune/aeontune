@@ -39,15 +39,16 @@ declare function registerProcessor(
   processor: new (options: { processorOptions: UkkoOptions }) => AudioWorkletProcessor,
 ): void;
 
-// Compute the tables while the module loads, before anything plays. Where the browser does not run
-// WebAssembly, the signal model in TypeScript plays in its place. They sound the same.
+// Compute the tables of both versions while the module loads, before anything plays. A change to
+// TypeScript would otherwise compute them between two blocks of sound, which leaves a gap. Where
+// the browser does not run WebAssembly, TypeScript plays in its place. They sound the same.
+wavetables();
 let wasm = true;
 try {
   loadUkkoWasm();
 } catch (error) {
   wasm = false;
   console.warn('Ukko plays without WebAssembly', error);
-  wavetables();
 }
 
 class UkkoProcessor extends AudioWorkletProcessor {
