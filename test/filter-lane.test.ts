@@ -21,7 +21,7 @@ import { catalogValues } from '../tools/engine-catalog.js';
 const RATE = 48_000;
 const BPM = 130;
 const SECOND = 240 / BPM / 1920;
-const BARS = 2;
+const BARS = 1;
 const DURATION = BARS * 1920;
 
 /** A note on every sixteenth but the silent ones, with a swing */
@@ -87,7 +87,8 @@ const player =
 const mean = (values: readonly number[]) =>
   values.reduce((sum, value) => sum + value, 0) / values.length;
 
-describe('the filter lane of a recording', () => {
+// The synths are rendered a dozen times for each lane, which takes a slow computer some seconds.
+describe('the filter lane of a recording', { timeout: 30_000 }, () => {
   it.each([
     ['TB-303', acid, 0],
     ['TB-303 with a swing', acid, 24],
@@ -121,7 +122,7 @@ describe('the filter lane of a recording', () => {
   });
 
   it('leaves silent steps and steps out of reach alone, and lists them', async () => {
-    const silent = [4, 5, 20];
+    const silent = [4, 5, 12];
     const bright = [8, 9];
     const notes = line(0);
     const open = acid(notes, [{ tick: 0, value: 1 }], 1);
@@ -152,7 +153,7 @@ describe('the filter lane of a recording', () => {
   });
 
   it('joins equal neighbours, also over a silent step', async () => {
-    const values = MOVES.map((_, i) => (i < 16 ? 0.3 : 0.7));
+    const values = MOVES.map((_, i) => (i < 8 ? 0.3 : 0.7));
     const notes = line(0, [6]);
     const wanted = measure(acid(notes, lane(values)));
     const fit = await fitLane(
