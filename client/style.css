@@ -430,6 +430,7 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   min-height: 32px;
 }
 .app-bar-end .profile-button {
+  anchor-name: --profile-button;
   width: 36px;
   height: 36px;
   padding: 0;
@@ -437,8 +438,10 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   font-weight: 700;
 }
 .profile-menu {
+  position: fixed;
   inset: 44px var(--gap) auto auto;
-  inset: anchor(bottom) anchor(right) auto auto;
+  top: anchor(--profile-button bottom, 44px);
+  right: anchor(--profile-button right, var(--gap));
   width: 180px;
   margin: 4px 0 0;
   padding: 6px;
@@ -1989,6 +1992,9 @@ a {
   min-height: 36px;
 }
 .settings-option input {
+  flex: none;
+  width: auto;
+  margin: 0;
   accent-color: var(--ink);
 }
 .settings-panel fieldset:disabled {
