@@ -3,7 +3,12 @@ import type { Kit, Voice } from '../client/drum-sounds.js';
 import { controlLane } from '../client/engines/engine.js';
 import type { EngineParam, InstrumentEngine } from '../client/engines/engine.js';
 import { MIDI_INSTRUMENT_ID } from '../shared/midi-instrument.js';
-import { AUDIO_PRESET_ID, automationParameters, compileProject } from '../shared/project.js';
+import {
+  AUDIO_PRESET_ID,
+  automationParameters,
+  CHANNEL_FILTER_LANES,
+  compileProject,
+} from '../shared/project.js';
 import type { LaneName, Project, ProjectTrack } from '../shared/project.js';
 import { FIRST_LOOP, SAMPLER_ID, sliceOfPitch, trackLoops } from '../shared/sampler.js';
 import { groupTracks } from '../shared/track-groups.js';
@@ -51,7 +56,13 @@ export function checkSounds(project: Project, sounds: StudioSounds): Findings {
       if (automationParameters(track).some((parameter) => parameter === lane)) continue;
       const id = melodic?.automated?.find((id) => controlLane(melodic, id) === lane);
       const param = melodic?.params.find((param) => param.id === id);
-      if (!param) say(warnings, `its sound does not play the lane ${lane}`);
+      const [plain] = Object.entries(CHANNEL_FILTER_LANES).find(([, name]) => name === lane) ?? [];
+      if (!param)
+        say(
+          warnings,
+          `its sound does not play the lane ${lane}` +
+            (plain ? `. Its channel filter has the lane ${plain}` : ''),
+        );
       else {
         const wrong = track.automation![lane]!.find(({ value }) => valueProblem(param, value));
         if (wrong)
@@ -149,15 +160,18 @@ export function describeProject(project: Project, table = true): string[] {
         `${String(events.length).padStart(5)} ${track.audio ? 'clips' : 'notes'}`,
         range.padEnd(12),
         `bars ${spans(events.map(({ tick }) => Math.floor(tick / bar) + 1))}`,
-      ].join('  '),
+      ].join('  ') + trimmed(project.tracks[index]),
     );
   }
-  for (const { id, name } of project.groups ?? []) {
-    const names = groupTracks(project.tracks, id).map((track) => track.name);
-    rows.push(`  Group ${name}: ${names.join(', ') || 'no tracks'}`);
+  for (const group of project.groups ?? []) {
+    const names = groupTracks(project.tracks, group.id).map((track) => track.name);
+    rows.push(`  Group ${group.name}: ${names.join(', ') || 'no tracks'}${trimmed(group)}`);
   }
   return rows;
 }
+
+const trimmed = ({ trimDb }: Pick<ProjectTrack, 'trimDb'>) =>
+  trimDb ? `, trim ${trimDb > 0 ? '+' : ''}${trimDb} dB` : '';
 
 const soundName = ({ presetId, patch, moreLoops }: ProjectTrack) =>
   (patch ? `${presetId} ${patch.program}` : String(presetId)) +

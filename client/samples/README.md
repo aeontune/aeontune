@@ -24,4 +24,4 @@ Each kit contains one one-shot per instrument at its original tuning, in 44.1 kH
 | MA | MA | — |
 | CL | CL | — |
 
-The kick and the snare can be tuned and made longer ([ADR 0023](../../docs/adr/0023-kick-and-snare-controls.md)). The files stay as they are: the browser takes the recording apart when a control is turned. `RECORDINGS` in [`recorded.ts`](../drum-synth/recorded.ts) has the course of the phase of these four files, so a new recording needs a new one.
+The kick and the snare can be tuned and made longer ([ADR 0023](../../docs/adr/0023-kick-and-snare-controls.md)). The files stay as they are: the browser takes the recording apart when a control is turned. `RECORDINGS` in [`recorded.ts`](../drum-synth/recorded.ts) has the course of the phase of these four files, so a new recording needs a new one. The hi-hats can be tuned, made longer and made brighter too ([ADR 0033](../../docs/adr/0033-hi-hat-controls-and-noise-hats.md)), and [`recorded-hat.ts`](../drum-synth/recorded-hat.ts) reads all that it needs from the recording itself.

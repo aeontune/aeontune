@@ -63,6 +63,17 @@ export const GLYPHS = {
     '#..##..#',
     '.##..##.',
   ],
+  /** The sun behind the hill where Louhi hid it */
+  hill: [
+    '..####..',
+    '.######.',
+    '########',
+    '###..###',
+    '##.##.##',
+    '#.####.#',
+    '.######.',
+    '########',
+  ],
   /** A chip with its pins, for the C-64 */
   chip: [
     '..#..#..',
@@ -162,6 +173,17 @@ export const GLYPHS = {
     '..####..',
     '........',
   ],
+  /** The snow of a screen without a channel, for the noise of Kohina */
+  snow: [
+    '#..#.#..',
+    '.#...#.#',
+    '..##..#.',
+    '#...#...',
+    '.##..#.#',
+    '...#..#.',
+    '#.#..#..',
+    '..#.#..#',
+  ],
   /** A mill, for Sampo */
   mill: [
     '#..##...',
@@ -217,6 +239,7 @@ const BADGES: Readonly<Record<string, GlyphName>> = {
   kullervo: 'sword',
   ilmarinen: 'hammer',
   turso: 'octopus',
+  louhi: 'hill',
   c64: 'chip',
   sampo: 'mill',
   vipunen: 'bubble',
@@ -229,6 +252,7 @@ const BADGES: Readonly<Record<string, GlyphName>> = {
   chip: 'square',
   sid: 'square',
   hex: 'hexagon',
+  kohina: 'snow',
   midi: 'socket',
   audio: 'wave',
 };

@@ -8,9 +8,13 @@ import {
   AUDIO_PRESET_ID,
   automationParameters,
   compileProject,
+  DEFAULT_TRACK_FILTER,
+  filterLanes,
+  MAX_LANE_POINTS,
   parseProjectJson,
   PROJECT_SCHEMA_VERSION,
   serializeProject,
+  trackFilter,
   validateProject,
 } from './project.js';
 import type { Project, ProjectTrack, TrackAutomation } from './project.js';
@@ -768,6 +772,8 @@ describe('project transactions', () => {
       'volume',
       'pan',
       'lowCut',
+      'channel.cutoff',
+      'channel.resonance',
       'cutoff',
       'resonance',
       'envMod',
@@ -787,6 +793,67 @@ describe('project transactions', () => {
       'resonance',
       'velocity',
     ]);
+  });
+
+  it('saves points that hold, and says what is wrong with a lane that is too long', () => {
+    const project = projectFixture();
+    const track = project.tracks[0];
+    const edit = (lane: string, points: readonly unknown[]) =>
+      applyProjectEdit(project, {
+        type: 'set-track-automation',
+        expectedRevision: project.revisionId,
+        trackId: track.id,
+        automation: { [lane]: points } as TrackAutomation,
+      });
+    const held = [
+      { tick: 0, value: 0.2, hold: true },
+      { tick: 120, value: 0.6 },
+    ];
+    const saved = parseProjectJson(serializeProject(edit('cutoff', held)));
+    expect(saved.tracks[0].automation).toEqual({ cutoff: held });
+    // A point that does not hold has no field, as in every project from before.
+    expect(edit('cutoff', [{ tick: 0, value: 0.2, hold: false }]).tracks[0].automation).toEqual({
+      cutoff: [{ tick: 0, value: 0.2 }],
+    });
+    expect(() => edit('cutoff', [{ tick: 0, value: 0.2, hold: 1 }])).toThrow(/automation hold/);
+    const many = (count: number) =>
+      Array.from({ length: count }, (_, tick) => ({ tick, value: 0.5 }));
+    const long = { ...project, durationTicks: 10_000 };
+    const withLane = (count: number) =>
+      validateProject({
+        ...long,
+        tracks: [{ ...track, automation: { cutoff: many(count) } }, ...project.tracks.slice(1)],
+      });
+    expect(withLane(MAX_LANE_POINTS).tracks[0].automation?.cutoff).toHaveLength(MAX_LANE_POINTS);
+    expect(() => withLane(MAX_LANE_POINTS + 1)).toThrow(
+      `the lane cutoff of ${track.name} has 4097 points, and a lane takes up to 4096`,
+    );
+  });
+
+  it('has lanes for the channel filter beside those of the filter of the sound', () => {
+    const points = [{ tick: 0, value: 0.5 }];
+    expect(filterLanes({ presetId: 'turso' }).cutoff).toBe('channel.cutoff');
+    expect(filterLanes({ presetId: 'otava' }).cutoff).toBe('cutoff');
+    expect(filterLanes().resonance).toBe('resonance');
+    // The filter opens for its lane, and only where the sound leaves it no other.
+    const automation = { 'channel.cutoff': points };
+    expect(trackFilter({ presetId: 'acid', automation })?.enabled).toBe(true);
+    expect(trackFilter({ presetId: 'otava', automation })).toBeUndefined();
+    expect(trackFilter({ presetId: 'acid', automation: { cutoff: points } })).toBeUndefined();
+    const off = { ...DEFAULT_TRACK_FILTER, cutoff: 0.3 };
+    expect(trackFilter({ presetId: 'acid', automation, filter: off })).toBe(off);
+
+    const project = projectFixture();
+    const edit = (value: number) =>
+      applyProjectEdit(project, {
+        type: 'set-track-automation',
+        expectedRevision: project.revisionId,
+        trackId: project.tracks[0].id,
+        automation: { 'channel.cutoff': [{ tick: 0, value }] },
+      });
+    expect(edit(1).tracks[0].automation).toEqual({ 'channel.cutoff': [{ tick: 0, value: 1 }] });
+    // These are positions, unlike the lanes of an engine.
+    expect(() => edit(1.5)).toThrow(/automation value/);
   });
 
   it('saves and validates the tone of a channel, and a track without one has no field', () => {
@@ -929,6 +996,34 @@ describe('project transactions', () => {
     expect(() =>
       applyProjectEdit(project, { type: 'set-master-gain', expectedRevision: 0, gain: 1.1 }),
     ).toThrow(/master gain/);
+  });
+
+  it('raises and lowers a track by its trim and leaves a neutral one out', () => {
+    const project = composeProject(DEFAULT_BRIEF, 'trim');
+    const trackId = project.tracks[0].id;
+    const trim = (source: Project, trimDb: number) =>
+      applyProjectEdit(source, {
+        type: 'set-track-mix',
+        expectedRevision: source.revisionId,
+        trackId,
+        mix: { trimDb },
+      });
+    const raised = trim(project, 14.5);
+    expect(raised.tracks[0]).toEqual({ ...project.tracks[0], trimDb: 14.5 });
+    expect(raised.schemaVersion).toBe(project.schemaVersion);
+    expect(parseProjectJson(serializeProject(raised))).toEqual(raised);
+    expect(exportMidi(raised)).toEqual(exportMidi(project));
+    expect(trim(raised, 0).tracks[0]).toEqual(project.tracks[0]);
+    for (const limit of [-24, 24]) expect(trim(project, limit).tracks[0].trimDb).toBe(limit);
+    for (const beyond of [-24.5, 24.5, NaN]) expect(() => trim(project, beyond)).toThrow(/trim/);
+
+    const locked = applyProjectEdit(raised, {
+      type: 'set-track-lock',
+      expectedRevision: 1,
+      trackId,
+      locked: true,
+    });
+    expect(() => trim(locked, 3)).toThrow(/locked track/);
   });
 
   it('forks a shared pattern by default and preserves unrelated tracks and source identities', () => {

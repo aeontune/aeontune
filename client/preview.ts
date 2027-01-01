@@ -1,4 +1,5 @@
 import { automationValue } from '../shared/automation.js';
+import { CHANNEL_FILTER_LANES } from '../shared/project.js';
 import type { ControlParameter } from '../shared/project.js';
 import type { Kit } from './drum-kit.js';
 import { arpeggiate, monophonic } from '../shared/articulation.js';
@@ -30,7 +31,7 @@ import type { ClipTiming } from './audio-track/clip-player.js';
 /** A TB-303 step is accented or not. The Accent switch of a note compiles to at least 115. */
 export const ACCENT_VELOCITY = 110;
 
-export type Channel = Pick<ProjectTrack, 'muted' | 'solo' | 'gain' | 'pan' | 'groupId'> &
+export type Channel = Pick<ProjectTrack, 'muted' | 'solo' | 'gain' | 'trimDb' | 'pan' | 'groupId'> &
   Instrument &
   Pick<ProjectTrack, 'filter' | 'automation' | 'tone' | 'effects' | 'drumLevels' | 'drumShapes'> & {
     kit?: Kit;
@@ -352,9 +353,9 @@ export class Transport {
 
   /**
    * What the sidechain of a compressor hears of a track or a group: what plays into its channel,
-   * behind the filter, the low cut and the equalizer, before its inserts and its fader. So a muted
-   * or a turned down kick still ducks, and as no insert is heard here, two tracks that listen to
-   * each other make no loop. A project has no loop through its groups.
+   * behind the filter, the low cut, the equalizer and the trim, before its inserts and its fader.
+   * So a muted or a turned down kick still ducks, and as no insert is heard here, two tracks that
+   * listen to each other make no loop. A project has no loop through its groups.
    */
   private readonly sidechainOf = (id: string): AudioNode | undefined =>
     (this.groups.get(id) ?? this.buses[this.song.tracks.findIndex((track) => track.id === id)])
@@ -936,12 +937,12 @@ export class Transport {
       const channel = this.mix.channels[index];
       this.scheduleControls(bus, channel, now, horizon);
       const { automation, acid = DEFAULT_TB303 } = channel;
-      // The lanes of a TB-303, and of an engine that lists them, turn the knobs of the sound and
-      // leave the channel filter alone.
+      // The lanes of a TB-303, and of an engine that lists them, turn the knobs of the sound, and
+      // the channel filter has lanes of its own.
       const own = synth?.lanes ?? engine?.lanes;
       const knobs = synth ? acid : channel.engine?.values;
       if (own) this.scheduleLanes(own, automation, knobs ?? {}, now, horizon);
-      strip.schedule(this.window(now, horizon), !own);
+      strip.schedule(this.window(now, horizon), own && CHANNEL_FILTER_LANES);
     });
     for (const bus of this.groups.values()) bus.strip.schedule(this.groupWindow(bus, now, horizon));
   }

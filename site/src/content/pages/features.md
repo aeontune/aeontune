@@ -59,9 +59,9 @@ The **chord editor** writes whole chords to a clip. Undo and redo cover your cha
 
 [See every instrument](../instruments/) with pictures from the studio.
 
-- **Drums:** eight drum machines, one on each drum track, with a volume knob for every drum that you use: TR-808, TR-909, CR-78, TR-606, Chip, SID, Hex and a General MIDI kit. Tune the kick and the snare, make them shorter or longer, and give the kick more weight.
+- **Drums:** nine drum machines, one on each drum track, with a volume knob for every drum that you use: TR-808, TR-909, CR-78, TR-606, Chip, SID, Hex, Kohina and a General MIDI kit. Tune the kick, the snare and the hi-hats, make them shorter or longer, give the kick more weight and the hi-hats more or less top.
 - **Bass:** a modelled TB-303 with tuning, cutoff, resonance, envelope, decay and accent, Turso, a rhythm bass that reads damping, ghost notes, accents and slides from your notes, and Ukko, a wavetable synth with sub basses, wobble basses and build-up effects.
-- **Harmony and melody:** Otava, a seven-saw polysynth with pads, leads and an arpeggiator that follows the tempo, Kullervo, an analog-style polysynth for massive pads and brass, C-64, a model of the SID sound chip of the Commodore 64 with its leads, basses and chord arpeggios, and Glass pluck.
+- **Harmony and melody:** Otava, a seven-saw polysynth with pads, leads and an arpeggiator that follows the tempo, Kullervo, an analog-style polysynth for massive pads and brass, Louhi, an organ with nine drawbars, percussion and a rotary speaker for organ basses, stabs, chords and arpeggios, C-64, a model of the SID sound chip of the Commodore 64 with its leads, basses and chord arpeggios, and Glass pluck.
 - **Guitar:** Ilmarinen, a machine guitar for hard riffs, power chords, leads and walls of open chords. Short notes are muted and long ones ring, connected notes bend the string, and the lowest keys scrape the pick along it. A flanger and a wah sit before or after its drive. It is computed, without recordings of a guitar.
 - **General MIDI:** the 128 standard programs as simple synthesised sounds. MIDI export names the program, so another player picks the same instrument.
 - **Voice:** Vipunen, a machine voice that speaks and sings the words you write on its notes through a vocoder, and Ilmatar, a voice that hums and sings them, from hard autotune to free singing. Both know English, Finnish, French and German and are computed, without recordings of anyone.
@@ -78,13 +78,13 @@ SRT subtitle files can be imported and exported, with an offset for recordings t
 
 ## Mix and automate
 
-Every channel has volume, pan, mute, solo and a level meter. Add a low-pass or high-pass filter, correct the sound with a low cut and a four-band equalizer, set its stereo width, and chain delay, overdrive, reverb, compressor and a vocal processor in the order you like. A compressor can listen to another track, so a pad ducks under the kick. The vocal processor corrects the pitch of one voice to a key and scale, from gentle to hard, softens S sounds, evens the level and adds doubles at the sides.
+Every channel has volume, pan, mute, solo and a level meter, and a trim that raises a quiet sound by up to 24 dB. Add a low-pass or high-pass filter, correct the sound with a low cut and a four-band equalizer, set its stereo width, and chain delay, overdrive, reverb, compressor and a vocal processor in the order you like. A compressor can listen to another track, so a pad ducks under the kick. The vocal processor corrects the pitch of one voice to a key and scale, from gentle to hard, softens S sounds, evens the level and adds doubles at the sides.
 
 Let several tracks play through one **group**, such as the layers of a kick or a bass. The group has a channel of its own with the same controls and effects, so one compressor, one fader or one filter sweep shapes all of them.
 
 ![Mixer with channels for drums, bass, chords, lead and master](../../assets/studio/mixer.webp)
 
-Arm a track and move its fader or a knob while the song plays to record the movement. Volume, pan, cutoff and resonance have lanes on every track and group, recordings included. Some instruments have lanes of their own: the wobble of a bass can change its rate from note to note, and a voice its breath and size. Move a control to take over from its automation, then return to it with one button. Add, move and remove the points of the curve on the timeline.
+Arm a track and move its fader or a knob while the song plays to record the movement. Volume, pan, cutoff and resonance have lanes on every track and group, recordings included. Some instruments have lanes of their own: the wobble of a bass can change its rate from note to note, and a voice its breath and size. Move a control to take over from its automation, then return to it with one button. Add, move and remove the points of the curve on the timeline. A point leads to the next one in a line or holds its value until then, for a filter that steps from note to note.
 
 ## Save and export
 

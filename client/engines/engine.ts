@@ -23,6 +23,8 @@ export interface EngineParam {
   readonly options?: readonly string[];
   /** The value as the panel shows it, such as "1.2 kHz". Percent of the range without it. */
   readonly format?: (value: number) => string;
+  /** Drawn as a drawbar, which is pulled down for more, and not as a knob */
+  readonly drawbar?: boolean;
   /**
    * A value that only programs set and the panel does not draw, such as the number of the program
    * for an engine whose sounds are a table and not a position of its knobs.

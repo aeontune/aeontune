@@ -36,20 +36,20 @@ const tom = (seed: number, time: number, frequency: number): Render => {
 };
 
 const hat = (time: number, t60: number): Render => {
-  return (sampleRate) =>
+  return (sampleRate, { pitch, length } = PLAIN) =>
     finish(
       mix(
         [
-          burst(sampleRate, time, 5005, {
-            t60,
-            filters: [bandpass(sampleRate, 8500, 1.1), highpass(sampleRate, 6000)],
+          burst(sampleRate, time * length, 5005, {
+            t60: t60 * length,
+            filters: [bandpass(sampleRate, 8500 * pitch, 1.1), highpass(sampleRate, 6000 * pitch)],
           }),
           1,
         ],
         [
-          metal(sampleRate, time, [1130, 1741, 2659], 5006, {
-            t60: t60 * 0.8,
-            filters: (rate) => [bandpass(rate, 9000, 2), highpass(rate, 6500)],
+          metal(sampleRate, time * length, [1130 * pitch, 1741 * pitch, 2659 * pitch], 5006, {
+            t60: t60 * 0.8 * length,
+            filters: (rate) => [bandpass(rate, 9000 * pitch, 2), highpass(rate, 6500 * pitch)],
           }),
           0.5,
         ],

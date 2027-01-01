@@ -82,6 +82,7 @@ describe('groups in a project', () => {
   it('round-trips a group with its channel', () => {
     const bass = group('bass', {
       gain: 0.8,
+      trimDb: -3.5,
       pan: -0.2,
       filter: { enabled: true, mode: 'highpass', cutoff: 0.2, resonance: 0.1 },
       tone: { lowCut: { cutoff: 0.2, slope: 24 }, width: 120 },
@@ -230,6 +231,11 @@ describe('editing groups', () => {
     });
     expect(next.groups).toEqual([group('g', { name: 'Bass', gain: 0.5, effects })]);
     expect(next.tracks).toEqual(project.tracks);
+    const trim = (trimDb: number) =>
+      change(project, { type: 'set-group', groupId: 'g', changes: { trimDb } }).groups;
+    expect(trim(12)).toEqual([group('g', { trimDb: 12 })]);
+    expect(trim(0)).toEqual([group('g')]);
+    expect(() => trim(25)).toThrow(/group trim/);
     expect(() => change(next, { type: 'set-group', groupId: 'h', changes: {} })).toThrow(
       'Unknown group',
     );

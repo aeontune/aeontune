@@ -1,7 +1,7 @@
 import { automationValue, steppedValue } from '../shared/automation.js';
 import { automationParameters, GROUP_LANES } from '../shared/project.js';
 import type { AutomationPoint, LaneName, ProjectGroup, ProjectTrack } from '../shared/project.js';
-import { isTrack, lanePoints, soundLanes } from './channel-owner.js';
+import { filterParameter, isTrack, lanePoints, soundLanes } from './channel-owner.js';
 import type { ChannelOwner } from './channel-owner.js';
 import { controlLane, formatValue } from './engines/engine.js';
 import type { EngineParam, InstrumentEngine } from './engines/engine.js';
@@ -57,9 +57,9 @@ export function lanePositions(
   if (!control) return points;
   const known = shown.get(points);
   if (known) return known;
-  const positions = points.map(({ tick, value }) => ({
-    tick,
-    value: knobPosition(control, value),
+  const positions = points.map((point) => ({
+    ...point,
+    value: knobPosition(control, point.value),
   }));
   shown.set(points, positions);
   return positions;
@@ -70,7 +70,7 @@ export const laneValues = (
   control: EngineParam | undefined,
   points: readonly AutomationPoint[],
 ): readonly AutomationPoint[] =>
-  control ? points.map(({ tick, value }) => ({ tick, value: knobValue(control, value) })) : points;
+  control ? points.map((point) => ({ ...point, value: knobValue(control, point.value) })) : points;
 
 /** Where a lane stands at a tick: on the way between two points, or for a switch on the last */
 export const laneAt = (
@@ -84,11 +84,19 @@ export const laneAt = (
 export const formatPosition = (control: EngineParam, position: number) =>
   formatValue(control, knobValue(control, position));
 
+/** What the lanes of a sound stand under. The TB-303 is no engine and has lanes too. */
+const soundLabel = (track: Sound) => instrumentOf(track)?.label ?? 'TB-303';
+
 /**
  * The name of the control of a lane outside its panel, such as Wobble depth. Filter alone is the
- * filter of the channel, so an instrument that leaves that one its lanes puts its own name there.
+ * filter of the channel, so the filter of an instrument has the name of the instrument there.
  */
-export function controlName(track: Sound, lane: LaneName) {
+export function controlName(track: ChannelOwner, lane: LaneName) {
+  if (soundLanes(track)) {
+    const filter = filterParameter(track, lane);
+    if (filter) return `Filter ${filter}`;
+    if (lane === 'cutoff' || lane === 'resonance') return `${soundLabel(track)} ${lane}`;
+  }
   const control = laneControl(track, lane);
   const engine = instrumentOf(track);
   if (!control || !engine) return undefined;
@@ -102,13 +110,13 @@ export function controlName(track: Sound, lane: LaneName) {
 export function laneChoices(track: ChannelOwner, nameOf: (lane: LaneName) => string) {
   const engine = instrumentOf(track);
   const own: readonly LaneName[] = [...(soundLanes(track) ?? []), ...controlLanes(engine)];
-  const grouped = !!engine?.automated?.length;
+  const grouped = own.length > 0;
   const lanes = trackLanes(track);
   const ordered = grouped ? [...lanes.filter((lane) => !own.includes(lane)), ...own] : lanes;
   return ordered.map((value) => ({
     value,
     label: nameOf(value),
     marked: !!lanePoints(track, value)?.length,
-    ...(grouped && { group: own.includes(value) ? engine!.label : 'Channel' }),
+    ...(grouped && { group: own.includes(value) ? soundLabel(track) : 'Channel' }),
   }));
 }

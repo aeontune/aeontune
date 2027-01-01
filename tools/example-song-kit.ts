@@ -173,7 +173,7 @@ export const swung = (notes: readonly Draft[], ticks: number): Draft[] =>
   notes.map((note) => (note.step % 2 ? { ...note, late: (note.late ?? 0) + ticks } : note));
 
 export type Sound =
-  | { kit: 'tr-808' | 'tr-909' | 'cr-78' | 'tr-606' | 'chip' | 'sid' | 'hex' | 'gm' }
+  | { kit: 'tr-808' | 'tr-909' | 'cr-78' | 'tr-606' | 'chip' | 'sid' | 'hex' | 'kohina' | 'gm' }
   /** A synth engine by its ID, with the controls that are turned away from the program */
   | { engine: string; program: string; values?: Readonly<Record<string, number>> }
   | { tb303: Tb303Settings };
@@ -185,7 +185,10 @@ type Settings<T> = T extends { type: infer Type }
 export type Effect = Settings<ChannelEffect>;
 
 export interface TrackOptions {
+  /** The fader, from 0 to 1 */
   gain: number;
+  /** Decibels from -24 to 24 in front of the effects, for a sound that is too quiet or too loud */
+  trimDb?: number;
   pan?: number;
   role?: string;
   filter?: TrackFilter;
@@ -197,7 +200,10 @@ export interface TrackOptions {
   solo?: boolean;
   /** Gain from 0 to 2 of single drums, by MIDI pitch */
   drumLevels?: DrumLevels;
-  /** Tune, length, body and fall of the kick (36), and tune and length of the snare (38) */
+  /**
+   * Tune, length, body and fall of the kick (36), tune and length of the snare (38), and tune,
+   * length and tone of the closed (42) and the open hi-hat (46)
+   */
   drumShapes?: DrumShapes;
   /** The editor of a melodic track. A mono track plays one note at a time and slides. */
   editor?: 'piano' | 'mono';
@@ -205,7 +211,7 @@ export interface TrackOptions {
 
 /** The channel of a group, which its tracks play through */
 export type GroupOptions = Partial<
-  Pick<TrackOptions, 'gain' | 'pan' | 'filter' | 'tone' | 'effects' | 'muted' | 'solo'>
+  Pick<TrackOptions, 'gain' | 'trimDb' | 'pan' | 'filter' | 'tone' | 'effects' | 'muted' | 'solo'>
 >;
 
 /** Where a clip of a recording plays, and how */
@@ -354,6 +360,7 @@ export class Song {
       muted: options.muted ?? false,
       solo: options.solo ?? false,
       gain: options.gain,
+      ...(options.trimDb !== undefined && { trimDb: options.trimDb }),
       pan: options.pan ?? 0,
       locked: false,
       ...(options.filter && { filter: options.filter }),
@@ -385,6 +392,7 @@ export class Song {
       muted: options.muted ?? false,
       solo: options.solo ?? false,
       gain: options.gain,
+      ...(options.trimDb !== undefined && { trimDb: options.trimDb }),
       pan: options.pan ?? 0,
       locked: false,
       ...(options.filter && { filter: options.filter }),
@@ -400,13 +408,15 @@ export class Song {
   group(id: string, name: string, trackIds: readonly string[], options: GroupOptions = {}) {
     for (const trackId of trackIds)
       if (this.find(trackId).groupId) throw new Error(`${trackId} is in a group already`);
-    const { gain = 1, pan = 0, muted = false, solo = false, filter, tone, effects } = options;
+    const { gain = 1, pan = 0, muted = false, solo = false } = options;
+    const { trimDb, filter, tone, effects } = options;
     this.groups.push({
       id,
       name,
       muted,
       solo,
       gain,
+      ...(trimDb !== undefined && { trimDb }),
       pan,
       ...(filter && { filter }),
       ...(tone && { tone }),
@@ -687,10 +697,19 @@ export class Song {
   /**
    * Points of an automation lane as a bar, which can have a fraction, and a value from 0 to 1. A
    * lane that turns a control of the instrument, such as `turso.wobbleRate`, has the values of
-   * the control.
+   * the control. A line leads from point to point, and `'hold'` after the value keeps it until the
+   * next one: `song.automate('bass', 'cutoff', [1, 0.3, 'hold'], [1.25, 0.6, 'hold'])`.
    */
-  automate(id: string, parameter: LaneName, ...points: (readonly [bar: number, value: number])[]) {
-    const lane = points.map(([bar, value]) => ({ tick: Math.round((bar - 1) * BAR), value }));
+  automate(
+    id: string,
+    parameter: LaneName,
+    ...points: (readonly [bar: number, value: number, shape?: 'hold'])[]
+  ) {
+    const lane = points.map(([bar, value, shape]) => ({
+      tick: Math.round((bar - 1) * BAR),
+      value,
+      ...(shape === 'hold' && { hold: true as const }),
+    }));
     const moved = <T extends ProjectTrack | ProjectGroup>(owner: T): T => ({
       ...owner,
       automation: { ...owner.automation, [parameter]: lane },

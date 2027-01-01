@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { lowCutAt, lowCutHz } from '../shared/channel-tone.js';
-import { formatLowCut, toneDb, toneKnobs } from './tone-values.js';
+import { formatLowCut, toneDb, toneKnobs, trimKnob } from './tone-values.js';
 
 describe('values of the tone panel', () => {
   it('shows the low cut in Hz and says when it is open', () => {
@@ -17,6 +17,16 @@ describe('values of the tone panel', () => {
     expect(toneKnobs.gainDb.format(toneKnobs.gainDb.turn(4))).toBe('+4.0 dB');
     expect(toneKnobs.q.read(toneKnobs.q.turn(1.4))).toBe(1.4);
     expect(toneKnobs.width.read(toneKnobs.width.turn(135))).toBe(135);
+  });
+
+  it('turns the trim of a channel in half decibels, with 0 in the middle', () => {
+    for (const trim of [-24, -0.5, 0, 14.5, 24])
+      expect(trimKnob.read(trimKnob.turn(trim))).toBe(trim);
+    expect([-24, 0, 12].map((trim) => trimKnob.format(trimKnob.turn(trim)))).toEqual([
+      '−24.0 dB',
+      '0.0 dB',
+      '+12.0 dB',
+    ]);
   });
 
   it('draws the slopes of the low cut and the bands', () => {

@@ -17,6 +17,40 @@ export function nextAutomationPoint(points: readonly AutomationPoint[], tick: nu
   return first;
 }
 
+/** Ticks that the jump at the end of a held value takes. It is over when the next point comes. */
+const JUMP_TICKS = 1;
+/** Where the line from a point to the next one begins */
+const leaves = (from: AutomationPoint, to: AutomationPoint) =>
+  from.hold ? Math.max(from.tick, to.tick - JUMP_TICKS) : from.tick;
+
+const joined = new WeakMap<readonly AutomationPoint[], readonly AutomationPoint[]>();
+
+/**
+ * The same lane in straight lines alone, for what writes it to the audio clock: a value that holds
+ * gets a second point right before the next one. A lane without such values is the same list.
+ */
+export function linePoints(points: readonly AutomationPoint[]): readonly AutomationPoint[] {
+  if (!points.some(({ hold }) => hold)) return points;
+  const known = joined.get(points);
+  if (known) return known;
+  const lines = points.flatMap(({ tick, value, ...from }, index) => {
+    const next = points[index + 1];
+    const end = next ? leaves({ tick, value, ...from }, next) : tick;
+    return end > tick
+      ? [
+          { tick, value },
+          { tick: end, value },
+        ]
+      : [{ tick, value }];
+  });
+  joined.set(points, lines);
+  return lines;
+}
+
+/** Whether the value of a lane stays at a tick until the next point */
+export const holdsAt = (points: readonly AutomationPoint[], tick: number) =>
+  !!points[nextAutomationPoint(points, tick) - 1]?.hold;
+
 export function automationValue(
   points: readonly AutomationPoint[],
   tick: number,
@@ -26,9 +60,11 @@ export function automationValue(
   if (!next) return fallback;
   const from = points[next - 1];
   const to = points[next];
-  return to
-    ? from.value + ((to.value - from.value) * (tick - from.tick)) / (to.tick - from.tick)
-    : from.value;
+  if (!to) return from.value;
+  const start = leaves(from, to);
+  return tick <= start
+    ? from.value
+    : from.value + ((to.value - from.value) * (tick - start)) / (to.tick - start);
 }
 
 /** The value of a switch, which holds from one point to the next */
@@ -43,6 +79,13 @@ export function putAutomationPoint(points: readonly AutomationPoint[], point: Au
   return [...before, point, ...points.slice(next)];
 }
 
+/** Let the value of a point stay until the next one, or lead there in a line again */
+export const holdPoint = (points: readonly AutomationPoint[], index: number, on: boolean) =>
+  points.map(({ tick, value, hold }, other): AutomationPoint => {
+    const holds = other === index ? on : hold;
+    return { tick, value, ...(holds && { hold: true }) };
+  });
+
 /** Move a point. It stays between its neighbours. */
 export function moveAutomationPoint(
   points: readonly AutomationPoint[],
@@ -52,7 +95,7 @@ export function moveAutomationPoint(
 ) {
   const least = index ? points[index - 1].tick + 1 : 0;
   const most = (points[index + 1]?.tick ?? duration) - 1;
-  const moved = { tick: Math.max(least, Math.min(most, tick)), value };
+  const moved = { ...points[index], tick: Math.max(least, Math.min(most, tick)), value };
   return points.map((point, other) => (other === index ? moved : point));
 }
 
@@ -131,7 +174,11 @@ export function recordAutomation(
     // Points next to the take keep the rest of the lane in shape.
     const joints = [from - 1, to + 1]
       .filter((tick) => tick >= 0 && tick < duration)
-      .map((tick) => ({ tick, value: automationValue(result, tick, base) }));
+      .map((tick) => ({
+        tick,
+        value: automationValue(result, tick, base),
+        ...(holdsAt(result, tick) && { hold: true as const }),
+      }));
     result = [
       ...result.filter(({ tick }) => tick < from - 1),
       ...joints.filter(({ tick }) => tick < from),

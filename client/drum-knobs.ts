@@ -49,4 +49,5 @@ export const DRUM_KNOBS: Readonly<Record<DrumControl, DrumKnob>> = {
   length: factor('length', 'Length'),
   body: even('body', 'Body', 'dB', 2),
   fall: factor('fall', 'Fall'),
+  tone: even('tone', 'Tone', 'dB', 2),
 };

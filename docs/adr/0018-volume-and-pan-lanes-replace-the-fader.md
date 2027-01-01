@@ -19,7 +19,7 @@ Alternatives that were not taken: a lane that scales the fader (the fader would 
 
 Consequences:
 
-- To turn a whole automated track up or down, move its points. Its fader only sets what plays before the first point.
+- To turn a whole automated track up or down, turn its trim ([ADR 0031](0031-trim-of-a-channel.md)), or move its points. Its fader only sets what plays before the first point.
 - A version of the app from before this change opens such a project and drops the two lanes without a word, because validation leaves out fields that it does not know.
 - A track whose fader is at zero counts as heard in a WAV save when its lane opens it.
 - The lanes do nothing on a MIDI track, as its fader and pan do nothing. MIDI export leaves them out.

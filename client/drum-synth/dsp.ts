@@ -83,6 +83,22 @@ export class Biquad {
     return Biquad.design(sampleRate, frequency, q, (_cos, alpha) => [alpha, 0, -alpha]);
   }
 
+  /** Everything well above the frequency is louder by the gain, and half of it at the frequency */
+  static highshelf(sampleRate: number, frequency: number, decibels: number) {
+    const a = 10 ** (decibels / 40);
+    const w = (2 * Math.PI * Math.min(frequency, sampleRate * 0.49)) / sampleRate;
+    const cos = Math.cos(w);
+    const slope = Math.SQRT2 * Math.sin(w) * Math.sqrt(a);
+    const a0 = a + 1 - (a - 1) * cos + slope;
+    return new Biquad(
+      (a * (a + 1 + (a - 1) * cos + slope)) / a0,
+      (-2 * a * (a - 1 + (a + 1) * cos)) / a0,
+      (a * (a + 1 + (a - 1) * cos - slope)) / a0,
+      (2 * (a - 1 - (a + 1) * cos)) / a0,
+      (a + 1 - (a - 1) * cos - slope) / a0,
+    );
+  }
+
   process(x: number) {
     const y = this.b0 * x + this.z1;
     this.z1 = this.b1 * x - this.a1 * y + this.z2;

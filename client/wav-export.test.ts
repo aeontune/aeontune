@@ -35,6 +35,7 @@ const drums: Channel = { ...channel, kit: 'TR-808' };
 const delay = { id: 'echo', type: 'delay', timeMs: 200, mix: 50, feedback: 40, bypass: false };
 const worn: Channel = {
   ...channel,
+  trimDb: 9,
   filter: { mode: 'lowpass', enabled: true, cutoff: 0.5, resonance: 0.2 },
   tone: { lowCut: { cutoff: 0.3, slope: 24 }, spread: 30 },
   effects: [delay as NonNullable<Channel['effects']>[number]],
@@ -94,14 +95,14 @@ describe('WAV export plans', () => {
     const tracks = [track('kick', [note(36)], true), track('hats', [note(42), note(39)], true)];
     tracks.push(track('pad'), track('gear'));
     const pad = { ...channel, effects: [duck('kick')] };
-    const kick = { ...drums, muted: true, effects: worn.effects };
+    const kick = { ...drums, trimDb: 12, muted: true, effects: worn.effects };
     const channels = [kick, drums, pad, { ...channel, engine: external }];
     const ids = (plan: { song: CompiledArrangement }) => plan.song.tracks.map(({ id }) => id);
 
     const mix = mixPlan(song(tracks), channels);
     expect(ids(mix)).toEqual(['kick', 'hats', 'pad']);
-    // Neither its fader nor its own inserts reach the sidechain.
-    expect(mix.channels[0]).toEqual({ ...drums, muted: true, effects: [] });
+    // Its trim reaches the sidechain, and neither its fader nor its own inserts do.
+    expect(mix.channels[0]).toEqual({ ...drums, trimDb: 12, muted: true, effects: [] });
     expect(mix.channels[2].effects).toEqual(pad.effects);
 
     const stems = stemPlans(song(tracks), channels, 'mixed');
@@ -169,6 +170,7 @@ describe('WAV export plans', () => {
       {
         ...worn,
         gain: 1,
+        trimDb: undefined,
         pan: 0,
         filter: undefined,
         tone: undefined,

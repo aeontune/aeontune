@@ -64,7 +64,7 @@ export type ClipPlacement = Pick<
   'trackId' | 'startTick' | 'durationTicks' | 'repeat' | 'transpose'
 >;
 
-export type TrackMix = Pick<ProjectTrack, 'gain' | 'pan' | 'muted' | 'solo'>;
+export type TrackMix = Pick<ProjectTrack, 'gain' | 'trimDb' | 'pan' | 'muted' | 'solo'>;
 
 export type AudioClipPlacement = Pick<
   AudioClip,
@@ -1067,16 +1067,18 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
       if (!track) throw new Error('Unknown track');
       const {
         gain = track.gain,
+        trimDb = track.trimDb,
         pan = track.pan,
         muted = track.muted,
         solo = track.solo,
       } = edit.mix;
       // Muting and soloing are for listening, so a lock only protects level and pan.
-      if (gain !== track.gain || pan !== track.pan) requireEditableTrack(source, track.id);
+      if (gain !== track.gain || trimDb !== track.trimDb || pan !== track.pan)
+        requireEditableTrack(source, track.id);
       return validateProject({
         ...revised,
         tracks: source.tracks.map((item) =>
-          item.id === track.id ? { ...track, gain, pan, muted, solo } : item,
+          item.id === track.id ? { ...track, gain, trimDb, pan, muted, solo } : item,
         ),
       });
     }

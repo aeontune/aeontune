@@ -15,7 +15,7 @@ Read the [skill for .aeon files](../aeontune-aeon-files/SKILL.md) before you bui
 | 2. Plan for each stem | By judgement, with the table below |
 | 3. Drums to notes | Tool: `npm run transcribe -- drums` |
 | 4. Bass, melodies and chords to notes | Tools: `npm run transcribe -- line` and `-- chords`. Several voices at once by hand |
-| 5. Instruments and sounds | Table below, and a rough ranking with `npm run match` |
+| 5. Instruments and sounds | Table below, a rough ranking with `npm run match`, and the filter movement with `npm run filter-lane` |
 | 6. Vocals | Phrase placement by hand, `say` for word sounds, `voices:stem` for rendered syllables |
 | 7. Lyrics in time | By hand |
 | 8. Build the `.aeon` file | `tools/example-song-kit.ts` and `tools/song-files.ts`. `npm run aeon` checks and describes the file |
@@ -135,10 +135,11 @@ npm run transcribe -- chords "<folder>/Synth.wav" "<folder>/Bass.wav" --structur
 
 | Part | Try first |
 | --- | --- |
-| Electronic drums | Kits `tr-909`, `tr-808`, `cr-78`, `tr-606`. `chip`, `sid` and `hex` for character |
+| Electronic drums | Kits `tr-909`, `tr-808`, `cr-78`, `tr-606`. `chip`, `sid` and `hex` for character, `kohina` for hats of full noise that are cut |
 | Acoustic drums and percussion | Kit `gm` |
 | Acid bass | `acid`, the TB-303 |
 | Rhythmic bass with accents, ghost notes, slides or a moving filter | `turso`, on one track, instead of a track for each setting of the filter |
+| Organ bass, organ stabs, chords and arpeggios | `louhi`. Set the drawbars from the partials that hold, and the percussion from those that strike and fall, instead of layering two basses |
 | Sub, growling and wobbling bass, risers | `ukko`. For a filter that moves on every sixteenth start from its `…-wub` programs, whose sub stays still, and compare how far the brightness swings and whether each opening differs |
 | Wobbling arpeggio in the bass | `ukko`, the Arp programs with a held chord, or a `…-wub` program with the notes written out and their own velocities |
 | Arpeggios, supersaw leads, stabs | `otava` |
@@ -157,13 +158,15 @@ npm run match -- "<folder>/Bass.wav" --notes "<work>/bass.json" --bars 9-10 --st
 npm run match -- "<folder>/Drums.wav" --notes "<work>/drums.json" --drum kick --structure "<work>/analysis/structure.json"
 ```
 
-Every program of the engines, or every kit, plays the first four seconds of those notes, and the list begins with the one whose spectrum and movement after the attack is closest. Without `--engine` it takes all engines in about half a minute. Choose bars where the part plays alone. The programs are dry and as they come, so take the first five as candidates to listen to and to adjust, not as the answer. `acid` is tried with 30 settings of its knobs. The kick and the snare of the four closest kits are tried with their controls turned too, and the list has those settings as `drumShapes` takes them. `--transpose 12` helps for a program that sounds an octave lower than its notes.
+Every program of the engines, or every kit, plays the first four seconds of those notes, and the list begins with the one whose spectrum and movement after the attack is closest. Without `--engine` it takes all engines in about half a minute. Choose bars where the part plays alone. The programs are dry and as they come, so take the first five as candidates to listen to and to adjust, not as the answer. `acid` is tried with 30 settings of its knobs. The kick, the snare and the hats of the four closest kits are tried with their controls turned too, and the list has those settings as `drumShapes` takes them. `--transpose 12` helps for a program that sounds an octave lower than its notes.
 
 - **Check the name of a stem before you trust it.** Run `match` on a few bars: a "guitar" can be a synth.
 - **Compare each track with its own stem before the mix.** Render the stems of the project, and fix the sound and the level there.
-- **Adjust the first candidates on the real notes.** A script that turns three or four controls, renders with `offline.ts` and keeps the closest is faster than turning by hand. For a TB-303, measure the resonance peak over time and set the cutoff lane from it.
+- **Adjust the first candidates on the real notes.** A script that turns three or four controls, renders with `offline.ts` and keeps the closest is faster than turning by hand. The movement of the filter comes after the sound, with `filter-lane` below.
+- **Raise a quiet track with its trim.** The fader ends at 0 dB, and drum kits needed 8 to 15 dB more than that in converted songs. `trimDb` of a track or a group goes from -24 to 24, in front of the effects: `{ gain: 0.8, trimDb: 12 }`. Do not take level from the makeup gain of a compressor or from the equalizer. A compressor on the track, and one that listens to it, hear the trim, so set their thresholds after it. An older song with a compressor for level changes its ducking when you move that level to the trim. The kits lie within about 3 dB of each other, with the CR-78 the quietest and Chip the loudest ([ADR 0031](../../../docs/adr/0031-trim-of-a-channel.md)).
 - **Turn the kick before you layer it.** `drumShapes` has Tune, Length, Body and Fall for the kick of every kit, and Tune and Length for the snare. Start from the settings of `match`. Overdrive on the track helps a hard kick. One track is easier to mix, and its sidechain hears the whole kick. Compare the level 40 to 200 ms after the hit as well as the click: that is where the weight is.
 - **Layers are the second choice**: a body from one kit, the low end or the click from another, when one kick stays clearly apart from the stem. Compare with the stem again after each layer. When the layers are right and the mix is too heavy, turn them down together, with the fader of a group. Two layers with their controls turned have replaced four without.
+- **Turn a hat before you add one.** `drumShapes` has Tune, Length and Tone for the closed (`42`) and the open (`46`) hat. Too dark is the most common fault: measure the hat above 8 kHz against the stem and set `tone`, not the equalizer, which colors the other drums of the track too. When the stem has body down to 300 Hz and an end that is cut, take `kohina`.
 - **Tracks that are one stem belong in a group**: `song.group('bass-bus', 'Bass', ['bass-sub', 'bass-top'], { ... })` after the tracks. One equalizer, compressor or filter sweep then shapes the whole stem, and other tracks can duck to the group. `--stems` writes the group as a file of its own, after the tracks, and that is the file to compare with the stem of the song. The files of its tracks do not have the group in them.
 - **Pumping is not always a compressor.** A level that opens in steps on the sixteenths is a gate, and velocities or a volume lane make it.
 - **Pump the chords and the melody too** where the original does. A sidechain on the bass alone leaves small attacks between the kicks that the original does not have.
@@ -246,9 +249,28 @@ Run it with `npx tsx song.mts` from the repository. Outside of it the file name 
   song.place(turned, 9, 1);
   ```
 
-- `automate` writes the `volume`, `pan` and other lanes.
+- `automate` writes the `volume`, `pan` and other lanes. `'hold'` after a value keeps it until the next point, so a step takes one point: `song.automate('bass', 'cutoff', [9, 0.3, 'hold'], [9.0625, 0.6, 'hold'])`. A lane has up to 4,096 points.
 - `words` puts syllables on a line for Vipunen or Ilmatar, and `lyric` adds one line of lyrics.
 - `writeSong` validates the project, stops at programs and controls that the studio does not have, checks the size and that every recording comes back out of the file, and does not write over a file. It returns `warnings`, such as a track that plays nothing.
+
+### The filter movement of a bass
+
+When the sound, the notes and the level of a track are right, write the movement of its filter from the stem:
+
+```bash
+npm run filter-lane -- "<folder>/Bass.wav" "<work>/song-v001.aeon" --track bass --bars 17-24 --structure "<work>/analysis/structure.json" --notes "<work>/bass.json" --out "<work>/bass-lane.json" --song "<work>/song-v001-lane.aeon"
+```
+
+It measures the spectrum of the stem on every sixteenth, plays the track at nine places of its filter, takes the closest place for each step and corrects that for three rounds. The result is a lane of points that hold, and the lane outside the bars stays as it was. `--out` writes the points as the song kit takes them: `song.automate(lane.track, lane.lane, ...lane.points)`. `--song` writes a copy of the song with the lane in it.
+
+The table has the distance of the spectrum in dB before and after, how much of the movement of the brightness the track has, and whether it moves at the same time (1 is in step). Two different sounds keep a distance, often 3 dB. Look at all three: a lane can move enough at the wrong time.
+
+- **Which filter.** On `acid` and `turso` it writes `cutoff`, the knob of the instrument. When many steps are darker than that can get, or the distance hardly falls, try `--lane channel.cutoff`: that filter comes after the drive and closes further. A group takes the place of a track for layers of one stem: `--track bass-bus`.
+- **What is left alone.** Steps where the stem or the track is silent, and those out of reach, keep their old value and are listed. `--nearest` turns the filter as far as it goes for the last kind. Many of them mean that the program is wrong, not the lane.
+- **Timing.** `--notes` takes the swing and the offset of the attacks from the transcription. Without it the swing comes from the notes of the track. `--swing` and `--offset` set them by hand.
+- **Fewer points.** `--tolerance 0.03` joins more neighbours. The default is 0.01.
+- **The stem has to play alone.** Another instrument in it, or a long reverb, moves the filter too.
+- **Measure the render with `compare` as well**, and keep the lane only where that agrees. Nobody has heard it yet.
 
 ## 9. Compare and listen
 
@@ -297,10 +319,10 @@ Work around these, and tell the owner when a song needs one:
 - **One tempo and 4/4.** No tempo changes and no other meters.
 - **No stretching.** A recording does not follow a change of tempo.
 - **Clips of recordings have one gain and straight fades**: `gainDb`, `fadeInTicks` and `fadeOutTicks`. A level that moves inside a clip needs the `volume` lane of the track.
-- **No automation of channel effects.** The `volume` and `pan` lanes of a track move, and so do the filter, the velocity of notes, the panel of the TB-303, the filter of Turso and some controls of instruments (below). A volume or pan lane replaces the fader or the pan from its first point on, in straight lines of gain from 0 to 1 and of pan from 0 (left) to 1 (right), so set the level of the whole track in the points.
+- **No automation of channel effects.** The `volume` and `pan` lanes of a track move, and so do the filter, the velocity of notes, the panel of the TB-303, the filter of Turso and some controls of instruments (below). A volume or pan lane replaces the fader or the pan from its first point on, in straight lines of gain from 0 to 1 and of pan from 0 (left) to 1 (right), so set the level in the points, and turn the whole track up or down with `trimDb`.
 - **Channel effects are Delay, Overdrive, Reverb, Compressor and Vocal**, and the compressor can listen to one other track or group as its sidechain. A track is in one group at most, and a group is in no other group. The settings of effects, the equalizer and the width have no lanes. Vocal corrects one voice to a key and scale, and there is no list of notes to correct to and no correction by hand.
-- **Only some controls of an instrument have lanes**: the panel of the TB-303, Cutoff, Resonance, Env mod, Decay and Accent of `turso`, and those that `references/instruments.md` of the `aeontune-aeon-files` skill lists under an instrument, such as `turso.wobbleRate`, `turso.wobble`, `turso.sub`, `ukko.cutoff`, `ukko.l1Sync`, `ilmatar.breath`, `vipunen.formant` and `ilmarinen.tone`. They have the values of the control: `song.automate('bass', 'turso.wobbleRate', [9, 2], [9.5, 4])`. Use them before a second track for a second sound. An instrument without them, such as `kullervo`, still needs a track for each sound. On `acid` and `turso` the `cutoff` lane turns the knob of the instrument, so the highpass of the channel cannot move there: for a thin part use the `lowCut` lane, which moves on every track. The body and the attack of `turso` have no lanes either.
-- **Only the kick and the snare have controls** beyond their level (`drumShapes`). Toms, claps and hats have no tuning or length, so a dark clap needs a snare in its place, and a hit does not cut the last one of the same drum, other than the hats. A hat (42, 44 or 46) cuts the last hat of its own track only. Put hats that should cut each other on one track, and layers or a second pattern of hats on tracks of their own.
+- **Only some controls of an instrument have lanes**: the panel of the TB-303, Cutoff, Resonance, Env mod, Decay and Accent of `turso`, and those that `references/instruments.md` of the `aeontune-aeon-files` skill lists under an instrument, such as `turso.wobbleRate`, `turso.wobble`, `turso.sub`, `ukko.cutoff`, `ukko.l1Sync`, `ilmatar.breath`, `louhi.percussionDecay`, `vipunen.formant` and `ilmarinen.tone`. They have the values of the control: `song.automate('bass', 'turso.wobbleRate', [9, 2], [9.5, 4])`. Use them before a second track for a second sound. An instrument without them, such as `kullervo`, still needs a track for each sound. On `acid` and `turso` the `cutoff` lane turns the knob of the instrument, and `channel.cutoff` and `channel.resonance` move the filter of the channel. For a thin part use the `lowCut` lane, which opens fully and moves on every track. The body and the attack of `turso` have no lanes either.
+- **Only the kick, the snare and the hi-hats have controls** beyond their level (`drumShapes`). Toms, claps and cymbals have no tuning or length, so a dark clap needs a snare in its place, and a hit does not cut the last one of the same drum, other than the hats. A hat (42, 44 or 46) cuts the last hat of its own track only. Put hats that should cut each other on one track, and layers or a second pattern of hats on tracks of their own.
 - **No noise sweep of its own.** Use a program for effects with a highpass, or a short recording.
 - **No pitch bend**, only a slide between connected mono notes.
 - **Lyrics are timed by the line**, not by the word, and two lines cannot be sung at once.

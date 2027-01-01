@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   automationValue,
+  holdPoint,
+  holdsAt,
   laneOfPan,
+  linePoints,
   moveAutomationPoint,
   panOfLane,
   putAutomationPoint,
@@ -281,6 +284,52 @@ describe('timeline patterns and track automation', () => {
     expect(moveAutomationPoint(lane, 0, { tick: -5, value: 0 }, 1000)[0].tick).toBe(0);
   });
 
+  it('holds a value and jumps in the last tick before the next point', () => {
+    const steps = [
+      { tick: 100, value: 0.2, hold: true as const },
+      { tick: 200, value: 0.8, hold: true as const },
+      { tick: 201, value: 0.4 },
+      { tick: 301, value: 0.6 },
+    ];
+    const at = (tick: number) => automationValue(steps, tick, 0);
+    expect([99, 100, 150, 199, 200, 201, 251].map(at)).toEqual([0, 0.2, 0.2, 0.2, 0.8, 0.4, 0.5]);
+    expect(at(199.5)).toBeCloseTo(0.5);
+    // What the audio clock gets is the pair of points that wrote a step before.
+    expect(linePoints(steps)).toEqual([
+      { tick: 100, value: 0.2 },
+      { tick: 199, value: 0.2 },
+      { tick: 200, value: 0.8 },
+      { tick: 201, value: 0.4 },
+      { tick: 301, value: 0.6 },
+    ]);
+    for (let tick = 90; tick < 320; tick += 0.25)
+      expect(automationValue(linePoints(steps), tick, 0)).toBeCloseTo(at(tick), 12);
+    expect(linePoints(steps)).toBe(linePoints(steps));
+    const lines = steps.map(({ tick, value }) => ({ tick, value }));
+    expect(linePoints(lines)).toBe(lines);
+    // The last point holds anyway.
+    expect(linePoints([steps[0]])).toEqual([{ tick: 100, value: 0.2 }]);
+  });
+
+  it('keeps holding when a point moves, and turns it on and off', () => {
+    const steps = [
+      { tick: 0, value: 0.2, hold: true as const },
+      { tick: 200, value: 0.8 },
+    ];
+    expect(moveAutomationPoint(steps, 0, { tick: 50, value: 0.3 }, 1000)[0]).toEqual({
+      tick: 50,
+      value: 0.3,
+      hold: true,
+    });
+    expect(holdPoint(steps, 1, true)[1]).toEqual({ tick: 200, value: 0.8, hold: true });
+    expect(holdPoint(steps, 0, false)).toEqual([{ tick: 0, value: 0.2 }, steps[1]]);
+    expect([holdsAt(steps, -1), holdsAt(steps, 120), holdsAt(steps, 200)]).toEqual([
+      false,
+      true,
+      false,
+    ]);
+  });
+
   it('thins a sweep without changing its shape', () => {
     const sweep = Array.from({ length: 101 }, (_, index) => ({
       tick: index * 10,
@@ -328,6 +377,26 @@ describe('timeline patterns and track automation', () => {
       expect(automationValue(next, 500, 1)).toBe(0.8);
       expect(automationValue(next, 50, 0.5)).toBe(0.5);
       expect(automationValue(next, 1800, 1)).toBe(0.5);
+    });
+
+    it('leaves the rest of a held value flat', () => {
+      const steps = [
+        { tick: 0, value: 0.2, hold: true as const },
+        { tick: 1000, value: 0.8 },
+      ];
+      const recorded = recordAutomation(
+        steps,
+        [
+          { cycle: 0, tick: 300, value: 0.5 },
+          { cycle: 0, tick: 320, value: 0.6 },
+        ],
+        { cycle: 0, tick: 400 },
+        options,
+      );
+      for (const tick of [0, 200, 299, 401, 700, 999])
+        expect(automationValue(recorded, tick, 0)).toBe(0.2);
+      expect(automationValue(recorded, 400, 0)).toBe(0.6);
+      expect(automationValue(recorded, 1000, 0)).toBe(0.8);
     });
 
     it('continues over the loop boundary and covers a full pass', () => {

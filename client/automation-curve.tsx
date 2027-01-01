@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent } from 'react';
 import {
+  holdPoint,
+  holdsAt,
   moveAutomationPoint,
   nextAutomationPoint,
   putAutomationPoint,
@@ -30,8 +32,9 @@ const nearest = (value: number, steps: number) =>
 
 /**
  * The curve of an automation lane. Tap an empty place to add a point, drag a point to move it
- * and double tap it to remove it. Every change commits once. The lane of a switch is drawn in
- * steps, and its points snap to the positions of the switch.
+ * and double tap it to remove it. The selected point can hold its value until the next one. Every
+ * change commits once. The lane of a switch is drawn in steps, and its points snap to the positions
+ * of the switch.
  */
 export function AutomationCurve({
   label,
@@ -70,6 +73,8 @@ export function AutomationCurve({
   const pressed = useRef<{ index: number; moved: boolean } | undefined>(undefined);
   const tapped = useRef({ time: -Infinity, tick: -1 });
   const [draft, setDraft] = useState<{ index: number; points: readonly AutomationPoint[] }>();
+  /** Tick of the point that was added, tapped, moved or focused last */
+  const [selected, setSelected] = useState<number>();
   const shown = draft?.points ?? points;
   const grid = ppq / 4;
   const roundValue = (value: number) => nearest(value, steps ?? 100);
@@ -89,7 +94,15 @@ export function AutomationCurve({
     const { x, y, height } = place(event);
     if (x < 0 || x >= width) return;
     const tick = Math.min(duration - 1, Math.round((x * ticksPerPixel) / grid) * grid);
-    commit(putAutomationPoint(points, { tick, value: roundValue(1 - (y - EDGE) / height) }));
+    // A point among held values holds too, so that a step is added to steps.
+    const hold = holdsAt(points, tick) && { hold: true as const };
+    const value = roundValue(1 - (y - EDGE) / height);
+    commit(putAutomationPoint(points, { tick, value, ...hold }));
+    setSelected(tick);
+  }
+
+  function toggleHold(index: number) {
+    if (!steps) commit(holdPoint(points, index, !points[index].hold));
   }
 
   /** Handles overlap where points are dense, so the closest point wins, not the top handle. */
@@ -139,6 +152,7 @@ export function AutomationCurve({
     if (!from.moved || from.points !== points) return;
     const before = from.points[from.index];
     const after = from.next[from.index];
+    setSelected(after.tick);
     if (before.tick !== after.tick || before.value !== after.value) commit(from.next);
   }
 
@@ -156,6 +170,7 @@ export function AutomationCurve({
       tapped.current = { time: -Infinity, tick: -1 };
       remove(press.index);
     } else tapped.current = { time: event.timeStamp, tick };
+    setSelected(tick);
   }
 
   function key(event: KeyboardEvent, index: number) {
@@ -163,6 +178,11 @@ export function AutomationCurve({
     if (event.key === 'Delete' || event.key === 'Backspace') {
       event.preventDefault();
       remove(index);
+      return;
+    }
+    if (event.key.toLowerCase() === 'h' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      toggleHold(index);
       return;
     }
     const moves: Partial<Record<string, AutomationPoint>> = {
@@ -174,7 +194,9 @@ export function AutomationCurve({
     const next = moves[event.key];
     if (!next) return;
     event.preventDefault();
-    commit(moveAutomationPoint(points, index, next, duration));
+    const moved = moveAutomationPoint(points, index, next, duration);
+    setSelected(moved[index].tick);
+    commit(moved);
   }
 
   // One point outside each side keeps the line whole at the edges of the view.
@@ -183,10 +205,12 @@ export function AutomationCurve({
   const visible = shown.slice(first, last);
   const start = Math.min(width, shown.length ? shown[0].tick / ticksPerPixel : width);
   let line = '';
-  for (const { tick, value } of visible) {
-    // A switch holds its position until the next point.
-    if (steps && line) line += `H${tick / ticksPerPixel}`;
+  let holds = false;
+  for (const { tick, value, hold } of visible) {
+    // A switch holds its position until the next point, and so does a point that is told to.
+    if (holds) line += `H${tick / ticksPerPixel}`;
     line += `${line ? 'L' : 'M'}${tick / ticksPerPixel} ${1 - value}`;
+    holds = !!steps || !!hold;
   }
   if (visible.length && last === shown.length) line += `H${width}`;
   // The drawing covers only the view, because a zoomed song is tens of thousands of pixels wide.
@@ -194,9 +218,10 @@ export function AutomationCurve({
   const drawn = Math.max(1, Math.min(width, view.end / ticksPerPixel) - left);
   // Lines for sixteenth notes or beats, when they have room
   const lines = [grid, ppq].find((ticks) => ticks / ticksPerPixel >= 12);
-  const describe = ({ tick, value }: AutomationPoint) =>
-    `${barPosition(tick, ppq)}, ${format(value)}`;
+  const describe = ({ tick, value, hold }: AutomationPoint) =>
+    `${barPosition(tick, ppq)}, ${format(value)}${hold && !steps ? ', holds' : ''}`;
   const held = draft && shown[draft.index];
+  const chosen = locked || draft ? -1 : points.findIndex(({ tick }) => tick === selected);
 
   return (
     <div
@@ -232,8 +257,10 @@ export function AutomationCurve({
               key={index}
               type="button"
               className="curve-point"
+              data-hold={(!steps && point.hold) || undefined}
+              data-selected={index === chosen || undefined}
               aria-label={`${label} point at ${describe(point)}`}
-              title="Drag to move. Double tap to remove."
+              title={`Drag to move. Double tap to remove.${steps ? '' : ' H holds the value.'}`}
               style={
                 { left: point.tick / ticksPerPixel, '--level': 1 - point.value } as CSSProperties
               }
@@ -255,6 +282,7 @@ export function AutomationCurve({
               onPointerCancel={cancel}
               onLostPointerCapture={cancel}
               onClick={tap}
+              onFocus={() => setSelected(point.tick)}
               onKeyDown={(event) => key(event, index)}
             />
           );
@@ -267,6 +295,19 @@ export function AutomationCurve({
         >
           {describe(held)}
         </output>
+      )}
+      {chosen >= 0 && !steps && (
+        <div className="curve-tools">
+          <span>{describe({ ...points[chosen], hold: undefined })}</span>
+          <button
+            type="button"
+            aria-pressed={!!points[chosen].hold}
+            title="Keep the value until the next point (H)"
+            onClick={() => toggleHold(chosen)}
+          >
+            Hold
+          </button>
+        </div>
       )}
       {!points.length && !locked && <small>Tap to add a point</small>}
     </div>

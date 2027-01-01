@@ -100,11 +100,14 @@ song.chords(1, ['Em', 4], ['G', 2], ['D', 2]);
 song.automate('guitar', 'volume', [1, 0.4], [5, 0.7]);
 song.automate('drums', 'lowCut', [1, 0.45], [4.9, 0.6], [5, 0]); // thin until bar 5, then untouched
 song.automate('guitar', 'ilmarinen.tone', [1, 0.4], [5, 0.7]); // a control, in its own values
+song.automate('guitar', 'cutoff', [1, 0.5, 'hold'], [1.25, 0.8, 'hold'], [1.5, 0.6]); // steps, then a line
 
 export default song.project();
 ```
 
-`song.group('drum-bus', 'Drum bus', ['kick', 'hats'], { effects: [{ type: 'compressor', thresholdDb: -18, ratio: 2, attackMs: 20, releaseMs: 150, makeupDb: 2 }] })` sends tracks that exist already through one channel, and moves them next to each other. It takes `gain`, `pan`, `filter`, `tone`, `effects`, `muted` and `solo`, and is at 0 dB without a `gain`. `song.automate('drum-bus', 'cutoff', [1, 0.3], [5, 1])` moves the group with the lanes `volume`, `pan`, `lowCut`, `cutoff` and `resonance`. Use a group where several tracks are one sound, such as a bass in layers or a drum machine on several tracks. A track that needs a setting of its own keeps it in its own channel.
+`song.group('drum-bus', 'Drum bus', ['kick', 'hats'], { effects: [{ type: 'compressor', thresholdDb: -18, ratio: 2, attackMs: 20, releaseMs: 150, makeupDb: 2 }] })` sends tracks that exist already through one channel, and moves them next to each other. It takes `gain`, `trimDb`, `pan`, `filter`, `tone`, `effects`, `muted` and `solo`, and is at 0 dB without a `gain`. `song.automate('drum-bus', 'cutoff', [1, 0.3], [5, 1])` moves the group with the lanes `volume`, `pan`, `lowCut`, `cutoff` and `resonance`. Use a group where several tracks are one sound, such as a bass in layers or a drum machine on several tracks. A track that needs a setting of its own keeps it in its own channel.
+
+**Level.** `gain` ends at 1, which is 0 dB, and drum kits are quiet there. Raise a track or a group with `trimDb`, from -24 to 24: `song.track('drums', 'Drums', { kit: 'cr-78' }, { gain: 0.8, trimDb: 10 })`. It comes before the effects, so set the threshold of a compressor after it. Do not use the makeup gain of a compressor for level.
 
 `times(8, row)` repeats a bar of drums. `song.lyric(text, bar, bars)` adds a line of lyrics for people to read. The option `tone` of a track has the low cut, the equalizer and the width: `tone: { lowCut: { cutoff: lowCutAt(80), slope: 24 }, eq: { lowMid: { hz: 300, gainDb: -4, q: 2 } }, spread: 30 }`, with `lowCutAt` from `shared/channel-tone.ts`. A TB-303 is `{ tb303: { wave, tuning, cutoff, resonance, envMod, decay, accent } }`. For recordings, `readRecording` and `writeSong` of `tools/song-files.ts` go with `song.audioTrack`, `song.clip` and `song.loop`, as step 8 of the `aeontune-song-conversion` skill shows. Call `song.loop` once for each loop of a Sampo track, and `song.slices` for a pattern of your own on one of them. The kit has no external MIDI: add it to the project before the export.
 
@@ -114,14 +117,16 @@ export default song.project();
 | --- | --- | --- |
 | `tr-808`, `tr-909`, `cr-78`, `tr-606` | Drum machines | Channel 9. Not every kit has every sound: the TR-606 and CR-78 have no clap. A hi-hat (42, 44 or 46) cuts the last one of its own track, so an open hat ends at the next closed one. Hats on two tracks sound together |
 | `chip`, `sid`, `hex` | Drums with character: game, SID, electronic | Channel 9, as above |
+| `kohina` | Hi-hats of full noise from 300 Hz up that are cut instead of fading | Channel 9. Its kick, snare and crash are those of `tr-606` and its clap that of `hex`, so take the kick from another track when it has to carry the song |
 | `gm` | Acoustic drums and percussion | Channel 9, with the whole General MIDI percussion map |
-| `acid` | TB-303 lines | Editor `mono`, settings in `tb303` and no `patch`. `accent` and `slide` on notes make the line. Lanes `cutoff`, `resonance`, `envMod`, `decay` and `accent` turn its knobs |
+| `acid` | TB-303 lines | Editor `mono`, settings in `tb303` and no `patch`. `accent` and `slide` on notes make the line. Lanes `cutoff`, `resonance`, `envMod`, `decay` and `accent` turn its knobs, and `channel.cutoff` and `channel.resonance` the filter of the channel |
 | `pluck` | A plain pluck | No `patch` |
 | `otava` | Trance: supersaw leads, arpeggios, stabs, pads, rolling bass | Arp programs play the notes of a held chord by themselves, so write held chords. Its Bass programs sound an octave below the notes: write them an octave higher, or set `octave` to 0 |
 | `ukko` | Wavetable: wobble, reese and sub bass, wobble arpeggios, risers, impacts | Below. Hold a riser for the length in its name, in bars, so that it ends on the drop |
 | `kullervo` | Analog pads, strings, brass, sweeps, keys, arpeggios | Give slow pads and swells notes of a bar or more. Arp programs as in Otava |
 | `ilmarinen` | Machine guitar: riffs, power chords, leads, chord walls | Below |
 | `turso` | Rhythm bass: rolling, offbeat, plucked, funk, distorted and deep lines | Below |
+| `louhi` | Organ with drawbars: house and techno organ bass, stabs, chords, full organ, arpeggios | Below |
 | `c64` | Sound of the SID chip: leads, basses, fast chords, effects | The Arp programs named `…-chord`, `chord-arp` and `arp-pluck` play a held chord at frame speed, and the shimmers and bubbles make their chord from one note. The chip has little sense of velocity. Drums programs are single sounds on a melodic track |
 | `general-midi` | Piano, acoustic guitar, winds, solo strings, and tracks for MIDI export | Programs are `gm-001-…` to `gm-128-…`. They only approximate the instruments |
 | `vipunen` | A machine voice that speaks and sings | [Voice instruments](#vipunen-and-ilmatar) |
@@ -162,9 +167,22 @@ One track is a whole bass: sub, body and attack are layers of the instrument, so
 - **Length is the damping.** A note under a thirty-second is damped and a longer one rings. Vary short and long notes.
 - **Slides**: a note that starts before the one before it ends, or right after one with `slide`, moves without a new attack.
 - **Repeats** within a sixteenth are two to four notes of equal length in it.
-- **Lanes** `cutoff`, `resonance`, `envMod`, `decay` and `accent` turn its own knobs, with the values of the panel from 0 to 1. Use a `cutoff` lane for a filter that opens over the bars.
+- **Lanes** `cutoff`, `resonance`, `envMod`, `decay` and `accent` turn its own knobs, with the values of the panel from 0 to 1. Use a `cutoff` lane for a filter that opens over the bars, or points with `'hold'` for a filter with a place on every note. The filter of the channel has the lanes `channel.cutoff` and `channel.resonance` here, for a sweep over a section.
 - **A wobble that changes between notes** is one track with the lanes `turso.wobble` (depth, 0 to 1) and `turso.wobbleRate` (a switch: put a point on the tick of each note that changes it). `turso.sub` lets the sub swell or leave.
 - The sub does not follow the velocity. `subOctave` 2 keeps it in one low octave under a line that jumps.
+
+### Louhi
+
+One track is one manual of an organ. Its notes sound at the pitch that is written, and the 16′ drawbar adds the octave below.
+
+- **Bass programs are mono.** Write one note at a time, best between E1 and E3. A note that starts before the one before it ends slides to it without a new percussion, by the time of `slide`. Leave a gap, however short, where each note should strike.
+- **House, Organ and Techno programs play chords** of up to 16 notes. The stabs are short by themselves, so a sixteenth and a longer note sound nearly alike.
+- **Drawbars** are `bar16`, `bar513`, `bar8`, `bar4`, `bar223`, `bar2`, `bar135`, `bar113` and `bar1`, from 0 to 1. One step of eight is 0.125 and 3 dB.
+- **Percussion** is a layer of its own: `percussion` is its level, `harmonic` the drawbar whose tone it strikes, `strike` goes from a pure tone to all overtones, and `percussionDecay` is its fall. `percussionMode` 1 strikes only the first of connected notes.
+- **Velocity** moves the percussion, the strike, the filter and the level by the four `velocity…` controls. Most Organ programs follow none of it, as an old organ.
+- **Arpeggios** are `glass-sixteenths` and `filtered-run`: write held chords. `arpMode` 0 turns the arpeggiator off, and `arpMode`, `arpRate`, `arpOctaves` and `arpGate` put one on any poly program.
+- **Movement** is a chorus or a rotary speaker (`movement` 1 or 2) with a slow and a fast `speed`. The lows stay in the middle.
+- **Lanes**: `louhi.bar16`, `louhi.bar513` and `louhi.bar8`, `louhi.percussion`, `louhi.percussionDecay`, `louhi.strike`, `louhi.cutoff`, and `louhi.speed` (a switch: 0 slow, 1 fast, and the speaker takes its time to follow). The bare `cutoff` lane is the filter of the channel.
 
 ### Vipunen and Ilmatar
 

@@ -4,7 +4,7 @@ import type { DrumControl, DrumShapes } from '../shared/drum-shapes.js';
 import { patternBank } from '../shared/pattern-workflow.js';
 import { MAX_DRUM_LEVEL } from '../shared/project.js';
 import type { DrumLevels, Project, ProjectTrack } from '../shared/project.js';
-import { drumControls, drumRows, drumSound, trackKit } from './drum-kit.js';
+import { drumControls, drumRows, drumSound, isHat, trackKit } from './drum-kit.js';
 import { DRUM_KNOBS } from './drum-knobs.js';
 import { Knob } from './knob.js';
 import { formatDecibels } from './level-meter.js';
@@ -14,7 +14,7 @@ const format = (value: number) => formatDecibels(value * MAX_DRUM_LEVEL);
 
 /**
  * The panel of a drum machine: a volume knob for each sound that the patterns of the track use,
- * and the controls of the kick and the snare
+ * and the controls of the kick, the snare and the hi-hats
  */
 export function DrumPanel({
   project,
@@ -83,7 +83,7 @@ export function DrumPanel({
         });
         return (
           controls.length > 0 && (
-            <RackGroup key={pitch} label={name} columns={2}>
+            <RackGroup key={pitch} label={name} columns={isHat(pitch) ? controls.length : 2}>
               {controls.map((control) => {
                 const { label, step, place, amount, format } = DRUM_KNOBS[control];
                 const { initial } = DRUM_SETTINGS[control];
