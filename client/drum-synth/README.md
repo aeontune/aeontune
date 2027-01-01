@@ -9,7 +9,7 @@ Seven drum kits that AeonTune makes from code. They ship no recordings: every so
 | Chip | `chip` | 8-bit console sound chip: triangle, pulse and shift-register noise in 60 Hz frames |
 | SID | `sid` | 6581-style home-computer voice: wave tables in 50 Hz frames through a driven filter |
 | Hex | `hex` | Hexagonal-pad drum synthesiser of the early 1980s: falling pitch and closing filter |
-| Static | `static` | Hi-hats of noise with a body, cut instead of fading, with short drums of other kits |
+| Kohina | `kohina` | Hi-hats of noise with a body, cut instead of fading, with short drums of other kits |
 | GM | `gm` | No machine: a sound for every key of the General MIDI percussion map (35 to 81) |
 
 **No sound here has been verified by ear.** The author of this code cannot listen. Everything below was checked by measurement only (see [What the tests measure](#what-the-tests-measure)). Expect to adjust levels, decays and tunings after listening.
@@ -39,7 +39,7 @@ Limits: the click and the noise of a recording are not tuned. After the first 10
 
 MIDI export keeps these pitches. The first pitch is the row of the step editor and the others are aliases that play the same sound.
 
-| Sound | Pitches | CR-78 | TR-606 | Chip | SID | Hex | Static | GM |
+| Sound | Pitches | CR-78 | TR-606 | Chip | SID | Hex | Kohina | GM |
 | --- | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
 | Kick (BD) | 36, 35 | ● | ● | ● | ● | ● | ● | ● |
 | Snare (SD) | 38, 40 | ● | ● | ● | ● | ● | ● | ● |
@@ -126,7 +126,7 @@ A drum is one voice whose waveform and pitch change on every 50 Hz frame (`sidDr
 - **Estimates:** everything numeric: tunings (kick 52 Hz, snare 172 Hz, toms 84, 120 and 166 Hz), bend depths and times, filter ranges and decays.
 - The kit has a neutral name because it does not follow one particular machine.
 
-### Static ([`static.ts`](static.ts))
+### Kohina ([`kohina.ts`](kohina.ts))
 
 - **New, all estimates:** the two hats. White noise through a high-pass at 300 Hz and a low-pass at 15 kHz falls by 6 dB and is then cut in 1.5 ms, after 40 ms (closed) or 200 ms (open). The hats of the other machines have little below their band and fade out. Up to 25 ms of silence follow, so that the fade that playback puts on the end of every sound misses the noise. Tune moves both filters.
 - **Borrowed:** kick, snare and crash are the renders of the TR-606 and the clap that of the Hex, with the levels they have there.
@@ -159,12 +159,12 @@ Playback loads every kit before it starts, so this is paid once per page load an
 - every sound at 44.1 and 48 kHz is finite, audible, peaks at 0.89, has no DC offset, starts at zero and ends in silence, and is shorter than 0.5 s for hats and 1.5 s for the rest;
 - rendering is deterministic;
 - kicks, toms and tuned percussion have most of their energy in the expected pitch range, and drums of one family are ordered by pitch;
-- hats are bright (spectral centroid above 5 kHz), the noise hats of Static are measured on their own, the open hat sounds at least three times longer than the closed one, and the cymbal longer still;
+- hats are bright (spectral centroid above 5 kHz), the noise hats of Kohina are measured on their own, the open hat sounds at least three times longer than the closed one, and the cymbal longer still;
 - the Chip kit steps pitch and volume once per 60 Hz frame, plays timer-quantised pitches, and its short noise mode has the pitch of a 93-step loop;
 - the SID kit switches waveform and pitch once per 50 Hz frame, its envelope follows the stepped decay curve, and each of its sounds differs in spectrum from the Chip sound of the same name;
 - the band-limited square and the downsampler suppress aliases;
 - the GM kit has a row for every key from 35 to 81, its borrowed sounds equal those of the kit they come from, and of each pair the long sound is longer than the short one (triangles, whistles, güiros, cuícas, congas);
-- the controls ([`shape.test.ts`](shape.test.ts)): a shape that changes nothing gives the same samples, the pitch and the length follow, the click stays under Body, a tuned recording keeps the level of its stroke, and the ends of the ranges are finite and end in silence. The hats of every kit get longer, shorter, higher, lower, brighter and darker, a recorded hat at 400 % repeats itself no more than the limit that the test states, and the hats of Static reach down to 300 Hz and end at once;
+- the controls ([`shape.test.ts`](shape.test.ts)): a shape that changes nothing gives the same samples, the pitch and the length follow, the click stays under Body, a tuned recording keeps the level of its stroke, and the ends of the ranges are finite and end in silence. The hats of every kit get longer, shorter, higher, lower, brighter and darker, a recorded hat at 400 % repeats itself no more than the limit that the test states, and the hats of Kohina reach down to 300 Hz and end at once;
 - the kit table: stored ids, `trackKit`, `drumRows`, distinct pitches, a renderer and a balanced level for every row, unchanged TR-808 and TR-909 rows, and `decodeKit` building buffers at the rate of the context.
 
 What they cannot tell: whether a sound is pleasant, whether it resembles the machine it is named after, and whether the kits sit well in a mix.

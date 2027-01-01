@@ -7,7 +7,7 @@ import { gm } from './gm.js';
 import { hex } from './hex.js';
 import { sidKit } from './sid.js';
 import { colored, isPlain, strikeOf } from './shape.js';
-import { staticKit } from './static.js';
+import { kohinaKit } from './kohina.js';
 import { tr606 } from './tr606.js';
 import type { DrumShape } from '../../shared/drum-shapes.js';
 
@@ -18,7 +18,7 @@ export const SYNTH_KITS: Readonly<Record<string, Readonly<Record<string, Render>
   Chip: chipKit,
   SID: sidKit,
   Hex: hex,
-  Static: staticKit,
+  Kohina: kohinaKit,
   GM: gm,
 };
 

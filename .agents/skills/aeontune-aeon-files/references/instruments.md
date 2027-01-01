@@ -48,7 +48,7 @@ Controls: 36 `tune`, `length`, `body`, `fall`; 38 `tune`, `length`; 42 `tune`, `
 
 Controls: 36 `tune`, `length`, `body`, `fall`; 38 `tune`, `length`; 42 `tune`, `length`, `tone`; 46 `tune`, `length`, `tone`.
 
-### `static`
+### `kohina`
 
 36/35 Kick, 38/40 Snare, 39 Clap, 42/44 Closed hi-hat, 46 Open hi-hat, 49/57 Crash.
 

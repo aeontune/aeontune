@@ -215,7 +215,7 @@ describe('recorded hi-hats', () => {
   });
 });
 
-describe('noise hats of the Static', () => {
+describe('noise hats of the Kohina', () => {
   const level = (samples: Float32Array, from: number, to: number) =>
     20 * Math.log10(between(samples, from, to));
 
@@ -224,7 +224,7 @@ describe('noise hats of the Static', () => {
     ['OH', 0.2],
   ] as const)('%s is cut after %s seconds and does not fade before', (id, time) => {
     for (const length of [0.5, 1, 3]) {
-      const samples = strike('Static', id, { length });
+      const samples = strike('Kohina', id, { length });
       const end = time * length;
       const start = level(samples, 0.001, end / 4);
       expect(level(samples, (3 * end) / 4, end - 0.002)).toBeGreaterThan(start - 8);
@@ -247,7 +247,7 @@ describe('noise hats of the Static', () => {
         );
       return 20 * Math.log10(energy(300, 1200) / energy(6000, 12_000));
     };
-    expect(body('Static')).toBeGreaterThan(-4);
+    expect(body('Kohina')).toBeGreaterThan(-4);
     for (const kit of ['CR-78', 'TR-606', 'Hex'] as const) expect(body(kit)).toBeLessThan(-20);
   });
 });

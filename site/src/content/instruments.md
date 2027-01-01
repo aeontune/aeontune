@@ -57,13 +57,13 @@ categories:
           - file: hex-beat
             name: Beat
         alt: Hex on a black panel with bright pink rings around the knobs for the drum volumes, the kick, the snare and the hi-hats
-      - id: static
-        name: Static
+      - id: kohina
+        name: Kohina
         text: Hi-hats of full noise that stop at once instead of fading, with a short kick, snare and clap to go with them.
         samples:
-          - file: static-beat
+          - file: kohina-beat
             name: Beat
-        alt: Static on a dark blue-gray panel with pale strips and white knobs for the drum volumes, the kick, the snare and the hi-hats
+        alt: Kohina on a dark blue-gray panel with pale strips and white knobs for the drum volumes, the kick, the snare and the hi-hats
       - id: gm
         name: GM
         text: A kit with a sound for every key of the General MIDI percussion map.

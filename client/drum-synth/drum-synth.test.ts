@@ -18,7 +18,7 @@ describe('synthesised drum machines', () => {
       'Chip',
       'SID',
       'Hex',
-      'Static',
+      'Kohina',
       'GM',
     ]);
     for (const kit of Object.values(SYNTH_KITS))

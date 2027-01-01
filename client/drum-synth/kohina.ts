@@ -1,4 +1,4 @@
-// Static: hats of full noise behind a gate. The noise hats of the other machines
+// Kohina: hats of full noise behind a gate. The noise hats of the other machines
 // are filtered down to their top and fade out. These reach down to 300 Hz, keep
 // most of their level and are then cut, as when a radio between two stations is
 // switched on and off. The other drums are those of the kits that have the
@@ -37,7 +37,7 @@ const gated = (time: number): Render => {
   };
 };
 
-export const staticKit: Readonly<Record<string, Render>> = {
+export const kohinaKit: Readonly<Record<string, Render>> = {
   BD: tr606.BD,
   SD: tr606.SD,
   CP: hex.CP,

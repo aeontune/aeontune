@@ -173,7 +173,7 @@ export const swung = (notes: readonly Draft[], ticks: number): Draft[] =>
   notes.map((note) => (note.step % 2 ? { ...note, late: (note.late ?? 0) + ticks } : note));
 
 export type Sound =
-  | { kit: 'tr-808' | 'tr-909' | 'cr-78' | 'tr-606' | 'chip' | 'sid' | 'hex' | 'static' | 'gm' }
+  | { kit: 'tr-808' | 'tr-909' | 'cr-78' | 'tr-606' | 'chip' | 'sid' | 'hex' | 'kohina' | 'gm' }
   /** A synth engine by its ID, with the controls that are turned away from the program */
   | { engine: string; program: string; values?: Readonly<Record<string, number>> }
   | { tb303: Tb303Settings };

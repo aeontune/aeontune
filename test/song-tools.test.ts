@@ -234,7 +234,7 @@ describe('matching', () => {
 
   it('turns the controls of a hi-hat to those of the one that was played', () => {
     const heard = (shape?: DrumShape) =>
-      noteShape(renderDrum('Static', 'OH', RATE, shape), RATE, [0], { length: 0.4 });
+      noteShape(renderDrum('Kohina', 'OH', RATE, shape), RATE, [0], { length: 0.4 });
     const wanted = heard({ length: 1.5, tone: -6 });
     const apart = (shape: DrumShape) => likeness(heard(shape), wanted).distance;
     const found = closestShape(['tune', 'length', 'tone'], apart);

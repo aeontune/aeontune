@@ -206,7 +206,7 @@ export const INSTRUMENT_SAMPLES: readonly InstrumentSample[] = [
       41: '................|............x.x.',
     }),
   }),
-  drums('static', {
+  drums('kohina', {
     bpm: 128,
     notes: hits(2, {
       36: 'X...X...X...X...|X...X...X...X..x',

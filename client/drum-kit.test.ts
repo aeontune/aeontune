@@ -47,7 +47,7 @@ describe('drum machines', () => {
       'Chip',
       'SID',
       'Hex',
-      'Static',
+      'Kohina',
       'GM',
     ]);
     expect(KITS.map(kitId)).toEqual([
@@ -58,7 +58,7 @@ describe('drum machines', () => {
       'chip',
       'sid',
       'hex',
-      'static',
+      'kohina',
       'gm',
     ]);
     expect(kitId('GM')).toBe(GM_KIT_ID);

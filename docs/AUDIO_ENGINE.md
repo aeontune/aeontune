@@ -195,9 +195,9 @@ Audio clips are not stretched, and the tempo-synced parts of the synth engines a
 
 ## Synthesised drum machines
 
-The CR-78, TR-606, Chip, SID, Hex, Static and GM kits have no samples. [Their code](../client/drum-synth/README.md) renders each sound once for a sample rate, from resonators, filtered noise, square-wave clusters and models of two sound chips, with seeded noise so that a sound is the same every time. Playback uses the rendered sounds like the sampled ones, with the same hat choke and drum volumes. The levels are computed against the TR-808 and TR-909, and the circuit values are estimates that have not been compared with the machines.
+The CR-78, TR-606, Chip, SID, Hex, Kohina and GM kits have no samples. [Their code](../client/drum-synth/README.md) renders each sound once for a sample rate, from resonators, filtered noise, square-wave clusters and models of two sound chips, with seeded noise so that a sound is the same every time. Playback uses the rendered sounds like the sampled ones, with the same hat choke and drum volumes. The levels are computed against the TR-808 and TR-909, and the circuit values are estimates that have not been compared with the machines.
 
-The Static kit is there for its hi-hats: noise from 300 Hz up that is cut instead of fading ([ADR 0033](adr/0033-hi-hat-controls-and-noise-hats.md)). Its other drums are those of the TR-606 and the Hex.
+The Kohina kit is there for its hi-hats: noise from 300 Hz up that is cut instead of fading ([ADR 0033](adr/0033-hi-hat-controls-and-noise-hats.md)). Its other drums are those of the TR-606 and the Hex.
 
 The GM kit is no machine. It has a sound for every key of the General MIDI percussion map, 35 to 81: 18 are the sounds of the Hex, TR-606 and CR-78 kits, and 20 are simple new ones, such as timbales, agogos, wood blocks, whistles, cuícas and three more cymbals. A drum part that was written for a General MIDI player has all of its sounds in it. Keys that the other kits treat as one sound, such as the two kicks, stay one sound.
 

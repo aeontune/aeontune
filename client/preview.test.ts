@@ -366,12 +366,12 @@ describe('Web Audio playback', () => {
         channels: [
           {
             ...channel,
-            kit: 'Static',
+            kit: 'Kohina',
             // The open hat lasts 0.8 s and the closed one 0.16 s. A step is 0.125 s.
             drumShapes: { 42: { length: 4 }, 46: { length: 4, tone: 3 } },
           },
         ],
-        kits: new Map([['Static' as const, new Map([42, 46].map((pitch) => [pitch, sample]))]]),
+        kits: new Map([['Kohina' as const, new Map([42, 46].map((pitch) => [pitch, sample]))]]),
       },
       vi.fn(),
       vi.fn(),

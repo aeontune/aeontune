@@ -439,7 +439,7 @@ export const SKINS = {
     pointer: '#ff5c85',
   },
   /** A screen between two channels: graphite with pale marks and a cold blue light */
-  static: {
+  kohina: {
     plate: '#23272e',
     ink: '#f1f5f9',
     quiet: '#c2cad6',

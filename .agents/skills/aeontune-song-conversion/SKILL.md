@@ -135,7 +135,7 @@ npm run transcribe -- chords "<folder>/Synth.wav" "<folder>/Bass.wav" --structur
 
 | Part | Try first |
 | --- | --- |
-| Electronic drums | Kits `tr-909`, `tr-808`, `cr-78`, `tr-606`. `chip`, `sid` and `hex` for character, `static` for hats of full noise that are cut |
+| Electronic drums | Kits `tr-909`, `tr-808`, `cr-78`, `tr-606`. `chip`, `sid` and `hex` for character, `kohina` for hats of full noise that are cut |
 | Acoustic drums and percussion | Kit `gm` |
 | Acid bass | `acid`, the TB-303 |
 | Rhythmic bass with accents, ghost notes, slides or a moving filter | `turso`, on one track, instead of a track for each setting of the filter |
@@ -164,7 +164,7 @@ Every program of the engines, or every kit, plays the first four seconds of thos
 - **Adjust the first candidates on the real notes.** A script that turns three or four controls, renders with `offline.ts` and keeps the closest is faster than turning by hand. For a TB-303, measure the resonance peak over time and set the cutoff lane from it.
 - **Turn the kick before you layer it.** `drumShapes` has Tune, Length, Body and Fall for the kick of every kit, and Tune and Length for the snare. Start from the settings of `match`. Overdrive on the track helps a hard kick. One track is easier to mix, and its sidechain hears the whole kick. Compare the level 40 to 200 ms after the hit as well as the click: that is where the weight is.
 - **Layers are the second choice**: a body from one kit, the low end or the click from another, when one kick stays clearly apart from the stem. Compare with the stem again after each layer. When the layers are right and the mix is too heavy, turn them down together, with the fader of a group. Two layers with their controls turned have replaced four without.
-- **Turn a hat before you add one.** `drumShapes` has Tune, Length and Tone for the closed (`42`) and the open (`46`) hat. Too dark is the most common fault: measure the hat above 8 kHz against the stem and set `tone`, not the equalizer, which colors the other drums of the track too. When the stem has body down to 300 Hz and an end that is cut, take `static`.
+- **Turn a hat before you add one.** `drumShapes` has Tune, Length and Tone for the closed (`42`) and the open (`46`) hat. Too dark is the most common fault: measure the hat above 8 kHz against the stem and set `tone`, not the equalizer, which colors the other drums of the track too. When the stem has body down to 300 Hz and an end that is cut, take `kohina`.
 - **Tracks that are one stem belong in a group**: `song.group('bass-bus', 'Bass', ['bass-sub', 'bass-top'], { ... })` after the tracks. One equalizer, compressor or filter sweep then shapes the whole stem, and other tracks can duck to the group. `--stems` writes the group as a file of its own, after the tracks, and that is the file to compare with the stem of the song. The files of its tracks do not have the group in them.
 - **Pumping is not always a compressor.** A level that opens in steps on the sixteenths is a gate, and velocities or a volume lane make it.
 - **Pump the chords and the melody too** where the original does. A sidechain on the bass alone leaves small attacks between the kicks that the original does not have.

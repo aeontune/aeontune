@@ -5727,8 +5727,8 @@ a {
     --vent-light: #ff2e63;
   }
 
-  /* Static: the lines of a screen on the plate, and a burst that is cut at the end of the strip */
-  .rack-module[data-skin='static'] {
+  /* Kohina: the lines of a screen on the plate, and a burst that is cut at the end of the strip */
+  .rack-module[data-skin='kohina'] {
     --skin-marks: repeating-linear-gradient(
       to bottom,
       rgb(255 255 255 / 0.045) 0 1px,
@@ -5744,7 +5744,7 @@ a {
       right 12px center / 63px 12px no-repeat;
     --skin-strip-room: 83px;
   }
-  .rack-module[data-skin='static'] .rack-plate::after {
+  .rack-module[data-skin='kohina'] .rack-plate::after {
     --vent-light: #7fd8f5;
   }
 }
