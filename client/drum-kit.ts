@@ -21,9 +21,26 @@ const files = import.meta.glob<string>('./samples/*/*.wav', {
   import: 'default',
 });
 
+/** Milliseconds of rendering after which the page gets to answer before the next sound */
+const BREATH = 4;
+
+/** Lets the page answer before the work goes on. A timer would wait for milliseconds each time. */
+const breathe = () =>
+  new Promise<void>((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      port1.close();
+      resolve();
+    };
+    port2.postMessage(0);
+  });
+
 export async function decodeKit(kit: Kit, context: BaseAudioContext): Promise<Samples> {
   const samples = new Map<number, DrumSample>();
   if (isSynthKit(kit)) {
+    // A kit is rendered by the page itself, some tens of milliseconds the first time. Between
+    // its sounds the page answers, so that it never stands still for longer than one sound.
+    let since = performance.now();
     for (const { id, pitches, levels } of voices) {
       const level = levels[kit];
       if (level === undefined) continue;
@@ -31,6 +48,10 @@ export async function decodeKit(kit: Kit, context: BaseAudioContext): Promise<Sa
       const buffer = context.createBuffer(1, rendered.length, context.sampleRate);
       buffer.getChannelData(0).set(rendered);
       for (const pitch of pitches) samples.set(pitch, { buffer, level });
+      if (performance.now() - since >= BREATH) {
+        await breathe();
+        since = performance.now();
+      }
     }
     return samples;
   }

@@ -41,25 +41,33 @@ const blep = (phase: number, step: number) => {
 };
 
 /**
- * The sum of free-running pulse oscillators with band-limited edges. Their pulses are not
- * half of the period, which gives them even harmonics. The phases start from the seed.
+ * The sum of free-running pulse oscillators with band-limited edges, as many samples as asked
+ * for. Their pulses are not half of the period, which gives them even harmonics. The phases
+ * start from the seed. One oscillator at a time, which is several times faster than all of them
+ * sample by sample, and the cymbal asks for millions of steps.
  */
-function pulses(sampleRate: number, frequencies: readonly number[], duty: number, seed: number) {
+function pulses(
+  sampleRate: number,
+  frequencies: readonly number[],
+  duty: number,
+  seed: number,
+  length: number,
+) {
   const noise = whiteNoise(seed);
-  const steps = frequencies.map((frequency) => frequency / sampleRate);
-  const phases = frequencies.map(() => 0.5 + 0.5 * noise());
-  const scale = 1 / frequencies.length;
+  const sum = new Float64Array(length);
   const offset = 2 * duty - 1;
-  return () => {
-    let sum = 0;
-    for (let i = 0; i < steps.length; i++) {
-      const phase = phases[i];
+  for (const frequency of frequencies) {
+    const step = frequency / sampleRate;
+    let phase = 0.5 + 0.5 * noise();
+    for (let i = 0; i < length; i++) {
       const fall = phase >= duty ? phase - duty : phase - duty + 1;
-      sum += (phase < duty ? 1 : -1) + blep(phase, steps[i]) - blep(fall, steps[i]) - offset;
-      phases[i] = phase + steps[i] >= 1 ? phase + steps[i] - 1 : phase + steps[i];
+      sum[i] += (phase < duty ? 1 : -1) + blep(phase, step) - blep(fall, step) - offset;
+      phase = phase + step >= 1 ? phase + step - 1 : phase + step;
     }
-    return sum * scale;
-  };
+  }
+  const scale = 1 / frequencies.length;
+  for (let i = 0; i < length; i++) sum[i] *= scale;
+  return sum;
 }
 
 interface Tone {
@@ -342,28 +350,36 @@ const metal =
       OSCILLATORS.map((frequency) => frequency * pitch),
       v.duty,
       seed,
+      samples.length,
     );
     const limit = rate * 0.45;
-    const upper = Biquad.bandpass(rate, Math.min(limit, v.band * pitch), v.q);
-    const thin = Biquad.highpass(rate, Math.min(limit, v.thin * pitch));
-    const edge = Biquad.highpass(rate, Math.min(limit, (v.edge || 8000) * pitch));
-    const roof = Biquad.lowpass(rate, Math.min(limit, (v.roof || 40_000) * pitch));
-    const lower = Biquad.bandpass(rate, Math.min(limit, (v.under || 3440) * pitch), v.wide || 1);
-    const air = fading(rate, v.t60 * length, v.hold * length, v.shut * length);
-    const stroke = fading(rate, (v.quick || 0.1) * length);
+    const band = (hz: number) => Math.min(limit, hz * pitch);
     const ringing = v.quick ? v.ring : 1;
-    const body = fading(rate, (v.brief || 0.1) * length);
-    const rise = Math.max(1, seconds(rate, v.attack || 0));
     const below = v.below || 0;
-    for (let i = 0; i < samples.length; i++) {
-      const value = source();
-      const swell = i < rise ? i / rise : 1;
-      const high = upper.process(value);
-      const ring = ringing * thin.process(high) * air();
-      const struck = ringing < 1 ? (1 - ringing) * edge.process(high) * stroke() : 0;
-      const sum = ring + struck + below * lower.process(value) * body();
-      samples[i] = swell * (v.roof ? roof.process(sum) : sum);
+    // Each band is filtered as a whole: the cymbal is close to half a million samples up here,
+    // and one filter at a time takes a third of the time of all of them sample by sample.
+    const high = Biquad.bandpass(rate, band(v.band), v.q).run(source.slice());
+    const low = Biquad.bandpass(rate, band(v.under || 3440), v.wide || 1).run(source);
+    const struck = ringing < 1 ? Biquad.highpass(rate, band(v.edge || 8000)).run(high.slice()) : 0;
+    const sum = Biquad.highpass(rate, band(v.thin)).run(high);
+    const slow = decay(rate, v.t60 * length);
+    const shut = slow * decay(rate, v.shut * length);
+    const turn = v.hold * length * rate;
+    const quick = decay(rate, (v.quick || 0.1) * length);
+    const brief = decay(rate, (v.brief || 0.1) * length);
+    let air = 1;
+    let stroke = 1;
+    let body = 1;
+    for (let i = 0; i < sum.length; i++) {
+      const ring = ringing * sum[i] * air;
+      sum[i] = ring + (struck ? (1 - ringing) * struck[i] * stroke : 0) + below * low[i] * body;
+      air *= i < turn ? slow : shut;
+      stroke *= quick;
+      body *= brief;
     }
+    if (v.roof) Biquad.lowpass(rate, band(v.roof)).run(sum);
+    const rise = Math.max(1, seconds(rate, v.attack || 0));
+    for (let i = 0; i < samples.length; i++) samples[i] = (i < rise ? i / rise : 1) * sum[i];
     return finish(downsample(samples, OVER), sampleRate);
   };
 
@@ -382,6 +398,7 @@ const cowbell: Voice =
       COWBELL.map((frequency) => frequency * pitch),
       v.duty,
       8084,
+      samples.length,
     );
     const band = Biquad.bandpass(rate, v.band * pitch, v.q);
     const bottom = Biquad.highpass(rate, v.thin * pitch);
@@ -389,7 +406,7 @@ const cowbell: Voice =
     const stroke = fading(rate, v.brief * length);
     const bell = fading(rate, v.t60 * length);
     for (let i = 0; i < samples.length; i++) {
-      const value = source() * (stroke() + v.long * bell());
+      const value = source[i] * (stroke() + v.long * bell());
       samples[i] = bottom.process(band.process(value) + v.past * dull.process(value));
     }
     return finish(downsample(samples, OVER), sampleRate);

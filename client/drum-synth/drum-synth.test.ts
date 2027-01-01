@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chip, chipFrames, FRAME_RATE as CHIP_FRAME_RATE } from './chip.js';
-import { downsample, PEAK, seeded, square } from './dsp.js';
+import { Biquad, downsample, PEAK, seeded, square } from './dsp.js';
 import { clearRenders, isSynthKit, renderDrum, SYNTH_KITS } from './index.js';
 import { FRAME_RATE as SID_FRAME_RATE, sid, sidDrums } from './ahjo-vasara.js';
 import { centroid, dominant, likeness, pitch, rms, soundingTime, spectrum } from './spectrum.js';
@@ -354,6 +354,30 @@ describe('Ahjo Vasara', () => {
     expect(centroid(renderDrum('sid', 'BD', RATE), RATE)).toBeGreaterThan(
       2 * centroid(renderDrum('chip', 'BD', RATE), RATE),
     );
+  });
+});
+
+describe('a filter over a whole sound', () => {
+  it('gives the samples that it gives one by one, and goes on from where it was', () => {
+    const random = seeded(808);
+    const sound = Float64Array.from({ length: 4000 }, () => 2 * random() - 1);
+    for (const make of [
+      () => Biquad.bandpass(48000, 8554, 0.3),
+      () => Biquad.highpass(48000, 10000),
+      () => Biquad.lowpass(48000, 300),
+    ]) {
+      const single = make();
+      const one = Float64Array.from(sound, (value) => single.process(value));
+      const whole = make();
+      // In two parts, so that the second starts from what the first left in the filter
+      const first = whole.run(sound.slice(0, 1500));
+      const second = whole.run(sound.slice(1500));
+      expect(first).toEqual(one.subarray(0, 1500));
+      expect(second).toEqual(one.subarray(1500));
+      // In place: what comes back is what went in
+      const given = sound.slice();
+      expect(make().run(given)).toBe(given);
+    }
   });
 });
 

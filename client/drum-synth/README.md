@@ -207,7 +207,31 @@ Measured in Node 22.23.5 on an Apple M5 Max, at 48 kHz, in a fresh process (noth
 
 In the browser pane of the desktop app on the same machine, `decodeKit` for the five machines took 58 ms at 44.1 kHz (with Mielikki already rendered) and 83 ms at 96 kHz. The GM kit was not timed in the browser.
 
-Playback loads every kit before it starts, so this is paid once per page load and sample rate on the main thread; after that `renderDrum` returns the cached samples. A slower machine will take longer; that was not measured.
+Playback loads every kit before it starts, so this is paid once per page load and sample rate on the main thread; after that `renderDrum` returns the cached samples. `decodeKit` lets the page answer between the sounds once 4 ms of rendering have passed, so the page stands still for the longest sound of a kit and not for the whole kit. A slower machine will take longer; that was not measured.
+
+### Tuoni model against its recording
+
+Measured before the decision of issue 227, because the recording goes once the model replaces it. In the browser pane of the desktop app (Chrome 156) on an Apple M5 Max, a production build from a local server, at 48 kHz, three page loads. The **Measure** button of the [listening page](../spike/tuoni-compare.ts) takes the same numbers in any browser.
+
+| | Recording | Model |
+| --- | --- | --- |
+| Download at first use | 16 files, 663 kB gzipped (1288 kB) | 3.3 kB gzipped, in the bundle of the app |
+| Kit ready, first time on a page, without a network | 15 to 17 ms | 35 to 42 ms |
+| Kit ready again | 8.3 to 8.6 ms | 25 to 26 ms |
+| Longest that the page stands still while it loads | 3.2 to 3.3 ms | 16 to 17 ms |
+| Kick with a knob turned: median (slowest) | 10 ms (36 ms) | 1.1 ms (4.0 ms) |
+| Snare with a knob turned | 3.0 ms (8.0 ms) | 0.5 ms (1.2 ms) |
+| Closed hi-hat with a knob turned | 0.4 ms (5.3 ms) | 0.9 ms (3.1 ms) |
+| Open hi-hat with a knob turned | 0.8 ms (11 ms) | 2.4 ms (7.7 ms) |
+| Audio buffers of the loaded kit | 2.1 MB | 1.8 MB |
+
+- **The same:** playing. Both are an `AudioBuffer` once loaded, and the engine cannot tell them apart.
+- **The model is ahead:** nothing to download, a turned kick in a tenth of the time and a turned snare in a sixth, and no step of a knob takes longer than 8 ms where the recording takes up to 36 ms.
+- **The recording is ahead:** loading without a network, by some 20 ms, and how long the page stands still for it. A recording is decoded beside the page. The model is computed by the page: 16 to 17 ms in one piece, which is the cymbal, 2.3 s of six oscillators at four times the sample rate. The length and the tone of a recorded hat are nearly free, and the model renders the hat again in 1 to 5 ms.
+
+The page stood still for 34 ms when this was first measured. Two changes halved it, and neither changes a sample of the model: the page answers between the sounds, and the hats and the cymbal filter each band as a whole (`Biquad.run`), which brought the cymbal from 21 to about 14 ms once the code is warm. In a fresh Node process the 16 sounds take about 60 ms as before, because most of a first render is the engine warming up.
+
+Not measured: a phone or a slow machine, Safari and Firefox, and a real network, where the first use of the recording waits for its 663 kB.
 
 ## What the tests measure
 

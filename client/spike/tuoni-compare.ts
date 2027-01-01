@@ -5,6 +5,8 @@ import { decodeKit, voices } from '../drum-kit.js';
 import type { Kit, Samples } from '../drum-kit.js';
 import { TUONI_APART, TUONI_TOP } from '../drum-synth/tuoni-model-values.js';
 import { beatLoop, BEATS } from './tuoni-beats.js';
+import { kitSpeed, SPEED_RATE } from './tuoni-speed.js';
+import type { KitSpeed } from './tuoni-speed.js';
 import './tuoni-compare.css';
 
 const RECORDED: Kit = 'tr-808';
@@ -208,6 +210,76 @@ function beatControls() {
   return box;
 }
 
+/** The rows of the table of speed: what is measured, and the number of each of the two */
+function speedRows(recorded: KitSpeed, model: KitSpeed): [string, string, string][] {
+  const ms = (value: number) => `${value.toFixed(value < 10 ? 1 : 0)} ms`;
+  const both = (read: (speed: KitSpeed) => string): [string, string] => [
+    read(recorded),
+    read(model),
+  ];
+  return [
+    ['Loading the kit, the first time on this page', ...both(({ first }) => ms(first))],
+    ['Loading the kit again', ...both(({ again }) => ms(again))],
+    ['The page stands still while it loads', ...both(({ stall }) => ms(stall))],
+    ...Object.keys(recorded.turned).map((name): [string, string, string] => [
+      `${name} with a knob turned, slowest in brackets`,
+      ...both(({ turned }) => `${ms(turned[name].median)} (${ms(turned[name].slowest)})`),
+    ]),
+    ['Audio buffers of the loaded kit', ...both(({ kept }) => `${kept.toFixed(1)} MB`)],
+  ];
+}
+
+function speedControls() {
+  const box = element('div');
+  const button = element('button', 'Measure');
+  button.type = 'button';
+  const result = element('div');
+  result.setAttribute('role', 'status');
+  button.addEventListener('click', () => {
+    button.disabled = true;
+    result.replaceChildren(element('p', 'Measuring.'));
+    void (async () => {
+      // One after the other, so that neither waits for the other
+      const recorded = await kitSpeed(RECORDED, false);
+      const model = await kitSpeed(MODEL, true);
+      const table = element('table');
+      const head = table.createTHead().insertRow();
+      for (const [title, className] of [
+        ['', ''],
+        ['Recording', 'number'],
+        ['Model', 'number'],
+      ]) {
+        const cell = element('th', title, className);
+        cell.scope = 'col';
+        head.append(cell);
+      }
+      const body = table.createTBody();
+      for (const [title, ...numbers] of speedRows(recorded, model)) {
+        const row = body.insertRow();
+        const name = element('th', title);
+        name.scope = 'row';
+        row.append(name);
+        for (const number of numbers) {
+          const cell = row.insertCell();
+          cell.className = 'number';
+          cell.textContent = number;
+        }
+      }
+      result.replaceChildren(
+        table,
+        element(
+          'p',
+          `At ${SPEED_RATE} Hz, ${navigator.hardwareConcurrency} cores. ${navigator.userAgent}`,
+        ),
+      );
+    })()
+      .catch(() => result.replaceChildren(element('p', 'The measurement failed.')))
+      .finally(() => (button.disabled = false));
+  });
+  box.append(button, result);
+  return box;
+}
+
 root.append(
   element('h1', 'Tuoni: recording and model'),
   element(
@@ -226,4 +298,10 @@ root.append(
     'Apart is the distance of the measure of npm run match in decibels. Less is closer. It compares spectrum and level over time and hears no pitch. Top is the difference in what the two have above 1 to 14 kHz over three seconds, which is where the first listening found noise.',
   ),
   soundTable(),
+  element('h2', 'Speed'),
+  element(
+    'p',
+    'What the two cost in this browser. A recording is fetched and decoded beside the page. The model is computed by the page itself, so the page stands still for that long. The first load of the recording includes fetching its files, unless a sound was played before. A knob that turns asks for the sound again at each step.',
+  ),
+  speedControls(),
 );

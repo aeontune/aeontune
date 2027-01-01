@@ -105,6 +105,25 @@ export class Biquad {
     this.z2 = this.b2 * x - this.a2 * y;
     return y;
   }
+
+  /**
+   * Filters a whole sound in place and gives it back. The samples are those of `process` one by
+   * one, several times faster, which counts for a sound of hundreds of thousands of samples.
+   */
+  run(samples: Float64Array) {
+    const { b0, b1, b2, a1, a2 } = this;
+    let { z1, z2 } = this;
+    for (let i = 0; i < samples.length; i++) {
+      const x = samples[i];
+      const y = b0 * x + z1;
+      z1 = b1 * x - a1 * y + z2;
+      z2 = b2 * x - a2 * y;
+      samples[i] = y;
+    }
+    this.z1 = z1;
+    this.z2 = z2;
+    return samples;
+  }
 }
 
 /**
