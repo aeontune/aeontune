@@ -177,7 +177,10 @@ impl Desk {
 /// Whether the player has the instrument of a track
 pub fn plays(track: &Track) -> bool {
     let preset = track.preset_id.as_deref();
-    if track.is_drums() {
+    if track.kind == aeon_project::TrackKind::Audio {
+        // Recordings wait for Milestone 4 of the plan.
+        false
+    } else if track.is_drums() {
         Kit::of(preset).is_some()
     } else {
         !matches!(Sound::of(preset), Sound::Missing)

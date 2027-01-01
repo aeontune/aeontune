@@ -94,7 +94,7 @@ impl Mixer<'_> {
                 let about = if missing {
                     "Not available yet"
                 } else {
-                    instrument(track.preset_id.as_deref(), track.is_drums())
+                    instrument(track)
                 };
                 (index, track_color(track.color, index, 1), about)
             }

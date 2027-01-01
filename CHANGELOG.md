@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.118 – 2027-01-01
+
+### Added
+
+- The native app opens `.aeon` files ([#233](https://github.com/aeontune/aeontune/issues/233), [ADR 0038](docs/adr/0038-songs-as-files-on-the-desktop.md)): with **Open…**, by drop, from the last ten files or as an argument of the command. It accepts and refuses the same files as the web version, with the same words. A song that is open stays when another file cannot be read.
+- Recordings of a song show in the timeline with their names. They are silent until the app can play them, and say so.
+- `npm run cases:files` writes the files that both versions are tested with.
+
+The app does not write into the files yet. The web app does not change.
+
 ## 0.1.117 – 2027-01-01
 
 ### Added

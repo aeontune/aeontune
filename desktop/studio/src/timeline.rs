@@ -27,7 +27,7 @@ pub struct Timeline {
     pub colors: &'static Colors,
     pub view: View,
     /// The song that the view belongs to
-    song: Option<usize>,
+    song: Option<u64>,
 }
 
 /// A line of text on a canvas
@@ -319,16 +319,16 @@ impl Timeline {
                 continue;
             }
             let track = &song.project.tracks[clip.track];
-            let color = track_color(track.color, clip.track, clip.number);
+            let color = track_color(track.color, clip.track, clip.shade);
             let bars = (clip.start / picture.bar + 1, clip.end.div_ceil(picture.bar));
-            let (notes, number) = (picture.clone(), clip.number);
+            let notes = picture.clone();
             clips.push(
                 div()
                     .id(("clip", index))
                     .role(Role::Cell)
                     .aria_label(format!(
-                        "Pattern {number} of {}, bars {} to {}",
-                        track.name, bars.0, bars.1
+                        "{} of {}, bars {} to {}",
+                        clip.about, track.name, bars.0, bars.1
                     ))
                     .test_support()
                     .absolute()
@@ -403,7 +403,7 @@ impl Timeline {
             .enumerate()
             .map(|(index, track)| {
                 let missing = song.picture.missing.contains(&index);
-                let sound = instrument(track.preset_id.as_deref(), track.is_drums());
+                let sound = instrument(track);
                 let about = if missing {
                     format!("{sound} · Not available yet")
                 } else {
@@ -538,7 +538,7 @@ fn bars(
     }
 }
 
-/// The number of a pattern and its notes
+/// The number of a pattern and its notes, or the name of a recording
 fn art(
     bounds: Bounds<Pixels>,
     picture: &Picture,
@@ -568,13 +568,13 @@ fn art(
                 rgb(0x000000),
             ));
         }
-        let number = clip.number.to_string();
+        let name = clip.name.clone();
         // The plate keeps the number apart from the notes.
-        let plate = size(px(number.len() as f32 * 7.0 + 6.0), px(13.0));
+        let plate = size(px(name.chars().count() as f32 * 7.0 + 6.0), px(13.0));
         let at = inner.origin + point(px(1.0), px(0.0));
         window.paint_quad(fill(Bounds::new(at, plate), color));
         write(
-            number,
+            name,
             at + point(px(3.0), px(-1.0)),
             (11.0, FontWeight::BOLD),
             0x000000,

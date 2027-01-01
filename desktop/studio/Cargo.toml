@@ -13,10 +13,13 @@ driver = ["gpui-kit/driver"]
 
 [dependencies]
 aeon-devices = { path = "../devices" }
+aeon-files = { path = "../files" }
 aeon-play = { path = "../../native/crates/aeon-play" }
 aeon-project = { path = "../../native/crates/aeon-project" }
+futures = "0.3"
 gpui-kit = "=1.2.0"
 jiff = "1.2"
+url = "2.5"
 zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs", "jiff-1"] }
 libc = { version = "0.2", optional = true }
 

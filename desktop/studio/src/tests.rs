@@ -9,8 +9,10 @@ use gpui_kit::base::Root;
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
 // Not everything of it, because its `test` would take the place of the one of Rust.
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext, Entity, Role, TestAppContext, Window, point, px, size,
+    AnyWindowHandle, App, AppContext, Entity, ExternalPaths, FileDropEvent, PlatformInput, Role,
+    TestAppContext, Window, point, px, size,
 };
+use std::path::PathBuf;
 
 const BAR: u32 = 1920;
 
@@ -275,7 +277,7 @@ fn light_and_dark_change_the_studio_and_the_menus(cx: &mut TestAppContext) {
 }
 
 /// Pick a place in the dialog of the system.
-fn choose(cx: &mut TestAppContext, name: &str) -> std::path::PathBuf {
+fn choose(cx: &mut TestAppContext, name: &str) -> PathBuf {
     let folder = format!("aeontune-window-{}", std::process::id());
     let folder = std::env::temp_dir().join(folder);
     std::fs::create_dir_all(&folder).unwrap();
@@ -381,4 +383,161 @@ fn a_save_that_runs_can_be_cancelled(cx: &mut TestAppContext) {
     studio.run(cx, |window, _, _| {
         assert!(window.try_find("saved").is_none() && window.try_find("error").is_none());
     });
+}
+
+/// A folder of a test with a copy of Pocket Quest
+struct Files(PathBuf);
+
+impl Files {
+    fn new(name: &str) -> Self {
+        let folder = std::env::temp_dir().join(format!("aeontune-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let this = Self(folder.canonicalize().unwrap());
+        this.write(1);
+        this
+    }
+
+    fn song(&self) -> PathBuf {
+        self.0.join("Min låt.aeon")
+    }
+
+    /// Put an example song into the file.
+    fn write(&self, example: usize) {
+        std::fs::write(self.song(), crate::songs::BUILT_IN[example].1).unwrap();
+    }
+}
+
+impl Drop for Files {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+impl Studio {
+    fn title(&self, cx: &App) -> Option<String> {
+        let session = self.session.read(cx);
+        session.song().map(|song| song.project.title.clone())
+    }
+
+    fn open_path(&self, cx: &mut TestAppContext, path: &std::path::Path) {
+        let paths = [path.to_path_buf()];
+        cx.update(|cx| {
+            self.workspace
+                .update(cx, |workspace, cx| workspace.open_files(&paths, cx));
+        });
+        cx.run_until_parked();
+    }
+}
+
+#[gpui_kit::test]
+fn a_file_opens_from_the_dialog_and_is_remembered(cx: &mut TestAppContext) {
+    let files = Files::new("dialog");
+    let studio = open(cx);
+    studio.run(cx, |window, cx, _| window.press("cmd-o", cx));
+    cx.run_until_parked();
+    let song = files.song();
+    cx.simulate_path_prompt_response(|options| {
+        assert!(options.files && !options.directories && !options.multiple);
+        Some(vec![song])
+    });
+    cx.run_until_parked();
+    studio.run(cx, |window, cx, studio| {
+        assert_eq!(studio.title(cx).as_deref(), Some("Pocket Quest"));
+        assert!(window.try_find("timeline").is_some());
+        window.press("cmd-w", cx);
+    });
+    studio.run(cx, |window, cx, studio| {
+        assert_eq!(studio.title(cx), None);
+        let card = window.find(("recent", 0usize));
+        assert_eq!(card.label(), Some("Open Pocket Quest"));
+        window.click(("recent", 0usize), cx);
+    });
+    cx.run_until_parked();
+    studio.run(cx, |_, cx, studio| {
+        assert_eq!(studio.title(cx).as_deref(), Some("Pocket Quest"));
+    });
+}
+
+#[gpui_kit::test]
+fn a_file_is_read_again_only_after_it_changed(cx: &mut TestAppContext) {
+    let files = Files::new("again");
+    let studio = open(cx);
+    studio.open_path(cx, &files.song());
+    studio.run(cx, |_, cx, studio| {
+        studio.session.update(cx, |session, _| {
+            session.mix(Channel::Track(3), |strip| strip.gain = 0.125);
+        });
+    });
+    let gain = |cx: &App, studio: &Studio| {
+        let session = studio.session.read(cx);
+        session.strip(Channel::Track(3)).unwrap().gain
+    };
+    studio.run(cx, |window, cx, _| window.press("cmd-w", cx));
+    studio.open_path(cx, &files.song());
+    studio.run(cx, |_, cx, studio| {
+        assert_eq!(gain(cx, studio), 0.125);
+        studio.session.update(cx, |session, _| session.play(false));
+    });
+    files.write(2);
+    studio.open_path(cx, &files.song());
+    studio.run(cx, |_, cx, studio| {
+        assert_eq!(studio.title(cx).as_deref(), Some("Clockwork Picnic"));
+        assert_eq!(studio.mode(cx), Mode::Stopped);
+        assert_ne!(gain(cx, studio), 0.125);
+    });
+}
+
+#[gpui_kit::test]
+fn a_file_that_does_not_open_leaves_the_song_and_says_why(cx: &mut TestAppContext) {
+    let files = Files::new("damaged");
+    let studio = open(cx);
+    std::fs::write(files.song(), b"something else").unwrap();
+    studio.open_path(cx, &files.song());
+    studio.run(cx, |window, cx, studio| {
+        assert_eq!(studio.title(cx).as_deref(), Some("Warehouse Sunrise"));
+        assert_eq!(
+            window.find("message").label(),
+            Some("This file is damaged or is not an AeonTune project.")
+        );
+        assert!(studio.session.read(cx).recent.entries().is_empty());
+    });
+    studio.open_path(cx, &files.0.join("Gone.aeon"));
+    studio.run(cx, |window, _, _| {
+        assert_eq!(
+            window.find("message").label(),
+            Some("Gone.aeon cannot be found. It may have been moved or deleted.")
+        );
+    });
+}
+
+#[gpui_kit::test]
+fn a_file_opens_when_it_is_dropped(cx: &mut TestAppContext) {
+    let files = Files::new("drop");
+    let studio = open(cx);
+    let position = point(px(700.0), px(300.0));
+    let paths = ExternalPaths([files.song()].into_iter().collect());
+    studio.run(cx, |window, cx, _| {
+        window.dispatch_event(
+            PlatformInput::FileDrop(FileDropEvent::Entered { position, paths }),
+            cx,
+        );
+    });
+    studio.run(cx, |window, cx, _| {
+        let drop = FileDropEvent::Submit { position };
+        window.dispatch_event(PlatformInput::FileDrop(drop), cx);
+    });
+    cx.run_until_parked();
+    studio.run(cx, |_, cx, studio| {
+        assert_eq!(studio.title(cx).as_deref(), Some("Pocket Quest"));
+    });
+}
+
+#[test]
+fn a_double_click_gives_the_path_of_the_file() {
+    let urls = [
+        "file:///Songs/Min%20l%C3%A5t.aeon",
+        "https://example.com/a.aeon",
+    ];
+    let paths = crate::paths(urls.map(String::from).into());
+    assert_eq!(paths, [PathBuf::from("/Songs/Min låt.aeon")]);
 }

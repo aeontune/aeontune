@@ -1,10 +1,12 @@
 //! What the screens share: the open song, where it plays and what the mixer does to it. The rules
 //! of the transport are those of `client/playback.tsx`.
 
-use crate::songs::{BUILT_IN, Song, unpack};
+use crate::songs::{BUILT_IN, Origin, Song, unpack};
 use aeon_devices::{Notice, Sound, Status};
+use aeon_files::{Recent, Stamp};
 use aeon_play::Range;
 use aeon_project::{DEFAULT_MASTER_GAIN, Project};
+use std::path::Path;
 use std::sync::Arc;
 
 /// Meters go from -60 dB to 0 dB.
@@ -47,8 +49,11 @@ pub enum Boundary {
 pub struct Session {
     sound: Sound,
     output: Option<String>,
-    songs: [Option<Song>; BUILT_IN.len()],
-    open: Option<usize>,
+    /// Every song that was open, with its number
+    songs: Vec<(u64, Song)>,
+    last: u64,
+    open: Option<u64>,
+    pub recent: Recent,
     /// Whether a song is on, also while it is paused
     active: bool,
     /// Whether the loop played last, or plays
@@ -65,8 +70,10 @@ impl Session {
         Self {
             sound,
             output: None,
-            songs: std::array::from_fn(|_| None),
+            songs: Vec::new(),
+            last: 0,
             open: None,
+            recent: Recent::default(),
             active: false,
             looping: false,
             range: Range {
@@ -84,34 +91,83 @@ impl Session {
     }
 
     pub fn song(&self) -> Option<&Song> {
-        self.songs[self.open?].as_ref()
+        self.find(self.open?)
     }
 
     fn song_mut(&mut self) -> Option<&mut Song> {
-        self.songs[self.open?].as_mut()
+        let open = self.open?;
+        let mut songs = self.songs.iter_mut();
+        songs.find(|(id, _)| *id == open).map(|(_, song)| song)
     }
 
-    pub fn open(&self) -> Option<usize> {
+    fn find(&self, id: u64) -> Option<&Song> {
+        let mut songs = self.songs.iter();
+        songs.find(|(other, _)| *other == id).map(|(_, song)| song)
+    }
+
+    /// The number of the song that is open. A file that was read again has another one.
+    pub fn open(&self) -> Option<u64> {
         self.open
     }
 
     /// Open one of the built-in songs. One that was open before is as it was left.
     pub fn open_song(&mut self, index: usize) {
-        if self.open == Some(index) {
+        let origin = Origin::BuiltIn(index);
+        let known = self.songs.iter().find(|(_, song)| song.origin == origin);
+        if let Some(&(id, _)) = known {
+            self.show(id);
             return;
         }
-        self.close_song();
-        if self.songs[index].is_none() {
-            match unpack(BUILT_IN[index].1) {
-                Ok(project) => self.songs[index] = Some(Song::new(project)),
-                Err(error) => {
-                    self.message = Some(format!("The song cannot be opened: {error}"));
-                    return;
-                }
-            }
+        match unpack(BUILT_IN[index].1) {
+            Ok(project) => self.add(Song::new(project, origin)),
+            Err(error) => self.message = Some(error),
         }
-        self.open = Some(index);
-        self.show_song();
+    }
+
+    /// What is known of a file that was open before
+    pub fn stamp(&self, file: &Path) -> Option<Stamp> {
+        self.songs.iter().find_map(|(_, song)| match &song.origin {
+            Origin::File { path, stamp } if path == file => Some(*stamp),
+            _ => None,
+        })
+    }
+
+    /// Show a file that was open before as it was left, or the song that was read from it.
+    pub fn open_file(&mut self, path: &Path, song: Option<Song>) {
+        if let Some(song) = song {
+            self.recent.add(path.into(), song.project.title.clone());
+            let open = self.song().is_some_and(|song| song.origin.is_file(path));
+            if open {
+                self.stop();
+            }
+            self.songs.retain(|(_, song)| !song.origin.is_file(path));
+            self.add(song);
+            return;
+        }
+        let known = self
+            .songs
+            .iter()
+            .find(|(_, song)| song.origin.is_file(path));
+        if let Some((id, song)) = known {
+            let (id, title) = (*id, song.project.title.clone());
+            self.recent.add(path.into(), title);
+            self.show(id);
+        }
+    }
+
+    fn add(&mut self, song: Song) {
+        self.last += 1;
+        self.songs.push((self.last, song));
+        self.show(self.last);
+    }
+
+    fn show(&mut self, id: u64) {
+        if self.open != Some(id) {
+            self.close_song();
+            self.open = Some(id);
+            self.show_song();
+        }
+        self.message = None;
     }
 
     fn show_song(&mut self) {
@@ -539,8 +595,8 @@ mod tests {
     fn a_group_stands_in_front_of_its_tracks() {
         let json = include_str!("../../../native/crates/aeon-play/tests/mixer-song.json");
         let mut session = session();
-        session.songs[0] = Some(Song::new(aeon_project::parse(json).unwrap()));
-        session.show_song();
+        let project = aeon_project::parse(json).unwrap();
+        session.add(Song::new(project, Origin::BuiltIn(9)));
         let channels = session.channels();
         let project = &session.song().unwrap().project;
         assert_eq!(channels.len(), project.tracks.len() + project.groups.len());

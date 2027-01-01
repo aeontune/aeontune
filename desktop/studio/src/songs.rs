@@ -1,9 +1,11 @@
 //! The example songs, which are built into the app, and what the screen has to know about a song.
 
+use aeon_files::{Stamp, shown};
 use aeon_play::Desk;
-use aeon_project::{Project, compile, parse};
+use aeon_project::{Project, Track, TrackKind, compile};
 use std::collections::{HashMap, HashSet};
-use std::io::Read;
+use std::io::Cursor;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub const BUILT_IN: [(&str, &[u8]); 3] = [
@@ -64,7 +66,12 @@ pub struct Clip {
     pub track: usize,
     pub start: u32,
     pub end: u32,
-    pub number: u32,
+    /// The number of its pattern, or the name of its recording
+    pub name: String,
+    /// What it holds, for screen readers
+    pub about: String,
+    /// Steps through the shades of the color of the track
+    pub shade: u32,
     pub notes: Vec<Dash>,
 }
 
@@ -81,25 +88,24 @@ pub struct Picture {
     pub missing: HashSet<usize>,
 }
 
-/// Unpack an `.aeon` file without recordings.
+/// Read a song that is built in.
 pub fn unpack(file: &[u8]) -> Result<Project, String> {
-    let mut archive =
-        zip::ZipArchive::new(std::io::Cursor::new(file)).map_err(|error| error.to_string())?;
-    let mut entry = archive
-        .by_name("project.json")
-        .map_err(|error| error.to_string())?;
-    let mut json = String::new();
-    entry
-        .read_to_string(&mut json)
-        .map_err(|error| error.to_string())?;
-    parse(&json).map_err(|error| error.0)
+    aeon_files::read(Cursor::new(file), |error| error.to_string()).map(|file| file.project)
 }
 
-pub fn instrument(preset: Option<&str>, drums: bool) -> &'static str {
-    let known = INSTRUMENTS.iter().find(|(id, _)| Some(*id) == preset);
-    known.map_or(if drums { "Tuoni" } else { "Glass pluck" }, |(_, name)| {
-        name
-    })
+/// What people read as the instrument of a track
+pub fn instrument(track: &Track) -> &'static str {
+    if track.kind == TrackKind::Audio {
+        return "Recordings";
+    }
+    let known = INSTRUMENTS
+        .iter()
+        .find(|(id, _)| Some(*id) == track.preset_id.as_deref());
+    match known {
+        Some((_, name)) => name,
+        None if track.is_drums() => "Tuoni",
+        None => "Glass pluck",
+    }
 }
 
 pub fn key_name(project: &Project) -> String {
@@ -152,19 +158,39 @@ impl Picture {
         let mut clips = Vec::new();
         for (index, track) in project.tracks.iter().enumerate() {
             for clip in project.clips.iter().filter(|x| x.track_id == track.id) {
+                let number = number(&clip.pattern_id);
                 clips.push(Clip {
                     track: index,
                     start: clip.start_tick,
                     end: clip.start_tick + clip.duration_ticks,
-                    number: number(&clip.pattern_id),
+                    name: number.to_string(),
+                    about: format!("Pattern {number}"),
+                    shade: number,
                     notes: dashes(project, clip),
+                });
+            }
+            for clip in project
+                .audio_clips
+                .iter()
+                .filter(|x| x.track_id == track.id)
+            {
+                let recording = project.recordings.iter().find(|x| x.id == clip.audio_id);
+                let name = recording.map_or("", |x| x.name.as_str());
+                clips.push(Clip {
+                    track: index,
+                    start: clip.start_tick,
+                    end: clip.start_tick + clip.duration_ticks,
+                    name: name.into(),
+                    about: format!("Recording {name}"),
+                    shade: 1,
+                    notes: Vec::new(),
                 });
             }
         }
         Self {
             clips,
             bar,
-            duration: compile(project).duration,
+            duration: compile(project).duration.max(1),
             bars: project.duration_ticks.div_ceil(bar),
             end: project
                 .song_end_tick
@@ -177,8 +203,29 @@ impl Picture {
     }
 }
 
+/// Where a song comes from
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Origin {
+    BuiltIn(usize),
+    File { path: PathBuf, stamp: Stamp },
+}
+
+impl Origin {
+    pub fn is_file(&self, file: &Path) -> bool {
+        matches!(self, Self::File { path, .. } if path == file)
+    }
+
+    pub fn about(&self) -> String {
+        match self {
+            Self::BuiltIn(_) => "Example song".into(),
+            Self::File { path, .. } => shown(path),
+        }
+    }
+}
+
 /// An open song. The project has the changes of the mixer, which last until the app ends.
 pub struct Song {
+    pub origin: Origin,
     pub project: Arc<Project>,
     pub picture: Arc<Picture>,
     /// The first and the last bar of the loop, counted from 1
@@ -188,9 +235,10 @@ pub struct Song {
 }
 
 impl Song {
-    pub fn new(project: Project) -> Self {
+    pub fn new(project: Project, origin: Origin) -> Self {
         let picture = Picture::new(&project);
         Self {
+            origin,
             loop_bars: (1, picture.end.clamp(1, 4)),
             cursor: 0,
             project: Arc::new(project),
@@ -221,8 +269,35 @@ mod tests {
         }
         let project = unpack(BUILT_IN[0].1).unwrap();
         assert_eq!(key_name(&project), "D min");
-        assert_eq!(instrument(Some("tr-909"), true), "Kaleva");
-        assert_eq!(instrument(None, false), "Glass pluck");
+        assert_eq!(instrument(&project.tracks[0]), "Kaleva");
+        let mut track = project.tracks[3].clone();
+        track.preset_id = None;
+        assert_eq!(instrument(&track), "Glass pluck");
+        track.channel = 9;
+        assert_eq!(instrument(&track), "Tuoni");
         assert!(unpack(b"no archive").is_err());
+    }
+
+    #[test]
+    fn recordings_are_in_the_picture_and_say_that_they_are_silent() {
+        let project = aeon_project::parse(
+            r#"{"schemaVersion":2,"projectId":"song","title":"Take","revisionId":0,"ppq":480,
+            "durationTicks":7680,"tempoMap":[{"startTick":0,"bpm":120}],
+            "meterMap":[{"startTick":0,"numerator":4,"denominator":4}],
+            "key":{"root":0,"mode":"minor"},"patterns":[],"clips":[],"sections":[],"harmony":[],
+            "tracks":[{"id":"voice","name":"Voice","kind":"audio","presetId":"audio","role":"fx","channel":0,
+            "muted":false,"solo":false,"gain":1,"pan":0,"locked":false}],
+            "audio":[{"id":"take","name":"First take","file":{"sha256":
+            "4ca9f8d483b5c4daa1ba867cc57f1e4b8e4313901a08e91fdc6169a754a6f296","bytes":99,
+            "format":"wav"},"frames":48000,"sampleRate":48000,"channels":1,"peaks":[9]}],
+            "audioClips":[{"id":"clip","trackId":"voice","audioId":"take","startTick":1920,
+            "durationTicks":960,"offsetFrames":0}]}"#,
+        )
+        .unwrap();
+        let picture = Picture::new(&project);
+        assert_eq!(picture.clips[0].about, "Recording First take");
+        assert_eq!((picture.clips[0].start, picture.clips[0].end), (1920, 2880));
+        assert_eq!(picture.missing, [0].into());
+        assert_eq!(instrument(&project.tracks[0]), "Recordings");
     }
 }

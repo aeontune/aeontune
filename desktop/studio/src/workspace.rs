@@ -5,18 +5,19 @@ use crate::controls::{Drags, Plate, button, icon, lit_button};
 use crate::mixer::{self, Mixer};
 use crate::save_dialog::SaveDialog;
 use crate::session::{Mode, Session};
-use crate::songs::{self, BUILT_IN, Picture, key_name};
+use crate::songs::{self, BUILT_IN, Origin, Picture, Song, key_name};
 use crate::timeline::{BAND, NAMES, RULER, Timeline, lanes_left, marker_key};
 use crate::view::{Edge, View, bar_and_beat};
 use crate::{
-    CloseSong, DarkMode, GoToStart, LightMode, OpenSong, PlayLoop, PlaySong, SaveWav, ShowMixer,
-    Stop, SystemMode, TogglePlay, ZoomIn, ZoomOut,
+    ClearRecent, CloseSong, DarkMode, GoToStart, LightMode, OpenFile, OpenRecent, OpenSong,
+    PlayLoop, PlaySong, SaveWav, ShowMixer, Stop, SystemMode, TogglePlay, ZoomIn, ZoomOut,
 };
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::{Theme, ThemeMode};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 pub const MARGIN: f32 = 8.0;
@@ -48,6 +49,9 @@ pub struct Workspace {
     mixer: bool,
     channels: ScrollHandle,
     saving: Option<Entity<SaveDialog>>,
+    examples: Vec<Card>,
+    /// Reads a file. Another one that is opened meanwhile takes its place.
+    reading: Option<Task<()>>,
     /// When the meters were read last, while the screen is drawn again and again
     frame: Option<Instant>,
 }
@@ -158,6 +162,8 @@ impl Workspace {
             mixer: true,
             channels: ScrollHandle::new(),
             saving: None,
+            examples: cards(),
+            reading: None,
             frame: None,
         };
         this.show_colors(window, cx);
@@ -237,6 +243,73 @@ impl Workspace {
         });
     }
 
+    /// Ask for a file and open it.
+    fn choose_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let chosen = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Open".into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let answer = chosen.await;
+            // The window may be gone by now.
+            let _ = this.update(cx, |this, cx| match answer {
+                Ok(Ok(Some(paths))) => this.open_files(&paths, cx),
+                Ok(Err(error)) => this.say(format!("No file can be chosen: {error}"), cx),
+                Ok(Ok(None)) | Err(_) => {}
+            });
+        })
+        .detach();
+    }
+
+    fn say(&self, message: String, cx: &mut Context<Self>) {
+        self.act(cx, |session| session.message = Some(message));
+    }
+
+    /// Open the first of these files. The song that is open stays until the other one is read, and
+    /// where it cannot be read.
+    pub fn open_files(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
+        let Some(path) = paths.first().cloned() else {
+            return;
+        };
+        if self.saving.is_some() {
+            self.say("Close the dialog and open the file again.".into(), cx);
+            return;
+        }
+        let known = self.session.read(cx);
+        // A file has one name here, whatever way leads to it.
+        let path = path.canonicalize().unwrap_or(path);
+        let before = known.stamp(&path);
+        let reading = cx.background_spawn(async move {
+            let song = aeon_files::open(&path).map(|(file, stamp)| {
+                let origin = Origin::File {
+                    path: path.clone(),
+                    stamp,
+                };
+                (before != Some(stamp)).then(|| Song::new(file.project, origin))
+            });
+            (path, song)
+        });
+        self.reading = Some(cx.spawn(async move |this, cx| {
+            let (path, song) = reading.await;
+            let _ = this.update(cx, |this, cx| {
+                this.reading = None;
+                match song {
+                    Ok(song) => this.act(cx, |session| session.open_file(&path, song)),
+                    Err(error) => this.say(error, cx),
+                }
+            });
+        }));
+        cx.notify();
+    }
+
+    /// Open a built-in song, also while a file is being read.
+    fn open_song(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.reading = None;
+        self.act(cx, |session| session.open_song(index));
+    }
+
     fn save_wav(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(song) = self.session.read(cx).song() else {
             return;
@@ -285,62 +358,108 @@ impl Workspace {
         size(width.max(1.0), height.max(1.0))
     }
 
+    /// A song that can be opened
+    fn card<Id: Into<ElementId>, About: IntoIterator<Item = String>>(
+        &self,
+        id: Id,
+        title: String,
+        about: About,
+    ) -> impl Plate + use<Id, About> {
+        let colors = self.colors();
+        let about = about.into_iter().map(|about| {
+            div()
+                .text_color(rgb(colors.quiet))
+                .text_size(px(14.0))
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .child(about)
+        });
+        button(id, format!("Open {title}"), colors)
+            .h_auto()
+            .w_full()
+            .justify_start()
+            .gap(px(16.0))
+            .p(px(16.0))
+            .bg(rgb(colors.surface))
+            .cursor_pointer()
+            .child(icon("play", rgb(colors.play)))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .child(
+                        div()
+                            .font_family("Space Grotesk")
+                            .font_weight(FontWeight::BOLD)
+                            .text_size(px(18.0))
+                            .child(title),
+                    )
+                    .children(about),
+            )
+    }
+
+    /// What can be opened: a file, one that was open before or an example
     fn list(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = self.colors();
-        let message = self.session.read(cx).message.clone();
-        let cards = cards().into_iter().enumerate().map(|(index, card)| {
-            let open = cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.act(cx, |session| session.open_song(index));
-            });
-            button(("song", index), format!("Open {}", card.title), colors)
-                .h_auto()
-                .w_full()
-                .justify_start()
-                .gap(px(16.0))
-                .p(px(16.0))
-                .bg(rgb(colors.surface))
-                .cursor_pointer()
-                .on_click(open)
-                .child(icon("play", rgb(colors.play)))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(2.0))
-                        .child(
-                            div()
-                                .font_family("Space Grotesk")
-                                .font_weight(FontWeight::BOLD)
-                                .text_size(px(18.0))
-                                .child(card.title),
-                        )
-                        .child(
-                            div()
-                                .text_color(rgb(colors.quiet))
-                                .text_size(px(14.0))
-                                .child(card.about),
-                        )
-                        .when(card.missing > 0, |this| {
-                            this.child(
-                            div()
-                                .text_color(rgb(colors.quiet))
-                                .text_size(px(13.0))
-                                .child(if card.missing == card.tracks {
-                                    "Silent until its instruments are available".into()
-                                } else {
-                                    format!(
-                                        "{} tracks are silent until their instruments are available",
-                                        card.missing
-                                    )
-                                }),
-                        )
-                        }),
-                )
+        let session = self.session.read(cx);
+        let message = session.message.clone();
+        let recent = session.recent.entries().to_vec();
+        let heading = |id: &'static str, level: usize, name: &'static str| {
+            div()
+                .id(id)
+                .role(Role::Heading)
+                .aria_level(level)
+                .aria_label(name)
+                .font_family("Space Grotesk")
+                .font_weight(FontWeight::BOLD)
+                .text_size(px(if level == 1 { 28.0 } else { 18.0 }))
+                .child(name)
+        };
+        let group = |id: &'static str, name: &'static str| {
+            div()
+                .id(id)
+                .role(Role::Group)
+                .aria_label(name)
+                .test_support()
+                .flex()
+                .flex_col()
+                .gap(px(12.0))
+        };
+        let files = recent.into_iter().enumerate().map(|(index, entry)| {
+            let path = entry.path.clone();
+            self.card(
+                ("recent", index),
+                entry.title,
+                [entry.path.display().to_string()],
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.open_files(std::slice::from_ref(&path), cx);
+            }))
         });
+        let files: Vec<_> = files.collect();
+        let examples = self.examples.iter().enumerate().map(|(index, card)| {
+            let silent = match card.missing {
+                0 => None,
+                all if all == card.tracks => {
+                    Some("Silent until its instruments are available".into())
+                }
+                some => Some(format!(
+                    "{some} tracks are silent until their instruments are available"
+                )),
+            };
+            let about = [card.about.clone()].into_iter().chain(silent);
+            self.card(("song", index), card.title.clone(), about)
+                .on_click(cx.listener(move |this, _, _, cx| this.open_song(index, cx)))
+        });
+        let examples: Vec<_> = examples.collect();
         div()
             .id("songs")
             .role(Role::Group)
-            .aria_label("Example songs")
+            .aria_label("Songs")
             .test_support()
             .size_full()
             .overflow_y_scroll()
@@ -354,20 +473,39 @@ impl Workspace {
                     .max_w(px(640.0))
                     .flex()
                     .flex_col()
-                    .gap(px(12.0))
+                    .gap(px(24.0))
                     .child(
                         div()
-                            .id("heading")
-                            .role(Role::Heading)
-                            .aria_level(1)
-                            .aria_label("Example songs")
-                            .font_family("Space Grotesk")
-                            .font_weight(FontWeight::BOLD)
-                            .text_size(px(28.0))
-                            .child("Example songs"),
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .child(heading("heading", 1, "Songs"))
+                            .child(
+                                button("open-file", "Open a file", colors)
+                                    .text_size(px(14.0))
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.choose_file(window, cx);
+                                    }))
+                                    .child(if self.reading.is_some() {
+                                        "Opening…"
+                                    } else {
+                                        "Open…"
+                                    }),
+                            ),
                     )
                     .children(message.map(|message| self.alert(message)))
-                    .children(cards),
+                    .when(!files.is_empty(), |this| {
+                        this.child(
+                            group("recent-files", "Recent files")
+                                .child(heading("recent-heading", 2, "Recent files"))
+                                .children(files),
+                        )
+                    })
+                    .child(
+                        group("examples", "Example songs")
+                            .child(heading("examples-heading", 2, "Example songs"))
+                            .children(examples),
+                    ),
             )
     }
 
@@ -494,7 +632,7 @@ impl Workspace {
         let (mode, looping) = (session.mode(), session.looping);
         let (stopped, at_start) = (mode == Mode::Stopped, song.cursor == 0);
         let title = song.project.title.clone();
-        let message = session.message.clone();
+        let (message, origin) = (session.message.clone(), song.origin.about());
         let (playing, paused) = (mode == Mode::Playing, mode == Mode::Paused);
         // The tip tells what the space bar would press.
         let key = |id: &'static str, name: &'static str, space: bool, on: Option<u32>| {
@@ -546,7 +684,9 @@ impl Workspace {
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .text_ellipsis()
-                .child("Example song · Changes in the mixer last until you quit")
+                .child(format!(
+                    "{origin} · Changes in the mixer last until you quit"
+                ))
                 .into_any_element(),
         };
         Some(
@@ -1022,6 +1162,9 @@ impl Render for Workspace {
             .text_color(rgb(colors.ink))
             .bg(rgb(colors.page))
             .on_key_down(cx.listener(Self::key))
+            .on_action(cx.listener(|this, _: &ClearRecent, _, cx| {
+                this.act(cx, |session| session.recent.clear());
+            }))
             .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.zoom(2.0, cx)))
             .on_action(cx.listener(|this, _: &ZoomOut, _, cx| this.zoom(0.5, cx)))
             .on_action(cx.listener(|this, _: &ShowMixer, _, cx| {
@@ -1040,8 +1183,16 @@ impl Render for Workspace {
             // The menu shows what has to wait for the dialog as not available.
             .when(self.saving.is_none(), |this| {
                 this.on_action(cx.listener(|this, open: &OpenSong, _, cx| {
-                    let index = open.index;
-                    this.act(cx, |session| session.open_song(index));
+                    this.open_song(open.index, cx);
+                }))
+                .on_action(cx.listener(|this, _: &OpenFile, window, cx| {
+                    this.choose_file(window, cx);
+                }))
+                .on_action(cx.listener(|this, open: &OpenRecent, _, cx| {
+                    this.open_files(std::slice::from_ref(&open.path), cx);
+                }))
+                .on_drop(cx.listener(|this, files: &ExternalPaths, _, cx| {
+                    this.open_files(files.paths(), cx);
                 }))
             })
             .when(open && self.saving.is_none(), |this| {

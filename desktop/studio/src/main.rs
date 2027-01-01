@@ -1,7 +1,7 @@
-//! AeonTune in Rust with an interface drawn by the GPU. It plays the example songs.
+//! AeonTune in Rust with an interface drawn by the GPU. It opens songs and plays them.
 
 // The measurement opens the trial in place of the studio.
-#![cfg_attr(feature = "perf", allow(dead_code))]
+#![cfg_attr(feature = "perf", allow(dead_code, unused))]
 
 mod colors;
 mod controls;
@@ -20,13 +20,32 @@ mod trial;
 mod view;
 mod workspace;
 
+use aeon_files::{Entry, Recent, app_folder, shown};
+use futures::StreamExt;
+use futures::channel::mpsc;
 use gpui_kit::*;
+use std::path::PathBuf;
 
 actions!(
     aeontune,
     [
-        Quit, Minimize, CloseSong, TogglePlay, PlaySong, PlayLoop, Stop, GoToStart, SaveWav,
-        ZoomIn, ZoomOut, ShowMixer, SystemMode, LightMode, DarkMode
+        Quit,
+        Minimize,
+        OpenFile,
+        ClearRecent,
+        CloseSong,
+        TogglePlay,
+        PlaySong,
+        PlayLoop,
+        Stop,
+        GoToStart,
+        SaveWav,
+        ZoomIn,
+        ZoomOut,
+        ShowMixer,
+        SystemMode,
+        LightMode,
+        DarkMode
     ]
 );
 
@@ -35,6 +54,13 @@ actions!(
 #[action(namespace = aeontune, no_json)]
 pub struct OpenSong {
     pub index: usize,
+}
+
+/// Open a file that was open before.
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = aeontune, no_json)]
+pub struct OpenRecent {
+    pub path: PathBuf,
 }
 
 /// The original files of the fonts of the web version
@@ -49,28 +75,40 @@ fn add_fonts(cx: &App) -> Result<()> {
         .add_fonts(fonts.into_iter().map(Into::into).collect())
 }
 
-fn menus() -> Vec<Menu> {
+fn menus(recent: &[Entry]) -> Vec<Menu> {
     let menu = |name: &'static str, items: Vec<MenuItem>| {
         let mut menu = Menu::new(name);
         menu.items = items;
         menu
     };
-    let songs = songs::BUILT_IN
+    // Files of one title are told apart by their names.
+    let mut files: Vec<_> = recent
+        .iter()
+        .map(|Entry { path, .. }| MenuItem::action(shown(path), OpenRecent { path: path.clone() }))
+        .collect();
+    if !files.is_empty() {
+        files.extend([
+            MenuItem::separator(),
+            MenuItem::action("Clear Menu", ClearRecent),
+        ]);
+    }
+    let examples = songs::BUILT_IN
         .iter()
         .enumerate()
         .map(|(index, (name, _))| MenuItem::action(*name, OpenSong { index }));
     vec![
         menu("AeonTune", vec![MenuItem::action("Quit AeonTune", Quit)]),
         menu(
-            "Songs",
-            songs
-                .chain([
-                    MenuItem::separator(),
-                    MenuItem::action("All Songs", CloseSong),
-                    MenuItem::separator(),
-                    MenuItem::action("Save WAV…", SaveWav),
-                ])
-                .collect(),
+            "File",
+            vec![
+                MenuItem::action("Open…", OpenFile),
+                MenuItem::submenu(menu("Open Recent", files)),
+                MenuItem::submenu(menu("Open Example", examples.collect())),
+                MenuItem::separator(),
+                MenuItem::action("Close Song", CloseSong),
+                MenuItem::separator(),
+                MenuItem::action("Save WAV…", SaveWav),
+            ],
         ),
         menu(
             "Playback",
@@ -114,6 +152,8 @@ fn bind(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new(main_key!("q"), Quit, None),
         KeyBinding::new(main_key!("m"), Minimize, None),
+        KeyBinding::new(main_key!("o"), OpenFile, None),
+        KeyBinding::new(main_key!("w"), CloseSong, None),
         KeyBinding::new(main_key!("e"), SaveWav, None),
         KeyBinding::new(main_key!("enter"), PlayLoop, None),
         KeyBinding::new(main_key!("="), ZoomIn, None),
@@ -129,43 +169,86 @@ fn bind(cx: &mut App) {
     });
 }
 
+/// The files that the system asks the app to open, such as by a double click
+fn paths(urls: Vec<String>) -> Vec<PathBuf> {
+    let urls = urls.iter().filter_map(|url| url::Url::parse(url).ok());
+    urls.filter_map(|url| url.to_file_path().ok()).collect()
+}
+
+/// Keep the menu of recent files up to date.
+fn watch_recent(session: &Entity<session::Session>, cx: &mut App) {
+    let mut shown = session.read(cx).recent.entries().to_vec();
+    cx.set_menus(menus(&shown));
+    cx.observe(session, move |session, cx| {
+        let recent = session.read(cx).recent.entries();
+        if recent != shown {
+            shown = recent.to_vec();
+            cx.set_menus(menus(&shown));
+        }
+    })
+    .detach();
+}
+
 fn main() {
-    gpui_kit::application()
-        .with_assets(controls::Icons)
-        .run(|cx| {
-            gpui_kit::init(cx);
-            if let Err(error) = add_fonts(cx) {
-                eprintln!("The fonts cannot be used: {error}");
-            }
-            bind(cx);
-            cx.set_menus(menus());
-            cx.on_window_closed(|cx, _| cx.quit()).detach();
-            let options = WindowOptions {
-                window_bounds: Some(WindowBounds::centered(
-                    None,
-                    size(px(1440.0), px(900.0)),
-                    cx,
-                )),
-                window_min_size: Some(size(px(960.0), px(700.0))),
-                titlebar: Some(TitlebarOptions {
-                    title: Some("AeonTune".into()),
-                    ..Default::default()
-                }),
-                // An app in the background draws 30 frames a second otherwise.
-                #[cfg(feature = "perf")]
-                inactive_frame_interval: None,
+    let (send, mut asked) = mpsc::unbounded();
+    let app = gpui_kit::application().with_assets(controls::Icons);
+    let given: Vec<_> = std::env::args_os().skip(1).map(PathBuf::from).collect();
+    // The other end lives as long as the app.
+    let _ = send.unbounded_send(given);
+    app.on_open_urls(move |urls| {
+        let _ = send.unbounded_send(paths(urls));
+    });
+    app.run(|cx| {
+        gpui_kit::init(cx);
+        if let Err(error) = add_fonts(cx) {
+            eprintln!("The fonts cannot be used: {error}");
+        }
+        bind(cx);
+        cx.on_window_closed(|cx, _| cx.quit()).detach();
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::centered(
+                None,
+                size(px(1440.0), px(900.0)),
+                cx,
+            )),
+            window_min_size: Some(size(px(960.0), px(700.0))),
+            titlebar: Some(TitlebarOptions {
+                title: Some("AeonTune".into()),
                 ..Default::default()
-            };
+            }),
+            // An app in the background draws 30 frames a second otherwise.
             #[cfg(feature = "perf")]
-            gpui_kit::open_window(options, cx, |window, cx| {
-                cx.new(|cx| trial::Studio::new(window, cx))
+            inactive_frame_interval: None,
+            ..Default::default()
+        };
+        #[cfg(feature = "perf")]
+        gpui_kit::open_window(options, cx, |window, cx| {
+            cx.new(|cx| trial::Studio::new(window, cx))
+        })
+        .detach_and_log_err(cx);
+        #[cfg(not(feature = "perf"))]
+        gpui_kit::open_window(options, cx, |window, cx| {
+            let session = cx.new(|_| {
+                let mut session = session::Session::new(aeon_devices::Sound::new());
+                session.recent = app_folder()
+                    .map(|folder| Recent::load(&folder))
+                    .unwrap_or_default();
+                session
+            });
+            watch_recent(&session, cx);
+            let workspace = cx.new(|cx| workspace::Workspace::new(session, window, cx));
+            let studio = workspace.downgrade();
+            cx.spawn(async move |cx| {
+                while let Some(files) = asked.next().await {
+                    let open = studio.update(cx, |studio, cx| studio.open_files(&files, cx));
+                    if open.is_err() {
+                        break;
+                    }
+                }
             })
-            .detach_and_log_err(cx);
-            #[cfg(not(feature = "perf"))]
-            gpui_kit::open_window(options, cx, |window, cx| {
-                let session = cx.new(|_| session::Session::new(aeon_devices::Sound::new()));
-                cx.new(|cx| workspace::Workspace::new(session, window, cx))
-            })
-            .detach_and_log_err(cx);
-        });
+            .detach();
+            workspace
+        })
+        .detach_and_log_err(cx);
+    });
 }

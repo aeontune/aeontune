@@ -1,6 +1,6 @@
 ---
 name: aeontune-project-sync
-description: Keep the TypeScript and the Rust version of the AeonTune project model the same. Use before any change to what a project holds, how it is checked, or how it becomes notes (shared/project.ts, automation, groups, articulation, lyrics, sampler loops, clip levels), to native/crates/aeon-project, and when tools/project-cases.test.ts or the tests of aeon-project fail.
+description: Keep the TypeScript and the Rust version of the AeonTune project model the same. Use before any change to what a project holds, how it is checked, or how it becomes notes (shared/project.ts, automation, groups, articulation, lyrics, sampler loops, clip levels) or how .aeon files open (shared/project-file.ts, zip.ts), to native/crates/aeon-project or desktop/files, and when tools/project-cases.test.ts, tools/file-cases.test.ts or the tests of aeon-project or aeon-files fail.
 ---
 
 # Keep both project models in sync
@@ -16,8 +16,11 @@ The web version reads songs with `shared/`, and the native app with the crate `n
 | Values of lanes | `automation.ts` | `automation.rs` |
 | Groups, sidechains, mute and solo | `track-groups.ts` | `groups.rs` |
 | Words on notes | `sungLyrics` in `lyrics.ts` | `lyrics.rs` |
+| Opening `.aeon` files, their limits and messages | `project-file.ts`, `zip.ts` | `project.rs` and `zip.rs` in `desktop/files/src/` |
 
-Edits, files, MIDI export and the generators are TypeScript alone so far.
+Edits, writing files, MIDI export and the generators are TypeScript alone so far.
+
+A change of how files open goes into `tools/file-cases.ts`. `npm run cases:files` writes its cases, and `cargo test -p aeon-files` in `desktop/` reads them.
 
 ## Change something
 

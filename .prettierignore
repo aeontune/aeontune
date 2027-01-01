@@ -12,4 +12,5 @@ native/crates/*/tests/*.json
 client/engines/*/*-wasm.ts
 dist-desktop
 desktop/target
+desktop/*/tests/*.json
 desktop/tauri/gen
