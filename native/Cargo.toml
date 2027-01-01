@@ -12,6 +12,7 @@ publish = false
 aeon-dsp = { path = "crates/aeon-dsp" }
 aeon-testing = { path = "crates/testing" }
 aeon-web = { path = "crates/web" }
+ilmarinen = { path = "crates/ilmarinen" }
 kullervo = { path = "crates/kullervo" }
 louhi = { path = "crates/louhi" }
 otava = { path = "crates/otava" }

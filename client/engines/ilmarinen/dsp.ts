@@ -1367,6 +1367,8 @@ export class Ilmarinen {
         left.fill(0, position, position + length);
         right.fill(0, position, position + length);
         this.rested = true;
+        // The takes can come to rest during a cut. Notes would wait for its end for ever.
+        this.cut = 0;
       } else {
         this.block(left, right, position, length);
       }

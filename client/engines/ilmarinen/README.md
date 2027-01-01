@@ -157,3 +157,7 @@ on two takes, measured in Node.
 - The sound is measured against the figures of [issue 151](https://github.com/aeontune/aeontune/issues/151)
   and has been approved by ear from the first renders of the prototype. The programs have not
   been heard one by one.
+
+## In Rust
+
+The studio plays the signal model in Rust ([`native/crates/ilmarinen`](../../../native/crates/ilmarinen), [ADR 0035](../../../docs/adr/0035-rust-instrument-cores.md)) as WebAssembly. In 92 renders, which are the phrase of `parity.test.ts` with every program at two pitches and two rates, it differs from TypeScript by less than −160 dBFS. It takes 74 % of the time in Node.

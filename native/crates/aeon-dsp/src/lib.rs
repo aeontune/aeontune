@@ -3,6 +3,7 @@
 
 pub mod echo;
 pub mod envelope;
+pub mod half_band;
 pub mod math;
 pub mod shape;
 pub mod waves;

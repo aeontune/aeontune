@@ -24,6 +24,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ilmarinen"
+version = "0.0.0"
+dependencies = [
+ "aeon-dsp",
+ "aeon-testing",
+]
+
+[[package]]
+name = "ilmarinen-wasm"
+version = "0.0.0"
+dependencies = [
+ "aeon-web",
+ "ilmarinen",
+]
+
+[[package]]
 name = "kullervo"
 version = "0.0.0"
 dependencies = [

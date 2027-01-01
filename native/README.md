@@ -9,8 +9,10 @@ The sound of the instruments, shared by the studio and, later, by plugins for a 
 | `crates/louhi` | The signal model of Louhi. `src/spec.rs` is generated. |
 | `crates/otava` | The signal model of Otava. `src/spec.rs` is generated. |
 | `crates/kullervo` | The signal model of Kullervo. `src/spec.rs` is generated. |
+| `crates/ilmarinen` | The signal model of Ilmarinen. `src/spec.rs` is generated. |
 | `crates/testing` | Tests that every instrument has to pass |
 | `crates/web` | Functions for JavaScript around any instrument |
+| `wasm/ilmarinen` | Ilmarinen as WebAssembly |
 | `wasm/kullervo` | Kullervo as WebAssembly |
 | `wasm/otava` | Otava as WebAssembly |
 | `wasm/louhi` | Louhi as WebAssembly |

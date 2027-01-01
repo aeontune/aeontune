@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.114 – 2027-01-01
+
+### Changed
+
+- **Ilmarinen** runs as WebAssembly from a signal model in Rust ([#228](https://github.com/aeontune/aeontune/issues/228)). All 92 renders of its programs differ from before by less than −160 dBFS. It takes 74 % of the time to compute in Node.
+- Ilmarinen no longer stays silent when playback stops in the last few milliseconds before its sound has faded.
+
 ## 0.1.113 – 2027-01-01
 
 ### Changed

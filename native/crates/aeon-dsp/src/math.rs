@@ -1,7 +1,7 @@
 //! Arithmetic that gives the same bits on every platform. The functions of the standard library
 //! call those of the system, which differ, so the instruments take these in their place.
 
-pub use libm::{cos, exp, log, log2, pow, sin, tan, tanh};
+pub use libm::{atan2, cos, exp, log, log2, log10, pow, sin, tan, tanh};
 
 /// `Math.round` of JavaScript: halves go up, also below zero, where `f64::round` goes down.
 #[inline]
