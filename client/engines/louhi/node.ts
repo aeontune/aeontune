@@ -1,6 +1,7 @@
 import workletUrl from './worklet.ts?worker&url';
-import type { LouhiMessage, LouhiOptions } from './worklet.js';
 import type { EngineNote, EngineValues, EngineVoice } from '../engine.js';
+import type { InstrumentMessage, InstrumentOptions } from '../instrument-worklet.js';
+import { followSignalModel, signalModel } from '../signal-model.js';
 import { synced } from '../../worklet-sync.js';
 
 const ready = new WeakSet<BaseAudioContext>();
@@ -24,6 +25,7 @@ export function loadLouhi(context: BaseAudioContext) {
 
 export class LouhiVoice implements EngineVoice {
   readonly node: AudioWorkletNode;
+  private readonly unfollow: () => void;
 
   /** Undefined until the context has loaded the voice */
   static create(context: BaseAudioContext, values: EngineValues) {
@@ -31,13 +33,14 @@ export class LouhiVoice implements EngineVoice {
   }
 
   private constructor(context: BaseAudioContext, values: EngineValues) {
-    const processorOptions: LouhiOptions = { values: { ...values } };
+    const processorOptions: InstrumentOptions = { values: { ...values }, model: signalModel() };
     this.node = new AudioWorkletNode(context, 'louhi', {
       numberOfInputs: 0,
       numberOfOutputs: 1,
       outputChannelCount: [2],
       processorOptions,
     });
+    this.unfollow = followSignalModel(context, (model) => this.send({ type: 'model', model }));
   }
 
   /** The controls with lanes keep the values of `set` while no lane moves them. */
@@ -47,7 +50,7 @@ export class LouhiVoice implements EngineVoice {
     return param;
   }
 
-  private send(message: LouhiMessage) {
+  private send(message: InstrumentMessage) {
     this.node.port.postMessage(message);
   }
   set(values: EngineValues) {
@@ -64,6 +67,7 @@ export class LouhiVoice implements EngineVoice {
     this.send({ type: 'silence' });
   }
   finish(ended?: () => void) {
+    this.unfollow();
     if (ended) this.node.port.onmessage = () => ended();
     this.send({ type: 'finish' });
   }

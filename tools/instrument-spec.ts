@@ -1,4 +1,6 @@
 import type { EngineParam, EngineProgram } from '../client/engines/engine.js';
+import { LOUHI_PARAMS } from '../client/engines/louhi/params.js';
+import { LOUHI_PROGRAMS } from '../client/engines/louhi/programs.js';
 import { MOTIONS } from '../client/engines/ukko/motion.js';
 import { RAMP_BEATS, SYNC_BEATS, UKKO_PARAMS } from '../client/engines/ukko/params.js';
 import { UKKO_PROGRAMS } from '../client/engines/ukko/programs.js';
@@ -55,7 +57,13 @@ const HEADER = [
   '',
 ];
 
-export function ukkoSpec() {
+/** For an instrument with no more than controls and programs */
+const plainSpec = (params: readonly EngineParam[], programs: readonly EngineProgram[]) => () =>
+  [...HEADER, 'use aeon_dsp::{Param, Program};', '', ...instrument(params, programs), ''].join(
+    '\n',
+  );
+
+function ukkoSpec() {
   return [
     ...HEADER,
     'use crate::motion::{Motion, Move};',
@@ -94,5 +102,6 @@ const files = (id: string) => ({
 
 /** The instruments with a signal model in Rust */
 export const INSTRUMENTS: readonly (ReturnType<typeof files> & { spec: () => string })[] = [
+  { ...files('louhi'), spec: plainSpec(LOUHI_PARAMS, LOUHI_PROGRAMS) },
   { ...files('ukko'), spec: ukkoSpec },
 ];

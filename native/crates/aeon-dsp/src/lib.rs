@@ -33,6 +33,19 @@ pub struct Param {
     pub options: &'static [&'static str],
 }
 
+impl Param {
+    /// A value inside the range, and a whole number for a switch
+    #[inline]
+    pub fn limit(&self, value: f64) -> f64 {
+        let limited = value.clamp(self.min, self.max);
+        if self.options.is_empty() {
+            limited
+        } else {
+            math::js_round(limited)
+        }
+    }
+}
+
 /// A named sound: values by the index of their control. The others take their initial value.
 #[derive(Debug)]
 pub struct Program {

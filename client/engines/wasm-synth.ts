@@ -118,8 +118,9 @@ export class WasmSynth implements Synth {
   }
 
   turn(id: string, value: number) {
-    const place = this.places[id];
-    if (place !== undefined && this.player) this.wasm.aeon_set(this.player, place, value);
+    // Every object has names like `toString`, which are no controls.
+    if (!this.player || !Object.hasOwn(this.places, id)) return;
+    this.wasm.aeon_set(this.player, this.places[id], value);
   }
 
   add(notes: readonly SynthNote[]) {

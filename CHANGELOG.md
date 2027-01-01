@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.111 – 2027-01-01
+
+### Changed
+
+- **Louhi** runs as WebAssembly from a signal model in Rust ([#228](https://github.com/aeontune/aeontune/issues/228)). Every program gives the same samples as before, and takes less than half of the time to compute in Node. **Engine** in the transport bar chooses the version in TypeScript.
+
 ## 0.1.110 – 2027-01-01
 
 ### Changed

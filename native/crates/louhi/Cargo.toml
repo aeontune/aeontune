@@ -1,0 +1,16 @@
+[package]
+name = "louhi"
+description = "Signal model of Louhi, the organ of AeonTune"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aeon-dsp.workspace = true
+
+[dev-dependencies]
+aeon-testing.workspace = true
+
+[lints]
+workspace = true

@@ -40,6 +40,7 @@ const louhi: InstrumentEngine = {
   arpeggio: louhiArpeggio,
   monophonic: louhiMonophonic,
   automated: LOUHI_AUTOMATED,
+  webAssembly: true,
 };
 
 export default louhi;
