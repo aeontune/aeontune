@@ -1,6 +1,6 @@
-import workletUrl from './tb303-worklet.ts?worker&url';
-import type { Tb303Message } from './tb303-worklet.js';
-import type { Tb303Note } from './tb303.js';
+import workletUrl from './hiisi-worklet.ts?worker&url';
+import type { HiisiMessage } from './hiisi-worklet.js';
+import type { HiisiNote } from './hiisi.js';
 import { TB303_KNOBS } from '../shared/tb303-settings.js';
 import type { Tb303Settings } from '../shared/tb303-settings.js';
 import { synced } from './worklet-sync.js';
@@ -9,7 +9,7 @@ const ready = new WeakSet<BaseAudioContext>();
 const loading = new WeakMap<BaseAudioContext, Promise<void>>();
 
 /** Load the voice once for a context. Playback uses a simpler sound where this fails. */
-export async function loadTb303(context: BaseAudioContext) {
+export async function loadHiisi(context: BaseAudioContext) {
   let load = loading.get(context);
   if (!load) {
     load = Promise.resolve(context.audioWorklet?.addModule(workletUrl)).then(() => {
@@ -24,19 +24,19 @@ export async function loadTb303(context: BaseAudioContext) {
   }
 }
 
-export class Tb303Voice {
+export class HiisiVoice {
   readonly node: AudioWorkletNode;
 
   /** Undefined until the context has loaded the voice */
   static create(context: BaseAudioContext, settings: Tb303Settings) {
-    return ready.has(context) ? new Tb303Voice(context, settings) : undefined;
+    return ready.has(context) ? new HiisiVoice(context, settings) : undefined;
   }
 
   private constructor(
     private readonly context: BaseAudioContext,
     settings: Tb303Settings,
   ) {
-    this.node = new AudioWorkletNode(context, 'tb-303', {
+    this.node = new AudioWorkletNode(context, 'hiisi', {
       numberOfInputs: 0,
       outputChannelCount: [1],
     });
@@ -53,7 +53,7 @@ export class Tb303Voice {
 
   param(name: string) {
     const param = this.node.parameters.get(name);
-    if (!param) throw new Error('Unknown TB-303 control');
+    if (!param) throw new Error('Unknown Hiisi control');
     return param;
   }
 
@@ -65,10 +65,10 @@ export class Tb303Voice {
     }
   }
 
-  private send(message: Tb303Message) {
+  private send(message: HiisiMessage) {
     this.node.port.postMessage(message);
   }
-  add(note: Tb303Note) {
+  add(note: HiisiNote) {
     this.send({ type: 'notes', notes: [note] });
   }
   clear() {

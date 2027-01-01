@@ -1,4 +1,4 @@
-# ADR 0034: The sound of an instrument is a Rust crate that the studio and plugins share
+# ADR 0035: The sound of an instrument is a Rust crate that the studio and plugins share
 
 Status: proposed, 2027-01-01. The owner approved the plan and has not compared the two versions of Ukko by ear yet.
 

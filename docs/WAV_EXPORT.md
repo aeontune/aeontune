@@ -1,6 +1,6 @@
 # WAV export
 
-**Save WAV** writes the sound of a song to audio files. MIDI export carries the notes and none of the sound, so this is the way to take the synth engines, the drum machines, the TB-303, the audio tracks, the mixer and the automation out of the browser. [Issue #126](https://github.com/aeontune/aeontune/issues/126) describes the scope.
+**Save WAV** writes the sound of a song to audio files. MIDI export carries the notes and none of the sound, so this is the way to take the synth engines, the drum machines, Hiisi, the audio tracks, the mixer and the automation out of the browser. [Issue #126](https://github.com/aeontune/aeontune/issues/126) describes the scope.
 
 ## What is saved
 
@@ -12,7 +12,7 @@
 
 The stereo mix is the song as it plays, behind the master fader and the [master bus](AUDIO_ENGINE.md#master-bus) with its limiter. After a stereo mix is saved, the dialog stays open and shows the loudness of the file in LUFS and its true peak, measured from the saved samples.
 
-A multitrack save has a stereo file for each track that sounds in the mix, named with its place and the name of the track, such as `03 TB-303.wav`. All files have the same length and start at the first tick of the song, so they line up in a DAW. The master fader and the limiter are not in them. Each track is saved in one of three ways:
+A multitrack save has a stereo file for each track that sounds in the mix, named with its place and the name of the track, such as `03 Hiisi.wav`. All files have the same length and start at the first tick of the song, so they line up in a DAW. The master fader and the limiter are not in them. Each track is saved in one of three ways:
 
 - **As in the mix**: behind the channel filter, the tone, the trim, the insert effects, the fader and the pan, with their automation.
 - **Without effects**: without the insert effects. The filter, the tone, the trim, the automation, the fader and the pan stay.
@@ -43,10 +43,10 @@ A track that is not saved still plays unheard in the render if a compressor of a
 
 ## How it renders
 
-`client/wav-export.ts` renders with an `OfflineAudioContext`, faster than the song plays. It makes the same `Transport` that playback uses and gives it a tap in place of the output: the master, one channel behind its pan, or the input of one channel for a raw save. The engines, the TB-303, the drum machines, the filters, the inserts and the automation are therefore the code of playback, and nothing is written twice.
+`client/wav-export.ts` renders with an `OfflineAudioContext`, faster than the song plays. It makes the same `Transport` that playback uses and gives it a tap in place of the output: the master, one channel behind its pan, or the input of one channel for a raw save. The engines, Hiisi, the drum machines, the filters, the inserts and the automation are therefore the code of playback, and nothing is written twice.
 
 - Playback fills a short queue from a timer. A render has no timer: the context stops every second of its own clock, and `Transport.queue` schedules what starts in the two seconds after that. Scheduling a whole song at once would make the browser compute every waiting note in every block.
-- Notes for a synth engine and the TB-303 travel to the audio thread as messages, and a browser takes no message while it renders. So the render starts, and goes on after each stop, only when every voice has answered that it has its notes (`client/worklet-sync.ts`). An instrument that does not answer within 10 seconds stops the save.
+- Notes for a synth engine and Hiisi travel to the audio thread as messages, and a browser takes no message while it renders. So the render starts, and goes on after each stop, only when every voice has answered that it has its notes (`client/worklet-sync.ts`). An instrument that does not answer within 10 seconds stops the save.
 - Firefox cannot stop an offline context. There everything is scheduled before the start, which is slower, and a track of a synth engine with more than 4096 notes is refused, because the voice of an engine keeps no more waiting. If no voice answers before the start there, the render starts after the 10 seconds all the same, because it is not known whether Firefox takes messages that early.
 - A render starts 50 ms before the first tick, as playback does, so that the mixer has settled. The file leaves those 50 ms out.
 - The limiter of the master bus delays the mix by 94 frames. The stereo mix leaves them out too, so it starts on the first tick, as the files of a multitrack save do. Up to version 0.1.96 the mix was 288 frames late, which is the delay of the compressor node that stood there.
@@ -124,7 +124,7 @@ A song that drove the old node gets a different sound: up to −4.2 dBFS behind 
 
 Checked in Chromium on a Mac with the example songs: the stereo mix of Warehouse Sunrise (86 seconds, 14 tracks) rendered in about 6 seconds and its multitrack saves in 6 to 9 seconds. The first sound of each of its tracks was within a few samples of the tick of its first note, exactly so for the drum machines. A solo limited the save to its track, the three ways gave the expected levels and tails, and the dialog, its progress and the button of the note editor worked.
 
-Repeated saves were compared sample by sample for [issue #149](https://github.com/aeontune/aeontune/issues/149), in Chromium 156 on a Mac: ten generated songs with six saves each while the page was kept busy, songs whose synths play from the first tick, each synth engine, the TB-303, simple drum sounds, overlapping mono and stereo clips, reverb, delay and a compressor with a sidechain, the example songs, and multitrack and pattern saves. No sample differed, and the first notes were at their place. Two saves of Pocket Quest through the dialog of a built app were the same file, byte for byte. In the WebKit build of Playwright, which is close to Safari, two single tracks and three whole mixes gave the same result. Four saves of a song of 62 seconds took 5.0 seconds in place of 4.7, measured once.
+Repeated saves were compared sample by sample for [issue #149](https://github.com/aeontune/aeontune/issues/149), in Chromium 156 on a Mac: ten generated songs with six saves each while the page was kept busy, songs whose synths play from the first tick, each synth engine, Hiisi, simple drum sounds, overlapping mono and stereo clips, reverb, delay and a compressor with a sidechain, the example songs, and multitrack and pattern saves. No sample differed, and the first notes were at their place. Two saves of Pocket Quest through the dialog of a built app were the same file, byte for byte. In the WebKit build of Playwright, which is close to Safari, two single tracks and three whole mixes gave the same result. Four saves of a song of 62 seconds took 5.0 seconds in place of 4.7, measured once.
 
 For the spike of the master bus the three example songs were rendered again with `npm run render`, twice each with floats and with 24 bits, and a stereo mix was saved through the dialog of the development build, which showed the loudness and the true peak of the table above.
 

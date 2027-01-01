@@ -2,6 +2,8 @@
 
 Status: implemented for [#208](https://github.com/aeontune/aeontune/issues/208) and [#213](https://github.com/aeontune/aeontune/issues/213), 2027-01-01. Checked by measurement only. The owner chose the name Kohina for the kit. The sound waits for the owner.
 
+Names have changed since: TR-808 is Tuoni, TR-909 is Kaleva and TR-606 is Sampsa ([ADR 0034](0034-names-apart-from-ids.md)).
+
 Context: [ADR 0023](0023-kick-and-snare-controls.md) gave the kick and the snare controls and left the hats with a level. Converted songs ([#137](https://github.com/aeontune/aeontune/issues/137)) kept running into that. Hats were too short or too long, and most often too dark, by 4 to 11 dB. Some songs have hats that are noise with a body from 300 Hz up and an end that is cut. The hats of the kits are filtered to their top and fade, so no setting reaches that sound. Two kits are recordings, which have an end.
 
 Decision:

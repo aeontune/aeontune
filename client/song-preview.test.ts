@@ -7,7 +7,7 @@ import { Transport } from './preview.js';
 import { SongPreview } from './song-preview.js';
 import type { SongPreviewState } from './song-preview.js';
 
-vi.mock('./tb303-node.js', () => ({ loadTb303: vi.fn(async () => {}) }));
+vi.mock('./hiisi-node.js', () => ({ loadHiisi: vi.fn(async () => {}) }));
 vi.mock('./drum-kit.js', async (original) => ({
   ...(await original<typeof import('./drum-kit.js')>()),
   decodeKit: vi.fn(async () => new Map()),

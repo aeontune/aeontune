@@ -1,4 +1,4 @@
-import { isKitId, kitId, KITS, trackKit } from './drum-kit.js';
+import { isKitId, KIT_NAMES, KITS, trackKit } from './drum-kit.js';
 import { engineOf, engines } from './engines/registry.js';
 import { AUDIO_PRESET_ID, playsInSteps } from '../shared/project.js';
 import type {
@@ -222,8 +222,8 @@ export function TrackSound({
 }) {
   const kind = trackKindOf(track);
   const kits = KITS.map((kit) => ({
-    value: kitId(kit) as string,
-    label: empty ? `${kit} drums` : (kit as string),
+    value: kit as string,
+    label: empty ? `${KIT_NAMES[kit]} drums` : KIT_NAMES[kit],
   }));
   return (
     <Dropdown<string>
@@ -235,7 +235,7 @@ export function TrackSound({
           : isMidiTrack(track)
             ? MIDI_INSTRUMENT_ID
             : kind === 'drums'
-              ? kitId(trackKit(track))
+              ? trackKit(track)
               : (engineOf(track.presetId)?.id ?? defaultPreset(track.presetId))
       }
       options={

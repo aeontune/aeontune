@@ -5,7 +5,7 @@ description: Keep the TypeScript and the Rust version of an AeonTune instrument 
 
 # Keep both versions of an engine in sync
 
-An instrument with a core in Rust has two signal models for now. The studio plays the one in Rust as WebAssembly, plugins for a DAW will share it, and the one in TypeScript is the fallback. They must give the same sound, so **one change goes into both, in the same commit**. [ADR 0034](../../../docs/adr/0034-rust-instrument-cores.md) has the reasons and [native/README.md](../../../native/README.md) the rules for Rust.
+An instrument with a core in Rust has two signal models for now. The studio plays the one in Rust as WebAssembly, plugins for a DAW will share it, and the one in TypeScript is the fallback. They must give the same sound, so **one change goes into both, in the same commit**. [ADR 0035](../../../docs/adr/0035-rust-instrument-cores.md) has the reasons and [native/README.md](../../../native/README.md) the rules for Rust.
 
 So far this is Ukko. `INSTRUMENTS` in `tools/instrument-spec.ts` lists every instrument it applies to. The others are TypeScript alone and need none of this.
 

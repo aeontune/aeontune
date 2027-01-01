@@ -34,15 +34,15 @@ export const ILMATAR_PROGRAMS: readonly EngineProgram[] = [
     breath: 0.3,
   }),
 
-  program('hard-tune', 'Hard tune', 'Autotune', { tune: 1, vibrato: 0, compress: 0.5 }),
-  program('high-hard-tune', 'High hard tune', 'Autotune', {
+  program('hard-tune', 'Hard tune', 'Hard tune', { tune: 1, vibrato: 0, compress: 0.5 }),
+  program('high-hard-tune', 'High hard tune', 'Hard tune', {
     tune: 1,
     vibrato: 0,
     size: 3,
     breath: 0.25,
     compress: 0.5,
   }),
-  program('deep-hard-tune', 'Deep hard tune', 'Autotune', {
+  program('deep-hard-tune', 'Deep hard tune', 'Hard tune', {
     tune: 1,
     vibrato: 0,
     size: -2.5,
@@ -50,7 +50,7 @@ export const ILMATAR_PROGRAMS: readonly EngineProgram[] = [
     compress: 0.5,
   }),
   // Every long note visits a neighbour, so that the steps of the tuning are heard.
-  program('turning-tune', 'Turning tune', 'Autotune', {
+  program('turning-tune', 'Turning tune', 'Hard tune', {
     tune: 1,
     vibrato: 0,
     turns: 1,

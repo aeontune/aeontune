@@ -5541,7 +5541,7 @@ a {
     background: repeating-linear-gradient(-45deg, #ffd81f 0 5px, #15161a 5px 10px);
   }
 
-  /* Kullervo and the CR-78: wood on the strip and on the cheek at the end of the plate */
+  /* Kullervo and Mielikki: wood on the strip and on the cheek at the end of the plate */
   .rack-module:is([data-skin='kullervo'], [data-skin='cr-78']) {
     --wood:
       repeating-linear-gradient(
@@ -5650,7 +5650,7 @@ a {
     background: radial-gradient(circle, #ffc247 0 5px, #240a0f 5.5px);
   }
 
-  /* The C-64: the screen is blue inside a lighter frame, and the lamp of the case is red. */
+  /* Ahjo Kantele: the screen is blue inside a lighter frame, and the lamp of the case is red. */
   .rack-module[data-skin='c64'] .program-current,
   .rack-module[data-skin='c64'] .program-current[aria-expanded='true'] {
     border: 3px solid var(--skin-accent);
@@ -5762,7 +5762,7 @@ a {
     );
   }
 
-  /* The silver boxes and the TR-909: brushed metal, and a line of their color under the strip */
+  /* The silver boxes and Kaleva: brushed metal, and a line of their color under the strip */
   .rack-module:is([data-skin='acid'], [data-skin='tr-606'], [data-skin='tr-909']) {
     --skin-marks: repeating-linear-gradient(
       to bottom,
@@ -5773,7 +5773,7 @@ a {
     --skin-strip-marks: linear-gradient(to top, var(--skin-accent) 0 4px, transparent 4px);
   }
 
-  /* The TR-808: a run of warm colors at the end of the strip and over the caps of the knobs */
+  /* Tuoni: a run of warm colors at the end of the strip and over the caps of the knobs */
   .rack-module[data-skin='tr-808'] {
     --skin-strip-marks: linear-gradient(
         to right,

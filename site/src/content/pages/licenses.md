@@ -22,4 +22,12 @@ The drum recordings are not covered by the AGPL. See the [sample notice](https:/
 
 ## Trademarks
 
-TR-808, TR-909 and TB-303 are product names of Roland Corporation. AeonTune is not affiliated with or endorsed by Roland. REX and ReCycle are product names of Reason Studios, and AeonTune is not affiliated with or endorsed by Reason Studios.
+AeonTune and its documentation name products of other makers to say which files and devices it works with, what a part of it is a model of, and what its instruments were called in earlier versions.
+
+- TB-303, TR-606, TR-808, TR-909 and CR-78 are product names of Roland Corporation.
+- TD-3, RD-6, RD-8, RD-9 and SynthTribe are product names of Behringer.
+- Commodore 64, C-64 and SID are product names of Commodore.
+- Auto-Tune is a product name of Antares Audio Technologies.
+- REX and ReCycle are product names of Reason Studios.
+
+AeonTune is not affiliated with or endorsed by any of these companies.

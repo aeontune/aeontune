@@ -113,7 +113,7 @@ const TRACK_PARAMETERS: readonly AutomationParameter[] = [
 ];
 /**
  * Sounds whose lanes turn the knobs of their own filter in place of the channel filter: the
- * TB-303, and the engines that list `lanes`.
+ * Hiisi, and the engines that list `lanes`.
  */
 const OWN_LANES: Readonly<Record<string, readonly ControlParameter[]>> = {
   acid: ['cutoff', 'resonance', 'envMod', 'decay', 'accent'],
@@ -305,7 +305,7 @@ export interface ProjectTrack {
   /** Tune, length, body and fall of the kick and the snare of a drum machine */
   readonly drumShapes?: DrumShapes;
   readonly effects?: readonly ChannelEffect[];
-  /** Knobs of the TB-303 sound */
+  /** Knobs of the Hiisi sound */
   readonly tb303?: Tb303Settings;
   /** Program and controls of a synth engine, for tracks whose sound is one */
   readonly patch?: InstrumentPatch;
@@ -627,11 +627,11 @@ function validateDrumShapes(value: unknown): DrumShapes {
 }
 
 function validateTb303(value: unknown): Tb303Settings {
-  const panel = record(value, 'TB-303 settings');
-  const knob = (name: string) => number(panel[name], 0, 1, `TB-303 ${name}`);
+  const panel = record(value, 'Hiisi settings');
+  const knob = (name: string) => number(panel[name], 0, 1, `Hiisi ${name}`);
   return {
-    wave: option(panel.wave, TB303_WAVES, 'TB-303 wave'),
-    tuning: number(panel.tuning, -1, 1, 'TB-303 tuning'),
+    wave: option(panel.wave, TB303_WAVES, 'Hiisi wave'),
+    tuning: number(panel.tuning, -1, 1, 'Hiisi tuning'),
     cutoff: knob('cutoff'),
     resonance: knob('resonance'),
     envMod: knob('envMod'),

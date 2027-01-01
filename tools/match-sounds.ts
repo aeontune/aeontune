@@ -1,14 +1,15 @@
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { drumControls, voices } from '../client/drum-sounds.js';
+import { drumControls, KIT_NAMES, voices } from '../client/drum-sounds.js';
 import type { Kit } from '../client/drum-sounds.js';
 import { renderDrum } from '../client/drum-synth/index.js';
 import { reshape } from '../client/drum-synth/recorded.js';
 import type { EngineNote } from '../client/engines/engine.js';
-import { Tb303 } from '../client/tb303.js';
+import { Hiisi } from '../client/hiisi.js';
 import type { DrumControl, DrumShape } from '../shared/drum-shapes.js';
 import { mono, readSound } from './audio-file.js';
+import { nameWithId, PRESETS } from './aeon-file.js';
 import { arguments_, bars, fail, numeric } from './cli.js';
 import { CATALOG_RATE, catalogValues, engineCatalog } from './engine-catalog.js';
 import { fullGrid, GRID_OPTIONS } from './song-grid.js';
@@ -16,6 +17,7 @@ import { readTranscription } from './song-files.js';
 import { closestShape, likeness, noteShape } from './sound-match.js';
 import type { Likeness, NoteShape } from './sound-match.js';
 import { allNotes, TICKS_PER_BAR } from './transcription.js';
+import { studioSounds } from './studio-sounds.js';
 
 /*
  * Which program or kit sounds most like a stem. Both play the notes of a transcription:
@@ -120,7 +122,7 @@ if (drum) {
             ? reshape(kit, voice.id, recording, CATALOG_RATE, turned)
             : recording
           : renderDrum(kit, voice.id, CATALOG_RATE, turned);
-      const name = `${kit} ${voice.name}`;
+      const name = `${nameWithId(KIT_NAMES[kit as Kit], kit)} ${voice.name}`;
       add(name, noteShape(play(), CATALOG_RATE, [0], shape), wanted);
       const controls = drumControls(kit as Kit, voice.pitches[0]);
       const plain = ranked.at(-1)!.distance;
@@ -164,6 +166,7 @@ if (drum) {
   console.log(`${notes.length} notes, ${Math.round(length * 1000)} ms of each`);
   const engines = options.get('--engine')?.split(',');
   const catalog = await engineCatalog();
+  const { engines: studio } = await studioSounds();
   for (const id of engines ?? [])
     if (id !== 'acid' && !catalog.some((engine) => engine.id === id && engine.render))
       fail(
@@ -171,10 +174,11 @@ if (drum) {
       );
   for (const engine of catalog) {
     if (!engine.render || (engines && !engines.includes(engine.id))) continue;
+    const name = nameWithId(studio.find(({ id }) => id === engine.id)?.label, engine.id);
     for (const { id } of engine.programs) {
       const [left, right] = engine.render(catalogValues(engine, id), notes, seconds, grid.bpm);
       add(
-        `${engine.id} ${id}`,
+        `${name} ${id}`,
         noteShape(mono([left, right]), CATALOG_RATE, places, { length }),
         wanted,
       );
@@ -185,14 +189,14 @@ if (drum) {
     for (const wave of ['saw', 'square'] as const)
       for (const cutoff of [0.15, 0.3, 0.45, 0.6, 0.8])
         for (const resonance of [0.2, 0.6, 0.9]) {
-          const synth = new Tb303(CATALOG_RATE);
+          const synth = new Hiisi(CATALOG_RATE);
           Object.assign(synth.knobs, { wave, cutoff, resonance });
           synth.add(notes.map((note) => ({ accent: false, slide: false, level: 1, ...note })));
           const out = new Float32Array(Math.ceil(seconds * CATALOG_RATE));
           for (let i = 0; i < out.length; i += 128)
             synth.render(out.subarray(i, i + 128), i / CATALOG_RATE);
           add(
-            `acid ${wave} cutoff ${cutoff} resonance ${resonance}`,
+            `${nameWithId(PRESETS.acid, 'acid')} ${wave} cutoff ${cutoff} resonance ${resonance}`,
             noteShape(out, CATALOG_RATE, places, { length }),
             wanted,
           );

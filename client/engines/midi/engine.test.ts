@@ -58,7 +58,7 @@ describe('MIDI instrument', () => {
     expect(moduleModel(drums, channel)).toEqual({ id: 'midi', name: 'MIDI' });
     expect(badgeOf('midi')).toBe('socket');
     const kit = track('kit', 9, 'tr-909');
-    expect(moduleKind(kit, { preset: 'pluck', kit: 'TR-909' } as Channel)).toBe('drums');
+    expect(moduleKind(kit, { preset: 'pluck', kit: 'tr-909' } as Channel)).toBe('drums');
   });
 });
 

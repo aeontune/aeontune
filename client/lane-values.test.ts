@@ -37,7 +37,7 @@ describe('lanes of the controls of an instrument', () => {
     // Where the sound has the lanes of its filter, both filters say whose they are.
     expect(controlName(track('turso'), 'cutoff')).toBe('Turso cutoff');
     expect(controlName(track('turso'), 'channel.cutoff')).toBe('Filter cutoff');
-    expect(controlName(track('acid'), 'resonance')).toBe('TB-303 resonance');
+    expect(controlName(track('acid'), 'resonance')).toBe('Hiisi resonance');
     expect(controlName(track('acid'), 'channel.resonance')).toBe('Filter resonance');
     expect(controlName(track('acid'), 'envMod')).toBeUndefined();
     expect(controlName(track('otava'), 'cutoff')).toBeUndefined();
@@ -108,7 +108,7 @@ describe('lanes of the controls of an instrument', () => {
       'turso.wobble',
     ]);
     const acid = laneChoices(track('acid'), (lane) => lane);
-    expect(acid.filter((choice) => choice.group === 'TB-303')).toHaveLength(5);
+    expect(acid.filter((choice) => choice.group === 'Hiisi')).toHaveLength(5);
     expect(acid.filter((choice) => choice.group === 'Channel')).toHaveLength(6);
     // A short list needs no groups.
     for (const choice of laneChoices(track('otava'), (lane) => lane))

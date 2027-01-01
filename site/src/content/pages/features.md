@@ -42,16 +42,16 @@ The **drum sequencer** has a row of 16 large steps for each drum. Tap or swipe t
 
 ![Drum sequencer with rows of steps for kick, snare, clap, hi-hats and rim, and accents on the kick and snare](../../assets/studio/drums.webp)
 
-The **TB-303 sequencer** writes acid lines step by step with keys, ties, slides and accents. Notes can slide into the next one, and accents make them hit harder. A bar can be saved as a pattern file for a Behringer TD-3.
+The **Hiisi sequencer** writes acid lines step by step with keys, ties, slides and accents. Notes can slide into the next one, and accents make them hit harder. A bar can be saved as a pattern file for a Behringer TD-3.
 
-![TB-303 sequencer with notes at their pitch, two accents, a slide and three octaves of keys](../../assets/studio/tb303-steps.webp)
+![Hiisi sequencer with notes at their pitch, accents, slides and three octaves of keys](../../assets/studio/acid-steps.webp)
 
 Other bass lines and mono melodies have the same steps, with ghost notes and up to four repeats within a step.
 
 These editors work on a phone too, with large steps for the selected drum and one octave of keys.
 
 ![Drum sequencer on a phone with large steps for the kick](../../assets/studio/phone-drums.webp)
-![TB-303 sequencer on a phone with two lines of steps and one octave of keys](../../assets/studio/phone-acid.webp)
+![Hiisi sequencer on a phone with two lines of steps and one octave of keys](../../assets/studio/phone-acid.webp)
 
 The **chord editor** writes whole chords to a clip. Undo and redo cover your changes to the open project.
 
@@ -59,16 +59,16 @@ The **chord editor** writes whole chords to a clip. Undo and redo cover your cha
 
 [See every instrument](../instruments/) with pictures from the studio.
 
-- **Drums:** nine drum machines, one on each drum track, with a volume knob for every drum that you use: TR-808, TR-909, CR-78, TR-606, Chip, SID, Hex, Kohina and a General MIDI kit. Tune the kick, the snare and the hi-hats, make them shorter or longer, give the kick more weight and the hi-hats more or less top.
-- **Bass:** a modelled TB-303 with tuning, cutoff, resonance, envelope, decay and accent, Turso, a rhythm bass that reads damping, ghost notes, accents and slides from your notes, and Ukko, a wavetable synth with sub basses, wobble basses and build-up effects.
-- **Harmony and melody:** Otava, a seven-saw polysynth with pads, leads and an arpeggiator that follows the tempo, Kullervo, an analog-style polysynth for massive pads and brass, Louhi, an organ with nine drawbars, percussion and a rotary speaker for organ basses, stabs, chords and arpeggios, C-64, a model of the SID sound chip of the Commodore 64 with its leads, basses and chord arpeggios, and Glass pluck.
+- **Drums:** nine drum machines, one on each drum track, with a volume knob for every drum that you use: Tuoni, Kaleva, Mielikki, Sampsa, Chip, Ahjo Vasara, Hex, Kohina and a General MIDI kit. Tune the kick, the snare and the hi-hats, make them shorter or longer, give the kick more weight and the hi-hats more or less top.
+- **Bass:** Hiisi, a modelled bass synthesizer for acid lines with tuning, cutoff, resonance, envelope, decay and accent, Turso, a rhythm bass that reads damping, ghost notes, accents and slides from your notes, and Ukko, a wavetable synth with sub basses, wobble basses and build-up effects.
+- **Harmony and melody:** Otava, a seven-saw polysynth with pads, leads and an arpeggiator that follows the tempo, Kullervo, an analog-style polysynth for massive pads and brass, Louhi, an organ with nine drawbars, percussion and a rotary speaker for organ basses, stabs, chords and arpeggios, Ahjo Kantele, a model of the sound chip of a 1980s home computer with its leads, basses and chord arpeggios, and Glass pluck.
 - **Guitar:** Ilmarinen, a machine guitar for hard riffs, power chords, leads and walls of open chords. Short notes are muted and long ones ring, connected notes bend the string, and the lowest keys scrape the pick along it. A flanger and a wah sit before or after its drive. It is computed, without recordings of a guitar.
 - **General MIDI:** the 128 standard programs as simple synthesised sounds. MIDI export names the program, so another player picks the same instrument.
-- **Voice:** Vipunen, a machine voice that speaks and sings the words you write on its notes through a vocoder, and Ilmatar, a voice that hums and sings them, from hard autotune to free singing. Both know English, Finnish, French and German and are computed, without recordings of anyone.
+- **Voice:** Vipunen, a machine voice that speaks and sings the words you write on its notes through a vocoder, and Ilmatar, a voice that hums and sings them, from hard tuning to free singing. Both know English, Finnish, French and German and are computed, without recordings of anyone.
 - **Loops:** Sampo, a sampler that cuts a loop into slices and plays them with notes, so the loop follows your tempo and can be transposed. One track can hold several loops, such as a groove, its fills and an ending. It opens REX files with their own slices, and WAV and MP3 files.
 - **Audio:** a track for your own recordings. Import MP3 and WAV files, or record a take from the input you choose while the song plays. Move, cut and fade the clips by their waveforms on the timeline, and set the gain of each. Several files at once, such as the stems of a song, get a track each.
 
-![The TB-303 module with a waveform switch and knobs for tuning, cutoff, resonance, envelope modulation, decay and accent](../../assets/instruments/acid.webp)
+![The Hiisi module with a waveform switch and knobs for tuning, cutoff, resonance, envelope modulation, decay and accent](../../assets/instruments/hiisi.webp)
 
 ## Follow the lyrics
 

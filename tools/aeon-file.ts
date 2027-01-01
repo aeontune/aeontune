@@ -1,7 +1,7 @@
-import { drumControls } from '../client/drum-sounds.js';
+import { drumControls, KIT_NAMES } from '../client/drum-sounds.js';
 import type { Kit, Voice } from '../client/drum-sounds.js';
 import { controlLane } from '../client/engines/engine.js';
-import type { EngineParam, InstrumentEngine } from '../client/engines/engine.js';
+import type { EngineParam, EngineProgram, InstrumentEngine } from '../client/engines/engine.js';
 import { MIDI_INSTRUMENT_ID } from '../shared/midi-instrument.js';
 import {
   AUDIO_PRESET_ID,
@@ -23,15 +23,26 @@ import { groupTracks } from '../shared/track-groups.js';
 /** The sounds of the studio. The caller loads them, as the registry needs Vite. */
 export interface StudioSounds {
   readonly engines: readonly InstrumentEngine[];
-  readonly kits: readonly string[];
+  readonly kits: readonly Kit[];
   readonly voices: readonly Voice[];
 }
 
-/** Melodic sounds that are no engine */
-const PRESETS = ['acid', 'pluck'];
+/** Melodic sounds that are no engine, with their names */
+export const PRESETS: Readonly<Record<string, string>> = { acid: 'Hiisi', pluck: 'Glass pluck' };
 const DRUM_CHANNEL = 9;
 
-const kitId = (kit: string) => kit.toLowerCase();
+const slug = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+
+/**
+ * A sound as people and files call it. The name on the panel and the ID in the file differ for
+ * some, such as Kaleva (tr-909), and whoever writes a file needs both.
+ */
+export const nameWithId = (name: string | undefined, id: string) =>
+  name === undefined || slug(name) === id ? id : `${name} (${id})`;
 
 export interface Findings {
   /** The studio would play something else than the project says */
@@ -71,7 +82,7 @@ export function checkSounds(project: Project, sounds: StudioSounds): Findings {
     }
     if (track.presetId === AUDIO_PRESET_ID) continue;
     if (track.channel === DRUM_CHANNEL && track.presetId !== MIDI_INSTRUMENT_ID) {
-      const kit = sounds.kits.find((name) => kitId(name) === track.presetId);
+      const kit = sounds.kits.find((id) => id === track.presetId);
       if (!kit) {
         say(problems, `no drum machine ${track.presetId}`);
         continue;
@@ -81,11 +92,15 @@ export function checkSounds(project: Project, sounds: StudioSounds): Findings {
           .map(({ pitch }) => pitch)
           .filter((pitch) => !kitVoices(sounds, kit).some((v) => v.pitches.includes(pitch))),
       );
-      if (missing.size) say(warnings, `${kit} has no sound for ${[...missing].join(', ')}`);
+      if (missing.size)
+        say(
+          warnings,
+          `${nameWithId(KIT_NAMES[kit], kit)} has no sound for ${[...missing].join(', ')}`,
+        );
       continue;
     }
     if (!engine) {
-      if (!PRESETS.includes(track.presetId ?? ''))
+      if (!Object.hasOwn(PRESETS, track.presetId ?? ''))
         say(problems, `no instrument ${track.presetId ?? 'is named'}`);
     } else if (track.patch) {
       const { program, values } = track.patch;
@@ -128,14 +143,17 @@ function valueProblem({ id, min, max, options }: EngineParam, value: number) {
   return undefined;
 }
 
-const kitVoices = ({ voices }: StudioSounds, kit: string) =>
-  voices.filter(({ levels }) => (levels as Record<string, number>)[kit] !== undefined);
+const kitVoices = ({ voices }: StudioSounds, kit: Kit) =>
+  voices.filter(({ levels }) => levels[kit] !== undefined);
 
 const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const name = (pitch: number) => NAMES[pitch % 12] + (Math.floor(pitch / 12) - 1);
 
-/** A song in words: its length, and with `table` what each track plays */
-export function describeProject(project: Project, table = true): string[] {
+/**
+ * A song in words: its length, and with `table` what each track plays. With the sounds of the
+ * studio it names each instrument beside its ID.
+ */
+export function describeProject(project: Project, table = true, sounds?: StudioSounds): string[] {
   const song = compileProject(project);
   const bar = song.ppq * 4;
   const seconds = (song.duration / song.ppq) * (60 / song.bpm);
@@ -156,7 +174,7 @@ export function describeProject(project: Project, table = true): string[] {
     rows.push(
       [
         '  ' + track.name.padEnd(22),
-        soundName(project.tracks[index]).padEnd(26),
+        soundName(project.tracks[index], sounds).padEnd(30),
         `${String(events.length).padStart(5)} ${track.audio ? 'clips' : 'notes'}`,
         range.padEnd(12),
         `bars ${spans(events.map(({ tick }) => Math.floor(tick / bar) + 1))}`,
@@ -173,9 +191,18 @@ export function describeProject(project: Project, table = true): string[] {
 const trimmed = ({ trimDb }: Pick<ProjectTrack, 'trimDb'>) =>
   trimDb ? `, trim ${trimDb > 0 ? '+' : ''}${trimDb} dB` : '';
 
-const soundName = ({ presetId, patch, moreLoops }: ProjectTrack) =>
-  (patch ? `${presetId} ${patch.program}` : String(presetId)) +
-  (moreLoops ? `, ${moreLoops.length + 1} loops` : '');
+function soundName({ presetId, patch, moreLoops }: ProjectTrack, sounds?: StudioSounds) {
+  const id = String(presetId);
+  const label =
+    (KIT_NAMES as Record<string, string>)[id] ??
+    PRESETS[id] ??
+    sounds?.engines.find((engine) => engine.id === id)?.label;
+  const name = sounds ? nameWithId(label, id) : id;
+  return (
+    (patch ? `${name} ${patch.program}` : name) +
+    (moreLoops ? `, ${moreLoops.length + 1} loops` : '')
+  );
+}
 
 /** Bars as ranges, such as 1-4, 9-16 */
 function spans(bars: readonly number[]) {
@@ -195,6 +222,10 @@ function control({ id, min, max, options, format }: EngineParam) {
   return `- \`${id}\`: ${range}`;
 }
 
+/** The number that starts the ID of a General MIDI program is not in its name. */
+const programWithName = ({ id, name }: EngineProgram) =>
+  `\`${id}\`` + (slug(name) === id.replace(/^gm-\d{3}-/, '') ? '' : ` (${name})`);
+
 /** The list of every sound of the studio in Markdown, for the skill that writes .aeon files */
 export function instrumentCatalogue(sounds: StudioSounds): string {
   const rows = [
@@ -204,18 +235,17 @@ export function instrumentCatalogue(sounds: StudioSounds): string {
     '',
     '## Drum machines',
     '',
-    'The `presetId` of a track on channel 9, with the MIDI pitches that have a sound. The controls are those of `drumShapes`, whose ranges are in [format.md](format.md).',
+    'The `presetId` of a track on channel 9 with its name in the studio, and the MIDI pitches that have a sound. The controls are those of `drumShapes`, whose ranges are in [format.md](format.md).',
   ];
   for (const kit of sounds.kits) {
     const list = kitVoices(sounds, kit).map(
-      (voice) =>
-        `${voice.pitches.join('/')} ${(voice.names as Record<string, string>)?.[kit] ?? voice.name}`,
+      (voice) => `${voice.pitches.join('/')} ${voice.names?.[kit] ?? voice.name}`,
     );
     const controls = kitVoices(sounds, kit).flatMap(({ pitches: [pitch] }) => {
-      const names = drumControls(kit as Kit, pitch);
+      const names = drumControls(kit, pitch);
       return names.length ? [`${pitch} \`${names.join('`, `')}\``] : [];
     });
-    rows.push('', `### \`${kitId(kit)}\``, '', `${list.join(', ')}.`);
+    rows.push('', `### \`${kit}\` (${KIT_NAMES[kit]})`, '', `${list.join(', ')}.`);
     rows.push('', `Controls: ${controls.join('; ')}.`);
   }
   rows.push(
@@ -224,13 +254,14 @@ export function instrumentCatalogue(sounds: StudioSounds): string {
     '',
     'The `presetId` of a melodic track. The `program` of its `patch` is one of the programs, and',
     '`values` holds only the controls that are turned away from the program. The value of a switch',
-    'is the number before its name. The first program is the default.',
+    'is the number before its name. The first program is the default. A name in parentheses is what the',
+    'studio shows, where it is not the ID.',
   );
   for (const engine of sounds.engines) {
     rows.push('', `### \`${engine.id}\` (${engine.label})`, '', 'Programs:', '');
     for (const category of new Set(engine.programs.map((program) => program.category))) {
       const programs = engine.programs.filter((program) => program.category === category);
-      rows.push(`- ${category}: ${programs.map(({ id }) => `\`${id}\``).join(', ')}`);
+      rows.push(`- ${category}: ${programs.map(programWithName).join(', ')}`);
     }
     rows.push('', 'Controls:', '');
     rows.push(...engine.params.filter(({ hidden }) => !hidden).map(control));

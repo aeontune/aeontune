@@ -119,7 +119,7 @@ describe('Ilmatar pitch', () => {
     }
   });
 
-  it('steps from note to note with Autotune and glides without it', () => {
+  it('steps from note to note with Hard tune and glides without it', () => {
     const notes = [note(0.1, 0.8, 57), note(0.8, 1.6, 64)];
     const middle = (tune: number) => {
       const { left } = render({ ...PLAIN, sound: AAH, tune }, notes, 1.6);
@@ -138,7 +138,7 @@ describe('Ilmatar pitch', () => {
     expect(free).toBeGreaterThanOrEqual(hard + 30);
   });
 
-  it('adds the vibrato late, and less of it with Autotune', () => {
+  it('adds the vibrato late, and less of it with Hard tune', () => {
     const spread = (tune: number, from: number) => {
       const values = { ...PLAIN, sound: AAH, tune, vibrato: 1 };
       const { left } = render(values, [note(0.1, 2.4, 57)], 2.4);

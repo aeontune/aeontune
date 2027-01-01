@@ -6,36 +6,40 @@ lead: Every track of a song plays an instrument of its own. These are all of the
 categories:
   - anchor: drums
     title: Drums
-    text: Nine drum machines for the step sequencer. Each drum that you use has a volume knob. The kick also has knobs for its tune, length, body and fall, the snare for its tune and length, and the hi-hats for their tune, length and tone. The TR-808 and TR-909 play recordings, and the other seven are computed in your browser.
+    text: Nine drum machines for the step sequencer. Each drum that you use has a volume knob. The kick also has knobs for its tune, length, body and fall, the snare for its tune and length, and the hi-hats for their tune, length and tone. Tuoni and Kaleva play recordings, and the other seven are computed in your browser.
     instruments:
       - id: tr-808
-        name: TR-808
-        text: Deep kick, soft snare, cowbell and congas, for slow grooves and electro.
+        slug: tuoni
+        name: Tuoni
+        text: Deep kick, soft snare, cowbell and congas, for slow grooves and electro. It is named after the lord of the underworld in the Kalevala.
         samples:
-          - file: tr-808-beat
+          - file: tuoni-beat
             name: Beat
-        alt: TR-808 on a black panel with red, orange, yellow and white knobs for the drum volumes, the kick, the snare and the hi-hats
+        alt: Tuoni on a black panel with red, orange, yellow and white knobs for the drum volumes, the kick, the snare and the hi-hats
       - id: tr-909
-        name: TR-909
-        text: Hard kick, open hi-hat and ride, the backbone of house, techno and trance.
+        slug: kaleva
+        name: Kaleva
+        text: Hard kick, open hi-hat and ride, the backbone of house, techno and trance. Kaleva is the ancestor who gave the Kalevala its name.
         samples:
-          - file: tr-909-beat
+          - file: kaleva-beat
             name: Beat
-        alt: TR-909 on a light gray panel with orange strips and gray knobs for the drum volumes, the kick, the snare and the hi-hats
+        alt: Kaleva on a light gray panel with orange strips and gray knobs for the drum volumes, the kick, the snare and the hi-hats
       - id: cr-78
-        name: CR-78
-        text: A rhythm box of the 1970s with bongos, claves, güiro and a metallic beat.
+        slug: mielikki
+        name: Mielikki
+        text: A rhythm box of the 1970s with bongos, claves, güiro and a metallic beat. In the Kalevala, Mielikki is the mistress of the forest.
         samples:
-          - file: cr-78-beat
+          - file: mielikki-beat
             name: Beat
-        alt: CR-78 on a cream panel with a wooden frame and black knobs for the drum volumes, the kick, the snare and the hi-hats
+        alt: Mielikki on a cream panel with a wooden frame and black knobs for the drum volumes, the kick, the snare and the hi-hats
       - id: tr-606
-        name: TR-606
-        text: A small, thin and tight kit of seven sounds. It goes well with an acid line.
+        slug: sampsa
+        name: Sampsa
+        text: A small, thin and tight kit of seven sounds. It goes well with an acid line. In the Kalevala, Sampsa sows the trees of the land.
         samples:
-          - file: tr-606-beat
+          - file: sampsa-beat
             name: Beat
-        alt: TR-606 on a silver panel with blue strips, volume knobs and more for the kick, the snare and the hi-hats
+        alt: Sampsa on a silver panel with blue strips, volume knobs and more for the kick, the snare and the hi-hats
       - id: chip
         name: Chip
         text: The drums of an 8-bit game console, made of triangle, pulse and noise.
@@ -44,12 +48,13 @@ categories:
             name: Beat
         alt: Chip on a light panel with dark red strips and black knobs for the drum volumes, the kick, the snare and the hi-hats
       - id: sid
-        name: SID
-        text: Drums in the manner of the sound chip of a 1980s home computer.
+        slug: ahjo-vasara
+        name: Ahjo Vasara
+        text: Drums in the manner of the sound chip of a 1980s home computer. The name is Finnish for the hammer of the forge.
         samples:
-          - file: sid-beat
+          - file: ahjo-vasara-beat
             name: Beat
-        alt: SID on a beige panel with brown strips and knobs for the drum volumes, the kick, the snare and the hi-hats
+        alt: Ahjo Vasara on a beige panel with brown strips and knobs for the drum volumes, the kick, the snare and the hi-hats
       - id: hex
         name: Hex
         text: Electronic drums of the early 1980s, with toms that fall in pitch.
@@ -76,15 +81,16 @@ categories:
     text: One instrument for acid lines, one for bass lines with a groove and one for everything heavier. The synths below have bass programs too, and Louhi has organ basses.
     instruments:
       - id: acid
-        name: TB-303
-        text: A modelled TB-303 for acid lines. Write keys, accents and slides in its own step sequencer, and turn the cutoff and resonance while the song plays. The movement can be recorded as automation.
+        slug: hiisi
+        name: Hiisi
+        text: A modelled bass synthesizer for acid lines. Write keys, accents and slides in its own step sequencer, and turn the cutoff and resonance while the song plays. The movement can be recorded as automation. In the Kalevala, Hiisi is a spirit of the wilds.
         samples:
-          - file: acid-saw
+          - file: hiisi-saw
             name: Saw
-          - file: acid-square
+          - file: hiisi-square
             name: Square
         tags: [Saw and square, Accent, Slide]
-        alt: TB-303 on a silver panel with knobs for tuning, cutoff, resonance, envelope modulation, decay and accent
+        alt: Hiisi on a silver panel with knobs for tuning, cutoff, resonance, envelope modulation, decay and accent
       - id: turso
         name: Turso
         text: A rhythm bass with a sub, a body and an attack in one instrument. It reads its playing from your notes. Short ones are damped, quiet ones are ghost notes, accents open the filter and connected notes slide. Its filter can be recorded as automation. In the Kalevala, Turso is a giant who rises from the sea.
@@ -114,7 +120,7 @@ categories:
             name: Uplifter 4 Bars
         programs: 58
         tags: [Wobble, Arp, Riser, Bass, Lead, Pluck, Pad]
-        alt: Ukko on a dark panel with lightning yellow strips, two wavetable oscillators, filter, drive, two LFOs and a ramp
+        alt: Ukko on a dark panel with lightning yellow strips, two wavetable oscillators, filter, drive, two LFOs, a ramp and an arpeggiator
   - anchor: synths
     title: Synths
     text: Polysynths for chords, pads, leads and arpeggios. The arpeggiators follow the tempo of the song.
@@ -126,7 +132,7 @@ categories:
           - file: otava-plough-pluck
             name: Plough Pluck
           - file: otava-north-lead
-            name: North Lead
+            name: Northern Lead
           - file: otava-seven-sisters
             name: Seven Sisters
           - file: otava-warehouse-stab
@@ -165,18 +171,19 @@ categories:
         tags: [Bass, House, Organ, Techno]
         alt: Louhi on a dark red panel with golden strips, nine drawbars, and knobs for percussion, key, tone, movement, playing, arpeggiator and output
       - id: c64
-        name: C-64
-        text: A model of the SID, the sound chip of the Commodore 64, in its 6581 and 8580 versions. Three oscillators, sync, ring modulation and chords that race through their notes give the sound of old games and demos.
+        slug: ahjo-kantele
+        name: Ahjo Kantele
+        text: A model of the sound chip of a 1980s home computer, in its early and its late version. Three oscillators, sync, ring modulation and chords that race through their notes give the sound of old games and demos. The name is Finnish for the kantele, a plucked string instrument, of the forge.
         samples:
-          - file: c64-loader-lead
+          - file: ahjo-kantele-loader-lead
             name: Loader Lead
-          - file: c64-filter-bass
+          - file: ahjo-kantele-filter-bass
             name: Filter Bass
-          - file: c64-chord-arp
+          - file: ahjo-kantele-chord-arp
             name: Chord Arp
         programs: 57
         tags: [Lead, Bass, Arp, Keys, Pad, Drums, FX]
-        alt: C-64 on a beige panel with a blue program display, three oscillators with envelopes, filter, vibrato, LFO and chip settings
+        alt: Ahjo Kantele on a beige panel with a blue program display, three oscillators with envelopes, filter, vibrato, LFO and chip settings
       - id: pluck
         name: Glass pluck
         text: One soft plucked sound without any controls, for a quick sketch of a melody.
@@ -223,7 +230,7 @@ categories:
         alt: Vipunen on a moss green panel with gold strips and knobs for speech, carrier, vocoder and amp
       - id: ilmatar
         name: Ilmatar
-        text: A voice that hums and sings the words of your notes in English, Finnish, French and German. Autotune goes from hard steps between the notes to free singing with glides and vibrato, and chords make a backing choir. Without words it hums or holds a vowel. It imitates no singer, and it is named after the maiden of the air in the Kalevala.
+        text: A voice that hums and sings the words of your notes in English, Finnish, French and German. Hard tune goes from hard steps between the notes to free singing with glides and vibrato, and chords make a backing choir. Without words it hums or holds a vowel. It imitates no singer, and it is named after the maiden of the air in the Kalevala.
         samples:
           - file: ilmatar-studio-voice
             name: Studio voice, in English
@@ -234,7 +241,7 @@ categories:
           - file: ilmatar-backing-choir
             name: Backing choir
         programs: 24
-        tags: [Lead, Autotune, Soft, Hum, Vowel, Choir]
+        tags: [Lead, Hard tune, Soft, Hum, Vowel, Choir]
         alt: Ilmatar on a pale panel of sky and sea at dawn, with knobs for words, pitch, voice, choir and amp
   - anchor: recordings
     title: Loops and recordings

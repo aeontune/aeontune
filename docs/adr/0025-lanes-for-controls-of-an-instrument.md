@@ -2,6 +2,8 @@
 
 Status: proposed, 2026-12-31 ([#189](https://github.com/aeontune/aeontune/issues/189)). It adds to [ADR 0021](0021-lanes-of-an-instrument-filter.md) and leaves what that one decided as it is.
 
+Names have changed since: TB-303 is Hiisi ([ADR 0034](0034-names-apart-from-ids.md)).
+
 Context: five controls of an instrument can move during a song, and only on the TB-303 and Turso. A wobble bass lives from a rate and a depth that change between notes, a voice from its size, breath and brightness, and a guitar from its tone. Without lanes each of these takes a track for every sound. ADR 0021 named the general answer, a lane for a control of an engine, and the questions that it left open: names that depend on the patch, a lane whose control is gone after a change of sound, switches in lanes, and a long list in the timeline.
 
 Decision:

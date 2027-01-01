@@ -2,6 +2,8 @@
 
 Status: implemented for [#178](https://github.com/aeontune/aeontune/issues/178), 2026-12-31. The owner approved the sound of the prototype, the look of the panel and the TR-909 snare, whose stroke was corrected after the prototype. [ADR 0033](0033-hi-hat-controls-and-noise-hats.md) gives the hi-hats controls by the same mechanism.
 
+Names have changed since: TR-808 is Tuoni and TR-909 is Kaleva ([ADR 0034](0034-names-apart-from-ids.md)).
+
 Context: a drum machine of the studio had a level for each sound and nothing else. A kick that was too short, too light or at the wrong pitch could only be mended with more drum tracks on top of each other. Converted songs needed two to four. Six kits are synthesised in code and can be rendered with other values. The TR-808 and the TR-909 are recordings, one for each sound.
 
 Decision:

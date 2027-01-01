@@ -1,4 +1,4 @@
-// CR-78: the preset rhythm box of 1978. Its tuned sounds are resonators that a
+// Mielikki (`cr-78`): a preset rhythm box of the late 1970s. Its tuned sounds are resonators that a
 // trigger pulse sets ringing, its hats, snare and maracas are transistor noise
 // through filters and short envelopes, and its metal comes from a handful of
 // square oscillators. The values are estimates by description, not measurements.
@@ -51,7 +51,7 @@ function guiro(sampleRate: number) {
   return finish(samples, sampleRate);
 }
 
-export const cr78: Readonly<Record<string, Render>> = {
+export const mielikki: Readonly<Record<string, Render>> = {
   BD: (sampleRate, { pitch, length } = PLAIN) =>
     finish(
       mix(

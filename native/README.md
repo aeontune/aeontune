@@ -1,6 +1,6 @@
 # Instruments in Rust
 
-The sound of the instruments, shared by the studio and, later, by plugins for a DAW. [ADR 0034](../docs/adr/0034-rust-instrument-cores.md) has the reasons.
+The sound of the instruments, shared by the studio and, later, by plugins for a DAW. [ADR 0035](../docs/adr/0035-rust-instrument-cores.md) has the reasons.
 
 | Folder | What it is |
 | --- | --- |

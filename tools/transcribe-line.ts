@@ -4,7 +4,7 @@ import { findPatterns, orderText, TICKS_PER_BAR } from './transcription.js';
 import type { Grid, HeardNote, Unit } from './transcription.js';
 
 /*
- * One voice to notes: a bass, a lead or the line of a TB-303. The pitch is followed every 5 ms,
+ * One voice to notes: a bass, a lead or the line of Hiisi. The pitch is followed every 5 ms,
  * and then every step of the grid gets a note, the note before it, or silence.
  */
 

@@ -326,7 +326,7 @@ export function ProjectEditor({
                           ? 'Drum sequencer'
                           : editor === 'mono'
                             ? track.presetId === 'acid'
-                              ? 'TB-303 sequencer'
+                              ? 'Hiisi sequencer'
                               : 'Mono sequencer'
                             : editor === 'chords'
                               ? 'Chords'

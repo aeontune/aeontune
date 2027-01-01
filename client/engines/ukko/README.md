@@ -318,7 +318,7 @@ with every program forced to Poly:
 The audio thread of a browser is slower than Node on the same machine, and this was not measured
 there.
 
-The numbers above are those of the signal model in TypeScript. The studio plays the one in Rust ([`native/crates/ukko`](../../../native/crates/ukko), [ADR 0034](../../../docs/adr/0034-rust-instrument-cores.md)) as WebAssembly, which took 42 % of the time for the phrase of `parity.test.ts` with all programs, in Node on the same machine.
+The numbers above are those of the signal model in TypeScript. The studio plays the one in Rust ([`native/crates/ukko`](../../../native/crates/ukko), [ADR 0035](../../../docs/adr/0035-rust-instrument-cores.md)) as WebAssembly, which took 42 % of the time for the phrase of `parity.test.ts` with all programs, in Node on the same machine.
 
 ## Tests
 

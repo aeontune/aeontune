@@ -62,9 +62,16 @@ Leave some space. Removing the drums or bass for a few bars makes their return s
 
 Pick an instrument from the menu next to the track name. Its controls are in the **Instruments** panel, where each track has a module of its own. Most synths have a list of programs: step through them with the arrows, or select the name of the program to see them all. [See every instrument](../instruments/).
 
-For an acid bass line, choose **TB-303** on the bass track. Turn **Cutoff** and **Resonance** in its module while the loop plays.
+For an acid bass line, choose **Hiisi** on the bass track. Turn **Cutoff** and **Resonance** in its module while the loop plays.
 
-![The TB-303 module with its waveform, tuning, cutoff, resonance, envelope modulation, decay and accent](../../assets/instruments/acid.webp)
+![The Hiisi module with its waveform, tuning, cutoff, resonance, envelope modulation, decay and accent](../../assets/instruments/hiisi.webp)
+
+Some instruments had other names before version 0.1.108. Songs from then open and sound as before, and show the new names:
+
+- TB-303 is now **Hiisi**.
+- TR-808 is now **Tuoni**, TR-909 **Kaleva**, TR-606 **Sampsa** and CR-78 **Mielikki**.
+- C-64 is now **Ahjo Kantele**, and its drum kit SID is **Ahjo Vasara**.
+- The Autotune knob of Ilmatar is now **Hard tune**.
 
 Balance the volumes in the mixer, then try **Filter**, **Tone** and **Effects** on one channel at a time. Tone has a low cut, an equalizer and the stereo width. The effects are delay, overdrive, reverb, compressor and vocal, which tunes a voice, softens its S sounds and evens its level. To shape several tracks at once, open the settings of a track with the arrow at the end of its row and choose **New group**, then let the other tracks join it.
 
@@ -116,7 +123,7 @@ Describe the style, tempo, key, length, instruments and how the song develops. F
 
 ```text
 /aeontune-aeon-files Write a melodic techno song in F minor at 124 BPM, 64 bars.
-TR-909 drums, a rolling bass on Ukko, a slow Kullervo pad and an Otava arpeggio.
+Kaleva drums, a rolling bass on Ukko, a slow Kullervo pad and an Otava arpeggio.
 Start with drums and bass, take the drums out for 8 bars in the middle,
 and bring everything back for the ending.
 Save it as work/night-drive/night-drive-v001.aeon.

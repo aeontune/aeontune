@@ -131,7 +131,7 @@ const noteEdit = {
   changes: [{ type: 'update', noteId: 'note-a', fields: { pitch: 65 } }],
 } satisfies ProjectEdit;
 
-describe('TB-303 settings', () => {
+describe('Hiisi settings', () => {
   it('saves the knobs of a track and rejects values outside the panel', () => {
     const project = composeProject(DEFAULT_BRIEF, 'panel');
     const trackId = project.tracks[1].id;
@@ -142,7 +142,7 @@ describe('TB-303 settings', () => {
     expect(saved.tracks[0]).toEqual(project.tracks[0]);
     for (const patch of [{ cutoff: 1.1 }, { decay: NaN }, { wave: 'sine' as 'saw' }])
       expect(() => applyProjectEdit(project, { ...change, tb303: { ...tb303, ...patch } })).toThrow(
-        'TB-303',
+        'Hiisi',
       );
   });
 });
@@ -203,7 +203,7 @@ describe('kind of an empty track', () => {
     expect(drums.tracks.slice(0, -1)).toEqual(project.tracks);
   });
 
-  it('takes the step sequencer with the TB-303 while it is empty and gives it back after', () => {
+  it('takes the step sequencer with Hiisi while it is empty and gives it back after', () => {
     const project = composeProject(DEFAULT_BRIEF, 'kind');
     const added = applyProjectEdit(project, {
       type: 'add-track',
@@ -224,7 +224,7 @@ describe('kind of an empty track', () => {
       presetId: 'kullervo',
       editor: 'piano',
     });
-    // From drums straight to the TB-303
+    // From drums straight to Hiisi
     const turso = sound(added, 'new', 'turso', 'notes');
     expect(turso.tracks.at(-1)).toMatchObject({ presetId: 'turso', editor: 'mono' });
     expect(sound(turso, 'new', 'kullervo', 'notes').tracks.at(-1)).toMatchObject({
@@ -742,7 +742,7 @@ describe('project transactions', () => {
     expect(opened(once)).toEqual(once);
   });
 
-  it('saves a lane for every knob of the TB-303 and plays them only on a TB-303 track', () => {
+  it('saves a lane for every knob of Hiisi and plays them only on a Hiisi track', () => {
     const project = projectFixture();
     const trackId = project.tracks[0].id;
     const automation = {

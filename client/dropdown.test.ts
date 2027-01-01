@@ -42,15 +42,9 @@ describe('place of the list of a dropdown', () => {
 });
 
 describe('typing in a dropdown', () => {
-  const options = [
-    'Otava',
-    'Ukko',
-    'Kullervo',
-    'General MIDI',
-    'MIDI',
-    'TB-303',
-    'Glass pluck',
-  ].map((label) => ({ label }));
+  const options = ['Otava', 'Ukko', 'Kullervo', 'General MIDI', 'MIDI', 'Hiisi', 'Glass pluck'].map(
+    (label) => ({ label }),
+  );
 
   it('goes to the next choice that starts with the letter, and around', () => {
     expect(typedChoice(options, 0, 'g')).toBe(3);
@@ -65,7 +59,7 @@ describe('typing in a dropdown', () => {
     expect(typedChoice(options, 0, 'gl')).toBe(6);
     // The current choice stays while the word still matches it.
     expect(typedChoice(options, 6, 'gla')).toBe(6);
-    expect(typedChoice(options, 1, 'tb')).toBe(5);
+    expect(typedChoice(options, 1, 'hi')).toBe(5);
   });
 
   it('skips choices that are off', () => {

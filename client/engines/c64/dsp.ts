@@ -1,5 +1,5 @@
 /**
- * The player of the C-64 instrument. It stands where the music routine of a C-64 program stands:
+ * The player of Ahjo Kantele. It stands where the music routine of a C-64 program stands:
  * it takes notes and the positions of the panel and writes the registers of the chip, most of
  * them on a frame clock of 50 Hz or a multiple of it. Wave tables, pulse-width sweeps, vibrato,
  * filter sweeps and fast chord arpeggios are all made of such writes, which is why they sound in

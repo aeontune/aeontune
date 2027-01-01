@@ -28,7 +28,7 @@ const KEYS = `
   D5:4 F5:4 Bb5:6 A5:2 | G5:4 E5:4 C5:6 E5:2 | F5:4 A5:4 D6:8> | C6:4 A5:4 F5:4 D5:4 |
   Bb5:4 G5:4 D5:6 G5:2 | A5:4 E5:4 C#5:6 E5:2 | F5:4 A5:4 D6:8> | C#6:4 A5:4 E5:4 A5:4`;
 
-// TB-303: a bar of sixteenths for each chord, with accents on the octave and slides into it.
+// Hiisi: a bar of sixteenths for each chord, with accents on the octave and slides into it.
 const acid = (low: string, third: string, fifth: string, seventh: string, high: string) =>
   `${low}:1 ${low}:1 ${high}:1! -:1 ${third}:1 ${low}:1~ ${fifth}:1 -:1 ` +
   `${low}:1 ${seventh}:1!~ ${high}:1 -:1 ${fifth}:1 ${third}:1 ${low}:1~ ${third}:1`;
@@ -75,7 +75,7 @@ const ARP_DM = `D4+F4+A4:64`;
 const ARP_A = `D4+F4+A4:32 | D4+F4+Bb4:16 | E4+G4+C5:16`;
 const HARP = `G3+Bb3+D4:16 | A3+C#4+E4:16 | A3+D4+F4:16 | A3+C#4+E4:16`;
 
-// TR-909: kick 36, snare 38, hi-hats 42 and 46, cymbal 49
+// Kaleva: kick 36, snare 38, hi-hats 42 and 46, cymbal 49
 const REST = '................';
 const HATS = 'x.xox.xox.xox.xo';
 const BREAK_1 = { 36: 'x.........x.....', 38: '....x..g.g..x...', 42: HATS, 46: REST };
@@ -110,11 +110,11 @@ export function warehouseSunrise() {
     masterGain: 0.6,
   });
 
-  song.track('break', 'TR-909 break', { kit: 'tr-909' }, { gain: 0.8 });
-  song.track('perc', 'TR-808 percussion', { kit: 'tr-808' }, { gain: 0.5, pan: 0.2 });
+  song.track('break', 'Kaleva break', { kit: 'tr-909' }, { gain: 0.8 });
+  song.track('perc', 'Tuoni percussion', { kit: 'tr-808' }, { gain: 0.5, pan: 0.2 });
   song.track(
     'acid',
-    'TB-303',
+    'Hiisi',
     {
       tb303: {
         wave: 'saw',
@@ -257,7 +257,7 @@ export function warehouseSunrise() {
   song.place(main, 41, 8);
   song.place(out, 49, 4);
 
-  // TR-808: clap 39, cowbell 56, congas 62 and 64, maracas 70
+  // Tuoni: clap 39, cowbell 56, congas 62 and 64, maracas 70
   const perc = song.pattern(
     'perc',
     'loop',
@@ -273,7 +273,7 @@ export function warehouseSunrise() {
   song.place(perc, 17, 16);
   song.place(perc, 41, 8);
 
-  // TB-303
+  // Hiisi
   const squelch = { velocity: 96, gate: 0.5 };
   const acidA = song.pattern('acid', 'a', 4, line(4, ACID_A, squelch));
   song.place(acidA, 5, 20);

@@ -107,7 +107,7 @@ follow the sounds of the same name in the first sound set, which they replace.
 - **Arp** (17), each with its arpeggiator set: Plough Pluck, Gate Runner, Hollow Step, Glass Bell,
   Soft Lantern, Bright Arp, Octave Hopper, Blip Stream, Night Runner, Sync Sparks, Rubber Square, Acid Thread,
   Fifth Cascade, Tin Rain, Slow Tide, Triplet Chimes, Wobble Steps
-- **Lead** (5): North Lead, Sync Blade, Square One, Soft Whistle, Storm Lead
+- **Lead** (5): Northern Lead, Sync Blade, Square One, Soft Whistle, Storm Lead
 - **Pad** (6): Seven Sisters, Polar Strings, Dark Hall, Glass Pad, Tidal Sweep, Warm Pad
 - **Bass** (4): Deep Sub, Rolling Bass, Rubber Bass, Growl Bass
 - **Stab** (4): Warehouse Stab, Fifth Stab, Organ Stab, Brass Stab

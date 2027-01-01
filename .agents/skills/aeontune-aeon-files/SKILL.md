@@ -109,17 +109,17 @@ export default song.project();
 
 **Level.** `gain` ends at 1, which is 0 dB, and drum kits are quiet there. Raise a track or a group with `trimDb`, from -24 to 24: `song.track('drums', 'Drums', { kit: 'cr-78' }, { gain: 0.8, trimDb: 10 })`. It comes before the effects, so set the threshold of a compressor after it. Do not use the makeup gain of a compressor for level.
 
-`times(8, row)` repeats a bar of drums. `song.lyric(text, bar, bars)` adds a line of lyrics for people to read. The option `tone` of a track has the low cut, the equalizer and the width: `tone: { lowCut: { cutoff: lowCutAt(80), slope: 24 }, eq: { lowMid: { hz: 300, gainDb: -4, q: 2 } }, spread: 30 }`, with `lowCutAt` from `shared/channel-tone.ts`. A TB-303 is `{ tb303: { wave, tuning, cutoff, resonance, envMod, decay, accent } }`. For recordings, `readRecording` and `writeSong` of `tools/song-files.ts` go with `song.audioTrack`, `song.clip` and `song.loop`, as step 8 of the `aeontune-song-conversion` skill shows. Call `song.loop` once for each loop of a Sampo track, and `song.slices` for a pattern of your own on one of them. The kit has no external MIDI: add it to the project before the export.
+`times(8, row)` repeats a bar of drums. `song.lyric(text, bar, bars)` adds a line of lyrics for people to read. The option `tone` of a track has the low cut, the equalizer and the width: `tone: { lowCut: { cutoff: lowCutAt(80), slope: 24 }, eq: { lowMid: { hz: 300, gainDb: -4, q: 2 } }, spread: 30 }`, with `lowCutAt` from `shared/channel-tone.ts`. Hiisi is `{ tb303: { wave, tuning, cutoff, resonance, envMod, decay, accent } }`. For recordings, `readRecording` and `writeSong` of `tools/song-files.ts` go with `song.audioTrack`, `song.clip` and `song.loop`, as step 8 of the `aeontune-song-conversion` skill shows. Call `song.loop` once for each loop of a Sampo track, and `song.slices` for a pattern of your own on one of them. The kit has no external MIDI: add it to the project before the export.
 
 ## Choose and write for the instruments
 
 | `presetId` | Use it for | How to write for it |
 | --- | --- | --- |
-| `tr-808`, `tr-909`, `cr-78`, `tr-606` | Drum machines | Channel 9. Not every kit has every sound: the TR-606 and CR-78 have no clap. A hi-hat (42, 44 or 46) cuts the last one of its own track, so an open hat ends at the next closed one. Hats on two tracks sound together |
-| `chip`, `sid`, `hex` | Drums with character: game, SID, electronic | Channel 9, as above |
+| `tr-808` (Tuoni), `tr-909` (Kaleva), `cr-78` (Mielikki), `tr-606` (Sampsa) | Drum machines | Channel 9. Not every kit has every sound: Sampsa and Mielikki have no clap. A hi-hat (42, 44 or 46) cuts the last one of its own track, so an open hat ends at the next closed one. Hats on two tracks sound together |
+| `chip`, `sid` (Ahjo Vasara), `hex` | Drums with character: game console, home computer, electronic | Channel 9, as above |
 | `kohina` | Hi-hats of full noise from 300 Hz up that are cut instead of fading | Channel 9. Its kick, snare and crash are those of `tr-606` and its clap that of `hex`, so take the kick from another track when it has to carry the song |
 | `gm` | Acoustic drums and percussion | Channel 9, with the whole General MIDI percussion map |
-| `acid` | TB-303 lines | Editor `mono`, settings in `tb303` and no `patch`. `accent` and `slide` on notes make the line. Lanes `cutoff`, `resonance`, `envMod`, `decay` and `accent` turn its knobs, and `channel.cutoff` and `channel.resonance` the filter of the channel |
+| `acid` (Hiisi) | Acid lines | Editor `mono`, settings in `tb303` and no `patch`. `accent` and `slide` on notes make the line. Lanes `cutoff`, `resonance`, `envMod`, `decay` and `accent` turn its knobs, and `channel.cutoff` and `channel.resonance` the filter of the channel |
 | `pluck` | A plain pluck | No `patch` |
 | `otava` | Trance: supersaw leads, arpeggios, stabs, pads, rolling bass | Arp programs play the notes of a held chord by themselves, so write held chords. Its Bass programs sound an octave below the notes: write them an octave higher, or set `octave` to 0 |
 | `ukko` | Wavetable: wobble, reese and sub bass, wobble arpeggios, risers, impacts | Below. Hold a riser for the length in its name, in bars, so that it ends on the drop |
@@ -127,7 +127,7 @@ export default song.project();
 | `ilmarinen` | Machine guitar: riffs, power chords, leads, chord walls | Below |
 | `turso` | Rhythm bass: rolling, offbeat, plucked, funk, distorted and deep lines | Below |
 | `louhi` | Organ with drawbars: house and techno organ bass, stabs, chords, full organ, arpeggios | Below |
-| `c64` | Sound of the SID chip: leads, basses, fast chords, effects | The Arp programs named `…-chord`, `chord-arp` and `arp-pluck` play a held chord at frame speed, and the shimmers and bubbles make their chord from one note. The chip has little sense of velocity. Drums programs are single sounds on a melodic track |
+| `c64` (Ahjo Kantele) | Sound of the chip of a 1980s home computer: leads, basses, fast chords, effects | The Arp programs named `…-chord`, `chord-arp` and `arp-pluck` play a held chord at frame speed, and the shimmers and bubbles make their chord from one note. The chip has little sense of velocity. Drums programs are single sounds on a melodic track |
 | `general-midi` | Piano, acoustic guitar, winds, solo strings, and tracks for MIDI export | Programs are `gm-001-…` to `gm-128-…`. They only approximate the instruments |
 | `vipunen` | A machine voice that speaks and sings | [Voice instruments](#vipunen-and-ilmatar) |
 | `ilmatar` | A singing voice: hums, vowels, tuned and soft leads, backing choirs | [Voice instruments](#vipunen-and-ilmatar) |

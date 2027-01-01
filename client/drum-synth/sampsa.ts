@@ -1,4 +1,4 @@
-// TR-606: thin and tight. Short tuned drums, and hats and a cymbal that six
+// Sampsa (`tr-606`): thin and tight. Short tuned drums, and hats and a cymbal that six
 // detuned square oscillators make through band-pass filters. The values are
 // estimates by description, not measurements.
 import { bandpass, bent, burst, highpass, lowpass, metal, mix, struck } from './analog.js';
@@ -44,7 +44,7 @@ const tom = (seed: number, time: number, frequency: number, t60: number): Render
     );
 };
 
-export const tr606: Readonly<Record<string, Render>> = {
+export const sampsa: Readonly<Record<string, Render>> = {
   BD: (sampleRate, { pitch, length, fall } = PLAIN) =>
     finish(
       mix(

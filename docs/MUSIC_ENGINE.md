@@ -19,9 +19,9 @@ The generator for the three styles raises bass notes below E1 (MIDI note 28, abo
 
 ## Random Acid
 
-`shared/random-acid.ts` ports the Random Acid Song generator of the Monolith Player. A seed determines the scale, patterns, arrangement and bar-by-bar filter positions. The port keeps the original order of random draws, so a seed gives the same patterns as Monolith. Repeated bars become repeating clips of shared patterns, split at section boundaries. Slides move from the target note to the note they leave, and filter positions become automation of the TB-303 cutoff knob.
+`shared/random-acid.ts` ports the Random Acid Song generator of the Monolith Player. A seed determines the scale, patterns, arrangement and bar-by-bar filter positions. The port keeps the original order of random draws, so a seed gives the same patterns as Monolith. Repeated bars become repeating clips of shared patterns, split at section boundaries. Slides move from the target note to the note they leave, and filter positions become automation of the Hiisi cutoff knob.
 
-The sound is not a copy of Monolith. Both lines use the [TB-303 model](AUDIO_ENGINE.md#tb-303), the bass with a saw and the lead with a square wave. The lead starts from a lower cutoff than in Monolith, and no drive or delay is set by default.
+The sound is not a copy of Monolith. Both lines use the [Hiisi model](AUDIO_ENGINE.md#hiisi), the bass with a saw and the lead with a square wave. The lead starts from a lower cutoff than in Monolith, and no drive or delay is set by default.
 
 ## Quality evaluation
 

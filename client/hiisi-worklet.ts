@@ -1,12 +1,12 @@
-/** Runs the TB-303 voice on the audio thread. Loaded as its own module. */
-import { Tb303 } from './tb303.js';
-import type { Tb303Note } from './tb303.js';
+/** Runs the Hiisi voice on the audio thread. Loaded as its own module. */
+import { Hiisi } from './hiisi.js';
+import type { HiisiNote } from './hiisi.js';
 import { TB303_KNOBS } from '../shared/tb303-settings.js';
 import { answerSync } from './worklet-sync.js';
 import type { SyncMessage } from './worklet-sync.js';
 
-export type Tb303Message =
-  | { type: 'notes'; notes: Tb303Note[] }
+export type HiisiMessage =
+  | { type: 'notes'; notes: HiisiNote[] }
   /** Forget the notes that have not started. */
   | { type: 'clear' }
   | { type: 'silence' }
@@ -21,7 +21,7 @@ declare class AudioWorkletProcessor {
 }
 declare function registerProcessor(name: string, processor: typeof AudioWorkletProcessor): void;
 
-class Tb303Processor extends AudioWorkletProcessor {
+class HiisiProcessor extends AudioWorkletProcessor {
   static get parameterDescriptors() {
     const knob = { defaultValue: 0.5, minValue: 0, maxValue: 1, automationRate: 'k-rate' };
     return [
@@ -30,12 +30,12 @@ class Tb303Processor extends AudioWorkletProcessor {
     ];
   }
 
-  private readonly synth = new Tb303(sampleRate);
+  private readonly synth = new Hiisi(sampleRate);
   private finishing = false;
 
   constructor() {
     super();
-    this.port.onmessage = ({ data }: MessageEvent<Tb303Message>) => {
+    this.port.onmessage = ({ data }: MessageEvent<HiisiMessage>) => {
       if (data.type === 'notes') this.synth.add(data.notes);
       else if (data.type === 'clear') this.synth.clear();
       else if (data.type === 'silence') this.synth.silence();
@@ -56,4 +56,4 @@ class Tb303Processor extends AudioWorkletProcessor {
   }
 }
 
-registerProcessor('tb-303', Tb303Processor);
+registerProcessor('hiisi', HiisiProcessor);

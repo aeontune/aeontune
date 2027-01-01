@@ -50,7 +50,7 @@ import { SamplerPanel } from './sampler/sampler-panel.js';
 import { decodeKit, drumSound, KITS, shapeSample, trackKit } from './drum-kit.js';
 import type { Kit, Samples } from './drum-kit.js';
 import { defaultPreset, synthVoice } from './instruments.js';
-import { loadTb303, Tb303Voice } from './tb303-node.js';
+import { loadHiisi, HiisiVoice } from './hiisi-node.js';
 import { engineValues } from './engines/engine.js';
 import { engineOf, engines } from './engines/registry.js';
 import type { InstrumentPatch } from '../shared/instrument-patch.js';
@@ -749,7 +749,7 @@ export function Playback({
       await clock.resume();
       if (request !== generation.current) return;
       // Without the processors the reverb and the compressor pass the sound on as it is.
-      await Promise.all([loadTb303(clock), loadEffects(clock).catch(() => undefined)]);
+      await Promise.all([loadHiisi(clock), loadEffects(clock).catch(() => undefined)]);
       // An engine that cannot load leaves its tracks on the simple sound.
       await Promise.all(engines.map((engine) => engine.load(clock).catch(() => undefined)));
       if (request !== generation.current) return;
@@ -980,7 +980,7 @@ export function Playback({
         return;
       }
       if (channel.engine) await channel.engine.engine.load(clock).catch(() => undefined);
-      else if (channel.preset === 'acid') await loadTb303(clock);
+      else if (channel.preset === 'acid') await loadHiisi(clock);
       if (request !== generation.current) return;
       const when = clock.currentTime;
       const sound = channel.engine?.engine.create(clock, channel.engine.values, song.bpm);
@@ -1007,18 +1007,18 @@ export function Playback({
         });
         return;
       }
-      const tb303 =
+      const hiisi =
         !channel.engine && channel.preset === 'acid'
-          ? Tb303Voice.create(clock, channel.acid ?? DEFAULT_TB303)
+          ? HiisiVoice.create(clock, channel.acid ?? DEFAULT_TB303)
           : undefined;
-      if (tb303) {
+      if (hiisi) {
         const level = clock.createGain();
         level.gain.value = master * 0.6;
-        tb303.node.connect(level).connect(clock.destination);
-        auditionSources.current.add(tb303);
-        tb303.add({ start: when, end: when + 0.28, pitch, accent: false, slide: false, level: 1 });
-        tb303.finish(() => {
-          auditionSources.current.delete(tb303);
+        hiisi.node.connect(level).connect(clock.destination);
+        auditionSources.current.add(hiisi);
+        hiisi.add({ start: when, end: when + 0.28, pitch, accent: false, slide: false, level: 1 });
+        hiisi.finish(() => {
+          auditionSources.current.delete(hiisi);
           level.disconnect();
         });
         return;
@@ -1078,7 +1078,7 @@ export function Playback({
     drop(owner, Object.keys(mix) as (keyof TrackMix)[]);
   }
 
-  function commitTb303(track: ProjectTrack, tb303: Tb303Settings) {
+  function commitHiisi(track: ProjectTrack, tb303: Tb303Settings) {
     edit({ type: 'set-track-tb303', trackId: track.id, tb303 });
     drop(track, ['acid']);
   }
@@ -1345,7 +1345,7 @@ export function Playback({
         return {
           value: acid[parameter],
           show: (value: number) => change(track, { acid: { ...acid, [parameter]: value } }),
-          save: (value: number) => commitTb303(track, { ...acid, [parameter]: value }),
+          save: (value: number) => commitHiisi(track, { ...acid, [parameter]: value }),
         };
       }
     }
@@ -1556,7 +1556,7 @@ export function Playback({
             sounds={{
               preview: change,
               commitMix: commit,
-              commitTb303,
+              commitHiisi,
               commitPatch,
               commitDrumLevels,
               commitDrumShapes,

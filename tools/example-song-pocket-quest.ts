@@ -124,7 +124,7 @@ export function pocketQuest() {
     bars: 40,
   });
 
-  song.track('sid', 'SID drums', { kit: 'sid' }, { gain: 0.8 });
+  song.track('sid', 'Ahjo Vasara drums', { kit: 'sid' }, { gain: 0.8 });
   song.track('chip', 'Chip drums', { kit: 'chip' }, { gain: 0.7, pan: 0.1 });
   song.track('hex', 'Hex drums', { kit: 'hex' }, { gain: 0.75 });
   song.track('bass', 'Bass', { engine: 'ukko', program: 'fm-donk' }, { gain: 0.8, role: 'bass' });
@@ -175,7 +175,7 @@ export function pocketQuest() {
     { gain: 0.8, pan: 0.1, role: 'lead' },
   );
 
-  // SID drums: kick 36, snare 38, hi-hat 42, toms 41, 45 and 48, cymbal 49
+  // Ahjo Vasara: kick 36, snare 38, hi-hat 42, toms 41, 45 and 48, cymbal 49
   const sidBeat = { 36: 'x..x....x.x.....', 38: '....x.......x...', 42: 'x.ogx.ogx.ogx.og' };
   const sidFill = {
     36: 'x..x....x.......',
@@ -244,7 +244,7 @@ export function pocketQuest() {
       75: times(7, '...o......o..o..') + '|' + REST,
     }),
   );
-  // Over the SID drums of the last theme: hi-hats off the beat, a clap and a ride
+  // Over the Ahjo Vasara drums of the last theme: hi-hats off the beat, a clap and a ride
   const chipTop = song.pattern(
     'chip',
     'top',

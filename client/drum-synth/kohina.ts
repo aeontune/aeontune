@@ -8,7 +8,7 @@ import { finish, seconds, whiteNoise } from './dsp.js';
 import type { Render } from './dsp.js';
 import { hex } from './hex.js';
 import { PLAIN } from './shape.js';
-import { tr606 } from './tr606.js';
+import { sampsa } from './sampsa.js';
 
 /** Hz between which the noise is full */
 const BOTTOM = 300;
@@ -38,10 +38,10 @@ const gated = (time: number): Render => {
 };
 
 export const kohinaKit: Readonly<Record<string, Render>> = {
-  BD: tr606.BD,
-  SD: tr606.SD,
+  BD: sampsa.BD,
+  SD: sampsa.SD,
   CP: hex.CP,
   CH: gated(0.04),
   OH: gated(0.2),
-  CY: tr606.CY,
+  CY: sampsa.CY,
 };

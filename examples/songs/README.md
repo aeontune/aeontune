@@ -1,14 +1,14 @@
 # Example songs
 
-Three songs to open with **Projects → Import project**. They use the synth engines, the drum machines and the TB-303 of the studio, and they are the songs to try a change of playback or of the editors with.
+Three songs to open with **Projects → Import project**. They use the synth engines, the drum machines and Hiisi of the studio, and they are the songs to try a change of playback or of the editors with.
 
 | File | Song | Tempo and key | Length | What it uses |
 | --- | --- | --- | --- | --- |
-| `clockwork-picnic.aeon` | Clockwork Picnic, a bouncy synth novelty tune in the manner of early-1970s Moog pop | 130 BPM, G major | 40 bars | CR-78 and TR-606, Otava (walking bass, lead, counter-melody), Kullervo (pizzicato, analog strings, an arpeggio) |
-| `pocket-quest.aeon` | Pocket Quest, the soundtrack of a game that does not exist, with a title theme, a stage, a cavern and a jingle | 140 BPM, A minor | 40 bars | SID, Chip and Hex drums, Ukko (bass, pulse lead), Otava (two arpeggios, a second voice), Kullervo (bells, pad, keys) |
-| `warehouse-sunrise.aeon` | Warehouse Sunrise, breakbeat rave in the manner of early-1990s hardcore | 145 BPM, D minor | 52 bars | TR-909 and TR-808, a TB-303 with automated knobs, Ukko (Reese and wobble bass, hook, riser), Otava (stabs behind an automated filter), Kullervo (pad, sweep, keys, two arpeggios, strings) |
+| `clockwork-picnic.aeon` | Clockwork Picnic, a bouncy synth novelty tune in the manner of early-1970s synthesizer pop | 130 BPM, G major | 40 bars | Mielikki and Sampsa, Otava (walking bass, lead, counter-melody), Kullervo (pizzicato, analog strings, an arpeggio) |
+| `pocket-quest.aeon` | Pocket Quest, the soundtrack of a game that does not exist, with a title theme, a stage, a cavern and a jingle | 140 BPM, A minor | 40 bars | Ahjo Vasara, Chip and Hex drums, Ukko (bass, pulse lead), Otava (two arpeggios, a second voice), Kullervo (bells, pad, keys) |
+| `warehouse-sunrise.aeon` | Warehouse Sunrise, breakbeat rave in the manner of early-1990s hardcore | 145 BPM, D minor | 52 bars | Kaleva and Tuoni, Hiisi with automated knobs, Ukko (Reese and wobble bass, hook, riser), Otava (stabs behind an automated filter), Kullervo (pad, sweep, keys, two arpeggios, strings) |
 
-Warehouse Sunrise is the heaviest: fourteen tracks, two arpeggios, a TB-303 line in sixteenths and long reverb tails. Use it to see how playback and editing hold up under load.
+Warehouse Sunrise is the heaviest: fourteen tracks, two arpeggios, a Hiisi line in sixteenths and long reverb tails. Use it to see how playback and editing hold up under load.
 
 ## Where they come from
 

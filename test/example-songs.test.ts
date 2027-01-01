@@ -131,7 +131,7 @@ describe('example songs', () => {
       tracks.filter(({ channel }) => channel === 9).map((track) => track.presetId),
     );
     expect(kits.size).toBeGreaterThanOrEqual(4);
-    // A TB-303 whose knobs are automated
+    // Hiisi whose knobs are automated
     const acid = tracks.find(({ presetId }) => presetId === 'acid');
     expect(Object.keys(acid?.automation ?? {})).toEqual(
       expect.arrayContaining(['cutoff', 'resonance']),

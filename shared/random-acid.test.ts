@@ -46,7 +46,7 @@ describe('Random Acid', () => {
       expect(drums.presetId).toBe(acidKit(seed));
       expect(ACID_KITS).toContain(drums.presetId);
       expect(make(seed).tracks[0].presetId).toBe(drums.presetId);
-      // The two TB-303 tracks stay what they are.
+      // The two Hiisi tracks stay what they are.
       expect([bass.presetId, lead.presetId]).toEqual(['acid', 'acid']);
       expect([bass.editor, lead.editor]).toEqual(['mono', 'mono']);
     }

@@ -1,15 +1,36 @@
 # Changelog
 
-## 0.1.108 – 2027-01-01
+## 0.1.109 – 2027-01-01
+
+### Added
+
+- **Engine** in the transport bar chooses between the WebAssembly and the TypeScript version of the instruments that have both, so far Ukko. It works while a song plays, holds for saved WAV files too and stays in this browser. `?dsp=ts` or `?dsp=wasm` in the address of the studio chooses for one visit.
 
 ### Changed
 
-- **Ukko** runs as WebAssembly from a signal model in Rust, which plugins for a DAW will share ([#228](https://github.com/aeontune/aeontune/issues/228), [ADR 0034](docs/adr/0034-rust-instrument-cores.md)). Every program gives the same samples as before or differs by less than −210 dBFS, and takes less than half of the time to compute in Node. Where a browser refuses WebAssembly, the version in TypeScript plays. `?dsp=ts` in the address of the studio chooses it for a comparison.
+- **Ukko** runs as WebAssembly from a signal model in Rust, which plugins for a DAW will share ([#228](https://github.com/aeontune/aeontune/issues/228), [ADR 0035](docs/adr/0035-rust-instrument-cores.md)). Every program gives the same samples as before or differs by less than −210 dBFS, and takes less than half of the time to compute in Node. Where a browser refuses WebAssembly, the version in TypeScript plays.
 - The content security policy of the app allows WebAssembly. JavaScript `eval` stays refused, and the content site is as before.
 - `npm run build:native` builds the instruments in `native/`. CI checks the result.
 - A [skill for coding agents](.agents/skills/aeontune-engine-sync/SKILL.md) keeps the Rust and the TypeScript version of an instrument the same.
 
 Songs, programs and the schema version do not change.
+
+## 0.1.108 – 2027-01-01
+
+### Changed
+
+- **The instruments have names of their own** ([#222](https://github.com/aeontune/aeontune/issues/222), part of [#137](https://github.com/aeontune/aeontune/issues/137), [ADR 0034](docs/adr/0034-names-apart-from-ids.md)). Earlier entries of this file use the old names:
+  - TB-303 is **Hiisi**.
+  - TR-808 is **Tuoni**, TR-909 is **Kaleva**, TR-606 is **Sampsa** and CR-78 is **Mielikki**.
+  - C-64 is **Ahjo Kantele**, and the drum kit SID is **Ahjo Vasara**.
+  - The knob and the program group Autotune of Ilmatar are **Hard tune**.
+- Programs: North Lead of Otava is Northern Lead. Acid 64, Wobble 64 and Clavi 64 of Ahjo Kantele are Acid Bass, Wobble Bass and Clav. Clavinet in the General MIDI list is Clavi, as in the standard.
+- The Model switch of Ahjo Kantele says Early and Late in place of 6581 and 8580.
+- `npm run aeon` and `npm run match` print the name of a sound beside its ID.
+- The Instruments page has new pictures, and its anchors, pictures and samples follow the names. Links to the old anchors still work.
+- The guide tells the old names, and the trademark notice covers every product that the site and the documentation name.
+
+Existing songs open and sound the same, because the IDs in them stay. A track keeps the name that its project gave it. Nobody has searched a trademark register for the new names.
 
 ## 0.1.107 – 2027-01-01
 

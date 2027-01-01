@@ -88,7 +88,7 @@ Two bars: a kick on every beat, and one bass note that is played twice.
 | `kind` | `midi` for notes, `audio` for recordings |
 | `presetId` | The sound, from [instruments.md](instruments.md). Also `acid`, `pluck`, or `audio` for an audio track |
 | `patch` | For an instrument with programs: `program` and `values` with the controls that differ from the program, at most 128 |
-| `tb303` | For `acid`: `wave` (`saw` or `square`), `tuning` from -1 to 1, and `cutoff`, `resonance`, `envMod`, `decay` and `accent` from 0 to 1, all required |
+| `tb303` | For `acid` (Hiisi): `wave` (`saw` or `square`), `tuning` from -1 to 1, and `cutoff`, `resonance`, `envMod`, `decay` and `accent` from 0 to 1, all required |
 | `sampler`, `moreLoops` | For `sampo`, below |
 | `channel` | 9 for a drum machine. 0 to 8 or 10 to 15 for everything else, one for each track while they last |
 | `editor` | Optional: `drums`, `piano`, `mono` or `chords`. `mono` plays one note at a time |

@@ -1,6 +1,6 @@
-# C-64
+# Ahjo Kantele
 
-C-64 is the SID, the sound chip of the Commodore 64, as an instrument of the rack: the chip in its
+Ahjo Kantele (`c64`) is the SID, the sound chip of the Commodore 64, as an instrument of the rack: the chip in its
 two versions, the MOS 6581 and the 8580, and the tricks of the music routines that played it.
 Unlike the other engines it models a particular piece of hardware. The model is written for this
 project from published descriptions of the chip. It holds no code and no measured tables of
@@ -137,7 +137,7 @@ the output rate with a stop band 72 dB down. It delays the sound by 0.28 ms.
 | Pitch         | Env (±48 st), Time, To (All, Osc 1, Osc 2, Osc 3), Glide                            |
 | Table         | Table, Speed (frames a step)                                                        |
 | Voice         | Mode (Mono, Legato, Poly, Arp up, Arp down, Arp up-down), Arp speed, Arp oct, Octave |
-| Chip          | Model (6581, 8580), Speed (1×, 2×, 4×, 8×), Restart, Velocity, Level (dB)           |
+| Chip          | Model (Early: 6581, Late: 8580), Speed (1×, 2×, 4×, 8×), Restart, Velocity, Level   |
 
 The Cutoff shows the register value and not hertz, because the same value is another pitch on
 each chip: 1024 is about 6.7 kHz on the model of the 6581 and 6.3 kHz on the 8580, but 600 is
@@ -167,12 +167,12 @@ listings and reviews.
 
 - **Lead** (12): PWM Lead, Loader Lead, Twin Pulse, Sync Lead, Sync Sweep, Ring Lead, Triangle
   Flute, Hollow Lead, Octave Lead, Glide Lead, Wah Lead, Lazy Lead
-- **Bass** (9): Filter Bass, Pulse Bass, Click Bass, Triangle Sub, Acid 64, Buzz Bass, Hard Bass,
-  Rubber Bass, Wobble 64
+- **Bass** (9): Filter Bass, Pulse Bass, Click Bass, Triangle Sub, Acid Bass, Buzz Bass, Hard Bass,
+  Rubber Bass, Wobble Bass
 - **Arp** (10): Chord Arp, Slow Chord, Ladder Chord, Arp Pluck and Wide Chord play the chords of
   the track as arpeggios; Major, Minor and Seventh Shimmer and Octave and Fifth Bubble play a
   chord or an interval from one key through a wave table
-- **Keys** (7): Pulse Pluck, Clavi 64, Harpsichord, Ring Bell, Marimba, Soft Keys, Chip Organ
+- **Keys** (7): Pulse Pluck, Clav, Harpsichord, Ring Bell, Marimba, Soft Keys, Chip Organ
 - **Pad** (5): PWM Strings, Fat Strings, Glass Pad, Notch Pad, Sweep Pad
 - **Drums** (6): Kick, Snare, Tom, Hi-hat, Open Hat, Cowbell
 - **FX** (8): Laser, Falling Bomb, Explosion, Pickup, Siren, Alarm, Mainframe, Wind

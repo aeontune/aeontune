@@ -2,6 +2,8 @@
 
 Status: accepted for the C-64 instrument spike, 2026-12-30. Nobody has listened to the sounds yet.
 
+Names have changed since: C-64 is Ahjo Kantele ([ADR 0034](0034-names-apart-from-ids.md)).
+
 Context: the owner wants an instrument that reproduces the SID sound chip of the Commodore 64 as well as possible, with the classic sounds of the machine ([#123](https://github.com/aeontune/aeontune/issues/123)). The engines so far model no particular hardware ([ADR 0008](0008-instrument-engines.md)). The accurate SID emulators that exist, reSID and its descendants, are licensed under the GPL. AeonTune is AGPL-3.0-only with separately negotiated commercial licensing ([LICENSING.md](../LICENSING.md)), which a GPL component would rule out, and ADR 0008 already declined ports of existing synths for that reason. Those emulators also owe much of their accuracy to tables that were sampled from real chips.
 
 Decision: the C-64 engine is written for this project, in two layers.

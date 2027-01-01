@@ -31,7 +31,7 @@ import type { StemMode } from './wav-export.js';
 
 const note = (pitch: number, tick = 0) => ({ pitch, tick, duration: 120, velocity: 100 });
 const channel: Channel = { preset: 'pluck', gain: 0.6, pan: 0.25, muted: false, solo: false };
-const drums: Channel = { ...channel, kit: 'TR-808' };
+const drums: Channel = { ...channel, kit: 'tr-808' };
 const delay = { id: 'echo', type: 'delay', timeMs: 200, mix: 50, feedback: 40, bypass: false };
 const worn: Channel = {
   ...channel,
