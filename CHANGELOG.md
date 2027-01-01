@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.121 – 2027-01-01
+
+### Added
+
+- The native app has the rack of instruments ([#233](https://github.com/aeontune/aeontune/issues/233)). Every control of the instruments that it can play turns, switches or opens a menu, shows its value in the same words as the web version, and is heard at once. One turn is one step for **Undo**.
+- Programs are stepped through, chosen from a list and reset, and a track changes its instrument. Instruments that are not in Rust yet keep their place and say so.
+- Modules fold, and change their order with the pointer or the arrow keys.
+- `npm run build:rack` writes the names, badges and colors of the instruments for the native app. `npm run cases:player` also checks the sections and the words for values.
+
+### Changed
+
+- The native app scrolls below the transport. Command-1 goes to the instruments and Command-2 to the mixer, and folds the panel that is there already.
+
+The controls of the drum machines follow. The web app does not change.
+
 ## 0.1.120 – 2027-01-01
 
 ### Added

@@ -639,8 +639,14 @@ impl Render for Timeline {
                     let factor = (y.clamp(-50.0, 50.0) / 100.0).exp();
                     this.change(|view| view.zoom_at(factor, at), cx);
                 } else {
+                    let before = this.view;
                     this.change(|view| view.scroll(-x, -y), cx);
+                    if this.view == before {
+                        // Nothing more to see here, so the page scrolls.
+                        return;
+                    }
                 }
+                cx.stop_propagation();
             }))
             .on_pinch(cx.listener(|this, event: &PinchEvent, _, cx| {
                 let at = f32::from(event.position.x) - lanes_left();

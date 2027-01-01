@@ -3,9 +3,13 @@
 
 use crate::songs::{BUILT_IN, Origin, Song, unpack};
 use aeon_devices::{Notice, Sound, Status};
+use aeon_dsp::Param;
 use aeon_files::{Home, Left, Recent, Recovery, Sounds, left};
 use aeon_play::Range;
-use aeon_project::{Change, DEFAULT_MASTER_GAIN, GroupChanges, History, Mix, Project, Refused};
+use aeon_play::instruments::{HIISI, Sound as Instrument};
+use aeon_project::{
+    Change, DEFAULT_MASTER_GAIN, GroupChanges, HiisiPanel, History, Mix, Project, Refused, Wave,
+};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::SystemTime;
@@ -27,6 +31,14 @@ pub enum Channel {
     Track(usize),
     Group(usize),
     Master,
+}
+
+/// What the user turns until it is let go
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Turning {
+    Mix(Channel),
+    /// The instrument of a track
+    Sound(usize),
 }
 
 /// What a channel of the mixer shows
@@ -440,14 +452,46 @@ impl Session {
         channels
     }
 
-    /// Turn something in the mixer. It is heard at once, and `settle` makes it a step of the song.
-    pub fn mix(&mut self, channel: Channel, change: impl FnOnce(&mut Strip)) {
-        if self
-            .song()
-            .is_some_and(|song| song.turning != Some(channel))
-        {
+    /// Let go of anything else that is still turned.
+    fn take_hold(&mut self, of: Turning) {
+        if self.song().is_some_and(|song| song.turning != Some(of)) {
             self.settle();
         }
+    }
+
+    /// Turn a control of the instrument of a track. It is heard at once, and `settle` makes it a
+    /// step of the song.
+    pub fn turn(&mut self, index: usize, control: usize, value: f64) {
+        self.take_hold(Turning::Sound(index));
+        let Some(track) = self.song().and_then(|song| song.project.tracks.get(index)) else {
+            return;
+        };
+        let Instrument::Kind(kind) = Instrument::of(track.preset_id.as_deref()) else {
+            return;
+        };
+        if track.locked {
+            return;
+        }
+        let (mut patch, mut panel) = (track.patch.clone(), track.hiisi);
+        if kind.id == HIISI.id {
+            panel = Some(turned_panel(
+                panel.unwrap_or_default(),
+                &kind.params[control],
+                value,
+            ));
+        } else {
+            patch = Some(kind.turned(patch.as_ref(), control, value));
+        }
+        let Some(song) = self.song_mut() else { return };
+        song.turning = Some(Turning::Sound(index));
+        let track = &mut Arc::make_mut(&mut song.project).tracks[index];
+        (track.patch, track.hiisi) = (patch, panel);
+        self.give();
+    }
+
+    /// Turn something in the mixer. It is heard at once, and `settle` makes it a step of the song.
+    pub fn mix(&mut self, channel: Channel, change: impl FnOnce(&mut Strip)) {
+        self.take_hold(Turning::Mix(channel));
         let Some(before) = self.strip(channel) else {
             return;
         };
@@ -466,7 +510,7 @@ impl Session {
         }
         let trim = (next.trim != 0.0).then_some(next.trim);
         let Some(song) = self.song_mut() else { return };
-        song.turning = Some(channel);
+        song.turning = Some(Turning::Mix(channel));
         let project = Arc::make_mut(&mut song.project);
         match channel {
             Channel::Track(index) => {
@@ -484,11 +528,13 @@ impl Session {
         self.give();
     }
 
-    /// Keep what the mixer turned as one step for Undo. What came back to where it was is none.
+    /// Keep what was turned as one step for Undo. What came back to where it was is none.
     pub fn settle(&mut self) {
         let Some(song) = self.song_mut() else { return };
-        let Some(channel) = song.turning.take() else {
-            return;
+        let channel = match song.turning.take() {
+            Some(Turning::Mix(channel)) => channel,
+            Some(Turning::Sound(index)) => return self.settle_sound(index),
+            None => return,
         };
         let saved = song.history.current();
         let (Some(before), Some(now)) = (strip(saved, channel), strip(&song.project, channel))
@@ -522,6 +568,37 @@ impl Session {
                 }),
             },
             Channel::Master => Change::SetMasterGain { gain: now.gain },
+        };
+        self.edit(change);
+    }
+
+    fn settle_sound(&mut self, index: usize) {
+        let Some(song) = self.song() else { return };
+        let (saved, now) = (
+            &song.history.current().tracks[index],
+            &song.project.tracks[index],
+        );
+        let Instrument::Kind(kind) = Instrument::of(now.preset_id.as_deref()) else {
+            return;
+        };
+        let track_id = now.id.clone();
+        let change = match (&now.patch, now.hiisi) {
+            (_, Some(panel)) if saved.hiisi.unwrap_or_default() != panel => Change::SetTrackTb303 {
+                track_id,
+                tb303: panel,
+            },
+            (Some(patch), _) if kind.track_values(saved) != kind.track_values(now) => {
+                Change::SetTrackPatch {
+                    track_id,
+                    patch: patch.clone(),
+                }
+            }
+            _ => {
+                if let Some(song) = self.song_mut() {
+                    song.refresh();
+                }
+                return;
+            }
         };
         self.edit(change);
     }
@@ -617,6 +694,25 @@ impl Session {
         }
         changed
     }
+}
+
+/// The panel of Hiisi after one control is turned
+fn turned_panel(mut panel: HiisiPanel, param: &Param, value: f64) -> HiisiPanel {
+    let value = param.limit(value);
+    let knob = match param.id {
+        "cutoff" => &mut panel.cutoff,
+        "resonance" => &mut panel.resonance,
+        "envMod" => &mut panel.env_mod,
+        "decay" => &mut panel.decay,
+        "accent" => &mut panel.accent,
+        "tuning" => &mut panel.tuning,
+        _ => {
+            panel.wave = if value > 0.0 { Wave::Square } else { Wave::Saw };
+            return panel;
+        }
+    };
+    *knob = value;
+    panel
 }
 
 fn strip(project: &Project, channel: Channel) -> Option<Strip> {

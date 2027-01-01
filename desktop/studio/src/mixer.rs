@@ -75,6 +75,8 @@ impl Mixer<'_> {
             value,
             min,
             step,
+            initial: 0.0,
+            pull: None,
             disabled: strip.locked,
             change: Rc::new(move |value, _, cx| {
                 session.update(cx, |session, cx| {

@@ -14,13 +14,14 @@ pub const FADER: f32 = 140.0;
 const CAP: f32 = 22.0;
 
 type Move = Rc<dyn Fn(Point<Pixels>, &mut Window, &mut App)>;
+type Drop = Option<Rc<dyn Fn(&mut App)>>;
 /// Called when a turn is over, which makes it one step for Undo
 pub type Done = Rc<dyn Fn(&mut App)>;
 
 /// What the pointer holds. A drag goes on outside of its element and of the window.
 #[derive(Clone)]
 pub struct Drags {
-    held: Rc<RefCell<Option<Move>>>,
+    held: Rc<RefCell<Option<(Move, Drop)>>>,
     done: Done,
 }
 
@@ -34,13 +35,30 @@ impl Drags {
     }
 
     pub fn start(&self, step: impl Fn(Point<Pixels>, &mut Window, &mut App) + 'static) {
-        *self.held.borrow_mut() = Some(Rc::new(step));
+        *self.held.borrow_mut() = Some((Rc::new(step), None));
+    }
+
+    /// Drag something that lands where it is let go.
+    pub fn carry(
+        &self,
+        step: impl Fn(Point<Pixels>, &mut Window, &mut App) + 'static,
+        drop: impl Fn(&mut App) + 'static,
+    ) {
+        *self.held.borrow_mut() = Some((Rc::new(step), Some(Rc::new(drop))));
+    }
+
+    /// Whether the pointer holds something
+    pub fn holding(&self) -> bool {
+        self.held.borrow().is_some()
     }
 
     /// Let go of what the pointer holds.
     fn end(&self, cx: &mut App) {
         let held = self.held.borrow_mut().take();
-        if held.is_some() {
+        if let Some((_, drop)) = held {
+            if let Some(drop) = drop {
+                drop(cx);
+            }
             (self.done)(cx);
         }
     }
@@ -60,7 +78,7 @@ impl Drags {
                         held.end(cx);
                     }
                     let step = held.held.borrow().clone();
-                    if let Some(step) = step {
+                    if let Some((step, _)) = step {
                         step(event.position, window, cx);
                     }
                 });
@@ -77,7 +95,7 @@ impl Drags {
 }
 
 /// The icons of the web version, from `client/icons.tsx`
-const ICONS: [(&str, &str); 10] = [
+const ICONS: [(&str, &str); 12] = [
     (
         "undo",
         "M6 2v3h4a4 4 0 0 1 0 9H4v-2h6a2 2 0 0 0 0-5H6v3L1 6z",
@@ -96,6 +114,11 @@ const ICONS: [(&str, &str); 10] = [
     ("plus", "M7 2h2v5h5v2H9v5H7V9H2V7h5z"),
     ("minus", "M2 7h12v2H2z"),
     ("left", "M10 2v12L3 8z"),
+    ("right", "M6 2v12l7-6z"),
+    (
+        "grip",
+        "M4 2h3v3H4zM9 2h3v3H9zM4 6.5h3v3H4zM9 6.5h3v3H9zM4 11h3v3H4zM9 11h3v3H9z",
+    ),
     // Half of a disc, for light and dark
     (
         "contrast",
@@ -232,6 +255,10 @@ pub struct Value {
     pub value: f64,
     pub min: f64,
     pub step: f64,
+    /// Where two clicks turn it to
+    pub initial: f64,
+    /// A drawbar is pulled down for more, over so many pixels.
+    pub pull: Option<f32>,
     pub disabled: bool,
     pub change: Change,
     pub done: Done,
@@ -259,7 +286,7 @@ impl Value {
     }
 
     /// The element that has the value, its name and its keys
-    fn slider(&self, colors: &Colors) -> impl Plate + use<> {
+    pub fn slider(&self, focus: u32) -> impl Plate + use<> {
         let (keys, done) = (self.clone(), self.done.clone());
         let step = |by: f64| {
             let this = self.clone();
@@ -270,7 +297,7 @@ impl Value {
                 }
             }
         };
-        let focus = rgb(colors.focus);
+        let focus = rgb(focus);
         div()
             .id(self.id.clone())
             .role(Role::Slider)
@@ -307,10 +334,41 @@ impl Value {
     }
 }
 
-/// A rotary knob: drag up or right to turn it, and click twice for its middle.
-pub fn knob(value: Value, label: &'static str, drags: &Drags, colors: &'static Colors) -> Div {
+/// What turns with the pointer: drag up or right for more, or a drawbar down, and click twice for
+/// the first value.
+pub fn turner(value: &Value, drags: &Drags, focus: u32) -> impl Plate + use<> {
     let (turn, drags) = (value.clone(), drags.clone());
+    value
+        .slider(focus)
+        .cursor(CursorStyle::ResizeUpDown)
+        .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+            if turn.disabled {
+                return;
+            }
+            if event.click_count == 2 {
+                (turn.change)(turn.initial, window, cx);
+                (turn.done)(cx);
+                return;
+            }
+            let (from, turn) = (event.position, turn.clone());
+            drags.start(move |at, window, cx| {
+                let turned = match turn.pull {
+                    Some(way) => f64::from(f32::from(at.y - from.y) / way),
+                    None => f64::from(f32::from(at.x - from.x) + f32::from(from.y - at.y)) * TURN,
+                };
+                let next = turn.value + turned * (1.0 - turn.min);
+                (turn.change)(turn.limit(next), window, cx);
+            });
+        })
+}
+
+/// A rotary knob with its value in words below it
+pub fn knob(value: Value, label: &'static str, drags: &Drags, colors: &'static Colors) -> Div {
     let share = ((value.value - value.min) / (1.0 - value.min)) as f32;
+    let look = Dial {
+        ticks: colors.ink,
+        ..Dial::PLAIN
+    };
     div()
         .flex()
         .flex_col()
@@ -318,67 +376,82 @@ pub fn knob(value: Value, label: &'static str, drags: &Drags, colors: &'static C
         .text_size(px(12.0))
         .line_height(px(16.0))
         .child(
-            value
-                .slider(colors)
-                .cursor(CursorStyle::ResizeUpDown)
-                .on_mouse_down(MouseButton::Left, move |event, window, cx| {
-                    if turn.disabled {
-                        return;
-                    }
-                    if event.click_count == 2 {
-                        (turn.change)(0.0, window, cx);
-                        (turn.done)(cx);
-                        return;
-                    }
-                    let (from, turn) = (event.position, turn.clone());
-                    drags.start(move |at, window, cx| {
-                        let pixels = f32::from(at.x - from.x) + f32::from(from.y - at.y);
-                        let turned = f64::from(pixels) * TURN * (1.0 - turn.min);
-                        (turn.change)(turn.limit(turn.value + turned), window, cx);
-                    });
-                })
-                .child(
-                    canvas(
-                        |_, _, _| (),
-                        move |bounds, (), window, _| dial(bounds, share, colors, window),
-                    )
-                    .size(px(50.0)),
-                ),
+            turner(&value, drags, colors.focus).child(
+                canvas(
+                    |_, _, _| (),
+                    move |bounds, (), window, _| dial(bounds, share, &look, window),
+                )
+                .size(px(50.0)),
+            ),
         )
         .child(label)
         .child(div().text_color(rgb(colors.quiet)).child(value.text))
 }
 
+/// The colours of a knob
+#[derive(Clone, Copy)]
+pub struct Dial {
+    pub ticks: u32,
+    pub cap: u32,
+    pub ring: u32,
+    /// The skirt where the light falls, and where it does not
+    pub light: u32,
+    pub shade: u32,
+    pub rim: u32,
+    pub pointer: u32,
+}
+
+impl Dial {
+    pub const PLAIN: Self = Self {
+        ticks: 0x55554f,
+        cap: 0xdcdcd5,
+        ring: 0x45453f,
+        light: 0xf8f8f2,
+        shade: 0x85857e,
+        rim: 0x2c2c29,
+        pointer: 0x141414,
+    };
+}
+
+/// A colour with a share of another one
+pub fn mix(color: u32, other: u32, share: f32) -> u32 {
+    let channel = |shift: u32| {
+        let (a, b) = ((color >> shift) & 0xff, (other >> shift) & 0xff);
+        let mixed = a as f32 * (1.0 - share) + b as f32 * share;
+        (mixed.round() as u32) << shift
+    };
+    channel(16) | channel(8) | channel(0)
+}
+
 /// The scale, the skirt, the cap and the pointer
-fn dial(bounds: Bounds<Pixels>, share: f32, colors: &Colors, window: &mut Window) {
-    let center = bounds.center() + point(px(0.0), px(2.0));
+pub fn dial(bounds: Bounds<Pixels>, share: f32, look: &Dial, window: &mut Window) {
+    let center = bounds.center();
     let at = |share: f32, radius: f32| {
         let angle = (share * 270.0 - 225.0).to_radians();
         center + point(px(angle.cos() * radius), px(angle.sin() * radius))
     };
-    let mut line = |from: Point<Pixels>, to: Point<Pixels>, width: f32, color: u32| {
-        let mut path = PathBuilder::stroke(px(width));
-        path.move_to(from);
-        path.line_to(to);
-        if let Ok(path) = path.build() {
-            window.paint_path(path, rgb(color));
-        }
-    };
+    // All ticks are one shape, as a rack has hundreds of knobs.
+    let mut ticks = PathBuilder::stroke(px(1.0));
     for step in 0..=10 {
         let step = step as f32 / 10.0;
-        line(at(step, 22.0), at(step, 25.0), 1.0, colors.ink);
+        ticks.move_to(at(step, 22.5));
+        ticks.line_to(at(step, 26.0));
     }
-    let mut disc = |radius: f32, color: Background, border: f32, edge: u32| {
-        let place = Bounds::centered_at(center, size(px(radius * 2.0), px(radius * 2.0)));
-        window.paint_quad(quad(
-            place,
-            px(radius),
-            color,
-            px(border),
-            rgb(edge),
-            BorderStyle::default(),
-        ));
-    };
+    if let Ok(path) = ticks.build() {
+        window.paint_path(path, rgb(look.ticks));
+    }
+    let mut disc =
+        |middle: Point<Pixels>, radius: f32, color: Background, border: f32, edge: u32| {
+            let place = Bounds::centered_at(middle, size(px(radius * 2.0), px(radius * 2.0)));
+            window.paint_quad(quad(
+                place,
+                px(radius),
+                color,
+                px(border),
+                rgb(edge),
+                BorderStyle::default(),
+            ));
+        };
     let shine = |from: u32, to: u32| {
         linear_gradient(
             135.0,
@@ -386,13 +459,22 @@ fn dial(bounds: Bounds<Pixels>, share: f32, colors: &Colors, window: &mut Window
             linear_color_stop(rgb(to), 1.0),
         )
     };
-    disc(20.0, shine(0xf8f8f2, 0x85857e), 2.0, 0x2c2c29);
-    disc(13.5, shine(0xffffff, 0xd2d2ca), 1.5, 0x45453f);
+    // The shadow on the plate
+    disc(
+        center + point(px(0.0), px(2.0)),
+        20.0,
+        rgb(0x0b0b0b).into(),
+        0.0,
+        0x0b0b0b,
+    );
+    disc(center, 20.0, shine(look.light, look.shade), 2.0, look.rim);
+    let (lit, dim) = (mix(look.cap, 0xffffff, 0.45), mix(look.cap, 0x000000, 0.08));
+    disc(center, 13.5, shine(lit, dim), 1.5, look.ring);
     let mut pointer = PathBuilder::stroke(px(4.0));
-    pointer.move_to(at(share, 3.0));
-    pointer.line_to(at(share, 17.0));
+    pointer.move_to(at(share, 0.0));
+    pointer.line_to(at(share, 17.5));
     if let Ok(path) = pointer.build() {
-        window.paint_path(path, rgb(0x141414));
+        window.paint_path(path, rgb(look.pointer));
     }
 }
 
@@ -418,7 +500,7 @@ pub fn fader(value: Value, level: f32, drags: &Drags, colors: &'static Colors) -
                 .gap(px(4.0))
                 .child(
                     value
-                        .slider(colors)
+                        .slider(colors.focus)
                         .aria_orientation(accesskit::Orientation::Vertical)
                         .cursor(CursorStyle::ResizeUpDown)
                         .on_mouse_down(MouseButton::Left, move |event, window, cx| {
@@ -570,6 +652,8 @@ mod tests {
             value: 0.995,
             min: -1.0,
             step: 0.01,
+            initial: 0.0,
+            pull: None,
             disabled: false,
             change: Rc::new(|_, _, _| ()),
             done: Rc::new(|_| ()),

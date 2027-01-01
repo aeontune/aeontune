@@ -16,10 +16,12 @@ pub mod limiter;
 pub mod loudness;
 pub mod nodes;
 pub mod offline;
+pub mod panel;
 pub mod plans;
 mod player;
 mod pluck;
 pub mod resample;
+mod texts;
 pub mod wav;
 
 pub use desk::{Arranger, Desk, Range};

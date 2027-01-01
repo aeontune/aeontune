@@ -13,6 +13,7 @@ driver = ["gpui-kit/driver"]
 
 [dependencies]
 aeon-devices = { path = "../devices" }
+aeon-dsp = { path = "../../native/crates/aeon-dsp" }
 aeon-files = { path = "../files" }
 aeon-play = { path = "../../native/crates/aeon-play" }
 aeon-project = { path = "../../native/crates/aeon-project" }

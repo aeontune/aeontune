@@ -253,3 +253,68 @@ pub(crate) fn move_track(tracks: &mut Vec<Track>, from: usize, to: usize) {
     before.append(&mut after);
     *tracks = before;
 }
+
+/// The track that a moved one will stand beside
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Landing {
+    Before(usize),
+    /// Only at the end
+    After(usize),
+}
+
+/// Where a track lands when it moves to a place. Beyond its group it takes the group along.
+pub fn landing(tracks: &[Track], from: usize, to: usize) -> Option<Landing> {
+    if from == to || from >= tracks.len() || to >= tracks.len() {
+        return None;
+    }
+    let group = &tracks[from].group_id;
+    let together = group.is_some() && tracks[to].group_id != *group;
+    let moves =
+        |track: &Track| track.id == tracks[from].id || (together && track.group_id == *group);
+    let mut order = tracks.to_vec();
+    move_track(&mut order, from, to);
+    let place = |track: &Track| tracks.iter().position(|x| x.id == track.id);
+    let last = order.iter().rposition(moves)?;
+    if let Some(next) = order.get(last + 1) {
+        return place(next).map(Landing::Before);
+    }
+    let first = order.iter().position(moves)?;
+    place(order.get(first.checked_sub(1)?)?).map(Landing::After)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tracks() -> Vec<Track> {
+        let named = |id: &str, group: Option<&str>| -> Track {
+            serde_json::from_value(serde_json::json!({
+                "id": id, "name": id, "kind": "midi", "role": "lead", "presetId": "pluck",
+                "channel": 1, "muted": false, "solo": false, "gain": 1.0, "pan": 0.0,
+                "locked": false, "groupId": group,
+            }))
+            .unwrap()
+        };
+        vec![
+            named("kick", Some("drums")),
+            named("hats", Some("drums")),
+            named("bass", None),
+            named("lead", None),
+        ]
+    }
+
+    #[test]
+    fn a_track_lands_before_the_next_one_or_after_the_last() {
+        assert_eq!(landing(&tracks(), 2, 2), None);
+        assert_eq!(landing(&tracks(), 3, 2), Some(Landing::Before(2)));
+        assert_eq!(landing(&tracks(), 2, 3), Some(Landing::After(3)));
+    }
+
+    #[test]
+    fn a_track_lands_beside_a_group_and_takes_its_own_along() {
+        assert_eq!(landing(&tracks(), 3, 1), Some(Landing::Before(0)));
+        assert_eq!(landing(&tracks(), 1, 0), Some(Landing::Before(0)));
+        assert_eq!(landing(&tracks(), 0, 2), Some(Landing::Before(3)));
+        assert_eq!(landing(&tracks(), 1, 3), Some(Landing::After(3)));
+    }
+}

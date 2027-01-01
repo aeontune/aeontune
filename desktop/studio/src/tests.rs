@@ -10,27 +10,27 @@ use gpui_kit::test::{TestQueryExt, TestWindowExt};
 // Not everything of it, because its `test` would take the place of the one of Rust.
 use gpui_kit::{
     AnyWindowHandle, App, AppContext, Entity, ExternalPaths, FileDropEvent, PlatformInput, Role,
-    TestAppContext, Window, point, px, size,
+    ScrollDelta, TestAppContext, Window, point, px, size,
 };
 use std::path::PathBuf;
 
 const BAR: u32 = 1920;
 
-struct Studio {
+pub struct Studio {
     window: AnyWindowHandle,
-    session: Entity<Session>,
-    workspace: Entity<Workspace>,
+    pub session: Entity<Session>,
+    pub workspace: Entity<Workspace>,
 }
 
-/// The window with Warehouse Sunrise
-fn open(cx: &mut TestAppContext) -> Studio {
+/// The window with Warehouse Sunrise, and the instruments folded to see the mixer
+pub fn open(cx: &mut TestAppContext) -> Studio {
     open_song(cx, 0)
 }
 
 /// Its first three tracks are drum machines that are not in Rust yet.
 const POCKET_QUEST: usize = 1;
 
-fn open_song(cx: &mut TestAppContext, song: usize) -> Studio {
+pub fn open_song(cx: &mut TestAppContext, song: usize) -> Studio {
     cx.update(|cx| {
         gpui_kit::init(cx);
         crate::bind(cx);
@@ -51,13 +51,14 @@ fn open_song(cx: &mut TestAppContext, song: usize) -> Studio {
         assert_eq!(studio.mode(cx), Mode::Stopped);
         window.click(("song", song), cx);
         assert!(studio.session.read(cx).song().is_some());
+        window.click("fold-rack", cx);
     });
     studio
 }
 
 impl Studio {
     /// Not through the handle of the root, which a frame has to draw
-    fn run(&self, cx: &mut TestAppContext, act: impl FnOnce(&mut Window, &mut App, &Self)) {
+    pub fn run(&self, cx: &mut TestAppContext, act: impl FnOnce(&mut Window, &mut App, &Self)) {
         cx.update_window(self.window, |_, window, cx| {
             window.render_frame(cx);
             act(window, cx, self);
@@ -825,4 +826,34 @@ fn the_notes_are_saved_as_a_midi_file(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(std::fs::read(path).unwrap().starts_with(b"MThd"));
     assert_eq!(studio.about(cx), "Saved Song.mid.");
+}
+
+#[gpui_kit::test]
+fn the_page_scrolls_where_the_panels_need_more_room(cx: &mut TestAppContext) {
+    let studio = open(cx);
+    let down = ScrollDelta::Pixels(point(px(0.0), px(-9000.0)));
+    studio.run(cx, |window, cx, _| {
+        window.click("fold-rack", cx);
+        window.render_frame(cx);
+        // The instruments push the mixer out of sight.
+        assert!(window.try_find(("gain", 0usize)).is_none());
+        window.scroll("lanes", down, cx);
+        assert!(window.try_find(("gain", 0usize)).is_none());
+        // The lanes are at their end now, so the page goes on.
+        window.scroll("lanes", down, cx);
+        window.render_frame(cx);
+    });
+    studio.run(cx, |window, cx, _| {
+        assert!(window.find(("gain", 0usize)).visible());
+        window.dispatch_action(Box::new(crate::ShowRack), cx);
+    });
+    studio.run(cx, |window, cx, _| {
+        assert!(window.find(("module", 0usize)).visible());
+        // A panel at the top of the window folds.
+        window.dispatch_action(Box::new(crate::ShowRack), cx);
+    });
+    studio.run(cx, |window, _, _| {
+        assert!(window.try_find(("module", 0usize)).is_none());
+        assert!(window.find(("gain", 0usize)).visible());
+    });
 }

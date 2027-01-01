@@ -4,7 +4,7 @@ import { Reverb } from '../client/effects/reverb.js';
 import { VocalProcessor } from '../client/effects/vocal/vocal.js';
 import { Width } from '../client/effects/width.js';
 import { measureLoudness, measurePeaks } from '../shared/loudness.js';
-import { engineValues } from '../client/engines/engine.js';
+import { engineValues, formatValue } from '../client/engines/engine.js';
 import type { InstrumentEngine } from '../client/engines/engine.js';
 import c64 from '../client/engines/c64/engine.js';
 import ilmarinen from '../client/engines/ilmarinen/engine.js';
@@ -12,6 +12,7 @@ import kullervo from '../client/engines/kullervo/engine.js';
 import louhi from '../client/engines/louhi/engine.js';
 import otava from '../client/engines/otava/engine.js';
 import ukko from '../client/engines/ukko/engine.js';
+import { groupColumns, knobValue, panelGroups } from '../client/rack/patch.js';
 
 /*
  * What the effects of the web version make of known sounds. The player in
@@ -24,6 +25,24 @@ const BLOCKS = 190;
 const FRAMES = BLOCKS * BLOCK;
 /** One frame in so many is kept, which is enough to notice any other one. */
 const EVERY = 29;
+
+/** Positions of a knob whose text is a case */
+const TEXTS = 40;
+
+/** What the knobs of an engine say: all over their range, and at the values of its programs */
+function texts(engine: InstrumentEngine) {
+  const knobs = engine.params.filter((param) => !param.options);
+  return knobs.map((param) => {
+    const places = Array.from({ length: TEXTS + 1 }, (_, at) => knobValue(param, at / TEXTS));
+    const programs = engine.programs.map(({ values }) => values[param.id] ?? param.initial);
+    const values = [...new Set([...places, ...programs])];
+    return {
+      id: param.id,
+      drawbar: param.drawbar ?? false,
+      texts: values.map((value) => [value, formatValue(param, value)]),
+    };
+  });
+}
 
 /** The engines that the player has. A new one gets a line here and in `instruments.rs`. */
 const ENGINES: readonly InstrumentEngine[] = [otava, ukko, louhi, kullervo, ilmarinen, c64];
@@ -117,6 +136,12 @@ export function playerCases() {
     engines: ENGINES.map((engine) => ({
       id: engine.id,
       automated: engine.automated ?? [],
+      panel: panelGroups(engine.params).map(({ group, params }) => [
+        group,
+        groupColumns(params),
+        params.length,
+      ]),
+      knobs: texts(engine),
       programs: engine.programs.map(({ id }) => {
         const values = engineValues(engine, { program: id, values: {} });
         return {

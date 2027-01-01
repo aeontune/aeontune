@@ -48,3 +48,24 @@ fn instruments_have_the_same_programs_and_articulation() {
         }
     }
 }
+
+#[test]
+fn panels_have_the_same_sections_and_say_the_same() {
+    let cases: Value = serde_json::from_str(include_str!("cases.json")).unwrap();
+    for (kind, engine) in KINDS.iter().zip(cases["engines"].as_array().unwrap()) {
+        let sections = kind.sections().into_iter().map(|section| {
+            serde_json::json!([section.name, section.columns, section.controls.len()])
+        });
+        assert_eq!(engine["panel"], sections.collect::<Value>(), "{}", kind.id);
+        let knobs = kind.params.iter().filter(|param| param.options.is_empty());
+        for (param, case) in knobs.zip(engine["knobs"].as_array().unwrap()) {
+            assert_eq!(case["id"], param.id);
+            assert_eq!(case["drawbar"], kind.is_drawbar(param), "{}", param.id);
+            for text in case["texts"].as_array().unwrap() {
+                let value = text[0].as_f64().unwrap();
+                let name = format!("{} {} at {value}", kind.id, param.id);
+                assert_eq!(text[1], kind.text(param, value), "{name}");
+            }
+        }
+    }
+}

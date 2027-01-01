@@ -39,7 +39,7 @@
     {"id": "chords", "section": "Manual editing", "feature": "Chord editor", "tauri": {"status": "missing"}, "rust": {"status": "missing"}},
     {"id": "undo", "section": "Manual editing", "feature": "Undo and redo", "tauri": {"status": "missing"}, "rust": {"status": "same", "evidence": "The chains of edits in native/crates/aeon-project/tests/edits.rs, and the tests of the window in desktop/studio/src/tests.rs"}},
     {"id": "random-notes", "section": "Manual editing", "feature": "Random notes that keep written and locked ones", "tauri": {"status": "missing"}, "rust": {"status": "missing"}},
-    {"id": "rack", "section": "Instruments", "feature": "Rack with modules that are folded and reordered", "tauri": {"status": "missing"}, "rust": {"status": "missing"}},
+    {"id": "rack", "section": "Instruments", "feature": "Rack with modules that are folded and reordered", "tauri": {"status": "missing"}, "rust": {"status": "same", "evidence": "Tests in desktop/studio/src/rack/tests.rs, and looked at beside the web version on 2027-01-01"}},
     {"id": "programs", "section": "Instruments", "feature": "Programs and controls of every instrument", "tauri": {"status": "missing"}, "rust": {"status": "missing"}},
     {"id": "drum-machines", "section": "Instruments", "feature": "Drum machines with the controls of their drums", "tauri": {"status": "missing"}, "rust": {"status": "missing"}},
     {"id": "synths", "section": "Instruments", "feature": "Sound of Hiisi, Otava, Ukko, Kullervo, Turso and Louhi", "tauri": {"status": "missing"}, "rust": {"status": "missing"}},

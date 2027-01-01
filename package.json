@@ -1,6 +1,6 @@
 {
   "name": "aeontune",
-  "version": "0.1.120",
+  "version": "0.1.121",
   "private": true,
   "type": "module",
   "engines": {
@@ -17,6 +17,7 @@
     "build:site": "astro build --root site",
     "build:client": "vite build",
     "build:native": "tsx tools/build-native.ts",
+    "build:rack": "vitest run tools/rack-look.test.ts --update",
     "cases:project": "tsx tools/write-project-cases.ts",
     "cases:files": "tsx tools/write-file-cases.ts",
     "cases:player": "vitest run tools/player-cases.test.ts --update",

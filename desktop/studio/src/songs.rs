@@ -1,6 +1,7 @@
 //! The example songs, which are built into the app, and what the screen has to know about a song.
 
-use crate::session::Channel;
+use crate::rack::look_of;
+use crate::session::Turning;
 use aeon_files::{Home, shown};
 use aeon_play::Desk;
 use aeon_project::{History, Project, Track, TrackKind, compile};
@@ -26,33 +27,6 @@ pub const BUILT_IN: [(&str, &[u8]); 3] = [
 const NOTES: [&str; 12] = [
     "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
 ];
-/// The preset of a track and the name that people read, as `client/drum-sounds.ts` and the engines
-/// have them. `tools/desktop-names.test.ts` compares them.
-const INSTRUMENTS: [(&str, &str); 22] = [
-    ("tr-808", "Tuoni"),
-    ("tr-909", "Kaleva"),
-    ("cr-78", "Mielikki"),
-    ("tr-606", "Sampsa"),
-    ("chip", "Chip"),
-    ("sid", "Ahjo Vasara"),
-    ("hex", "Hex"),
-    ("kohina", "Kohina"),
-    ("gm", "GM"),
-    ("acid", "Hiisi"),
-    ("c64", "Ahjo Kantele"),
-    ("general-midi", "General MIDI"),
-    ("ilmarinen", "Ilmarinen"),
-    ("ilmatar", "Ilmatar"),
-    ("kullervo", "Kullervo"),
-    ("louhi", "Louhi"),
-    ("midi", "MIDI"),
-    ("otava", "Otava"),
-    ("sampo", "Sampo"),
-    ("turso", "Turso"),
-    ("ukko", "Ukko"),
-    ("vipunen", "Vipunen"),
-];
-
 /// A note as a clip shows it, in shares of the picture
 #[derive(Debug, PartialEq)]
 pub struct Dash {
@@ -98,14 +72,7 @@ pub fn instrument(track: &Track) -> &'static str {
     if track.kind == TrackKind::Audio {
         return "Recordings";
     }
-    let known = INSTRUMENTS
-        .iter()
-        .find(|(id, _)| Some(*id) == track.preset_id.as_deref());
-    match known {
-        Some((_, name)) => name,
-        None if track.is_drums() => "Tuoni",
-        None => "Glass pluck",
-    }
+    look_of(track).name
 }
 
 pub fn key_name(project: &Project) -> String {
@@ -255,8 +222,8 @@ pub struct Song {
     pub missing: Vec<String>,
     /// What is heard and shown: the project, also while a knob is still in the hand
     pub project: Arc<Project>,
-    /// The channel of the mixer that is being turned. It becomes one step when it is let go.
-    pub turning: Option<Channel>,
+    /// What is being turned. It becomes one step when it is let go.
+    pub turning: Option<Turning>,
     pub picture: Arc<Picture>,
     /// The first and the last bar of the loop, counted from 1
     pub loop_bars: (u32, u32),

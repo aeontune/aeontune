@@ -22,7 +22,9 @@ pub use articulation::{Arpeggio, Direction, arpeggiate, monophonic};
 pub use automation::{automation_value, holds_at, lane_of_pan, line_points, stepped_value};
 pub use compile::{Arrangement, PlayedClip, PlayedNote, PlayedSection, PlayedTrack, compile};
 pub use edits::*;
-pub use groups::{Silences, Switches, can_join, group_filter, sidechain_sources, silences};
+pub use groups::{
+    Landing, Silences, Switches, can_join, group_filter, landing, sidechain_sources, silences,
+};
 pub use history::History;
 pub use lyrics::{LineFields, LyricsChange, SungLyric, sung_lyrics};
 pub use midi::midi_file;

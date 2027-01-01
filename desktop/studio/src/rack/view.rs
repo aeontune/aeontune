@@ -1,0 +1,1179 @@
+//! The rack on the screen. Only the modules that can be seen are drawn.
+
+use super::drag::drop_place;
+use super::layout::{
+    self, CONTROL, Cell, EDGE, GAP, LABEL, Layout, Module, NAME, NOTE, PLATE, Shape, arrange,
+};
+use super::parts::{Choice, DRAWBAR, Follows, Paint, badge, name, option, press, rotary, switch};
+use super::{Look, MIDI, available, choices, is_hiisi, kind_of, look_of};
+use crate::TogglePlay;
+use crate::colors::{AMBER, Colors, GREEN, track_color};
+use crate::controls::{Drags, MUTE, Plate, SOLO, Value, icon};
+use crate::mixer::settle;
+use crate::session::{Channel, Session};
+use aeon_play::instruments::{Kind, limit};
+use aeon_play::panel::{knob_position, knob_value};
+use aeon_project::{
+    Change, Landing, Patch, Plays, Project, Switches, Track, empty_track, landing, silences,
+};
+use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::*;
+use std::cell::{Cell as Slot, RefCell};
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+use std::time::Duration;
+
+/// How long the value of a knob stays after a turn
+const BRIEF: Duration = Duration::from_millis(900);
+/// Pixels that the pointer moves before a press on the grip becomes a drag
+const DRAG_START: f32 = 5.0;
+/// Of the title strip without the name: the grip, the badge, three buttons and the spaces
+const TITLE: f32 = CONTROL * 4.0 + 16.0 + 30.0;
+const NAME_ROOM: f32 = 180.0;
+const MENU: f32 = 180.0;
+
+pub struct Rack {
+    session: Entity<Session>,
+    drags: Drags,
+    pub colors: &'static Colors,
+    pub width: f32,
+    /// What the rack is scrolled in, and how far below its top it starts
+    page: ScrollHandle,
+    pub top: f32,
+    /// Modules that show only their title, by song and track
+    folded: HashSet<(String, String)>,
+    /// The track whose programs are listed in place of its panel
+    listed: Option<String>,
+    list: FocusHandle,
+    /// The control whose value is shown, by its track
+    turned: Option<(usize, usize)>,
+    hiding: Option<Task<()>>,
+    /// The focus of the grips by track, so that it goes along with a module that the keys move
+    grips: HashMap<String, FocusHandle>,
+    /// The module that is dragged and the place where it would land
+    dragged: Option<(usize, usize)>,
+    /// Where the rack is in the window
+    corner: Rc<Slot<Point<Pixels>>>,
+    /// The widths of the names of the controls
+    widths: RefCell<HashMap<&'static str, f32>>,
+}
+
+/// Names a control of a track
+fn control_id(track: usize, control: usize) -> ElementId {
+    ("control", track * 1000 + control).into()
+}
+
+fn text_width(window: &Window, text: SharedString, size: f32, weight: FontWeight) -> f32 {
+    let run = TextRun {
+        len: text.len(),
+        font: Font {
+            weight,
+            ..font("IBM Plex Sans")
+        },
+        color: black(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let line = window
+        .text_system()
+        .shape_line(text, px(size), &[run], None);
+    f32::from(line.width)
+}
+
+/// The tracks that nothing is heard of
+fn unheard(project: &Project) -> Vec<bool> {
+    let group = |track: &Track| {
+        let id = track.group_id.as_ref()?;
+        project.groups.iter().position(|group| group.id == *id)
+    };
+    let tracks = project.tracks.iter().map(|track| Switches {
+        muted: track.muted,
+        solo: track.solo,
+        group: group(track),
+    });
+    let groups = project.groups.iter().map(|group| Switches {
+        muted: group.muted,
+        solo: group.solo,
+        group: None,
+    });
+    silences(&tracks.collect::<Vec<_>>(), &groups.collect::<Vec<_>>()).unheard
+}
+
+impl Rack {
+    pub fn new(
+        session: Entity<Session>,
+        drags: Drags,
+        page: ScrollHandle,
+        colors: &'static Colors,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        cx.observe(&session, |_, _, cx| cx.notify()).detach();
+        Self {
+            session,
+            drags,
+            colors,
+            width: 0.0,
+            page,
+            top: 0.0,
+            folded: HashSet::new(),
+            listed: None,
+            list: cx.focus_handle(),
+            turned: None,
+            hiding: None,
+            grips: HashMap::new(),
+            dragged: None,
+            corner: Rc::default(),
+            widths: RefCell::default(),
+        }
+    }
+
+    fn shape(&self, project: &Project, track: &Track) -> Shape {
+        let key = (project.project_id.clone(), track.id.clone());
+        match kind_of(track) {
+            _ if self.folded.contains(&key) => Shape::Folded,
+            Some(kind) if !is_hiisi(kind) && self.listed.as_ref() == Some(&track.id) => {
+                Shape::Programs(kind)
+            }
+            Some(kind) => Shape::Panel(kind),
+            None => Shape::Plain,
+        }
+    }
+
+    fn arranged(&self, project: &Project, window: &Window) -> Layout {
+        let shapes: Vec<_> = project
+            .tracks
+            .iter()
+            .map(|track| {
+                let name = text_width(window, title(track).into(), 12.0, FontWeight::BOLD);
+                (self.shape(project, track), TITLE + name.min(NAME_ROOM))
+            })
+            .collect();
+        arrange(&shapes, self.width, &|label| {
+            let mut widths = self.widths.borrow_mut();
+            *widths
+                .entry(label)
+                .or_insert_with(|| text_width(window, label.into(), NAME, FontWeight::NORMAL))
+        })
+    }
+
+    /// The height that the rack takes at a width
+    pub fn height(&self, window: &Window, cx: &App) -> f32 {
+        let song = self.session.read(cx).song();
+        song.map_or(0.0, |song| self.arranged(&song.project, window).height)
+    }
+
+    fn act(&self, cx: &mut App, act: impl FnOnce(&mut Session)) {
+        self.session.update(cx, |session, cx| {
+            act(session);
+            cx.notify();
+        });
+    }
+
+    /// Show the value of a control for a moment.
+    fn show_value(&mut self, track: usize, control: usize, cx: &mut Context<Self>) {
+        self.turned = Some((track, control));
+        self.hiding = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(BRIEF).await;
+                let held = this.update(cx, |this, cx| {
+                    let held = this.drags.holding();
+                    if !held {
+                        this.turned = None;
+                        cx.notify();
+                    }
+                    held
+                });
+                if !matches!(held, Ok(true)) {
+                    break;
+                }
+            }
+        }));
+        cx.notify();
+    }
+
+    fn fold(&mut self, track: usize, cx: &mut Context<Self>) {
+        let Some(key) = self.session.read(cx).song().map(|song| {
+            let project = &song.project;
+            (project.project_id.clone(), project.tracks[track].id.clone())
+        }) else {
+            return;
+        };
+        if !self.folded.remove(&key) {
+            self.folded.insert(key);
+        }
+        cx.notify();
+    }
+
+    fn move_track(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
+        let id = self.session.read(cx).song().and_then(|song| {
+            let tracks = &song.project.tracks;
+            (from != to && to < tracks.len()).then(|| tracks[from].id.clone())
+        });
+        if let Some(track_id) = id {
+            self.act(cx, |session| {
+                session.edit(Change::MoveTrack {
+                    track_id,
+                    index: to,
+                });
+            });
+        }
+    }
+
+    fn set_patch(&self, track: &Track, patch: Patch, cx: &mut App) {
+        let track_id = track.id.clone();
+        self.act(cx, |session| {
+            session.edit(Change::SetTrackPatch { track_id, patch });
+        });
+    }
+
+    fn browse(&mut self, track: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        let opens = track.is_some();
+        self.listed = track;
+        if opens {
+            self.list.focus(window, cx);
+        }
+        cx.notify();
+    }
+
+    /// What holds a module to move it
+    fn grip(
+        &mut self,
+        (index, count): (usize, usize),
+        track: &Track,
+        places: Rc<[layout::Place]>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let (this, drags, corner) = (
+            cx.entity().downgrade(),
+            self.drags.clone(),
+            self.corner.clone(),
+        );
+        let name = format!("Move {}, place {} of {count}", track.name, index + 1);
+        let focus = self.grips.entry(track.id.clone());
+        let focus = focus.or_insert_with(|| cx.focus_handle()).clone();
+        strip_button(("grip", index), name)
+            .track_focus(&focus)
+            .aria_keyshortcuts("ArrowLeft ArrowRight Home End")
+            .cursor(CursorStyle::OpenHand)
+            .when(count < 2, |this| this.opacity(0.4))
+            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                let to = match event.keystroke.key.as_str() {
+                    "left" | "up" => index.checked_sub(1),
+                    "right" | "down" => Some(index + 1),
+                    "home" => Some(0),
+                    "end" => Some(count - 1),
+                    "space" if !event.is_held => {
+                        // As on a slider, it stays with the transport.
+                        window.dispatch_action(Box::new(TogglePlay), cx);
+                        None
+                    }
+                    _ => return,
+                };
+                cx.stop_propagation();
+                if let Some(to) = to {
+                    this.move_track(index, to, cx);
+                }
+            }))
+            .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+                focus.focus(window, cx);
+                let (from, places) = (event.position, places.clone());
+                let (moved, dropped, corner) = (this.clone(), this.clone(), corner.clone());
+                drags.carry(
+                    move |at, _, cx| {
+                        let way = at - from;
+                        let far = f32::from(way.x).hypot(f32::from(way.y));
+                        let _ = moved.update(cx, |this, cx| {
+                            if this.dragged.is_none() && far < DRAG_START {
+                                return;
+                            }
+                            let place = drop_place(&places, index, at - corner.get());
+                            if this.dragged != Some((index, place)) {
+                                this.dragged = Some((index, place));
+                                cx.notify();
+                            }
+                        });
+                    },
+                    move |cx| {
+                        let _ = dropped.update(cx, |this, cx| {
+                            if let Some((from, to)) = this.dragged.take() {
+                                this.move_track(from, to, cx);
+                                cx.notify();
+                            }
+                        });
+                    },
+                );
+            })
+            .child(icon("grip", rgb(0x000000)))
+    }
+
+    fn header(
+        &self,
+        index: usize,
+        track: &Track,
+        look: &Look,
+        grip: AnyElement,
+        folded: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let color = track_color(track.color, index, 1);
+        let mix = |letter: &'static str, on: bool, light: u32, solo: bool| {
+            let what = if solo { "Solo" } else { "Mute" };
+            let id = if solo { "rack-solo" } else { "rack-mute" };
+            strip_button((id, index), format!("{what} {}", track.name))
+                .aria_toggled(if on {
+                    accesskit::Toggled::True
+                } else {
+                    accesskit::Toggled::False
+                })
+                .when(on, |this| this.bg(rgb(light)).border_color(rgb(0x000000)))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.act(cx, |session| {
+                        session.mix(Channel::Track(index), |strip| {
+                            if solo {
+                                strip.solo = !strip.solo;
+                            } else {
+                                strip.muted = !strip.muted;
+                            }
+                        });
+                        session.settle();
+                    });
+                }))
+                .child(letter)
+        };
+        let fold = if folded { "Unfold" } else { "Fold" };
+        let light = Hsla {
+            l: color.l + (1.0 - color.l) * 0.32,
+            ..color
+        };
+        div()
+            .flex_none()
+            .h(px(CONTROL))
+            .flex()
+            .items_center()
+            .bg(linear_gradient(
+                180.0,
+                linear_color_stop(light, 0.0),
+                linear_color_stop(color, 0.55),
+            ))
+            .text_color(rgb(0x000000))
+            .child(grip)
+            .child(div().mx(px(4.0)).child(badge(look.badge, 0x000000)))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .ml(px(2.0))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .text_size(px(12.0))
+                    .font_weight(FontWeight::BOLD)
+                    .child(title(track)),
+            )
+            .child(mix("M", track.muted, MUTE, false))
+            .child(mix("S", track.solo, SOLO, true))
+            .child(
+                strip_button(("fold", index), format!("{fold} {}", track.name))
+                    .aria_expanded(!folded)
+                    .on_click(cx.listener(move |this, _, _, cx| this.fold(index, cx)))
+                    .child(icon(if folded { "plus" } else { "minus" }, rgb(0x000000))),
+            )
+    }
+
+    /// The menu of instruments
+    fn sounds(
+        &self,
+        index: usize,
+        track: &Track,
+        look: &'static Look,
+        empty: bool,
+        paint: Paint,
+    ) -> AnyElement {
+        let name = format!("Instrument of {}", track.name);
+        let choice = Choice::new(("sound", index), name, look.name, MENU, paint);
+        if track.locked {
+            return choice.opacity(0.45).into_any_element();
+        }
+        let (session, track_id) = (self.session.clone(), track.id.clone());
+        let (offered, plays) = (choices(track, empty), Plays::of(track));
+        choice
+            .dropdown_menu(move |menu, _, _| {
+                offered.iter().fold(menu.scrollable(true), |menu, &other| {
+                    let (session, track_id) = (session.clone(), track_id.clone());
+                    let missing = !available(other);
+                    let name = match other.plays {
+                        Plays::Drums if empty => format!("{} drums", other.name),
+                        _ => other.name.into(),
+                    };
+                    let about = if missing { " · Not available yet" } else { "" };
+                    menu.item(
+                        PopupMenuItem::new(format!("{name}{about}"))
+                            .checked(other.id == look.id)
+                            .disabled(missing)
+                            .on_click(move |_, _, cx| {
+                                let change = Change::SetTrackSound {
+                                    track_id: track_id.clone(),
+                                    preset_id: other.id.into(),
+                                    // External gear stays on the kind that the track has.
+                                    kind: empty.then_some(if other.id == MIDI {
+                                        plays
+                                    } else {
+                                        other.plays
+                                    }),
+                                };
+                                session.update(cx, |session, cx| {
+                                    session.settle();
+                                    session.edit(change);
+                                    cx.notify();
+                                });
+                            }),
+                    )
+                })
+            })
+            .into_any_element()
+    }
+
+    /// The program with the ones before and after it, and the button of the list
+    fn programs(
+        &self,
+        index: usize,
+        track: &Track,
+        kind: &'static Kind,
+        paint: Paint,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let program = kind.program(track.patch.as_ref());
+        let edited = kind.is_edited(track.patch.as_ref());
+        let open = self.listed.as_ref() == Some(&track.id);
+        let idle = track.locked || kind.programs.len() < 2;
+        let step = |id: &'static str, about: &str, shape: &str, by: isize| {
+            let track = track.clone();
+            press(
+                (id, index),
+                format!("{about} of {}", track.name),
+                idle,
+                &paint,
+            )
+            .when(!idle, |this| {
+                this.on_click(cx.listener(move |this, _, _, cx| {
+                    if let Some(patch) = kind.stepped(track.patch.as_ref(), by) {
+                        this.set_patch(&track, patch, cx);
+                    }
+                }))
+            })
+            .child(icon(shape, rgb(paint.ink)))
+        };
+        let focus = rgb(paint.focus);
+        let id = track.id.clone();
+        let current = div()
+            .id(("program", index))
+            .role(Role::Button)
+            .aria_label(format!("Program of {}", track.name))
+            .aria_value(program.map_or("No program", |program| program.name))
+            .aria_expanded(open)
+            .test_support()
+            .tab_index(0)
+            .ml(px(-1.0))
+            .mr(px(-1.0))
+            .flex_1()
+            .min_w_0()
+            .h(px(CONTROL))
+            .px(px(10.0))
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .border_1()
+            .border_color(rgb(0x0b0b0b))
+            .bg(rgb(paint.display))
+            .text_color(rgb(paint.display_ink))
+            .overflow_hidden()
+            .whitespace_nowrap()
+            .focus_visible(move |style| style.border_2().border_color(focus))
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+            .on_click(cx.listener(move |this, _, window, cx| {
+                let next = (this.listed.as_ref() != Some(&id)).then(|| id.clone());
+                this.browse(next, window, cx);
+            }))
+            .children(program.map(|program| {
+                div()
+                    .text_size(px(11.0))
+                    .text_color(rgb(paint.display_quiet))
+                    .child(program.category.to_uppercase())
+            }))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .text_size(px(14.0))
+                    .font_weight(FontWeight::BOLD)
+                    .child(program.map_or("No program", |program| program.name)),
+            )
+            .when(edited, |this| {
+                this.child(
+                    div()
+                        .px(px(5.0))
+                        .py(px(1.0))
+                        .bg(rgb(AMBER))
+                        .text_color(rgb(0x000000))
+                        .text_size(px(11.0))
+                        .line_height(px(14.0))
+                        .child("Edited"),
+                )
+            });
+        div()
+            .id(("programs", index))
+            .role(Role::Group)
+            .aria_label(format!("Programs of {}", track.name))
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .child(step("previous", "Previous program", "left", -1))
+            .child(current)
+            .child(step("next", "Next program", "right", 1))
+            .when(edited, |this| {
+                let track = track.clone();
+                this.child(
+                    press(
+                        ("reset", index),
+                        format!("Return every control of {} to the program", track.name),
+                        track.locked,
+                        &paint,
+                    )
+                    .ml(px(-1.0))
+                    .px(px(8.0))
+                    .text_size(px(13.0))
+                    .when(!track.locked, |this| {
+                        this.on_click(cx.listener(move |this, _, _, cx| {
+                            if let Some(patch) = kind.stepped(track.patch.as_ref(), 0) {
+                                this.set_patch(&track, patch, cx);
+                            }
+                        }))
+                    })
+                    .child("Reset"),
+                )
+            })
+    }
+
+    fn control(
+        &self,
+        (index, track): (usize, &Track),
+        kind: &'static Kind,
+        (cell, place): (&Cell, usize),
+        values: &[f64],
+        paint: &Paint,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let control = cell.control;
+        let param = &kind.params[control];
+        let value = values[control];
+        let lane = kind.automated.contains(&param.id)
+            && track
+                .automation
+                .get(&kind.lane(param.id))
+                .is_some_and(|points| !points.is_empty());
+        let follows = if lane {
+            Follows::Lane
+        } else {
+            Follows::Nothing
+        };
+        let width = f32::from(cell.place.size.width);
+        let id = control_id(index, control);
+        let session = self.session.clone();
+        // A press is a whole turn.
+        let choose = move |at: usize, _: &mut Window, cx: &mut App| {
+            session.update(cx, |session, cx| {
+                session.turn(index, control, param.min + at as f64);
+                session.settle();
+                cx.notify();
+            });
+        };
+        let at = (limit(param, value) - param.min) as usize;
+        let mut shown = None;
+        let drawn = match param.options.len() {
+            0 => {
+                // The tuning of Hiisi has its middle at nothing.
+                let own = is_hiisi(kind) && param.min < 0.0;
+                let position = move |value: f64| {
+                    if own {
+                        value
+                    } else {
+                        knob_position(param, value)
+                    }
+                };
+                let text = kind.text(param, value);
+                if self.turned == Some((index, control)) {
+                    shown = Some(text.clone());
+                }
+                let base = if is_hiisi(kind) {
+                    param.initial
+                } else {
+                    kind.program_values(track.patch.as_ref())[control]
+                };
+                let (session, settled) = (self.session.clone(), self.session.clone());
+                let this = cx.entity().downgrade();
+                let initial = position(base);
+                let knob = Value {
+                    id,
+                    name: format!("{} {} of {}", param.group, param.label, track.name),
+                    text: if lane {
+                        format!("{text}, automated")
+                    } else {
+                        text
+                    },
+                    value: position(value),
+                    min: if own { -1.0 } else { 0.0 },
+                    step: 0.01,
+                    initial,
+                    pull: kind.is_drawbar(param).then_some(DRAWBAR),
+                    disabled: track.locked,
+                    change: Rc::new(move |position, _, cx| {
+                        let value = if own {
+                            position
+                        } else if position == initial {
+                            // Exactly the program, which a position may miss by a rounding
+                            base
+                        } else {
+                            knob_value(param, position)
+                        };
+                        session.update(cx, |session, cx| {
+                            session.turn(index, control, value);
+                            cx.notify();
+                        });
+                        let _ = this.update(cx, |this, cx| this.show_value(index, control, cx));
+                    }),
+                    done: Rc::new(move |cx| settle(&settled, cx)),
+                };
+                let cap = kind.is_drawbar(param).then_some(match place {
+                    // The two lowest tones, the octaves and the tones between them
+                    0 | 1 => 0xc9843a,
+                    4 | 6 | 7 => 0x4b5560,
+                    _ => paint.dial.cap,
+                });
+                rotary(&knob, cap, follows, &self.drags, paint)
+            }
+            2 => option(
+                follows,
+                switch(
+                    id,
+                    (param.label, param.options),
+                    at,
+                    track.locked,
+                    paint,
+                    Rc::new(choose),
+                ),
+                paint,
+            ),
+            _ => {
+                let label = format!("{} {} of {}", param.group, param.label, track.name);
+                let current = param.options.get(at).copied().unwrap_or("");
+                let choice = Choice::new(id, label, current, width - 6.0, *paint);
+                let menu = if track.locked {
+                    choice.opacity(0.45).into_any_element()
+                } else {
+                    let choose = Rc::new(choose);
+                    choice
+                        .dropdown_menu(move |menu, _, _| {
+                            param.options.iter().enumerate().fold(
+                                menu.scrollable(param.options.len() > 12),
+                                |menu, (place, name)| {
+                                    let choose = choose.clone();
+                                    menu.item(
+                                        PopupMenuItem::new(*name).checked(place == at).on_click(
+                                            move |_, window, cx| {
+                                                choose(place, window, cx);
+                                            },
+                                        ),
+                                    )
+                                },
+                            )
+                        })
+                        .into_any_element()
+                };
+                option(follows, menu, paint)
+            }
+        };
+        div()
+            .absolute()
+            .left(cell.place.origin.x)
+            .top(cell.place.origin.y)
+            .w(cell.place.size.width)
+            .flex()
+            .flex_col()
+            .items_center()
+            .child(drawn)
+            .child(name(param.label, width, shown, paint))
+    }
+
+    fn section(
+        &self,
+        (index, track): (usize, &Track),
+        kind: &'static Kind,
+        section: &layout::Box,
+        values: &[f64],
+        paint: &Paint,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let frame = div()
+            .absolute()
+            .left(section.place.origin.x + px(GAP))
+            .top(section.place.origin.y + px(GAP))
+            .w(section.place.size.width);
+        if section.cells.is_empty() {
+            return frame
+                .w(px(NOTE))
+                .text_size(px(12.0))
+                .line_height(px(17.0))
+                .text_color(rgb(paint.quiet))
+                .child(
+                    "Use Accent and Slide on notes. Consecutive accents open the filter further.",
+                )
+                .into_any_element();
+        }
+        let cells: Vec<_> = section
+            .cells
+            .iter()
+            .enumerate()
+            .map(|(place, cell)| {
+                self.control((index, track), kind, (cell, place), values, paint, cx)
+            })
+            .collect();
+        let id = SharedString::from(format!("section-{index}-{}", section.name));
+        frame
+            .id(id)
+            .role(Role::Group)
+            .aria_label(section.name)
+            .h(section.place.size.height)
+            .border_1()
+            .border_color(rgb(paint.line))
+            .child(
+                div()
+                    .h(px(LABEL))
+                    .px(px(6.0))
+                    .border_b_1()
+                    .border_color(rgb(crate::controls::mix(paint.label, 0x000000, 0.45)))
+                    .bg(glossy(paint.label))
+                    .text_color(rgb(paint.label_ink))
+                    .text_size(px(10.0))
+                    .line_height(px(18.0))
+                    .font_weight(FontWeight::MEDIUM)
+                    .whitespace_nowrap()
+                    .child(section.name.to_uppercase()),
+            )
+            .children(cells)
+            .into_any_element()
+    }
+
+    fn list(
+        &self,
+        index: usize,
+        track: &Track,
+        kind: &'static Kind,
+        width: f32,
+        paint: &Paint,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let columns = layout::program_columns(width) as f32;
+        let wide = (width - (columns - 1.0) * 4.0) / columns;
+        let current = kind.program(track.patch.as_ref()).map(|program| program.id);
+        let mut number = index * 1000;
+        let mut groups = Vec::new();
+        for (category, programs) in kind.categories() {
+            let mut buttons = Vec::new();
+            for program in programs {
+                let on = current == Some(program.id);
+                let chosen = track.clone();
+                number += 1;
+                buttons.push(
+                    press(("choose", number), program.name, track.locked, paint)
+                        .aria_toggled(if on {
+                            accesskit::Toggled::True
+                        } else {
+                            accesskit::Toggled::False
+                        })
+                        .w(px(wide))
+                        .justify_start()
+                        .px(px(8.0))
+                        .text_size(px(13.0))
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .bg(rgb(if on { paint.ink } else { paint.field }))
+                        .when(on, |this| this.text_color(rgb(paint.plate)))
+                        .when(!track.locked, |this| {
+                            this.on_click(cx.listener(move |this, _, window, cx| {
+                                let patch = Patch {
+                                    program: program.id.into(),
+                                    values: Default::default(),
+                                };
+                                this.set_patch(&chosen, patch, cx);
+                                this.browse(None, window, cx);
+                            }))
+                        })
+                        .child(program.name),
+                );
+            }
+            groups.push(
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .h(px(LABEL))
+                            .mb(px(4.0))
+                            .px(px(6.0))
+                            .bg(rgb(paint.ruler))
+                            .text_size(px(10.0))
+                            .line_height(px(LABEL))
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(category.to_uppercase()),
+                    )
+                    .child(div().flex().flex_wrap().gap(px(4.0)).children(buttons)),
+            );
+        }
+        div()
+            .id(("program-list", index))
+            .role(Role::Group)
+            .aria_label(format!("Choose a program of {}", track.name))
+            .test_support()
+            .track_focus(&self.list)
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key == "escape" {
+                    cx.stop_propagation();
+                    this.browse(None, window, cx);
+                }
+            }))
+            .size_full()
+            .overflow_y_scroll()
+            .p(px(GAP))
+            .flex()
+            .flex_col()
+            .gap(px(GAP))
+            .bg(rgb(paint.plate))
+            .children(groups)
+    }
+
+    fn module(
+        &mut self,
+        (index, count): (usize, usize),
+        track: &Track,
+        module: &Module,
+        (places, audible, empty): (Rc<[layout::Place]>, bool, bool),
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let colors = self.colors;
+        let look = look_of(track);
+        let paint = Paint::of(look, colors);
+        let folded = matches!(module.shape, Shape::Folded);
+        let grip = self
+            .grip((index, count), track, places, cx)
+            .into_any_element();
+        let header = self.header(index, track, look, grip, folded, cx);
+        let (kind, listing) = match module.shape {
+            Shape::Folded | Shape::Plain => (None, false),
+            Shape::Panel(kind) => (Some(kind), false),
+            Shape::Programs(kind) => (Some(kind), true),
+        };
+        let width = f32::from(module.place.size.width) - 2.0 * EDGE;
+        let strip = (!folded).then(|| {
+            div()
+                .flex_none()
+                .h(px(layout::STRIP))
+                .px(px(GAP))
+                .flex()
+                .items_center()
+                .gap(px(GAP))
+                .border_t_1()
+                .when(kind.is_some(), |this| this.border_b_1())
+                .border_color(rgb(0x0b0b0b))
+                .bg(glossy(paint.strip))
+                .child(self.sounds(index, track, look, empty, paint))
+                .children(
+                    kind.filter(|kind| !is_hiisi(kind))
+                        .map(|kind| self.programs(index, track, kind, paint, cx)),
+                )
+                .when(!available(look), |this| {
+                    this.child(
+                        div()
+                            .px(px(6.0))
+                            .text_size(px(12.0))
+                            .bg(rgb(paint.plate))
+                            .text_color(rgb(paint.ink))
+                            .child("Not available yet"),
+                    )
+                })
+        });
+        let stage = kind.map(|kind| {
+            let values = kind.track_values(track);
+            let body = div()
+                .relative()
+                .flex_1()
+                .min_w_0()
+                .min_h_0()
+                .overflow_hidden();
+            let body = if listing {
+                body.child(self.list(index, track, kind, width - 2.0 * GAP, &paint, cx))
+            } else {
+                let sections: Vec<_> = module
+                    .boxes
+                    .iter()
+                    .map(|section| self.section((index, track), kind, section, &values, &paint, cx))
+                    .collect();
+                body.children(sections)
+            };
+            div()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .when(module.wide, Styled::flex_col)
+                .bg(rgb(paint.plate))
+                .text_color(rgb(paint.ink))
+                .child(body)
+                .when(!listing, |this| {
+                    this.child(model_plate(look, module.wide, audible, &paint))
+                })
+        });
+        let dragged = self.dragged.is_some_and(|(from, _)| from == index);
+        div()
+            .id(("module", index))
+            .role(Role::ListItem)
+            .aria_label(track.name.clone())
+            .aria_position_in_set(index + 1)
+            .aria_size_of_set(count)
+            .test_support()
+            .absolute()
+            .left(module.place.origin.x)
+            .top(module.place.origin.y)
+            .w(module.place.size.width)
+            .h(module.place.size.height)
+            .border(px(EDGE))
+            .border_color(rgb(colors.edge))
+            .bg(rgb(paint.plate))
+            .flex()
+            .flex_col()
+            .overflow_hidden()
+            .when(dragged, |this| this.opacity(0.55))
+            .child(header)
+            .children(strip)
+            .children(stage)
+    }
+
+    /// Where the dragged module would land
+    fn mark(&self, project: &Project, modules: &[Module]) -> Option<impl IntoElement + use<>> {
+        let (from, to) = self.dragged?;
+        let (at, x) = match landing(&project.tracks, from, to)? {
+            Landing::Before(at) => (at, modules[at].place.left() - px(GAP / 2.0 + 2.0)),
+            Landing::After(at) => (at, modules[at].place.right() + px(GAP / 2.0 - 2.0)),
+        };
+        let place = modules[at].place;
+        Some(
+            div()
+                .absolute()
+                .left(x)
+                .top(place.top())
+                .w(px(4.0))
+                .h(place.size.height)
+                .bg(rgb(self.colors.focus)),
+        )
+    }
+}
+
+/// What the title strip says
+fn title(track: &Track) -> String {
+    let name = track.name.to_uppercase();
+    if track.locked {
+        format!("{name} · LOCKED")
+    } else {
+        name
+    }
+}
+
+/// A button of a title strip, without a plate of its own
+fn strip_button(id: impl Into<ElementId>, name: impl Into<SharedString>) -> impl Plate + 'static {
+    div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(name)
+        .test_support()
+        .tab_index(0)
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(px(CONTROL))
+        .border_1()
+        .border_color(transparent_black())
+        .text_size(px(14.0))
+        .font_weight(FontWeight::BOLD)
+        .hover(|style| style.bg(hsla(0.0, 0.0, 0.0, 0.1)))
+        .focus_visible(|style| style.border_2().border_color(rgb(0x000000)))
+        .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+}
+
+/// A strip whose upper half catches the light
+fn glossy(color: u32) -> Background {
+    linear_gradient(
+        180.0,
+        linear_color_stop(rgb(Paint::gloss(color)), 0.49),
+        linear_color_stop(rgb(color), 0.51),
+    )
+}
+
+/// The end of the faceplate: a lamp, the badge, the name of the instrument and the vents
+fn model_plate(look: &Look, wide: bool, audible: bool, paint: &Paint) -> impl IntoElement {
+    let rivet = || {
+        div()
+            .flex_none()
+            .size(px(7.0))
+            .border_1()
+            .border_color(rgb(paint.control))
+            .bg(rgb(0xbbbbb4))
+    };
+    let lamp = div()
+        .flex_none()
+        .size(px(8.0))
+        .border_1()
+        .border_color(rgb(0x0b0b0b))
+        .bg(rgb(if audible { GREEN } else { 0x6f7a71 }));
+    let letters = look.name.to_uppercase();
+    let name = div()
+        .text_size(px(11.0))
+        .line_height(px(12.0))
+        .font_weight(FontWeight::BOLD);
+    // The letters stand below each other where the plate stands.
+    let name = if wide {
+        name.child(letters)
+    } else {
+        name.flex().flex_col().items_center().children(
+            letters
+                .chars()
+                .map(|letter| div().h(px(12.0)).child(letter.to_string())),
+        )
+    };
+    let ink = paint.ink;
+    let vents = canvas(
+        |_, _, _| (),
+        move |bounds, (), window, _| {
+            let length = f32::from(if wide {
+                bounds.size.width
+            } else {
+                bounds.size.height
+            });
+            let mut at = 0.0;
+            while at + 2.0 <= length {
+                let slot = if wide {
+                    Bounds::new(
+                        bounds.origin + point(px(at), px(0.0)),
+                        size(px(2.0), px(12.0)),
+                    )
+                } else {
+                    Bounds::new(
+                        bounds.origin + point(px(0.0), px(at)),
+                        size(px(12.0), px(2.0)),
+                    )
+                };
+                window.paint_quad(fill(slot, Hsla::from(rgb(ink)).opacity(0.45)));
+                at += 6.0;
+            }
+        },
+    )
+    .flex_1();
+    let vents = if wide {
+        vents.h(px(12.0))
+    } else {
+        vents.w(px(12.0)).min_h_0()
+    };
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(px(7.0))
+        .border_color(rgb(0x0b0b0b))
+        .bg(rgb(paint.ruler))
+        .overflow_hidden()
+        .map(|this| {
+            if wide {
+                this.h(px(PLATE)).w_full().px(px(6.0)).border_t_1()
+            } else {
+                this.w(px(PLATE))
+                    .h_full()
+                    .py(px(6.0))
+                    .flex_col()
+                    .border_l_1()
+            }
+        })
+        .child(rivet())
+        .child(lamp)
+        .child(badge(look.badge, paint.ink))
+        .child(name)
+        .child(vents)
+        .child(rivet())
+}
+
+impl Render for Rack {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let song = self
+            .session
+            .read(cx)
+            .song()
+            .map(|song| song.project.clone());
+        let Some(project) = song else {
+            return div().into_any_element();
+        };
+        let layout = self.arranged(&project, window);
+        let places: Rc<[_]> = layout.modules.iter().map(|module| module.place).collect();
+        let quiet = unheard(&project);
+        // The part of the page that can be seen, from the top of the rack
+        let from = -self.page.offset().y - px(self.top);
+        let seen = self.page.bounds().size.height;
+        let seen = if seen > px(0.0) {
+            seen
+        } else {
+            window.viewport_size().height
+        };
+        let count = project.tracks.len();
+        let modules: Vec<_> = project
+            .tracks
+            .iter()
+            .zip(&layout.modules)
+            .enumerate()
+            .filter(|(_, (_, module))| {
+                module.place.bottom() >= from && module.place.top() <= from + seen
+            })
+            .map(|(index, (track, module))| {
+                let empty = empty_track(&project, &track.id);
+                self.module(
+                    (index, count),
+                    track,
+                    module,
+                    (places.clone(), !quiet[index], empty),
+                    cx,
+                )
+                .into_any_element()
+            })
+            .collect();
+        let corner = self.corner.clone();
+        div()
+            .id("rack")
+            .role(Role::List)
+            .aria_label("Instruments")
+            .test_support()
+            .relative()
+            .w_full()
+            .h(px(layout.height))
+            .text_color(rgb(self.colors.ink))
+            .child(
+                canvas(
+                    move |bounds, _, _| corner.set(bounds.origin),
+                    |_, (), _, _| (),
+                )
+                .absolute()
+                .size_0(),
+            )
+            .children(modules)
+            .children(self.mark(&project, &layout.modules))
+            .into_any_element()
+    }
+}

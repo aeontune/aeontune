@@ -6,6 +6,7 @@
 mod colors;
 mod controls;
 mod mixer;
+mod rack;
 mod save;
 mod save_dialog;
 mod session;
@@ -48,6 +49,7 @@ actions!(
         Redo,
         ZoomIn,
         ZoomOut,
+        ShowRack,
         ShowMixer,
         SystemMode,
         LightMode,
@@ -144,6 +146,8 @@ fn menus(recent: &[Entry]) -> Vec<Menu> {
             vec![
                 MenuItem::action("Zoom In", ZoomIn),
                 MenuItem::action("Zoom Out", ZoomOut),
+                MenuItem::separator(),
+                MenuItem::action("Instruments", ShowRack),
                 MenuItem::action("Mixer", ShowMixer),
                 MenuItem::separator(),
                 MenuItem::action("Same as the System", SystemMode),
@@ -181,6 +185,8 @@ fn bind(cx: &mut App) {
         KeyBinding::new(main_key!("="), ZoomIn, None),
         KeyBinding::new(main_key!("+"), ZoomIn, None),
         KeyBinding::new(main_key!("-"), ZoomOut, None),
+        KeyBinding::new(main_key!("1"), ShowRack, None),
+        KeyBinding::new(main_key!("2"), ShowMixer, None),
     ]);
     cx.on_action(|_: &Minimize, cx| {
         if let Some(window) = cx.active_window() {
