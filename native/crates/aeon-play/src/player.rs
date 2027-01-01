@@ -118,6 +118,20 @@ impl Player {
         (self.timing.tick(time) as u32).min(self.timing.end - 1)
     }
 
+    /// The tick that is heard, when the sound takes so many seconds from here to the ear
+    pub fn heard(&self, delay: f64) -> f64 {
+        let waiting = BLOCK - self.rest_at + self.latency();
+        let time = self.time() - waiting as f64 / self.rate - delay;
+        if time < self.entry.1 {
+            return f64::from(self.entry.0);
+        }
+        self.timing.tick(time).min(f64::from(self.timing.end))
+    }
+
+    pub fn seconds_per_tick(&self) -> f64 {
+        self.timing.seconds_per_tick
+    }
+
     /// The loudest sample of a channel in the last block, behind its fader and pan
     pub fn peak(&self, channel: usize) -> f32 {
         self.desk.peaks.get(channel).copied().unwrap_or(0.0)
@@ -190,13 +204,23 @@ impl Player {
     /// Take over another desk of the same arranger. Returns it where the one before is not done:
     /// then `used` has to be taken first, or the next block to be rendered.
     pub fn replace(&mut self, desk: Box<Desk>) -> Result<(), Box<Desk>> {
-        if self.next.is_some() || self.used.is_some() {
+        if !self.takes() {
             return Err(desk);
         }
         // A change that would click waits until everything has faded out.
         self.fades |= self.playing && !desk.smooth;
         self.next = Some(desk);
         Ok(())
+    }
+
+    /// Whether `replace` would take another desk now
+    pub fn takes(&self) -> bool {
+        self.next.is_none() && self.used.is_none()
+    }
+
+    /// The tracks and groups of the desk that plays
+    pub fn channels(&self) -> usize {
+        self.desk.channels.len()
     }
 
     /// The desk from before, to be freed away from the audio thread

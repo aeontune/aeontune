@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.114 – 2027-01-01
+
+### Added
+
+- Live sound for the native app, `desktop/devices` ([#233](https://github.com/aeontune/aeontune/issues/233), [ADR 0039](docs/adr/0039-player-of-the-native-app.md)): the choice of a device, position, meters and the load of the audio thread. Songs change while they play. It handles devices that are unplugged, change their sample rate or go quiet. It has no window yet.
+- CI checks and tests the native app on macOS.
+
+### Changed
+
+- Filters that move take less time in the player in Rust. The sound is the same.
+
+The web app does not change.
+
 ## 0.1.113 – 2027-01-01
 
 ### Added

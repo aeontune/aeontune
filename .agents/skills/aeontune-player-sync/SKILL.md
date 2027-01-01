@@ -47,6 +47,12 @@ Add its `kind::<…>` to `KINDS` in `instruments.rs`, take its ID out of `MISSIN
 - Nothing that `Player` does may allocate, free, lock or wait. A test counts allocations.
 - A change must not click. A value glides, a new part fades in what it hears, and a change that cannot do either waits until everything has faded out. `tests/playback.rs` listens for clicks.
 
+- `desktop/devices` plays through a real device. This says how much time the audio thread needs, and is silent without the last word:
+
+  ```bash
+  cd desktop && cargo run --release -p aeon-devices --example check -- ../native/crates/aeon-play/tests/mixer-song.json 5 1 aloud
+  ```
+
 ## Differences that are known
 
 - Ukko alone gives the same samples. Behind a mixer the difference is below −100 dBFS.

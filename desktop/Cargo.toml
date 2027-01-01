@@ -1,9 +1,19 @@
 [workspace]
 resolver = "3"
-members = ["render", "studio", "tauri"]
+members = ["devices", "render", "studio", "tauri"]
 
 [workspace.package]
 version = "0.0.0"
 edition = "2024"
 license = "AGPL-3.0-only"
 publish = false
+
+# The sound has to keep up in a debug build too.
+[profile.dev.package."*"]
+opt-level = 2
+[profile.dev.package.aeon-play]
+opt-level = 3
+
+[profile.release]
+lto = "fat"
+codegen-units = 1

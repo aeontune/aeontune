@@ -22,13 +22,14 @@ struct Coefficients {
 }
 
 impl Coefficients {
-    /// The formulas of the Web Audio API. The resonance of a pass filter is in decibels.
-    fn new(shape: Shape, hz: f64, q: f64, gain_db: f64, rate: f64) -> Self {
+    /// The formulas of the Web Audio API
+    /// @param amount What `amount` gives for the resonance or the gain
+    fn new(shape: Shape, hz: f64, q: f64, amount: f64, rate: f64) -> Self {
         let angle = TAU * hz / rate;
         let (sine, cosine) = (sin(angle), cos(angle));
         let (b, a) = match shape {
             Shape::LowPass | Shape::HighPass => {
-                let alpha = sine / (2.0 * pow(10.0, q / 20.0));
+                let alpha = sine / (2.0 * amount);
                 let sign = if shape == Shape::LowPass { -1.0 } else { 1.0 };
                 let edge = (1.0 + sign * cosine) / 2.0;
                 (
@@ -37,7 +38,6 @@ impl Coefficients {
                 )
             }
             Shape::Peaking => {
-                let amount = pow(10.0, gain_db / 40.0);
                 let alpha = sine / (2.0 * q);
                 (
                     [1.0 + alpha * amount, -2.0 * cosine, 1.0 - alpha * amount],
@@ -45,7 +45,6 @@ impl Coefficients {
                 )
             }
             Shape::LowShelf | Shape::HighShelf => {
-                let amount = pow(10.0, gain_db / 40.0);
                 let slope = amount.sqrt() * sine * SQRT_2;
                 let side = if shape == Shape::LowShelf { 1.0 } else { -1.0 };
                 let (more, less) = (amount + 1.0, side * (amount - 1.0));
@@ -70,6 +69,14 @@ impl Coefficients {
     }
 }
 
+/// The resonance of a pass filter, which is in decibels, or the gain of the others as an amplitude
+fn amount(shape: Shape, q: f64, gain_db: f64) -> f64 {
+    match shape {
+        Shape::LowPass | Shape::HighPass => pow(10.0, q / 20.0),
+        _ => pow(10.0, gain_db / 40.0),
+    }
+}
+
 /// A filter of the second order for two channels
 #[derive(Clone, Debug)]
 pub struct Biquad {
@@ -77,6 +84,8 @@ pub struct Biquad {
     rate: f64,
     /// What the coefficients were worked out for
     tuned: [f64; 3],
+    /// What `amount` gave for that. It is slow, and a filter that sweeps seldom changes it.
+    amount: f64,
     coefficients: Coefficients,
     /// Two inputs and two outputs before, for each side
     memory: [[f64; 4]; 2],
@@ -88,6 +97,7 @@ impl Biquad {
             shape,
             rate,
             tuned: [f64::NAN; 3],
+            amount: 1.0,
             coefficients: Coefficients::default(),
             memory: [[0.0; 4]; 2],
         }
@@ -104,8 +114,11 @@ impl Biquad {
     pub fn tune(&mut self, hz: f64, q: f64, gain_db: f64) {
         let wanted = [hz, q, gain_db];
         if wanted != self.tuned {
+            if [q, gain_db] != self.tuned[1..] {
+                self.amount = amount(self.shape, q, gain_db);
+            }
             self.tuned = wanted;
-            self.coefficients = Coefficients::new(self.shape, hz, q, gain_db, self.rate);
+            self.coefficients = Coefficients::new(self.shape, hz, q, self.amount, self.rate);
         }
     }
 

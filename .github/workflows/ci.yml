@@ -67,6 +67,23 @@ jobs:
           npm run build:native
           git diff --exit-code --text --stat
 
+  desktop:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - run: rustup toolchain install
+      - run: cargo fmt --check
+      # The Tauri version needs the built studio and waits.
+      - run: cargo clippy --locked -p aeon-devices -p aeon-render -p aeontune-studio --all-targets -- -D warnings
+      - run: cargo test --locked -p aeon-devices -p aeon-render -p aeontune-studio
+
   preview:
     needs: [checks, native]
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main'

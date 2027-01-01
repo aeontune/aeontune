@@ -323,16 +323,19 @@ impl Strip {
         let cuts = &mut self.cuts[..order / 2];
         let cutoffs = lane.read(timing, time, self.rate, *base);
         let step = exp(-1.0 / (SWITCH * self.rate));
+        // The resonances of a Butterworth filter
+        let mut resonances = [0.0; MAX_CUTS];
+        for (index, q) in resonances[..order / 2].iter_mut().enumerate() {
+            let angle = PI * (2 * index + 1) as f64 / (2 * order) as f64;
+            *q = 20.0 * libm::log10(1.0 / (2.0 * cos(angle)));
+        }
         let mut tuned = f64::NAN;
         block.each(|frame, left, right| {
             let cutoff = self.cut_at.next(cutoffs[frame]);
             if cutoff != tuned {
                 tuned = cutoff;
                 let hz = (10.0 * pow(1000.0, cutoff)).min(self.rate * HIGHEST);
-                for (index, filter) in cuts.iter_mut().enumerate() {
-                    // The resonances of a Butterworth filter
-                    let angle = PI * (2 * index + 1) as f64 / (2 * order) as f64;
-                    let q = 20.0 * libm::log10(1.0 / (2.0 * cos(angle)));
+                for (filter, q) in cuts.iter_mut().zip(resonances) {
                     filter.tune(hz, q, 0.0);
                 }
             }

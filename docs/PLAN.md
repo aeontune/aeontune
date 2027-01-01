@@ -62,7 +62,7 @@ Songs are ordinary `.aeon` files ([ADR 0038](adr/0038-songs-as-files-on-the-desk
 
 | Milestone | What a user can do at its end | Steps |
 | --- | --- | --- |
-| 1. Play | Hear the three example songs, mix them and save WAV | 1a project model (done), 1b player (done), 1c `aeon-render` and comparison with the web version (done), 1d live sound, 1e screens, 1f Save WAV |
+| 1. Play | Hear the three example songs, mix them and save WAV | 1a project model (done), 1b player (done), 1c `aeon-render` and comparison with the web version (done), 1d live sound (done), 1e screens, 1f Save WAV |
 | 2. Read, write and edit | Open, write and save songs | 2a reading, 2b edits and Undo, 2c writing and autosave, 2d editors, 2e new songs |
 | 3. Shape the sound | Use the whole rack, mixer and automation | Rack and skins, drum machines, mixer, automation, panels |
 | 4. Recordings, loops and words | Import, record, slice and sing | Audio tracks, recording, Sampo, lyrics |
