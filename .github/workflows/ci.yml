@@ -65,6 +65,11 @@ jobs:
           [[ "$API_URL" == https://api-test.aeontune.com ]]
           npm run build:frontend
           python3 -c 'import json, os; print(json.dumps({"schema": 1, "commit": os.environ["COMMIT_SHA"]}))' > dist/preview-manifest.json
+      # The rules of this branch. Publication applies the rules of main once more.
+      - name: Check the artifact against the rules of publication
+        env:
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 tools/assemble-pages.py --check dist "$COMMIT_SHA"
       - uses: actions/upload-artifact@v4
         with:
           name: aeontune-preview-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
