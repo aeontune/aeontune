@@ -54,6 +54,7 @@ describe('Ukko in Rust', () => {
     const left = new Float32Array(128);
     const right = new Float32Array(128);
     const first = createUkko(RATE, 120);
+    first.set(INITIAL_VALUES);
     first.add(notes);
     const others = [];
     const heard: number[] = [];
