@@ -14,7 +14,7 @@ import {
 import type { Kit } from './drum-kit.js';
 import { randomSteps } from './drum-steps.js';
 import { PEAK } from './drum-synth/dsp.js';
-import { isSynthKit, renderDrum, SYNTH_KITS } from './drum-synth/index.js';
+import { clearRenders, isSynthKit, renderDrum, SYNTH_KITS } from './drum-synth/index.js';
 import { rms } from './drum-synth/spectrum.js';
 
 const SAMPLED: readonly Kit[] = ['tr-808', 'tr-909'];
@@ -41,6 +41,7 @@ describe('drum machines', () => {
     expect(KITS).toEqual([
       'tr-808',
       'tr-909',
+      'tuoni-model',
       'cr-78',
       'tr-606',
       'chip',
@@ -242,6 +243,25 @@ describe('drum machines', () => {
     expect([...drumRows('tr-606', [])].map(([pitch]) => pitch)).toEqual([
       36, 38, 42, 46, 41, 48, 49,
     ]);
+  });
+
+  // A kit that the page renders itself takes tens of milliseconds. In one piece, that is how
+  // long the page stands still, where a recorded kit is decoded beside the page.
+  it('lets the page answer between the sounds of a kit that it renders', async () => {
+    clearRenders();
+    const { context } = fakeContext(48000);
+    let answered = 0;
+    let loading = true;
+    const answer = () => {
+      if (!loading) return;
+      answered++;
+      setImmediate(answer);
+    };
+    setImmediate(answer);
+    const samples = await decodeKit('tuoni-model', context);
+    loading = false;
+    expect(samples.size).toBe(kitVoices('tuoni-model').flatMap(({ pitches }) => pitches).length);
+    expect(answered).toBeGreaterThan(1);
   });
 
   it.each(synthesised)('renders %s into buffers at the rate of the context', async (kit) => {

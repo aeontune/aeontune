@@ -55,6 +55,8 @@ describe('skins of the rack', () => {
     for (const kit of KITS) expect(skinOf(kit), kit).toBeDefined();
     expect(skinOf('sid')).toBe('c64');
     expect(skinOf('gm')).toBe('general-midi');
+    // The model of Tuoni is a trial of that kit and looks like it
+    expect(skinOf('tuoni-model')).toBe('tr-808');
   });
 
   it('leaves the other sounds in the plain look of the studio', () => {

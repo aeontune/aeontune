@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chip, chipFrames, FRAME_RATE as CHIP_FRAME_RATE } from './chip.js';
-import { downsample, PEAK, seeded, square } from './dsp.js';
+import { Biquad, downsample, PEAK, seeded, square } from './dsp.js';
 import { clearRenders, isSynthKit, renderDrum, SYNTH_KITS } from './index.js';
 import { FRAME_RATE as SID_FRAME_RATE, sid, sidDrums } from './ahjo-vasara.js';
 import { centroid, dominant, likeness, pitch, rms, soundingTime, spectrum } from './spectrum.js';
@@ -11,8 +11,9 @@ const sounds = Object.entries(SYNTH_KITS).flatMap(([kit, kitSounds]) =>
 );
 
 describe('synthesised drum machines', () => {
-  it('offers the seven kits with the sounds that the step editor starts with', () => {
+  it('offers the eight kits with the sounds that the step editor starts with', () => {
     expect(Object.keys(SYNTH_KITS)).toEqual([
+      'tuoni-model',
       'cr-78',
       'tr-606',
       'chip',
@@ -63,7 +64,10 @@ describe('synthesised drum machines', () => {
       }
       // Loud enough to hear, and below full scale before the kit level
       expect(peak).toBeCloseTo(PEAK, 5);
-      expect(rms(samples)).toBeGreaterThan(0.03);
+      // The model of Tuoni has the lengths of its recordings: its cymbal rings for 2.3 s, which
+      // is longer and so quieter on average than a cymbal of the other kits.
+      const recorded = kit === 'tuoni-model' && id === 'CY';
+      expect(rms(samples)).toBeGreaterThan(recorded ? 0.02 : 0.03);
       // No offset that would thump when the sound starts or stops
       expect(Math.abs(sum / samples.length)).toBeLessThan(0.002);
       // Starts from silence and ends in it
@@ -74,7 +78,7 @@ describe('synthesised drum machines', () => {
       // Hats stay short enough to choke each other, and nothing rings past a cymbal
       const time = samples.length / sampleRate;
       expect(time).toBeGreaterThan(0.04);
-      expect(time).toBeLessThanOrEqual(id === 'CH' || id === 'OH' ? 0.5 : 1.5);
+      expect(time).toBeLessThanOrEqual(recorded ? 2.5 : id === 'CH' || id === 'OH' ? 0.5 : 1.5);
     });
   });
 
@@ -167,7 +171,8 @@ describe('synthesised drum machines', () => {
     expect(centroid(renderDrum(kit, 'BD', RATE), RATE)).toBeLessThan(600);
     expect(soundingTime(closed, RATE)).toBeLessThan(0.08);
     expect(soundingTime(open, RATE)).toBeGreaterThan(3 * soundingTime(closed, RATE));
-    expect(open.length).toBeGreaterThan(3 * closed.length);
+    // The hats of the model of Tuoni are as long as their recordings, which are 0.17 and 0.43 s.
+    expect(open.length).toBeGreaterThan((kit === 'tuoni-model' ? 2 : 3) * closed.length);
     expect(soundingTime(renderDrum(kit, 'CY', RATE), RATE)).toBeGreaterThan(
       2 * soundingTime(open, RATE),
     );
@@ -349,6 +354,30 @@ describe('Ahjo Vasara', () => {
     expect(centroid(renderDrum('sid', 'BD', RATE), RATE)).toBeGreaterThan(
       2 * centroid(renderDrum('chip', 'BD', RATE), RATE),
     );
+  });
+});
+
+describe('a filter over a whole sound', () => {
+  it('gives the samples that it gives one by one, and goes on from where it was', () => {
+    const random = seeded(808);
+    const sound = Float64Array.from({ length: 4000 }, () => 2 * random() - 1);
+    for (const make of [
+      () => Biquad.bandpass(48000, 8554, 0.3),
+      () => Biquad.highpass(48000, 10000),
+      () => Biquad.lowpass(48000, 300),
+    ]) {
+      const single = make();
+      const one = Float64Array.from(sound, (value) => single.process(value));
+      const whole = make();
+      // In two parts, so that the second starts from what the first left in the filter
+      const first = whole.run(sound.slice(0, 1500));
+      const second = whole.run(sound.slice(1500));
+      expect(first).toEqual(one.subarray(0, 1500));
+      expect(second).toEqual(one.subarray(1500));
+      // In place: what comes back is what went in
+      const given = sound.slice();
+      expect(make().run(given)).toBe(given);
+    }
   });
 });
 

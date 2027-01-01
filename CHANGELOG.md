@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.112 – 2027-01-01
+
+### Added
+
+- **Tuoni model**, a drum machine on trial: the 16 sounds of Tuoni made in code instead of played from recordings, each after the structure of its circuit and fitted to its recording. It is in the sound menu of a drum track beside Tuoni, so that the two can be compared, and it may still go: do not keep songs with it ([#227](https://github.com/aeontune/aeontune/issues/227)). After a first listening found noise at the top and a second one the snare as the largest difference, the fit hears the top and the body of a sound over time, its pitch, how long each tone of the snare rings and the height of its peak as well. Nobody has listened to the third fit.
+- A listening page at `/app/tuoni-compare/` plays recording and model of each sound one after the other, and four beats that switch between the two while they play.
+- The listening page measures the speed of the two in the browser that opens it: loading, how long the page stands still for it, and a knob that turns.
+- `npm run fit` searches the numbers of the model against the recordings, by the measure of `npm run match` and five more that hear what it does not, and writes them with the distance that is left. Every sound is within 2.5 dB.
+
+### Changed
+
+- A synthesised drum machine no longer holds the page still for the whole time that it loads: the page answers between its sounds. Measured with Tuoni model, the longest stop went from 34 to 17 ms.
+
 ## 0.1.111 – 2027-01-01
 
 ### Changed

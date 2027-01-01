@@ -118,6 +118,7 @@ export default song.project();
 | `tr-808` (Tuoni), `tr-909` (Kaleva), `cr-78` (Mielikki), `tr-606` (Sampsa) | Drum machines | Channel 9. Not every kit has every sound: Sampsa and Mielikki have no clap. A hi-hat (42, 44 or 46) cuts the last one of its own track, so an open hat ends at the next closed one. Hats on two tracks sound together |
 | `chip`, `sid` (Ahjo Vasara), `hex` | Drums with character: game console, home computer, electronic | Channel 9, as above |
 | `kohina` | Hi-hats of full noise from 300 Hz up that are cut instead of fading | Channel 9. Its kick, snare and crash are those of `tr-606` and its clap that of `hex`, so take the kick from another track when it has to carry the song |
+| `tuoni-model` (Tuoni model) | A trial: the sounds of Tuoni made in code instead of played from recordings, to be compared with `tr-808` ([#227](https://github.com/aeontune/aeontune/issues/227)) | Channel 9, with the sounds of `tr-808`. A kit on trial may still go, so do not use it in a song that has to keep |
 | `gm` | Acoustic drums and percussion | Channel 9, with the whole General MIDI percussion map |
 | `acid` (Hiisi) | Acid lines | Editor `mono`, settings in `tb303` and no `patch`. `accent` and `slide` on notes make the line. Lanes `cutoff`, `resonance`, `envMod`, `decay` and `accent` turn its knobs, and `channel.cutoff` and `channel.resonance` the filter of the channel |
 | `pluck` | A plain pluck | No `patch` |

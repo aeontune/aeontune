@@ -201,7 +201,7 @@ Audio clips are not stretched, and the tempo-synced parts of the synth engines a
 
 ## Synthesised drum machines
 
-Mielikki, Sampsa, Chip, Ahjo Vasara, Hex, Kohina and GM kits have no samples. [Their code](../client/drum-synth/README.md) renders each sound once for a sample rate, from resonators, filtered noise, square-wave clusters and models of two sound chips, with seeded noise so that a sound is the same every time. Playback uses the rendered sounds like the sampled ones, with the same hat choke and drum volumes. The levels are computed against Tuoni and Kaleva, and the circuit values are estimates that have not been compared with the machines.
+Mielikki, Sampsa, Chip, Ahjo Vasara, Hex, Kohina and GM kits have no samples. [Their code](../client/drum-synth/README.md) renders each sound once for a sample rate, from resonators, filtered noise, square-wave clusters and models of two sound chips, with seeded noise so that a sound is the same every time. Playback uses the rendered sounds like the sampled ones, with the same hat choke and drum volumes. Tuoni model is a kit on trial: the sounds of Tuoni made in code, with numbers that `npm run fit` fitted to the recordings. It stays on trial until the owner has compared the two by ear ([#227](https://github.com/aeontune/aeontune/issues/227)). The levels are computed against Tuoni and Kaleva, and the circuit values are estimates that have not been compared with the machines.
 
 The Kohina kit is there for its hi-hats: noise from 300 Hz up that is cut instead of fading ([ADR 0033](adr/0033-hi-hat-controls-and-noise-hats.md)). Its other drums are those of Sampsa and the Hex.
 

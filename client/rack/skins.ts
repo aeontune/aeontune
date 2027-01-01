@@ -487,7 +487,12 @@ export const SKINS = {
 export type SkinName = keyof typeof SKINS;
 
 /** Sounds that wear the skin of another: Ahjo Vasara is Ahjo Kantele and the GM kit a GM module. */
-const SHARED: Readonly<Record<string, SkinName>> = { sid: 'c64', gm: 'general-midi' };
+const SHARED: Readonly<Record<string, SkinName>> = {
+  sid: 'c64',
+  gm: 'general-midi',
+  // The model of Tuoni is a trial of that kit and looks like it
+  'tuoni-model': 'tr-808',
+};
 
 /**
  * The skin of an engine, a drum machine or a sound by its ID. A sound without one, such as a

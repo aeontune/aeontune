@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { drumControls, KIT_NAMES, voices } from '../client/drum-sounds.js';
+import { drumControls, KIT_NAMES, TRIAL_KITS, voices } from '../client/drum-sounds.js';
 import type { Kit } from '../client/drum-sounds.js';
 import { renderDrum } from '../client/drum-synth/index.js';
 import { reshape } from '../client/drum-synth/recorded.js';
@@ -113,7 +113,8 @@ if (drum) {
   for (const voice of voices) {
     if (!voice.pitches.some((item) => like.has(item))) continue;
     for (const [kit, level] of Object.entries(voice.levels)) {
-      if (level === undefined) continue;
+      // A kit on trial is not for songs, so it is not offered for one.
+      if (level === undefined || TRIAL_KITS.includes(kit as Kit)) continue;
       const file = join(folder, kit.slice(3), `${voice.id}.wav`);
       const recording = existsSync(file) && readSound(file, CATALOG_RATE, 1).channels[0];
       const play: Play = (turned) =>
