@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.107 – 2027-01-01
+
+### Added
+
+- **Trim** on every track and group in the mixer raises or lowers it by up to 24 dB in front of its effects and its fader, for sounds that are too quiet with the fader at the top, such as drum kits. Compressors that listen to the track hear it too ([#207](https://github.com/aeontune/aeontune/issues/207), [ADR 0031](docs/adr/0031-trim-of-a-channel.md)).
+- **Points that hold.** A point of an automation lane can hold its value until the next one, so a filter can step from note to note with half of the points ([#211](https://github.com/aeontune/aeontune/issues/211), [ADR 0032](docs/adr/0032-held-points-and-lanes-of-the-channel-filter.md)).
+- Lanes for the filter of the channel on Turso and TB-303 tracks, beside the lanes of the filter of the instrument ([#214](https://github.com/aeontune/aeontune/issues/214)).
+- `npm run filter-lane` writes the filter movement of a stem into a lane of a track or a group, as points that hold, and reports how close it came for each section ([#217](https://github.com/aeontune/aeontune/issues/217)).
+- Tune, Length and Tone for the closed and the open hi-hat of every drum machine ([#208](https://github.com/aeontune/aeontune/issues/208), [ADR 0033](docs/adr/0033-hi-hat-controls-and-noise-hats.md)).
+- **Kohina**, a drum machine with hi-hats of full noise that stop at once instead of fading ([#213](https://github.com/aeontune/aeontune/issues/213)).
+
+### Changed
+
+- A song with too many points in a lane is refused with the name of the lane, its track and the limit.
+- `npm run match -- --drum closed` and `open` try the controls of the hats, and compare hats that sound alone from 300 Hz up.
+
+Existing songs sound the same. The schema version stays 2, but an older version of the app drops a trim and the hold of a point, plays the TR-808 for Kohina, and refuses a project with a turned hat. The new sounds are measured, and nobody has judged them by ear yet.
+
 ## 0.1.106 – 2026-12-31
 
 ### Added
