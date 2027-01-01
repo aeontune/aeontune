@@ -8,6 +8,7 @@ Instructions for coding agents working on AeonTune. Read README.md and docs/PLAN
 - Write and change `.aeon` files with the [.aeon file skill](.agents/skills/aeontune-aeon-files/SKILL.md). A new or changed instrument has to reach it: run `npm run aeon -- --instruments`, and add a new instrument to that skill and to the song conversion skill.
 - Ukko has a signal model in Rust (`native/`, played as WebAssembly) and one in TypeScript, which must sound the same. Follow the [engine sync skill](.agents/skills/aeontune-engine-sync/SKILL.md) before changing either.
 - The studio has a web version and two desktop versions in the making (`desktop/`). Compare them with the [version comparison skill](.agents/skills/aeontune-version-comparison/SKILL.md).
+- The project model is in TypeScript (`shared/`) and in Rust (`native/crates/aeon-project`) and must give the same answers. Follow the [project sync skill](.agents/skills/aeontune-project-sync/SKILL.md) before changing either.
 - Use integer musical ticks and seeded randomness; audio timing is based on the AudioContext clock, never UI timers.
 - There are two desktop versions in `desktop/`, one around the web studio and one in Rust ([ADR 0036](docs/adr/0036-two-desktop-versions.md)). A new or changed feature of the studio needs its entry in `docs/desktop/features.json` with a status for both. `npm run compare:features` prints them. Claim *same* only with evidence.
 - No MIDI import in the planned scope. Preserve MIDI export interoperability.

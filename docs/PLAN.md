@@ -54,6 +54,24 @@ Playing the instruments in a DAW ([#228](https://github.com/aeontune/aeontune/is
 
 Two desktop versions are built side by side ([ADR 0036](adr/0036-two-desktop-versions.md)): the web studio in a window of its own with Tauri ([#232](https://github.com/aeontune/aeontune/issues/232)), and a native app in Rust with an interface drawn by the GPU ([#233](https://github.com/aeontune/aeontune/issues/233)). They work offline, and only AI needs sign-in ([ADR 0037](adr/0037-offline-desktop-and-sign-in.md)). Each starts with a spike that decides whether its toolkit holds. [features.json](desktop/features.json) lists what each can do. Light and dark mode are planned for both and for the web studio, which is light only today: first one list of colours with both values, then the web client, then the screens of the Rust version. A skill is to compare the versions, in both modes ([#234](https://github.com/aeontune/aeontune/issues/234)).
 
+The Rust version is built first. Work on the Tauri version waits after its spike.
+
+### Native app
+
+Songs are ordinary `.aeon` files ([ADR 0038](adr/0038-songs-as-files-on-the-desktop.md)), and playing and saving run the same code ([ADR 0039](adr/0039-player-of-the-native-app.md)). Each step is a PR of its own.
+
+| Milestone | What a user can do at its end | Steps |
+| --- | --- | --- |
+| 1. Play | Hear the three example songs, mix them and save WAV | 1a project model (done), 1b player, 1c `aeon-render` and comparison with the web version, 1d live sound, 1e screens, 1f Save WAV |
+| 2. Read, write and edit | Open, write and save songs | 2a reading, 2b edits and Undo, 2c writing and autosave, 2d editors, 2e new songs |
+| 3. Shape the sound | Use the whole rack, mixer and automation | Rack and skins, drum machines, mixer, automation, panels |
+| 4. Recordings, loops and words | Import, record, slice and sing | Audio tracks, recording, Sampo, lyrics |
+| 5. MIDI gear | Play and sync devices | Output, input, sync |
+| 6. Account and AI | Sign in and use the assistant | Sign-in, account, AI with the test provider |
+| 7. Release quality | Use it daily, also on Windows | Accessibility, comparison of looks, Windows, packages |
+
+Milestones 3 and 5 can run beside 2. The instruments are ported in [#228](https://github.com/aeontune/aeontune/issues/228). Still open: the licence of an MP3 decoder before Milestone 4, and signing, the product name and REX before publishing.
+
 An `.aeon` file is a ZIP archive that carries the sounds of the song: imported files, takes and loops ([#133](https://github.com/aeontune/aeontune/issues/133), [ADR 0014](adr/0014-aeon-file-as-zip-archive.md)). Files and saved projects from before that change do not open.
 
 Lyrics ([#143](https://github.com/aeontune/aeontune/issues/143), [ADR 0015](adr/0015-song-lyrics.md)) are timed lines of the project with a lane on the timeline, a panel that follows playback, tap timing and SRT files. Sections can be a verse, pre-chorus, chorus or bridge. The words on the notes of Vipunen stay separate. Lyric events in MIDI files, words timed one by one and copying a line to notes are later candidates.

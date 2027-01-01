@@ -1,6 +1,6 @@
 {
   "name": "aeontune",
-  "version": "0.1.110",
+  "version": "0.1.111",
   "private": true,
   "type": "module",
   "engines": {
@@ -17,6 +17,7 @@
     "build:site": "astro build --root site",
     "build:client": "vite build",
     "build:native": "tsx tools/build-native.ts",
+    "cases:project": "tsx tools/write-project-cases.ts",
     "build:desktop:checks": "vite build --mode desktop-checks && cargo build --manifest-path desktop/Cargo.toml -p aeontune-tauri --release --features checks",
     "build:server": "tsc -p tsconfig.server.json",
     "start": "node dist-server/server/index.js",

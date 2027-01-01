@@ -1,0 +1,19 @@
+[package]
+name = "aeon-project"
+description = "The project model of AeonTune: what a song is, and the notes that it plays"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aeon-dsp.workspace = true
+serde = { version = "1", features = ["derive"] }
+# Without this, a number can come back from JSON one bit away from what the web version reads.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[dev-dependencies]
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
+
+[lints]
+workspace = true

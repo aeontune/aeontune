@@ -10,6 +10,7 @@ publish = false
 
 [workspace.dependencies]
 aeon-dsp = { path = "crates/aeon-dsp" }
+aeon-project = { path = "crates/aeon-project" }
 aeon-web = { path = "crates/web" }
 ukko = { path = "crates/ukko" }
 libm = { version = "=0.2.16", default-features = false }

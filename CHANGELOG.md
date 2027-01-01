@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.111 – 2027-01-01
+
+### Added
+
+- The project model in Rust for the native app, `native/crates/aeon-project` ([#233](https://github.com/aeontune/aeontune/issues/233)). It reads a song, checks it and gives the notes that it plays. It does not edit, save or play yet.
+- `npm run cases:project` writes more than 3,600 cases from the TypeScript model, which the Rust model has to answer the same. CI runs both. A [skill for coding agents](.agents/skills/aeontune-project-sync/SKILL.md) describes how to change them together.
+- The plan of the native app, which is built before the Tauri version, and decisions for its files ([ADR 0038](docs/adr/0038-songs-as-files-on-the-desktop.md)) and its player ([ADR 0039](docs/adr/0039-player-of-the-native-app.md)).
+
+The web app does not change.
+
 ## 0.1.110 – 2027-01-01
 
 ### Added

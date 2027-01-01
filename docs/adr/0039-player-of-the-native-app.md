@@ -1,0 +1,19 @@
+# ADR 0039: The player of the native app reads a finished song
+
+Status: accepted, 2027-01-01, not built yet.
+
+Context: the web version plans notes ahead with a timer and gives them to Web Audio. The native app has to compute the sound itself, inside a callback that may not wait, allocate or lock. Saving a WAV file has to give the same sound as playing.
+
+Decision:
+
+- `aeon-play` takes a finished, read-only copy of the song and finds the notes of each block itself. No timer is involved, so no note can be late.
+- A change of the song makes a new copy, which reaches the audio thread through a queue without locks. The old copy goes back through another queue and is freed elsewhere.
+- Faders and other single values go through the same queue, and meters and the position come back without locks.
+- Playing and saving run the same code. Only the caller differs: a device or a file.
+- Instruments of different kinds stand behind one trait inside `aeon-play`. The trait `Instrument` of `aeon-dsp` stays as it is.
+- Filters, delays, panning and the oversampling of overdrive come from the browser in the web version. They are written anew, and each is measured alone against Chromium before a whole song is compared.
+- A track whose instrument has no version in Rust yet is silent, is marked **Not available yet** and keeps its data.
+
+Alternative that was not taken: a thread that plans notes ahead, as on the web. It is a second clock that can fall behind, and it would make saving and playing differ.
+
+Consequences: a large song is copied as a whole at each change, which has to be measured. The song can be edited while it plays from the start.
