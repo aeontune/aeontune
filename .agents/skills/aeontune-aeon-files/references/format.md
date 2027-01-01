@@ -98,16 +98,16 @@ Two bars: a kick on every beat, and one bass note that is played twice.
 | `trimDb` | Optional, -24 to 24 dB in front of the effects, on top of `gain` and the `volume` lane. For a sound that is too quiet at a `gain` of 1, such as a drum kit. The effects of the track and the compressors that listen to it hear it |
 | `muted`, `solo`, `locked` | `true` or `false` |
 | `drumLevels` | Optional gain of single drums by pitch, 0 to 2: `{ "42": 0.6 }` |
-| `drumShapes` | Optional controls of the kick (`36`) and the snare (`38`) of a drum machine, below |
+| `drumShapes` | Optional controls of the kick (`36`), the snare (`38`) and the closed (`42`) and open (`46`) hi-hat of a drum machine, below |
 | `filter` | Optional: `enabled`, `mode` (`lowpass` or `highpass`), `cutoff` and `resonance` from 0 to 1 |
 | `tone` | Optional low cut, equalizer and width of the channel, below |
 | `effects` | Optional, up to six in order, below |
 | `automation` | Optional, below |
 | `groupId` | Optional: the group that the track plays through, below |
 
-### Kick and snare
+### Kick, snare and hi-hats
 
-`{ "36": { "tune": -2, "length": 1.5, "body": 3, "fall": 2 }, "38": { "length": 2 } }`. Leave out what is not turned. The keys are `36` and `38` only, also for notes on 35 and 40, and other names or values outside the ranges are errors.
+`{ "36": { "tune": -2, "length": 1.5, "body": 3, "fall": 2 }, "38": { "length": 2 }, "42": { "length": 0.7, "tone": 5 } }`. Leave out what is not turned. The keys are `36`, `38`, `42` and `46` only, also for notes on 35, 40 and 44, and other names or values outside the ranges are errors.
 
 | Control | Value | Not turned |
 | --- | --- | --- |
@@ -115,8 +115,9 @@ Two bars: a kick on every beat, and one bass note that is played twice.
 | `length` | A factor on how long the drum sounds, 0.25 to 4 | 1 |
 | `body` | Kick only: decibels of everything behind the click, -12 to 12 | 0 |
 | `fall` | Kick only: a factor on how long the pitch takes to fall, 0.25 to 4. Nothing on `cr-78`, whose kick has one pitch | 1 |
+| `tone` | Hi-hats only: decibels of the top above 8 kHz against the rest, -12 to 12. The level stays | 0 |
 
-One track with these is enough for a kick. The click of `tr-808` and `tr-909` is not tuned with the tone. A long kick sounds on under the next one, so leave the bass room.
+One track with these is enough for a kick. The click of `tr-808` and `tr-909` is not tuned with the tone. A long kick sounds on under the next one, so leave the bass room. A hat that is too dark needs `tone`, because the equalizer of the track colors the whole drum machine. A long open hat still ends at the next hat of its track. Beyond a `length` of 1 the hats of `tr-808` and `tr-909` are made of pieces of the recording, so listen to them alone. `kohina` has hats of noise from 300 Hz up that are cut at the end.
 
 ### Tone
 

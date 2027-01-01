@@ -39,7 +39,17 @@ function fakeContext(sampleRate: number) {
 
 describe('drum machines', () => {
   it('lists the sampled kits first and stores each kit as a lower-case sound', () => {
-    expect(KITS).toEqual(['TR-808', 'TR-909', 'CR-78', 'TR-606', 'Chip', 'SID', 'Hex', 'GM']);
+    expect(KITS).toEqual([
+      'TR-808',
+      'TR-909',
+      'CR-78',
+      'TR-606',
+      'Chip',
+      'SID',
+      'Hex',
+      'Kohina',
+      'GM',
+    ]);
     expect(KITS.map(kitId)).toEqual([
       'tr-808',
       'tr-909',
@@ -48,6 +58,7 @@ describe('drum machines', () => {
       'chip',
       'sid',
       'hex',
+      'kohina',
       'gm',
     ]);
     expect(kitId('GM')).toBe(GM_KIT_ID);

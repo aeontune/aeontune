@@ -6,7 +6,7 @@ lead: Every track of a song plays an instrument of its own. These are all of the
 categories:
   - anchor: drums
     title: Drums
-    text: Eight drum machines for the step sequencer. Each drum that you use has a volume knob. The kick also has knobs for its tune, length, body and fall, and the snare for its tune and length. The TR-808 and TR-909 play recordings, and the other six are computed in your browser.
+    text: Nine drum machines for the step sequencer. Each drum that you use has a volume knob. The kick also has knobs for its tune, length, body and fall, the snare for its tune and length, and the hi-hats for their tune, length and tone. The TR-808 and TR-909 play recordings, and the other seven are computed in your browser.
     instruments:
       - id: tr-808
         name: TR-808
@@ -14,56 +14,63 @@ categories:
         samples:
           - file: tr-808-beat
             name: Beat
-        alt: TR-808 on a black panel with red, orange, yellow and white knobs for the drum volumes, the kick and the snare
+        alt: TR-808 on a black panel with red, orange, yellow and white knobs for the drum volumes, the kick, the snare and the hi-hats
       - id: tr-909
         name: TR-909
         text: Hard kick, open hi-hat and ride, the backbone of house, techno and trance.
         samples:
           - file: tr-909-beat
             name: Beat
-        alt: TR-909 on a light gray panel with orange strips and gray knobs for the drum volumes, the kick and the snare
+        alt: TR-909 on a light gray panel with orange strips and gray knobs for the drum volumes, the kick, the snare and the hi-hats
       - id: cr-78
         name: CR-78
         text: A rhythm box of the 1970s with bongos, claves, güiro and a metallic beat.
         samples:
           - file: cr-78-beat
             name: Beat
-        alt: CR-78 on a cream panel with a wooden frame and black knobs for the drum volumes, the kick and the snare
+        alt: CR-78 on a cream panel with a wooden frame and black knobs for the drum volumes, the kick, the snare and the hi-hats
       - id: tr-606
         name: TR-606
         text: A small, thin and tight kit of seven sounds. It goes well with an acid line.
         samples:
           - file: tr-606-beat
             name: Beat
-        alt: TR-606 on a silver panel with blue strips, seven volume knobs and more for the kick and the snare
+        alt: TR-606 on a silver panel with blue strips, volume knobs and more for the kick, the snare and the hi-hats
       - id: chip
         name: Chip
         text: The drums of an 8-bit game console, made of triangle, pulse and noise.
         samples:
           - file: chip-beat
             name: Beat
-        alt: Chip on a light panel with dark red strips and black knobs for the drum volumes, the kick and the snare
+        alt: Chip on a light panel with dark red strips and black knobs for the drum volumes, the kick, the snare and the hi-hats
       - id: sid
         name: SID
         text: Drums in the manner of the sound chip of a 1980s home computer.
         samples:
           - file: sid-beat
             name: Beat
-        alt: SID on a beige panel with brown strips and knobs for the drum volumes, the kick and the snare
+        alt: SID on a beige panel with brown strips and knobs for the drum volumes, the kick, the snare and the hi-hats
       - id: hex
         name: Hex
         text: Electronic drums of the early 1980s, with toms that fall in pitch.
         samples:
           - file: hex-beat
             name: Beat
-        alt: Hex on a black panel with bright pink rings around the knobs for the drum volumes, the kick and the snare
+        alt: Hex on a black panel with bright pink rings around the knobs for the drum volumes, the kick, the snare and the hi-hats
+      - id: kohina
+        name: Kohina
+        text: Hi-hats of full noise that stop at once instead of fading, with a short kick, snare and clap to go with them.
+        samples:
+          - file: kohina-beat
+            name: Beat
+        alt: Kohina on a dark blue-gray panel with pale strips and white knobs for the drum volumes, the kick, the snare and the hi-hats
       - id: gm
         name: GM
         text: A kit with a sound for every key of the General MIDI percussion map.
         samples:
           - file: gm-beat
             name: Beat
-        alt: GM on a pale lilac panel with teal strips and dark knobs for the drum volumes, the kick and the snare
+        alt: GM on a pale lilac panel with teal strips and dark knobs for the drum volumes, the kick, the snare and the hi-hats
   - anchor: bass
     title: Bass
     text: One instrument for acid lines, one for bass lines with a groove and one for everything heavier. The synths below have bass programs too.

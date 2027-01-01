@@ -1,7 +1,8 @@
-// The controls of a kick in a form that a sound can be rendered with, and the
-// one of them that works on every finished sound alike.
+// The controls of a drum in a form that a sound can be rendered with, and the
+// two of them that work on every finished sound alike.
 import { DRUM_CONTROLS, DRUM_SETTINGS } from '../../shared/drum-shapes.js';
 import type { DrumShape } from '../../shared/drum-shapes.js';
+import { Biquad } from './dsp.js';
 
 /** What a renderer changes in its sound, as factors. All of them are 1 for the sound as it is. */
 export interface Strike {
@@ -55,3 +56,28 @@ export function weigh(samples: Float32Array, sampleRate: number, decibels = 0) {
     return value * (place === 1 ? gain : gain ** (0.5 - 0.5 * Math.cos(Math.PI * place)));
   });
 }
+
+/** Hz around which Tone tilts a hat: its noise and metal below, its air above */
+const AIR = 8000;
+
+/**
+ * A sound whose top is louder or softer against the rest. It keeps the energy that it has, so that
+ * the control changes the color of a hat and its volume knob the level.
+ */
+export function tinted(samples: Float32Array, sampleRate: number, decibels = 0) {
+  if (!decibels) return samples;
+  const shelf = Biquad.highshelf(sampleRate, AIR, decibels);
+  const output = samples.map((value) => shelf.process(value));
+  let before = 0;
+  let after = 0;
+  for (let i = 0; i < samples.length; i++) {
+    before += samples[i] ** 2;
+    after += output[i] ** 2;
+  }
+  const gain = after > 0 ? Math.sqrt(before / after) : 1;
+  return output.map((value) => value * gain);
+}
+
+/** What the controls that need no renderer make of a finished sound */
+export const colored = (samples: Float32Array, sampleRate: number, { body, tone }: DrumShape) =>
+  tinted(weigh(samples, sampleRate, body), sampleRate, tone);

@@ -10,14 +10,21 @@ import { PLAIN } from './shape.js';
 const OSCILLATORS = [245, 306, 365, 415, 437, 619];
 
 const hat = (time: number, t60: number): Render => {
-  return (sampleRate) =>
-    finish(
-      metal(sampleRate, time, OSCILLATORS, 6061, {
-        t60,
-        filters: (rate) => [bandpass(rate, 7100, 2.2), highpass(rate, 6500), highpass(rate, 6500)],
+  return (sampleRate, { pitch, length } = PLAIN) => {
+    const oscillators = OSCILLATORS.map((frequency) => frequency * pitch);
+    const edge = 6500 * pitch;
+    return finish(
+      metal(sampleRate, time * length, oscillators, 6061, {
+        t60: t60 * length,
+        filters: (rate) => [
+          bandpass(rate, 7100 * pitch, 2.2),
+          highpass(rate, edge),
+          highpass(rate, edge),
+        ],
       }),
       sampleRate,
     );
+  };
 };
 
 const tom = (seed: number, time: number, frequency: number, t60: number): Render => {

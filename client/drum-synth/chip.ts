@@ -69,12 +69,12 @@ class Stepped {
 /**
  * The channels of the chip playing a table of frames. A halted triangle holds
  * its level, so the sound rests for a few frames while the output filter
- * settles.
+ * settles. `clock` is how much faster the whole chip and its output run, with the frames as they are.
  */
-export function chip(sampleRate: number, frames: readonly ChipFrame[]) {
+export function chip(sampleRate: number, frames: readonly ChipFrame[], clock = 1) {
   const tail = frames.some(({ triangle }) => triangle) ? 3 : 1;
   const rate = sampleRate * OVERSAMPLING;
-  const cycles = CPU / rate;
+  const cycles = (CPU * clock) / rate;
   const length = Math.round(((frames.length + tail) * rate) / FRAME_RATE);
   const samples = new Float32Array(length);
 
@@ -138,7 +138,7 @@ export function chip(sampleRate: number, frames: readonly ChipFrame[]) {
   const output = downsample(samples, OVERSAMPLING);
   // The console's output stage: a high-pass that removes what is left of the offset and a gentle low-pass
   const centre = Biquad.highpass(sampleRate, 37);
-  const smooth = Biquad.lowpass(sampleRate, 14000);
+  const smooth = Biquad.lowpass(sampleRate, 14000 * clock);
   for (let i = 0; i < output.length; i++) output[i] = smooth.process(centre.process(output[i]));
   return finish(output, sampleRate, 0.004);
 }
@@ -187,13 +187,31 @@ export const chipSnare = ({ pitch, length }: Strike = PLAIN) => {
   }));
 };
 
+/** A hi-hat: noise over a table of volumes, which a longer one runs through in more frames */
+const chipHat =
+  (period: number, volumes: readonly number[]) =>
+  ({ length }: Strike = PLAIN) => {
+    const count = Math.max(1, Math.round(volumes.length * length));
+    const last = volumes.length - 1;
+    return noiseFrames(
+      period,
+      Array.from({ length: count }, (_, frame) => {
+        const place = count > 1 ? (frame * last) / (count - 1) : 0;
+        const from = volumes[Math.floor(place)];
+        return Math.round(from + (place % 1) * (volumes[Math.ceil(place)] - from));
+      }),
+    );
+  };
+const chipClosed = chipHat(2, [10, 5, 2]);
+const chipOpen = chipHat(3, [11, 10, 9, 8, 7, 6, 6, 5, 5, 4, 4, 3, 3, 2, 2, 1, 1]);
+
 /** The register tables of the kit */
 export const chipFrames: Readonly<Record<string, readonly ChipFrame[]>> = {
   BD: chipKick(),
   SD: chipSnare(),
   CP: noiseFrames(7, [14, 3, 12, 3, 11, 8, 6, 4, 3, 2, 1]),
-  CH: noiseFrames(2, [10, 5, 2]),
-  OH: noiseFrames(3, [11, 10, 9, 8, 7, 6, 6, 5, 5, 4, 4, 3, 3, 2, 2, 1, 1]),
+  CH: chipClosed(),
+  OH: chipOpen(),
   RS: [
     { pulse: { frequency: 1760, duty: 0, volume: 12 }, noise: { period: 4, volume: 6 } },
     { pulse: { frequency: 1760, duty: 0, volume: 4 } },
@@ -223,4 +241,7 @@ export const chipKit: Readonly<Record<string, Render>> = {
   ),
   BD: (sampleRate, strike) => chip(sampleRate, chipKick(strike)),
   SD: (sampleRate, strike) => chip(sampleRate, chipSnare(strike)),
+  // The noise has only a few pitches, an octave apart, so a hat is tuned with the clock of the chip.
+  CH: (sampleRate, strike) => chip(sampleRate, chipClosed(strike), strike?.pitch),
+  OH: (sampleRate, strike) => chip(sampleRate, chipOpen(strike), strike?.pitch),
 };

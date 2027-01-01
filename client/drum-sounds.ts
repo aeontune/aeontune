@@ -8,7 +8,17 @@ import type { ProjectTrack } from '../shared/project.js';
  * when they load, see drum-synth/README.md. GM is no machine: it has a sound
  * for every key of the General MIDI percussion map.
  */
-export const KITS = ['TR-808', 'TR-909', 'CR-78', 'TR-606', 'Chip', 'SID', 'Hex', 'GM'] as const;
+export const KITS = [
+  'TR-808',
+  'TR-909',
+  'CR-78',
+  'TR-606',
+  'Chip',
+  'SID',
+  'Hex',
+  'Kohina',
+  'GM',
+] as const;
 export type Kit = (typeof KITS)[number];
 export const kitId = (kit: Kit) => kit.toLowerCase();
 export const isKitId = (presetId: string | null) => KITS.some((kit) => kitId(kit) === presetId);
@@ -41,6 +51,7 @@ export const voices: Voice[] = [
       Chip: 0.6,
       SID: 0.49,
       Hex: 0.48,
+      Kohina: 0.47,
       GM: 0.48,
     },
   },
@@ -56,6 +67,7 @@ export const voices: Voice[] = [
       Chip: 0.29,
       SID: 0.46,
       Hex: 0.48,
+      Kohina: 0.59,
       GM: 0.48,
     },
   },
@@ -63,7 +75,15 @@ export const voices: Voice[] = [
     id: 'CP',
     name: 'Clap',
     pitches: [39],
-    levels: { 'TR-808': 0.64, 'TR-909': 0.92, Chip: 0.31, SID: 0.33, Hex: 0.48, GM: 0.48 },
+    levels: {
+      'TR-808': 0.64,
+      'TR-909': 0.92,
+      Chip: 0.31,
+      SID: 0.33,
+      Hex: 0.48,
+      Kohina: 0.48,
+      GM: 0.48,
+    },
   },
   {
     id: 'CH',
@@ -77,6 +97,7 @@ export const voices: Voice[] = [
       Chip: 0.25,
       SID: 0.33,
       Hex: 0.36,
+      Kohina: 0.2,
       GM: 0.47,
     },
   },
@@ -92,6 +113,7 @@ export const voices: Voice[] = [
       Chip: 0.15,
       SID: 0.16,
       Hex: 0.2,
+      Kohina: 0.15,
       GM: 0.2,
     },
   },
@@ -155,6 +177,7 @@ export const voices: Voice[] = [
       Chip: 0.14,
       SID: 0.19,
       Hex: 0.22,
+      Kohina: 0.32,
       GM: 0.22,
     },
   },

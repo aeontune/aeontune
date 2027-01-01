@@ -173,7 +173,7 @@ export const swung = (notes: readonly Draft[], ticks: number): Draft[] =>
   notes.map((note) => (note.step % 2 ? { ...note, late: (note.late ?? 0) + ticks } : note));
 
 export type Sound =
-  | { kit: 'tr-808' | 'tr-909' | 'cr-78' | 'tr-606' | 'chip' | 'sid' | 'hex' | 'gm' }
+  | { kit: 'tr-808' | 'tr-909' | 'cr-78' | 'tr-606' | 'chip' | 'sid' | 'hex' | 'kohina' | 'gm' }
   /** A synth engine by its ID, with the controls that are turned away from the program */
   | { engine: string; program: string; values?: Readonly<Record<string, number>> }
   | { tb303: Tb303Settings };
@@ -200,7 +200,10 @@ export interface TrackOptions {
   solo?: boolean;
   /** Gain from 0 to 2 of single drums, by MIDI pitch */
   drumLevels?: DrumLevels;
-  /** Tune, length, body and fall of the kick (36), and tune and length of the snare (38) */
+  /**
+   * Tune, length, body and fall of the kick (36), tune and length of the snare (38), and tune,
+   * length and tone of the closed (42) and the open hi-hat (46)
+   */
   drumShapes?: DrumShapes;
   /** The editor of a melodic track. A mono track plays one note at a time and slides. */
   editor?: 'piano' | 'mono';

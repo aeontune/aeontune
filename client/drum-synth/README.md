@@ -1,6 +1,6 @@
 # Synthesised drum machines
 
-Six drum kits that AeonTune makes from code. They ship no recordings: every sound is rendered into a buffer when the kit loads, from oscillators, filters and seeded noise. The two sampled kits (TR-808, TR-909) are in [`client/samples/`](../samples/README.md). Of this code only [their controls](#controls-of-the-kick-and-the-snare) touch them.
+Seven drum kits that AeonTune makes from code. They ship no recordings: every sound is rendered into a buffer when the kit loads, from oscillators, filters and seeded noise. The two sampled kits (TR-808, TR-909) are in [`client/samples/`](../samples/README.md). Of this code only [their controls](#controls-of-the-kick-the-snare-and-the-hi-hats) touch them.
 
 | Kit | Stored sound (`presetId`) | Character |
 | --- | --- | --- |
@@ -9,6 +9,7 @@ Six drum kits that AeonTune makes from code. They ship no recordings: every soun
 | Chip | `chip` | 8-bit console sound chip: triangle, pulse and shift-register noise in 60 Hz frames |
 | SID | `sid` | 6581-style home-computer voice: wave tables in 50 Hz frames through a driven filter |
 | Hex | `hex` | Hexagonal-pad drum synthesiser of the early 1980s: falling pitch and closing filter |
+| Kohina | `kohina` | Hi-hats of noise with a body, cut instead of fading, with short drums of other kits |
 | GM | `gm` | No machine: a sound for every key of the General MIDI percussion map (35 to 81) |
 
 **No sound here has been verified by ear.** The author of this code cannot listen. Everything below was checked by measurement only (see [What the tests measure](#what-the-tests-measure)). Expect to adjust levels, decays and tunings after listening.
@@ -21,61 +22,63 @@ Six drum kits that AeonTune makes from code. They ship no recordings: every soun
 - Every sound is finished the same way (`finish` in [`dsp.ts`](dsp.ts)): an 18 Hz high-pass, a 0.5 ms fade-in from zero, a raised-cosine fade to zero at the end, and a peak of 0.89 (−1 dBFS). The kit level in the voice table then balances it.
 - All noise comes from a seeded generator (`seeded`, mulberry32) or from the shift registers of the chip models, so a sound is the same on every render.
 
-## Controls of the kick and the snare
+## Controls of the kick, the snare and the hi-hats
 
-A kick has Tune, Length, Body and Fall, and a snare has Tune and Length ([ADR 0023](../../docs/adr/0023-kick-and-snare-controls.md)). `renderDrum` takes them as a fourth argument, a `DrumShape` in semitones, factors and decibels, and `shape.ts` turns it into a `Strike` of factors for the renderers. A shape that changes nothing gives the cached sound itself.
+A kick has Tune, Length, Body and Fall, a snare has Tune and Length ([ADR 0023](../../docs/adr/0023-kick-and-snare-controls.md)), and the closed and the open hi-hat have Tune, Length and Tone ([ADR 0033](../../docs/adr/0033-hi-hat-controls-and-noise-hats.md)). `renderDrum` takes them as a fourth argument, a `DrumShape` in semitones, factors and decibels, and `shape.ts` turns it into a `Strike` of factors for the renderers. A shape that changes nothing gives the cached sound itself.
 
-- **Synthesised kits:** the renderer multiplies its pitches, decay times and the time of its pitch envelope. The Chip and SID kits still work in whole video frames, so their Length moves in steps of 1/60 and 1/50 s. The kick of the CR-78 has one pitch and no Fall.
+- **Synthesised kits:** the renderer multiplies its pitches, decay times and the time of its pitch envelope. The Chip and SID kits still work in whole video frames, so their Length moves in steps of 1/60 and 1/50 s. The kick of the CR-78 has one pitch and no Fall. The noise of the chip has only pitches that are an octave apart, so Tune of its hats changes the clock of the whole chip.
 - **TR-808 and TR-909:** [`recorded.ts`](recorded.ts) takes the recording apart into a tone and a rest. The tone is the fundamental, its overtones up to the fourth and a slow offset, each with a level that moves over time, along a phase that was read from the file once and is in the code. The rest is what is left: the click and the noise. The tone is played again with another pitch, length and fall, and the rest is added as recorded. Tone and rest add up to the recording again.
 - **The noise of a recorded snare** is stretched with overlapping grains of 24 ms from scattered places. The first 12 ms stay whole.
 - **Body** is a gain on everything behind the click, of any kit. It rises from 4 to 24 ms after the start.
+- **Recorded hats:** [`recorded-hat.ts`](recorded-hat.ts) divides the recording by its level over time, up to where it is 60 dB down. That leaves a texture at an even level. Tune reads the texture faster or slower, and Length stretches the level. While the texture lasts it stays one piece. A longer hat goes on as overlapping pieces of 24 ms from places up to 40 ms away, half of them upside down. The first 12 ms stay whole.
+- **Tone** is a high shelf at 8 kHz on the finished hat of any kit. The hat keeps its energy.
 
-Limits: the click and the noise of a recording are not tuned. After the first 10 ms the rest of the kicks is about 37 dB (TR-909) and 41 dB (TR-808) below the sound, and that much stays at its old pitch. A stretched snare is a texture made of its own noise and not a longer recording. A hit does not cut the last one, so long kicks overlap. The owner approved the prototype, and then the snare of the TR-909 with a correction: its stroke had grown by up to 7 dB when it was tuned.
+Limits: the click and the noise of a recording are not tuned. After the first 10 ms the rest of the kicks is about 37 dB (TR-909) and 41 dB (TR-808) below the sound, and that much stays at its old pitch. A stretched snare or recorded hat is a texture made of its own noise and not a longer recording. For a hat the likeness of 30 ms to what follows within 100 ms was measured, where a loop gives 1: the recordings have 0.20 to 0.47, and at 400 % the highest is 0.57 (TR-808, open). That is why Length has its whole range there. The open hat then lasts 1.5 s (TR-808) and 2.4 s (TR-909). A hit does not cut the last one, so long kicks overlap. The owner approved the prototype, and then the snare of the TR-909 with a correction: its stroke had grown by up to 7 dB when it was tuned.
 
 ## Pitch map
 
 MIDI export keeps these pitches. The first pitch is the row of the step editor and the others are aliases that play the same sound.
 
-| Sound | Pitches | CR-78 | TR-606 | Chip | SID | Hex | GM |
-| --- | --- | :-: | :-: | :-: | :-: | :-: | :-: |
-| Kick (BD) | 36, 35 | ● | ● | ● | ● | ● | ● |
-| Snare (SD) | 38, 40 | ● | ● | ● | ● | ● | ● |
-| Clap (CP) | 39 |  |  | ● | ● | ● | ● |
-| Closed hi-hat (CH) | 42, 44 | ● | ● | ● | ● | ● | ● |
-| Open hi-hat (OH) | 46 | ● | ● | ● | ● | ● | ● |
-| Rim (RS) | 37 | ● |  | ● | ● | ● | ● |
-| Low tom (LT) | 41, 43 |  | ● | ● | ● | ● | ● |
-| Mid tom (MT) | 45, 47 |  |  | ● | ● | ● | ● |
-| High tom (HT) | 48, 50 |  | ● | ● | ● | ● | ● |
-| Crash (CY) | 49, 57 | ● | ● | ● | ● | ● | ● |
-| Ride (RD) | 51, 53, 59 |  |  | ● |  |  | ● |
-| Cowbell (CB) | 56 | ● |  | ● | ● |  | ● |
-| High bongo (HB) | 60 | ● |  |  |  |  | ● |
-| Low bongo (LB) | 61 | ● |  |  |  |  | ● |
-| Mute high conga (HC) | 62 |  |  |  |  |  | ● |
-| Open high conga (MC) | 63 |  |  |  |  |  | ● |
-| Low conga (LC) | 64 | ● |  |  |  |  | ● |
-| Maracas (MA) | 70 | ● |  |  |  |  | ● |
-| Claves (CL) | 75 | ● |  | ● |  |  | ● |
-| Tambourine (TB) | 54 | ● |  |  |  |  | ● |
-| Güiro, in GM short güiro (GU) | 73 | ● |  |  |  |  | ● |
-| Metallic beat, in GM open triangle (MB) | 81 | ● |  |  |  |  | ● |
-| Chinese cymbal (CC) | 52 |  |  |  |  |  | ● |
-| Splash cymbal (SC) | 55 |  |  |  |  |  | ● |
-| Vibraslap (VS) | 58 |  |  |  |  |  | ● |
-| High timbale (TH) | 65 |  |  |  |  |  | ● |
-| Low timbale (TL) | 66 |  |  |  |  |  | ● |
-| High agogo (AH) | 67 |  |  |  |  |  | ● |
-| Low agogo (AL) | 68 |  |  |  |  |  | ● |
-| Cabasa (CA) | 69 |  |  |  |  |  | ● |
-| Short whistle (WS) | 71 |  |  |  |  |  | ● |
-| Long whistle (WL) | 72 |  |  |  |  |  | ● |
-| Long güiro (GL) | 74 |  |  |  |  |  | ● |
-| High wood block (WH) | 76 |  |  |  |  |  | ● |
-| Low wood block (WO) | 77 |  |  |  |  |  | ● |
-| Mute cuíca (QM) | 78 |  |  |  |  |  | ● |
-| Open cuíca (QO) | 79 |  |  |  |  |  | ● |
-| Mute triangle (TM) | 80 |  |  |  |  |  | ● |
+| Sound | Pitches | CR-78 | TR-606 | Chip | SID | Hex | Kohina | GM |
+| --- | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
+| Kick (BD) | 36, 35 | ● | ● | ● | ● | ● | ● | ● |
+| Snare (SD) | 38, 40 | ● | ● | ● | ● | ● | ● | ● |
+| Clap (CP) | 39 |  |  | ● | ● | ● | ● | ● |
+| Closed hi-hat (CH) | 42, 44 | ● | ● | ● | ● | ● | ● | ● |
+| Open hi-hat (OH) | 46 | ● | ● | ● | ● | ● | ● | ● |
+| Rim (RS) | 37 | ● |  | ● | ● | ● |  | ● |
+| Low tom (LT) | 41, 43 |  | ● | ● | ● | ● |  | ● |
+| Mid tom (MT) | 45, 47 |  |  | ● | ● | ● |  | ● |
+| High tom (HT) | 48, 50 |  | ● | ● | ● | ● |  | ● |
+| Crash (CY) | 49, 57 | ● | ● | ● | ● | ● | ● | ● |
+| Ride (RD) | 51, 53, 59 |  |  | ● |  |  |  | ● |
+| Cowbell (CB) | 56 | ● |  | ● | ● |  |  | ● |
+| High bongo (HB) | 60 | ● |  |  |  |  |  | ● |
+| Low bongo (LB) | 61 | ● |  |  |  |  |  | ● |
+| Mute high conga (HC) | 62 |  |  |  |  |  |  | ● |
+| Open high conga (MC) | 63 |  |  |  |  |  |  | ● |
+| Low conga (LC) | 64 | ● |  |  |  |  |  | ● |
+| Maracas (MA) | 70 | ● |  |  |  |  |  | ● |
+| Claves (CL) | 75 | ● |  | ● |  |  |  | ● |
+| Tambourine (TB) | 54 | ● |  |  |  |  |  | ● |
+| Güiro, in GM short güiro (GU) | 73 | ● |  |  |  |  |  | ● |
+| Metallic beat, in GM open triangle (MB) | 81 | ● |  |  |  |  |  | ● |
+| Chinese cymbal (CC) | 52 |  |  |  |  |  |  | ● |
+| Splash cymbal (SC) | 55 |  |  |  |  |  |  | ● |
+| Vibraslap (VS) | 58 |  |  |  |  |  |  | ● |
+| High timbale (TH) | 65 |  |  |  |  |  |  | ● |
+| Low timbale (TL) | 66 |  |  |  |  |  |  | ● |
+| High agogo (AH) | 67 |  |  |  |  |  |  | ● |
+| Low agogo (AL) | 68 |  |  |  |  |  |  | ● |
+| Cabasa (CA) | 69 |  |  |  |  |  |  | ● |
+| Short whistle (WS) | 71 |  |  |  |  |  |  | ● |
+| Long whistle (WL) | 72 |  |  |  |  |  |  | ● |
+| Long güiro (GL) | 74 |  |  |  |  |  |  | ● |
+| High wood block (WH) | 76 |  |  |  |  |  |  | ● |
+| Low wood block (WO) | 77 |  |  |  |  |  |  | ● |
+| Mute cuíca (QM) | 78 |  |  |  |  |  |  | ● |
+| Open cuíca (QO) | 79 |  |  |  |  |  |  | ● |
+| Mute triangle (TM) | 80 |  |  |  |  |  |  | ● |
 
 General MIDI has no metallic beat. It uses 81 (open triangle), the nearest metal percussion. The new sounds (54, 60, 61, 73, 81) have one pitch each, so no pitch that an existing project uses changes its meaning. The hats of every kit are on 42, 44 and 46, which is what makes them choke each other.
 
@@ -123,6 +126,12 @@ A drum is one voice whose waveform and pitch change on every 50 Hz frame (`sidDr
 - **Estimates:** everything numeric: tunings (kick 52 Hz, snare 172 Hz, toms 84, 120 and 166 Hz), bend depths and times, filter ranges and decays.
 - The kit has a neutral name because it does not follow one particular machine.
 
+### Kohina ([`kohina.ts`](kohina.ts))
+
+- **New, all estimates:** the two hats. White noise through a high-pass at 300 Hz and a low-pass at 15 kHz falls by 6 dB and is then cut in 1.5 ms, after 40 ms (closed) or 200 ms (open). The hats of the other machines have little below their band and fade out. Up to 25 ms of silence follow, so that the fade that playback puts on the end of every sound misses the noise. Tune moves both filters.
+- **Borrowed:** kick, snare and crash are the renders of the TR-606 and the clap that of the Hex, with the levels they have there.
+- The kit follows no machine. The ID is saved in projects.
+
 ### GM ([`gm.ts`](gm.ts))
 
 A compatibility kit, not a model of anything: a drum part that was written for a General MIDI player finds a sound on every key. It belongs to the [General MIDI instrument](../engines/general-midi/README.md) in purpose, and works on any drum track.
@@ -150,12 +159,12 @@ Playback loads every kit before it starts, so this is paid once per page load an
 - every sound at 44.1 and 48 kHz is finite, audible, peaks at 0.89, has no DC offset, starts at zero and ends in silence, and is shorter than 0.5 s for hats and 1.5 s for the rest;
 - rendering is deterministic;
 - kicks, toms and tuned percussion have most of their energy in the expected pitch range, and drums of one family are ordered by pitch;
-- hats are bright (spectral centroid above 5 kHz), the open hat sounds at least three times longer than the closed one, and the cymbal longer still;
+- hats are bright (spectral centroid above 5 kHz), the noise hats of Kohina are measured on their own, the open hat sounds at least three times longer than the closed one, and the cymbal longer still;
 - the Chip kit steps pitch and volume once per 60 Hz frame, plays timer-quantised pitches, and its short noise mode has the pitch of a 93-step loop;
 - the SID kit switches waveform and pitch once per 50 Hz frame, its envelope follows the stepped decay curve, and each of its sounds differs in spectrum from the Chip sound of the same name;
 - the band-limited square and the downsampler suppress aliases;
 - the GM kit has a row for every key from 35 to 81, its borrowed sounds equal those of the kit they come from, and of each pair the long sound is longer than the short one (triangles, whistles, güiros, cuícas, congas);
-- the controls ([`shape.test.ts`](shape.test.ts)): a shape that changes nothing gives the same samples, the pitch and the length follow, the click stays under Body, a tuned recording keeps the level of its stroke, and the ends of the ranges are finite and end in silence;
+- the controls ([`shape.test.ts`](shape.test.ts)): a shape that changes nothing gives the same samples, the pitch and the length follow, the click stays under Body, a tuned recording keeps the level of its stroke, and the ends of the ranges are finite and end in silence. The hats of every kit get longer, shorter, higher, lower, brighter and darker, a recorded hat at 400 % repeats itself no more than the limit that the test states, and the hats of Kohina reach down to 300 Hz and end at once;
 - the kit table: stored ids, `trackKit`, `drumRows`, distinct pitches, a renderer and a balanced level for every row, unchanged TR-808 and TR-909 rows, and `decodeKit` building buffers at the rate of the context.
 
 What they cannot tell: whether a sound is pleasant, whether it resembles the machine it is named after, and whether the kits sit well in a mix.

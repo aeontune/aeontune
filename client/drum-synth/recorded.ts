@@ -3,10 +3,12 @@
 // looping it would repeat its noise. A kick is almost one falling tone, so the
 // recording is taken apart: a tone with its overtones, whose pitch and level
 // follow smooth curves, and the rest, which is the click and the noise. The tone
-// is played again with other curves and the rest is added as it was.
+// is played again with other curves and the rest is added as it was. Hats are in recorded-hat.ts.
 import type { DrumShape } from '../../shared/drum-shapes.js';
 import { seconds, seeded } from './dsp.js';
-import { isPlain, strikeOf, weigh } from './shape.js';
+import { hatAgain, takeHatApart } from './recorded-hat.js';
+import type { HatParts } from './recorded-hat.js';
+import { colored, isPlain, strikeOf } from './shape.js';
 import type { Strike } from './shape.js';
 
 /** What is known of the recording of a drum: its tone, as it was measured */
@@ -294,7 +296,17 @@ export const RECORDINGS: Readonly<Record<string, Readonly<Record<string, Recordi
   },
 };
 
+/** The recorded hi-hats, which need no measured phase */
+const HATS: readonly string[] = ['CH', 'OH'];
+
 const taken = new WeakMap<Float32Array, Parts>();
+const takenHats = new WeakMap<Float32Array, HatParts>();
+
+function strikeHat(samples: Float32Array, sampleRate: number, strike: Strike) {
+  let apart = takenHats.get(samples);
+  if (!apart) takenHats.set(samples, (apart = takeHatApart(samples, sampleRate)));
+  return hatAgain(apart, strike);
+}
 
 /**
  * The recording of a drum with a shape. `samples` is the recording at the sample rate, always the
@@ -308,14 +320,17 @@ export function reshape(
   shape: DrumShape,
 ): Float32Array {
   const track = RECORDINGS[kit]?.[voiceId];
-  if (!track) throw new RangeError(`No controls for ${voiceId} in ${kit}`);
+  const hat = HATS.includes(voiceId);
+  if (!track && !hat) throw new RangeError(`No controls for ${voiceId} in ${kit}`);
   if (isPlain(shape)) return samples;
-  let struck = samples;
-  // The body alone needs no new tone, so the recording stays as it is under it.
-  if (!isPlain({ ...shape, body: 0 })) {
+  let struck: Float32Array;
+  // The body and the tone alone need no new drum, so the recording stays as it is under them.
+  if (isPlain({ ...shape, body: 0, tone: 0 })) struck = samples;
+  else if (!track) struck = strikeHat(samples, sampleRate, strikeOf(shape));
+  else {
     let apart = taken.get(samples);
     if (!apart) taken.set(samples, (apart = takeApart(samples, sampleRate, track)));
     struck = strikeAgain(apart, strikeOf(shape));
   }
-  return weigh(struck, sampleRate, shape.body);
+  return colored(struck, sampleRate, shape);
 }

@@ -12,11 +12,11 @@ const METAL = [485, 720, 941, 1193, 1522, 2113];
 const COWBELL = [545, 815];
 
 const hat = (seed: number, time: number, t60: number): Render => {
-  return (sampleRate) =>
+  return (sampleRate, { pitch, length } = PLAIN) =>
     finish(
-      burst(sampleRate, time, seed, {
-        t60,
-        filters: [bandpass(sampleRate, 7600, 1.4), highpass(sampleRate, 5200)],
+      burst(sampleRate, time * length, seed, {
+        t60: t60 * length,
+        filters: [bandpass(sampleRate, 7600 * pitch, 1.4), highpass(sampleRate, 5200 * pitch)],
       }),
       sampleRate,
     );

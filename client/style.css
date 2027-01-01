@@ -5762,6 +5762,27 @@ a {
   .rack-module[data-skin='hex'] .rack-plate::after {
     --vent-light: #ff2e63;
   }
+
+  /* Kohina: the lines of a screen on the plate, and a burst that is cut at the end of the strip */
+  .rack-module[data-skin='kohina'] {
+    --skin-marks: repeating-linear-gradient(
+      to bottom,
+      rgb(255 255 255 / 0.045) 0 1px,
+      transparent 1px 3px
+    );
+    --skin-strip-marks: repeating-linear-gradient(
+        to right,
+        #dfe6ee 0 2px,
+        transparent 2px 3px,
+        #7fd8f5 3px 4px,
+        transparent 4px 7px
+      )
+      right 12px center / 63px 12px no-repeat;
+    --skin-strip-room: 83px;
+  }
+  .rack-module[data-skin='kohina'] .rack-plate::after {
+    --vent-light: #7fd8f5;
+  }
 }
 @media not ((prefers-contrast: more) or (forced-colors: active)) {
   @media (min-width: 901px) {

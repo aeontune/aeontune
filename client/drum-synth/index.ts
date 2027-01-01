@@ -6,7 +6,8 @@ import type { Render } from './dsp.js';
 import { gm } from './gm.js';
 import { hex } from './hex.js';
 import { sidKit } from './sid.js';
-import { isPlain, strikeOf, weigh } from './shape.js';
+import { colored, isPlain, strikeOf } from './shape.js';
+import { kohinaKit } from './kohina.js';
 import { tr606 } from './tr606.js';
 import type { DrumShape } from '../../shared/drum-shapes.js';
 
@@ -17,6 +18,7 @@ export const SYNTH_KITS: Readonly<Record<string, Readonly<Record<string, Render>
   Chip: chipKit,
   SID: sidKit,
   Hex: hex,
+  Kohina: kohinaKit,
   GM: gm,
 };
 
@@ -39,7 +41,7 @@ export function renderDrum(
   if (!render) throw new RangeError(`No synthesised sound ${voiceId} in ${kit}`);
   // Only the sounds as they are get kept, because a knob that turns asks for a new one all the time.
   if (shape && !isPlain(shape))
-    return weigh(render(sampleRate, strikeOf(shape)), sampleRate, shape.body);
+    return colored(render(sampleRate, strikeOf(shape)), sampleRate, shape);
   const key = `${kit}/${voiceId}/${sampleRate}`;
   let samples = cache.get(key);
   if (!samples) cache.set(key, (samples = render(sampleRate)));

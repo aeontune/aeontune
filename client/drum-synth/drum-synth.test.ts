@@ -11,8 +11,16 @@ const sounds = Object.entries(SYNTH_KITS).flatMap(([kit, kitSounds]) =>
 );
 
 describe('synthesised drum machines', () => {
-  it('offers the six kits with the sounds that the step editor starts with', () => {
-    expect(Object.keys(SYNTH_KITS)).toEqual(['CR-78', 'TR-606', 'Chip', 'SID', 'Hex', 'GM']);
+  it('offers the seven kits with the sounds that the step editor starts with', () => {
+    expect(Object.keys(SYNTH_KITS)).toEqual([
+      'CR-78',
+      'TR-606',
+      'Chip',
+      'SID',
+      'Hex',
+      'Kohina',
+      'GM',
+    ]);
     for (const kit of Object.values(SYNTH_KITS))
       expect(Object.keys(kit)).toEqual(expect.arrayContaining(['BD', 'SD', 'CH', 'OH']));
     expect(Object.keys(SYNTH_KITS['CR-78']).sort()).toEqual(

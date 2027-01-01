@@ -24,8 +24,8 @@ import { allNotes, TICKS_PER_BAR } from './transcription.js';
  *     [--engine ukko,kullervo] [--transpose 0] [--top 15]
  *   npm run match -- <stem.wav> --notes <drums.json> --drum kick --structure <structure.json>
  *
- * The kick and the snare of the kits that come closest are tried with their controls turned too, and
- * the settings are listed as `drumShapes` takes them.
+ * The kick, the snare and the hats of the kits that come closest are tried with their controls
+ * turned too, and the settings are listed as `drumShapes` takes them.
  *
  * The ranking is rough. A stem has its effects on, and the candidates are dry.
  */
@@ -84,7 +84,8 @@ if (drum) {
     drum === 'kick'
       ? [0, most ? 500 : 4000]
       : ['closed', 'open', 'crash', 'ride'].includes(drum)
-        ? [3000, 16_000]
+        ? // Alone, a noise hat shows its body. The ring of other drums is in the way otherwise.
+          [most ? 3000 : 300, 16_000]
         : [100, 16_000];
   const shape = { length, range, clean: true };
   const wanted = noteShape(

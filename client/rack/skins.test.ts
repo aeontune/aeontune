@@ -133,6 +133,7 @@ describe('skins of the rack', () => {
       'midi',
       'tr-808',
       'hex',
+      'kohina',
     ]);
     // Light text on a dark plate and dark text on a light one
     for (const [name, skin] of skins)

@@ -162,6 +162,17 @@ export const GLYPHS = {
     '..####..',
     '........',
   ],
+  /** The snow of a screen without a channel, for the noise of Kohina */
+  snow: [
+    '#..#.#..',
+    '.#...#.#',
+    '..##..#.',
+    '#...#...',
+    '.##..#.#',
+    '...#..#.',
+    '#.#..#..',
+    '..#.#..#',
+  ],
   /** A mill, for Sampo */
   mill: [
     '#..##...',
@@ -229,6 +240,7 @@ const BADGES: Readonly<Record<string, GlyphName>> = {
   chip: 'square',
   sid: 'square',
   hex: 'hexagon',
+  kohina: 'snow',
   midi: 'socket',
   audio: 'wave',
 };

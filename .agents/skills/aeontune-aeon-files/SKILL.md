@@ -117,6 +117,7 @@ export default song.project();
 | --- | --- | --- |
 | `tr-808`, `tr-909`, `cr-78`, `tr-606` | Drum machines | Channel 9. Not every kit has every sound: the TR-606 and CR-78 have no clap. A hi-hat (42, 44 or 46) cuts the last one of its own track, so an open hat ends at the next closed one. Hats on two tracks sound together |
 | `chip`, `sid`, `hex` | Drums with character: game, SID, electronic | Channel 9, as above |
+| `kohina` | Hi-hats of full noise from 300 Hz up that are cut instead of fading | Channel 9. Its kick, snare and crash are those of `tr-606` and its clap that of `hex`, so take the kick from another track when it has to carry the song |
 | `gm` | Acoustic drums and percussion | Channel 9, with the whole General MIDI percussion map |
 | `acid` | TB-303 lines | Editor `mono`, settings in `tb303` and no `patch`. `accent` and `slide` on notes make the line. Lanes `cutoff`, `resonance`, `envMod`, `decay` and `accent` turn its knobs, and `channel.cutoff` and `channel.resonance` the filter of the channel |
 | `pluck` | A plain pluck | No `patch` |
