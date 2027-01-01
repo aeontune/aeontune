@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.109 – 2027-01-01
+
+### Fixed
+
+- **Previews of pull requests are published again** ([#235](https://github.com/aeontune/aeontune/issues/235)). Since the Instruments page got its samples on 2026-12-31, the check of a preview artifact refused every build, because it did not know `.mp3` files. It accepts them now under `assets/`, with the same rule for names and the same limits of 20 MB and 500 files as for other files. No other kind of file was added.
+
+### Changed
+
+- A preview that is left out is a warning on the summary of the publication run, and the warning names the path that was refused. Before, the run was green and said only that the artifact was missing or invalid.
+- CI runs the check of publication on the preview that it builds (`python3 tools/assemble-pages.py --check dist <commit>`), so a pull request that adds a file of an unknown kind fails in its own CI. A test checks every file of `site/src/assets/` against the list of kinds.
+
 ## 0.1.108 – 2027-01-01
 
 ### Changed

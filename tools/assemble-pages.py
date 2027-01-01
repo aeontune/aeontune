@@ -6,13 +6,17 @@ import os
 import re
 import stat
 import subprocess
+import sys
 import zipfile
 from pathlib import Path
 
 REPO = "aeontune/aeontune"
 SHA = re.compile(r"[0-9a-f]{40}\Z")
+# Every kind of file that a build may put under assets/ is named here. A kind that is missing stops
+# the whole preview, so a new one is added here, with a test, in the change that starts to emit it.
+# mp3 is the samples of the Instruments page.
 ASSET = re.compile(
-    r"(?:app/)?assets/[A-Za-z0-9_-][A-Za-z0-9._-]*\.(?:js|css|woff2?|png|jpg|jpeg|webp|svg)\Z"
+    r"(?:app/)?assets/[A-Za-z0-9_-][A-Za-z0-9._-]*\.(?:js|css|woff2?|png|jpg|jpeg|webp|svg|mp3)\Z"
 )
 # The content site has one index.html per page. The app is in app/.
 PAGE = re.compile(r"(?:(?:[a-z0-9]+(?:-[a-z0-9]+)*/){0,3}index|404)\.html\Z")
@@ -25,6 +29,18 @@ def gh_json(path, paginate=False):
     if paginate:
         args += ["--paginate", "--slurp"]
     return json.loads(subprocess.check_output(args + [path]))
+
+
+def shown(name):
+    """A path from an artifact, safe to print: one line of ASCII, cut short."""
+    return ascii(name)[:200]
+
+
+def warn(number, reason):
+    # A workflow command, so the reason is also an annotation on the summary of the green run.
+    # The reason may quote a path of the artifact: it stays on one line and cannot end the command.
+    reason = reason.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    print(f"::warning title=Preview of PR {number} not published::PR #{number}: {reason}")
 
 
 def unpack_preview(data, sha):
@@ -42,23 +58,36 @@ def unpack_preview(data, sha):
                 and not PAGE.fullmatch(name)
                 and not ASSET.fullmatch(name)
             ):
-                raise ValueError("Unexpected artifact path")
+                raise ValueError(f"Unexpected artifact path {shown(name)}")
             if (
                 entry.is_dir()
                 or name in files
                 or stat.S_ISLNK(entry.external_attr >> 16)
                 or len(files) >= 500
             ):
-                raise ValueError("Unexpected artifact entry")
+                raise ValueError(f"Unexpected artifact entry {shown(name)}")
             total += entry.file_size
             if total > MAX_BYTES:
                 raise ValueError("Artifact exceeds size limit")
             files[name] = archive.read(entry)
+    if "preview-manifest.json" not in files:
+        raise ValueError("Missing preview manifest")
     if json.loads(files["preview-manifest.json"]) != {"schema": 1, "commit": sha}:
         raise ValueError("Unexpected preview manifest")
     if not files.get("index.html"):
         raise ValueError("Missing index")
     return files
+
+
+def check_directory(directory, sha):
+    """Run the checks of publication over a built preview, as CI does before it uploads one."""
+    root = Path(directory)
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for path in sorted(root.rglob("*")):
+            if path.is_file():
+                archive.write(path, path.relative_to(root).as_posix())
+    return unpack_preview(buffer.getvalue(), sha)
 
 
 def preview_files(pr):
@@ -89,14 +118,15 @@ def preview_files(pr):
         and a["size_in_bytes"] <= MAX_BYTES
     ]
     if len(matches) != 1:
+        warn(number, "CI passed, but its preview artifact is missing, expired or over the size limit")
         return None
     data = subprocess.check_output(
         ["gh", "api", f"repos/{REPO}/actions/artifacts/{int(matches[0]['id'])}/zip"]
     )
     try:
         return unpack_preview(data, sha)
-    except (ValueError, KeyError, zipfile.BadZipFile):
-        print(f"PR #{number}: missing or invalid preview artifact")
+    except (ValueError, KeyError, zipfile.BadZipFile) as error:
+        warn(number, f"invalid preview artifact: {error}")
         return None
 
 
@@ -155,4 +185,13 @@ def assemble():
 
 
 if __name__ == "__main__":
-    assemble()
+    if sys.argv[1:2] == ["--check"] and len(sys.argv) == 4:
+        try:
+            checked = check_directory(sys.argv[2], sys.argv[3])
+        except (ValueError, KeyError, zipfile.BadZipFile) as error:
+            sys.exit(f"This preview would not be published: {error}")
+        print(f"{len(checked)} files pass the checks of publication.")
+    elif len(sys.argv) == 1:
+        assemble()
+    else:
+        sys.exit("Usage: assemble-pages.py [--check <directory> <commit>]")
