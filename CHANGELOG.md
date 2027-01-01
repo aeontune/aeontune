@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.110 – 2027-01-01
+
+### Changed
+
+- The worklet, the comparison with TypeScript and the tests in Rust that Ukko had for itself serve every instrument that moves to Rust ([#228](https://github.com/aeontune/aeontune/issues/228)). No sound changes, and the WebAssembly of Ukko is the same file.
+
 ## 0.1.109 – 2027-01-01
 
 ### Added

@@ -75,13 +75,11 @@ describe('An instrument that changes its signal model', () => {
 
   it('forgets and cuts notes in both versions, and finishes', () => {
     const { synth } = play('sync-lead', [note(0.1, 9), note(5, 6)], 0.5, { 0.3: 'ts' });
-    expect(synth.sounding).toBe(1);
     expect(synth.finished).toBe(false);
     synth.silence();
     const [left, right] = [new Float32Array(BLOCK), new Float32Array(BLOCK)];
     for (let i = 0; i < 2000 && !synth.finished; i++)
       synth.render(left, right, 0.5 + (i * BLOCK) / RATE);
     expect(synth.finished).toBe(true);
-    expect(synth.sounding).toBe(0);
   });
 });

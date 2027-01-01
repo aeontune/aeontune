@@ -2,10 +2,13 @@
 import { Ukko } from './dsp.js';
 import type { UkkoNote } from './dsp.js';
 import { INITIAL_VALUES } from './params.js';
-import type { Synth } from '../wasm-synth.js';
+import type { Synth as AnySynth } from '../wasm-synth.js';
 import { fft } from './tables.js';
 
 export const RATE = 48_000;
+
+/** Both versions also say how many voices sound and are not fading out after a cut. */
+type Synth = AnySynth & { readonly sounding: number };
 
 /** Makes the synth under test. `wasm.test.ts` runs the same tests with the one in Rust. */
 let create = (rate: number, bpm?: number): Synth => new Ukko(rate, bpm);

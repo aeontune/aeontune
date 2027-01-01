@@ -56,4 +56,13 @@ export function onSignalModel(listener: () => void) {
   return () => void listeners.delete(listener);
 }
 
+/**
+ * Tell a voice of this context about every change, until the returned function is called. A file is
+ * rendered with the version that was chosen when it began.
+ */
+export const followSignalModel = (
+  context: BaseAudioContext,
+  change: (model: SignalModel) => void,
+) => ('startRendering' in context ? () => undefined : onSignalModel(() => change(signalModel())));
+
 export const useSignalModel = () => useSyncExternalStore(onSignalModel, signalModel);

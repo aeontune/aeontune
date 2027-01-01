@@ -9,5 +9,8 @@ publish.workspace = true
 [dependencies]
 aeon-dsp.workspace = true
 
+[dev-dependencies]
+aeon-testing.workspace = true
+
 [lints]
 workspace = true

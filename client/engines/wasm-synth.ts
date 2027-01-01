@@ -47,7 +47,6 @@ export interface Synth {
   silence(): void;
   render(left: Float32Array, right: Float32Array, time: number): void;
   readonly finished: boolean;
-  readonly sounding: number;
   /** Give back memory that the garbage collector does not see. The synth is silent after this. */
   free?(): void;
 }

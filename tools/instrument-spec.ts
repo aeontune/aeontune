@@ -85,12 +85,14 @@ export function ukkoSpec() {
   ].join('\n');
 }
 
-/** What is generated for each instrument with a signal model in Rust */
-export const INSTRUMENTS = [
-  {
-    id: 'ukko',
-    spec: ukkoSpec,
-    specFile: 'native/crates/ukko/src/spec.rs',
-    wasmFile: 'client/engines/ukko/ukko-wasm.ts',
-  },
-] as const;
+/** The files of an instrument that are generated, by the name of its folder */
+const files = (id: string) => ({
+  id,
+  specFile: `native/crates/${id}/src/spec.rs`,
+  wasmFile: `client/engines/${id}/${id}-wasm.ts`,
+});
+
+/** The instruments with a signal model in Rust */
+export const INSTRUMENTS: readonly (ReturnType<typeof files> & { spec: () => string })[] = [
+  { ...files('ukko'), spec: ukkoSpec },
+];

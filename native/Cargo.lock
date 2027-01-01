@@ -10,6 +10,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "aeon-testing"
+version = "0.0.0"
+dependencies = [
+ "aeon-dsp",
+]
+
+[[package]]
 name = "aeon-web"
 version = "0.0.0"
 dependencies = [
@@ -27,6 +34,7 @@ name = "ukko"
 version = "0.0.0"
 dependencies = [
  "aeon-dsp",
+ "aeon-testing",
 ]
 
 [[package]]

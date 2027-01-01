@@ -101,10 +101,6 @@ export class SwitchSynth implements Synth {
     return this.current.finished && !this.ending.length;
   }
 
-  get sounding() {
-    return this.ending.reduce((sum, { sounding }) => sum + sounding, this.current.sounding);
-  }
-
   free() {
     this.current.free?.();
     for (const synth of this.ending) synth.free?.();
