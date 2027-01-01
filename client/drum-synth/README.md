@@ -117,7 +117,7 @@ How far each sound is from its recording, in decibels of the measure of `npm run
 | Rim | 2.8 | Maracas | 1.2 |
 | Low tom | 0.6 | Claves | 1.8 |
 
-What the number does not say: it compares 24 bands over the first 0.7 s of one hit. It hears no pitch, no phase and little of the attack. A fit to the recording that it is measured against shows what the structure can reach, not that the drum is good. **Nobody has listened to this kit.** The [listening page](../spike/tuoni-compare.ts) at `/app/tuoni-compare.html` plays recording and model one after the other and in beats, for the owner to decide by ear.
+What the number does not say: it compares 24 bands over the first 0.7 s of one hit. It hears no pitch, no phase and little of the attack. A fit to the recording that it is measured against shows what the structure can reach, not that the drum is good. **Nobody has listened to this kit.** The [listening page](../spike/tuoni-compare.ts) at `/app/tuoni-compare/` plays recording and model one after the other and in beats, for the owner to decide by ear.
 
 The controls work as in the other synthesised kits: Tune moves every pitch, the oscillators and the bands of the hats, Length every decay, and Fall the time in which the pitch of the kick comes down. The click and the noise are made again at the new pitch and length, which the [recorded kit](#controls-of-the-kick-the-snare-and-the-hi-hats) cannot do.
 

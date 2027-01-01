@@ -5,7 +5,7 @@
 ### Added
 
 - **Tuoni model**, a drum machine on trial: the 16 sounds of Tuoni made in code instead of played from recordings, each after the structure of its circuit and fitted to its recording. It is in the sound menu of a drum track beside Tuoni, so that the two can be compared, and it may still go: do not keep songs with it ([#227](https://github.com/aeontune/aeontune/issues/227)). Nobody has listened to it yet.
-- A listening page at `/app/tuoni-compare.html` plays recording and model of each sound one after the other, and four beats that switch between the two while they play.
+- A listening page at `/app/tuoni-compare/` plays recording and model of each sound one after the other, and four beats that switch between the two while they play.
 - `npm run fit` searches the numbers of the model against the recordings by the measure of `npm run match` and the level over time, and writes them with the distance that is left. Every sound is within 2.8 dB.
 
 ## 0.1.108 – 2027-01-01
