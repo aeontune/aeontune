@@ -1,0 +1,26 @@
+---
+// One track as the studio draws it: clips in the color of the track with their notes.
+import { notesPath, STEPS, type Part } from '../clips';
+
+interface Props {
+  part: Part;
+  bars: number;
+  // Start and length of each clip in bars
+  clips: [number, number][];
+}
+const { part, bars, clips } = Astro.props;
+---
+
+<svg
+  class:list={['lane', part]}
+  viewBox={`0 0 ${bars * STEPS} 12`}
+  preserveAspectRatio="none"
+  aria-hidden="true"
+>
+  {clips.map(([from, length]) => (
+    <Fragment>
+      <rect class="clip" x={from * STEPS} y="0" width={length * STEPS} height="12" />
+      <path d={notesPath(part, length, from)} />
+    </Fragment>
+  ))}
+</svg>

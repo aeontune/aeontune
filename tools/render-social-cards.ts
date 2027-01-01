@@ -28,7 +28,7 @@ function escape(text: string) {
 const lockup = dataUrl(new URL('client/brand/aeontune.svg', root), 'image/svg+xml');
 const mark = dataUrl(new URL('client/brand/steps.svg', root), 'image/svg+xml');
 
-// The colors are those of client/theme.css.
+// The colors of the brand, which are cooler than the grays of client/theme.css.
 const style = `
 @font-face { font-family: Heading; font-weight: 400 700;
   src: url(${dataUrl(new URL('client/fonts/space-grotesk.woff2', root), 'font/woff2')}); }

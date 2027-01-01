@@ -65,8 +65,7 @@
   min-width: 96px;
   min-height: 44px;
   padding: 8px 20px;
-  border: 1px solid var(--focus);
-  border-radius: 22px;
+  border: 1px solid var(--ink);
   color: var(--ink);
   background: var(--lavender);
   font: inherit;

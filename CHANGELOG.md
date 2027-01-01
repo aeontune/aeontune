@@ -1,12 +1,21 @@
 # Changelog
 
-## 0.1.111 – 2027-01-01
+## 0.1.112 – 2027-01-01
 
 ### Added
 
 - **Tuoni model**, a drum machine on trial: the 16 sounds of Tuoni made in code instead of played from recordings, each after the structure of its circuit and fitted to its recording. It is in the sound menu of a drum track beside Tuoni, so that the two can be compared, and it may still go: do not keep songs with it ([#227](https://github.com/aeontune/aeontune/issues/227)). After a first listening found noise at the top and a second one the snare as the largest difference, the fit hears the top and the body of a sound over time, its pitch, how long each tone of the snare rings and the height of its peak as well. Nobody has listened to the third fit.
 - A listening page at `/app/tuoni-compare/` plays recording and model of each sound one after the other, and four beats that switch between the two while they play.
 - `npm run fit` searches the numbers of the model against the recordings, by the measure of `npm run match` and five more that hear what it does not, and writes them with the distance that is left. Every sound is within 2.5 dB.
+
+## 0.1.111 – 2027-01-01
+
+### Changed
+
+- **The content site has the colors and the look of the studio** ([#265](https://github.com/aeontune/aeontune/issues/265)). The site and the app have the same background and share their neutral colors in `client/theme.css`.
+- The front page opens with a studio window with a display and tracks. Arrange, Edit and Export have pictures, and a strip of clips shows a whole song. Its playhead runs once, and not at all with reduced motion.
+- Buttons and picture frames of the site are square as in the app, and so are the sign-in and sign-out buttons in the header of the app. The studio photo moved from the front page to About.
+
 ## 0.1.110 – 2027-01-01
 
 ### Changed

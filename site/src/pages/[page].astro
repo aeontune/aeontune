@@ -1,5 +1,6 @@
 ---
 import { getCollection, render } from 'astro:content';
+import StudioPhoto from '../components/StudioPhoto.astro';
 import Layout from '../layouts/Layout.astro';
 
 export async function getStaticPaths() {
@@ -24,5 +25,6 @@ const { Content } = await render(entry);
       </p>
     )}
     <Content />
+    {entry.id === 'about' && <StudioPhoto />}
   </article>
 </Layout>

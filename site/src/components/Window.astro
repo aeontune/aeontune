@@ -1,0 +1,20 @@
+---
+// A box of the studio: a black edge, a title strip and the content below it.
+interface Props {
+  title: string;
+  // Leave out where the title is not a heading.
+  heading?: boolean;
+  class?: string;
+}
+const { title, heading = false, class: name } = Astro.props;
+const Title = heading ? 'h2' : 'p';
+---
+
+<div class:list={['window', name]}>
+  <div class="window-title">
+    <Title>{title}</Title>
+  </div>
+  <div class="window-content">
+    <slot />
+  </div>
+</div>
