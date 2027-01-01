@@ -5,6 +5,7 @@ import { KULLERVO_PARAMS } from '../client/engines/kullervo/params.js';
 import { KULLERVO_PROGRAMS } from '../client/engines/kullervo/programs.js';
 import { LOUHI_PARAMS } from '../client/engines/louhi/params.js';
 import { LOUHI_PROGRAMS } from '../client/engines/louhi/programs.js';
+import { portable } from '../client/engines/portable.js';
 import { MOTIONS } from '../client/engines/ukko/motion.js';
 import { OTAVA_PARAMS } from '../client/engines/otava/params.js';
 import { OTAVA_PROGRAMS } from '../client/engines/otava/programs.js';
@@ -18,7 +19,7 @@ import { UKKO_PROGRAMS } from '../client/engines/ukko/programs.js';
 
 const float = (value: number) => {
   if (!Number.isFinite(value)) throw new RangeError('A number of an instrument must be finite');
-  const text = String(value);
+  const text = String(portable(value));
   return /[.e]/.test(text) ? text : `${text}.0`;
 };
 // Labels have no characters that Rust and JSON write in different ways.
