@@ -2,16 +2,24 @@
 import { Ukko } from './dsp.js';
 import type { UkkoNote } from './dsp.js';
 import { INITIAL_VALUES } from './params.js';
+import type { Synth } from '../wasm-synth.js';
 import { fft } from './tables.js';
 
 export const RATE = 48_000;
+
+/** Makes the synth under test. `wasm.test.ts` runs the same tests with the one in Rust. */
+let create = (rate: number, bpm?: number): Synth => new Ukko(rate, bpm);
+export const createUkko = (rate: number, bpm?: number) => create(rate, bpm);
+export function useEngine(engine: typeof create) {
+  create = engine;
+}
 
 export interface RenderOptions {
   rate?: number;
   bpm?: number;
   block?: number;
   /** Called before each block with the synth and the time of the block */
-  before?: (synth: Ukko, time: number) => void;
+  before?: (synth: Synth, time: number) => void;
 }
 
 export const note = (start: number, end: number, pitch = 57, more: Partial<UkkoNote> = {}) => ({
@@ -29,7 +37,7 @@ export function render(
   seconds: number,
   { rate = RATE, bpm = 120, block = 128, before }: RenderOptions = {},
 ) {
-  const synth = new Ukko(rate, bpm);
+  const synth = createUkko(rate, bpm);
   synth.set({ ...INITIAL_VALUES, ...values });
   synth.add(notes);
   const length = Math.ceil((seconds * rate) / block) * block;

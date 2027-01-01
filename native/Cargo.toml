@@ -1,0 +1,27 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "wasm/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+aeon-dsp = { path = "crates/aeon-dsp" }
+aeon-web = { path = "crates/web" }
+ukko = { path = "crates/ukko" }
+libm = { version = "=0.2.16", default-features = false }
+
+[workspace.lints.clippy]
+# The signal models read like the formulas they come from.
+many_single_char_names = "allow"
+too_many_arguments = "allow"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

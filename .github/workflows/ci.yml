@@ -42,8 +42,33 @@ jobs:
       - run: bash -n tools/render-service.sh
       - run: python3 -m unittest discover -s tools -p 'test_*.py'
 
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      # rustup is on the runner and takes the version in native/rust-toolchain.toml.
+      - run: rustup toolchain install
+        working-directory: native
+      - run: cargo fmt --check
+        working-directory: native
+      - run: cargo clippy --locked --all-targets -- -D warnings
+        working-directory: native
+      - run: cargo test --locked --release
+        working-directory: native
+      - name: Check that the committed WebAssembly comes from this source
+        run: |
+          npm run build:native
+          git diff --exit-code --text --stat
+
   preview:
-    needs: checks
+    needs: [checks, native]
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main'
     runs-on: ubuntu-latest
     steps:

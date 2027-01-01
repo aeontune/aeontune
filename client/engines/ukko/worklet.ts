@@ -3,7 +3,10 @@ import { Ukko } from './dsp.js';
 import type { UkkoNote } from './dsp.js';
 import { UKKO_AUTOMATED } from './params.js';
 import { wavetables } from './tables.js';
+import { createUkkoWasm, loadUkkoWasm } from './wasm.js';
 import { LaneControls, laneParameters } from '../lane-controls.js';
+import { WasmSynth } from '../wasm-synth.js';
+import type { Synth } from '../wasm-synth.js';
 import { answerSync } from '../../worklet-sync.js';
 import type { SyncMessage } from '../../worklet-sync.js';
 
@@ -20,6 +23,8 @@ export type UkkoMessage =
 export interface UkkoOptions {
   bpm: number;
   values: Readonly<Record<string, number>>;
+  /** Play the signal model in TypeScript, to compare the two by ear */
+  dsp?: 'ts';
 }
 
 declare const sampleRate: number;
@@ -32,22 +37,30 @@ declare function registerProcessor(
   processor: new (options: { processorOptions: UkkoOptions }) => AudioWorkletProcessor,
 ): void;
 
-// Compute the tables while the module loads, before anything plays.
-wavetables();
+// Compute the tables while the module loads, before anything plays. Where the browser does not run
+// WebAssembly, the signal model in TypeScript plays in its place. They sound the same.
+let wasm = true;
+try {
+  loadUkkoWasm();
+} catch (error) {
+  wasm = false;
+  console.warn('Ukko plays without WebAssembly', error);
+  wavetables();
+}
 
 class UkkoProcessor extends AudioWorkletProcessor {
   static get parameterDescriptors() {
     return laneParameters(UKKO_AUTOMATED);
   }
 
-  private readonly synth: Ukko;
+  private readonly synth: Synth;
   private readonly controls: LaneControls;
   private finishing = false;
 
   constructor(options: { processorOptions: UkkoOptions }) {
     super();
-    const { bpm, values } = options.processorOptions;
-    this.synth = new Ukko(sampleRate, bpm);
+    const { bpm, values, dsp } = options.processorOptions;
+    this.synth = wasm && dsp !== 'ts' ? createUkkoWasm(sampleRate, bpm) : new Ukko(sampleRate, bpm);
     this.synth.set(values);
     this.controls = new LaneControls(UKKO_AUTOMATED, values, (id, value) =>
       this.synth.turn(id, value),
@@ -68,6 +81,7 @@ class UkkoProcessor extends AudioWorkletProcessor {
     this.controls.read(parameters);
     this.synth.render(left, right ?? left, currentTime);
     if (!this.finishing || !this.synth.finished) return true;
+    if (this.synth instanceof WasmSynth) this.synth.free();
     this.port.postMessage('ended');
     return false;
   }

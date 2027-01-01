@@ -7,3 +7,5 @@ package-lock.json
 docs/
 *.md
 .env*
+native/target
+client/engines/*/*-wasm.ts

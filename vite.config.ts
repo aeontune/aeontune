@@ -29,7 +29,7 @@ export default defineConfig(({ mode }) => {
             attrs: {
               'http-equiv': 'Content-Security-Policy',
               // The app loads no script of another party. Only content pages have analytics.
-              content: contentSecurityPolicy({ apiUrl, analytics: false }),
+              content: contentSecurityPolicy({ apiUrl, analytics: false, wasm: true }),
             },
           },
         ],

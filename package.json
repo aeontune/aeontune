@@ -1,6 +1,6 @@
 {
   "name": "aeontune",
-  "version": "0.1.107",
+  "version": "0.1.108",
   "private": true,
   "type": "module",
   "engines": {
@@ -16,6 +16,7 @@
     "build:frontend": "npm run build:site && npm run build:client",
     "build:site": "astro build --root site",
     "build:client": "vite build",
+    "build:native": "tsx tools/build-native.ts",
     "build:server": "tsc -p tsconfig.server.json",
     "start": "node dist-server/server/index.js",
     "reference:midi": "tsx tools/write-reference-midi.ts",

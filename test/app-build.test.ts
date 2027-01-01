@@ -36,7 +36,7 @@ describe('app build', () => {
           content:
             "default-src 'none'; connect-src 'self' data: https://api.aeontune.com; " +
             "img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; " +
-            "script-src 'self'; style-src 'self'",
+            "script-src 'self' 'wasm-unsafe-eval'; style-src 'self'",
         },
       },
     ]);

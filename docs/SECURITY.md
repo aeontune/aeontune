@@ -68,7 +68,7 @@ GitHub Pages sends no response headers of ours. So each built page carries its p
 | Directive | Allows |
 | --- | --- |
 | `default-src` | Nothing. Frames, objects, workers, manifests and, in the app, media elements are refused. |
-| `script-src` | Files of the site and, on content pages with analytics, `https://cloud.umami.is`. No inline script and no `eval`. The audio worklets are files of the site. |
+| `script-src` | Files of the site and, on content pages with analytics, `https://cloud.umami.is`. No inline script and no `eval`. The audio worklets are files of the site. The app also has `wasm-unsafe-eval`, which allows the WebAssembly of the instruments in `native/` and not `eval` of JavaScript ([ADR 0034](adr/0034-rust-instrument-cores.md)). CI builds that WebAssembly from its source and refuses a file that differs. |
 | `style-src` | Style sheets of the site. Style attributes in markup are refused. React sets styles through the style object of an element, which the policy leaves alone. |
 | `media-src` | On content pages only: the samples of the Instruments page, from the site itself. The app has none. |
 | `connect-src` | The site, the API of the build, `data:` and, on content pages with analytics, `https://gateway.umami.is`. The bundle holds the drum samples as data URLs, and the studio reads them with `fetch`. |

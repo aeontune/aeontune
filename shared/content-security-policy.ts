@@ -5,14 +5,21 @@ export interface PolicySettings {
   apiUrl?: string;
   /** Whether the page loads the analytics script. Only content pages do. */
   analytics: boolean;
+  /** Whether the page runs WebAssembly. Only the app does, for the instruments in `native/`. */
+  wasm?: boolean;
 }
 
 // The policy of the content site and the app. GitHub Pages sends no headers of ours, so the policy
 // travels in a meta element. A browser ignores frame-ancestors, report-uri and sandbox there.
 
-/** Where scripts may come from. Nothing inline and no eval. */
-export function scriptSources({ analytics }: PolicySettings) {
-  return ["'self'", ...(analytics ? [new URL(ANALYTICS_SCRIPT).origin] : [])];
+/** Where scripts may come from. Nothing inline and no eval of JavaScript. */
+export function scriptSources({ analytics, wasm }: PolicySettings) {
+  return [
+    "'self'",
+    // Despite its name it allows WebAssembly alone. `unsafe-eval` would allow both.
+    ...(wasm ? ["'wasm-unsafe-eval'"] : []),
+    ...(analytics ? [new URL(ANALYTICS_SCRIPT).origin] : []),
+  ];
 }
 
 /** Where style sheets may come from. Style attributes in markup are refused. */

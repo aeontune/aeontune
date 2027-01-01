@@ -3,6 +3,9 @@ import type { UkkoMessage, UkkoOptions } from './worklet.js';
 import type { EngineNote, EngineValues, EngineVoice } from '../engine.js';
 import { synced } from '../../worklet-sync.js';
 
+/** `?dsp=ts` in the address of the studio plays the signal model in TypeScript, to compare. */
+const typescript = new URLSearchParams(globalThis.location?.search).get('dsp') === 'ts';
+
 const ready = new WeakSet<BaseAudioContext>();
 const loading = new WeakMap<BaseAudioContext, Promise<void>>();
 
@@ -31,7 +34,11 @@ export class UkkoVoice implements EngineVoice {
   }
 
   private constructor(context: BaseAudioContext, values: EngineValues, bpm: number) {
-    const processorOptions: UkkoOptions = { bpm, values: { ...values } };
+    const processorOptions: UkkoOptions = {
+      bpm,
+      values: { ...values },
+      ...(typescript && { dsp: 'ts' }),
+    };
     this.node = new AudioWorkletNode(context, 'ukko', {
       numberOfInputs: 0,
       outputChannelCount: [2],

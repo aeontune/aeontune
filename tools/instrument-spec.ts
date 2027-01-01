@@ -1,0 +1,96 @@
+import type { EngineParam, EngineProgram } from '../client/engines/engine.js';
+import { MOTIONS } from '../client/engines/ukko/motion.js';
+import { RAMP_BEATS, SYNC_BEATS, UKKO_PARAMS } from '../client/engines/ukko/params.js';
+import { UKKO_PROGRAMS } from '../client/engines/ukko/programs.js';
+
+/*
+ * The controls, programs and number tables of an instrument as Rust. They are written once, in
+ * TypeScript, where the panel reads them, and the signal model in `native/` gets them from here.
+ */
+
+const float = (value: number) => {
+  if (!Number.isFinite(value)) throw new RangeError('A number of an instrument must be finite');
+  const text = String(value);
+  return /[.e]/.test(text) ? text : `${text}.0`;
+};
+// Labels have no characters that Rust and JSON write in different ways.
+const text = (value: string) => JSON.stringify(value);
+const list = (items: readonly string[]) => `&[${items.join(', ')}]`;
+const constant = (id: string) => id.replace(/[A-Z]/g, (letter) => `_${letter}`).toUpperCase();
+
+function instrument(params: readonly EngineParam[], programs: readonly EngineProgram[]) {
+  const place = new Map(params.map(({ id }, index) => [id, index]));
+  const at = (id: string) => {
+    const index = place.get(id);
+    if (index === undefined) throw new Error(`There is no control ${id}`);
+    return index;
+  };
+  return [
+    `pub const COUNT: usize = ${params.length};`,
+    '',
+    ...params.map(({ id }, index) => `pub const ${constant(id)}: usize = ${index};`),
+    '',
+    'pub const PARAMS: [Param; COUNT] = [',
+    ...params.map(
+      ({ id, label, group, min, max, initial, options = [] }) =>
+        `    Param { id: ${text(id)}, label: ${text(label)}, group: ${text(group)}, ` +
+        `min: ${float(min)}, max: ${float(max)}, initial: ${float(initial)}, ` +
+        `options: ${list(options.map(text))} },`,
+    ),
+    '];',
+    '',
+    'pub const PROGRAMS: &[Program] = &[',
+    ...programs.map(
+      ({ id, name, category, values }) =>
+        `    Program { id: ${text(id)}, name: ${text(name)}, category: ${text(category)}, ` +
+        `values: ${list(Object.entries(values).map(([key, value]) => `(${at(key)}, ${float(value)})`))} },`,
+    ),
+    '];',
+  ];
+}
+
+const HEADER = [
+  '//! Written by `npm run build:native` from the TypeScript of the studio. Do not edit.',
+  '#![allow(clippy::all, clippy::excessive_precision, clippy::approx_constant)]',
+  '',
+];
+
+export function ukkoSpec() {
+  return [
+    ...HEADER,
+    'use crate::motion::{Motion, Move};',
+    'use aeon_dsp::{Param, Program};',
+    '',
+    ...instrument(UKKO_PARAMS, UKKO_PROGRAMS),
+    '',
+    '/// Length of one LFO cycle in beats, by position of the Sync switch',
+    `pub const SYNC_BEATS: &[f64] = ${list(SYNC_BEATS.map(float))};`,
+    `pub const RAMP_BEATS: &[f64] = ${list(RAMP_BEATS.map(float))};`,
+    '',
+    'pub const MOTIONS: &[Motion] = &[',
+    ...MOTIONS.map(
+      ({ beats, moves }) =>
+        `    Motion { beats: ${float(beats)}, moves: &[\n` +
+        moves
+          .map(
+            ({ from, cycle, depth, middle }) =>
+              `        Move { from: ${float(from)}, cycle: ${float(cycle)}, ` +
+              `depth: ${float(depth)}, middle: ${float(middle)} },\n`,
+          )
+          .join('') +
+        '    ] },',
+    ),
+    '];',
+    '',
+  ].join('\n');
+}
+
+/** What is generated for each instrument with a signal model in Rust */
+export const INSTRUMENTS = [
+  {
+    id: 'ukko',
+    spec: ukkoSpec,
+    specFile: 'native/crates/ukko/src/spec.rs',
+    wasmFile: 'client/engines/ukko/ukko-wasm.ts',
+  },
+] as const;
