@@ -84,7 +84,7 @@ Let several tracks play through one **group**, such as the layers of a kick or a
 
 ![Mixer with channels for drums, bass, chords, lead and master](../../assets/studio/mixer.webp)
 
-Arm a track and move its fader or a knob while the song plays to record the movement. Volume, pan, cutoff and resonance have lanes on every track and group, recordings included. Some instruments have lanes of their own: the wobble of a bass can change its rate from note to note, and a voice its breath and size. Move a control to take over from its automation, then return to it with one button. Add, move and remove the points of the curve on the timeline.
+Arm a track and move its fader or a knob while the song plays to record the movement. Volume, pan, cutoff and resonance have lanes on every track and group, recordings included. Some instruments have lanes of their own: the wobble of a bass can change its rate from note to note, and a voice its breath and size. Move a control to take over from its automation, then return to it with one button. Add, move and remove the points of the curve on the timeline. A point leads to the next one in a line or holds its value until then, for a filter that steps from note to note.
 
 ## Save and export
 
