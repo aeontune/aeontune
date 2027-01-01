@@ -13,6 +13,7 @@ aeon-dsp = { path = "crates/aeon-dsp" }
 aeon-testing = { path = "crates/testing" }
 aeon-web = { path = "crates/web" }
 c64 = { path = "crates/c64" }
+hiisi = { path = "crates/hiisi" }
 ilmarinen = { path = "crates/ilmarinen" }
 kullervo = { path = "crates/kullervo" }
 louhi = { path = "crates/louhi" }

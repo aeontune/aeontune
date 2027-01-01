@@ -1491,7 +1491,9 @@ export function Playback({
           </div>
         </dl>
         <SyncMenu />
-        {channels.some(({ engine }) => engine?.engine.webAssembly) && <EngineSwitch />}
+        {channels.some(
+          ({ engine, preset }) => engine?.engine.webAssembly || (!engine && preset === 'acid'),
+        ) && <EngineSwitch />}
         {title}
         {tools}
         {error && <p role="alert">{error}</p>}

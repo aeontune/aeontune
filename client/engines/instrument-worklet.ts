@@ -9,9 +9,9 @@ import type { Synth, SynthNote } from './wasm-synth.js';
 import { answerSync } from '../worklet-sync.js';
 import type { SyncMessage } from '../worklet-sync.js';
 
-export type InstrumentMessage =
+export type InstrumentMessage<Note = SynthNote> =
   | { type: 'set'; values: Readonly<Record<string, number>> }
-  | { type: 'notes'; notes: SynthNote[] }
+  | { type: 'notes'; notes: Note[] }
   /** Forget the notes that have not started. */
   | { type: 'clear' }
   | { type: 'silence' }
@@ -35,7 +35,7 @@ declare class AudioWorkletProcessor {
 }
 declare function registerProcessor(name: string, processor: typeof AudioWorkletProcessor): void;
 
-export interface InstrumentParts {
+export interface InstrumentParts<Note = SynthNote> {
   /** The name of the processor, which is the ID of the engine */
   id: string;
   label: string;
@@ -45,15 +45,17 @@ export interface InstrumentParts {
   prepare?: () => void;
   /** Ready the version in WebAssembly. Throws where the browser does not run it. */
   load: () => unknown;
-  wasm: (rate: number, bpm: number) => Synth;
-  typescript: (rate: number, bpm: number) => Synth;
+  wasm: (rate: number, bpm: number) => Synth<Note>;
+  typescript: (rate: number, bpm: number) => Synth<Note>;
 }
 
 /**
  * Register the processor. Both versions are made ready here, while the module loads. A change to
  * the other one would otherwise compute its tables between two blocks of sound, which leaves a gap.
  */
-export function startInstrument(parts: InstrumentParts) {
+export function startInstrument<Note extends { readonly start: number } = SynthNote>(
+  parts: InstrumentParts<Note>,
+) {
   const { id, label, automated = [], prepare, load, wasm, typescript } = parts;
   prepare?.();
   let runs = true;
@@ -69,7 +71,7 @@ export function startInstrument(parts: InstrumentParts) {
       return laneParameters(automated);
     }
 
-    private readonly synth: SwitchSynth;
+    private readonly synth: SwitchSynth<Note>;
     private readonly controls: LaneControls;
     private finishing = false;
     /** Takes the right side where the output has one channel */
@@ -78,7 +80,7 @@ export function startInstrument(parts: InstrumentParts) {
     constructor(options?: { processorOptions?: Partial<InstrumentOptions> }) {
       super();
       const { bpm = 120, values = {}, model = 'wasm' } = options?.processorOptions ?? {};
-      this.synth = new SwitchSynth(
+      this.synth = new SwitchSynth<Note>(
         (next) => (runs && next === 'wasm' ? wasm : typescript)(sampleRate, bpm),
         model,
         sampleRate,
@@ -87,7 +89,7 @@ export function startInstrument(parts: InstrumentParts) {
       this.controls = new LaneControls(automated, values, (control, value) =>
         this.synth.turn(control, value),
       );
-      this.port.onmessage = ({ data }: MessageEvent<InstrumentMessage>) => {
+      this.port.onmessage = ({ data }: MessageEvent<InstrumentMessage<Note>>) => {
         if (data.type === 'set') {
           this.synth.set(data.values);
           this.controls.set(data.values);

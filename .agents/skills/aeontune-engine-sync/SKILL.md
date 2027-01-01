@@ -1,13 +1,13 @@
 ---
 name: aeontune-engine-sync
-description: Keep the TypeScript and the Rust version of an AeonTune instrument the same. Use before any change to the sound, controls, programs, tables or wobble patterns of an instrument with a crate in native/crates/ (so far Ahjo Kantele, Ilmarinen, Kullervo, Louhi, Otava and Ukko), to anything in native/ or to client/engines/wasm-synth.ts, and when parity.test.ts, wasm.test.ts, hashes.txt or the CI job "native" fails.
+description: Keep the TypeScript and the Rust version of an AeonTune instrument the same. Use before any change to the sound, controls, programs, tables or wobble patterns of an instrument with a crate in native/crates/ (so far Ahjo Kantele, Hiisi, Ilmarinen, Kullervo, Louhi, Otava and Ukko), to anything in native/ or to client/engines/wasm-synth.ts, and when parity.test.ts, wasm.test.ts, hashes.txt or the CI job "native" fails.
 ---
 
 # Keep both versions of an engine in sync
 
 An instrument with a core in Rust has two signal models for now. The studio plays the one in Rust as WebAssembly, plugins for a DAW will share it, and the one in TypeScript is the fallback. They must give the same sound, so **one change goes into both, in the same commit**. [ADR 0035](../../../docs/adr/0035-rust-instrument-cores.md) has the reasons and [native/README.md](../../../native/README.md) the rules for Rust.
 
-`INSTRUMENTS` in `tools/instrument-spec.ts` lists every instrument it applies to. The steps below name Ukko; take the folder of your instrument in its place. The others are TypeScript alone and need none of this.
+`INSTRUMENTS` in `tools/instrument-spec.ts` lists every instrument it applies to. The steps below name Ukko; take the folder of your instrument in its place. Hiisi is the exception: its TypeScript is `client/hiisi.ts` with `client/hiisi.test.ts`, its controls are in `shared/tb303-settings.ts`, and its notes with accent, slide and level reach Rust through `hiisi_add` in `native/wasm/hiisi`. The others are TypeScript alone and need none of this.
 
 ## What is written where
 

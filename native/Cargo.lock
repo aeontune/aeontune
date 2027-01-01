@@ -40,6 +40,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "hiisi"
+version = "0.0.0"
+dependencies = [
+ "aeon-dsp",
+ "aeon-testing",
+]
+
+[[package]]
+name = "hiisi-wasm"
+version = "0.0.0"
+dependencies = [
+ "aeon-web",
+ "hiisi",
+]
+
+[[package]]
 name = "ilmarinen"
 version = "0.0.0"
 dependencies = [

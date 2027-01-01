@@ -28,6 +28,7 @@ import {
   TB303_MIN_CUTOFF,
 } from '../shared/tb303-settings.js';
 import type { Tb303Settings } from '../shared/tb303-settings.js';
+import type { Synth } from './engines/wasm-synth.js';
 
 export interface HiisiNote {
   /** Seconds on the clock of the caller */
@@ -170,8 +171,8 @@ export class DiodeLadder {
   }
 }
 
-export class Hiisi {
-  readonly knobs = { ...DEFAULT_TB303 } as {
+export class Hiisi implements Synth<HiisiNote> {
+  private readonly knobs = { ...DEFAULT_TB303 } as {
     -readonly [K in keyof Tb303Settings]: Tb303Settings[K];
   };
   private readonly smoothed = { ...DEFAULT_TB303 } as Record<(typeof TB303_KNOBS)[number], number>;
@@ -212,6 +213,16 @@ export class Hiisi {
     this.declick = new LowPass(200, Math.SQRT1_2, rate);
     // Fourth-order Butterworth. The ladder has already removed most of the top octave.
     this.decimators = [0.5412, 1.3066].map((q) => new LowPass(18_000, q, inner));
+  }
+
+  set(values: Readonly<Record<string, number>>) {
+    for (const id in values) this.turn(id, values[id]);
+  }
+
+  turn(id: string, value: number) {
+    if (id === 'wave') this.knobs.wave = value < 0.5 ? 'saw' : 'square';
+    else if (id === 'tuning' || (TB303_KNOBS as readonly string[]).includes(id))
+      this.knobs[id as 'tuning' | (typeof TB303_KNOBS)[number]] = value;
   }
 
   /** Add notes in time order. A note that already sounds only takes its new end. */
@@ -273,8 +284,8 @@ export class Hiisi {
     return wiper;
   }
 
-  /** Render into `out`, whose first sample is at `time` seconds. */
-  render(out: Float32Array, time: number) {
+  /** Render the one voice into both channels, whose first sample is at `time` seconds. */
+  render(out: Float32Array, right: Float32Array, time: number) {
     const { knobs, smoothed, oversampling } = this;
     if (!this.settled) {
       Object.assign(smoothed, knobs);
@@ -346,5 +357,6 @@ export class Hiisi {
       out[i] = OUTPUT_LEVEL * trim * gain * this.output.next(sample);
       if (!this.gate && this.amp * fade < 1e-6 && Math.abs(gain) < 1e-6) this.idle = true;
     }
+    if (right !== out) right.set(out);
   }
 }

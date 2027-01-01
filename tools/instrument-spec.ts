@@ -2,12 +2,14 @@ import type { EngineParam, EngineProgram } from '../client/engines/engine.js';
 import { C64_PARAMS } from '../client/engines/c64/params.js';
 import { C64_PROGRAMS } from '../client/engines/c64/programs.js';
 import { WAVE_TABLES } from '../client/engines/c64/tables.js';
+import { HIISI_PARAMS, HIISI_PROGRAMS } from '../client/engines/hiisi/params.js';
 import { ILMARINEN_PARAMS } from '../client/engines/ilmarinen/params.js';
 import { ILMARINEN_PROGRAMS } from '../client/engines/ilmarinen/programs.js';
 import { KULLERVO_PARAMS } from '../client/engines/kullervo/params.js';
 import { KULLERVO_PROGRAMS } from '../client/engines/kullervo/programs.js';
 import { LOUHI_PARAMS } from '../client/engines/louhi/params.js';
 import { LOUHI_PROGRAMS } from '../client/engines/louhi/programs.js';
+import { TB303_MAX_CUTOFF, TB303_MIN_CUTOFF } from '../shared/tb303-settings.js';
 import { portable } from '../client/engines/portable.js';
 import { MOTIONS } from '../client/engines/ukko/motion.js';
 import { OTAVA_PARAMS } from '../client/engines/otava/params.js';
@@ -100,6 +102,14 @@ function c64Spec() {
   ].join('\n');
 }
 
+const hiisiSpec = () =>
+  [
+    plainSpec(HIISI_PARAMS, HIISI_PROGRAMS)(),
+    `pub(crate) const MIN_CUTOFF: f64 = ${float(TB303_MIN_CUTOFF)};`,
+    `pub(crate) const MAX_CUTOFF: f64 = ${float(TB303_MAX_CUTOFF)};`,
+    '',
+  ].join('\n');
+
 function ukkoSpec() {
   return [
     ...HEADER,
@@ -140,6 +150,7 @@ const files = (id: string) => ({
 /** The instruments with a signal model in Rust */
 export const INSTRUMENTS: readonly (ReturnType<typeof files> & { spec: () => string })[] = [
   { ...files('c64'), spec: c64Spec },
+  { ...files('hiisi'), spec: hiisiSpec },
   { ...files('ilmarinen'), spec: plainSpec(ILMARINEN_PARAMS, ILMARINEN_PROGRAMS) },
   { ...files('kullervo'), spec: plainSpec(KULLERVO_PARAMS, KULLERVO_PROGRAMS) },
   { ...files('louhi'), spec: plainSpec(LOUHI_PARAMS, LOUHI_PROGRAMS) },

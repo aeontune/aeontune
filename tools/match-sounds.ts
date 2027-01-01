@@ -6,6 +6,7 @@ import type { Kit } from '../client/drum-sounds.js';
 import { renderDrum } from '../client/drum-synth/index.js';
 import { reshape } from '../client/drum-synth/recorded.js';
 import type { EngineNote } from '../client/engines/engine.js';
+import { hiisiValues } from '../client/engines/hiisi/params.js';
 import { Hiisi } from '../client/hiisi.js';
 import type { DrumControl, DrumShape } from '../shared/drum-shapes.js';
 import { mono, readSound } from './audio-file.js';
@@ -190,11 +191,13 @@ if (drum) {
       for (const cutoff of [0.15, 0.3, 0.45, 0.6, 0.8])
         for (const resonance of [0.2, 0.6, 0.9]) {
           const synth = new Hiisi(CATALOG_RATE);
-          Object.assign(synth.knobs, { wave, cutoff, resonance });
+          synth.set(hiisiValues({ wave, cutoff, resonance }));
           synth.add(notes.map((note) => ({ accent: false, slide: false, level: 1, ...note })));
           const out = new Float32Array(Math.ceil(seconds * CATALOG_RATE));
-          for (let i = 0; i < out.length; i += 128)
-            synth.render(out.subarray(i, i + 128), i / CATALOG_RATE);
+          for (let i = 0; i < out.length; i += 128) {
+            const block = out.subarray(i, i + 128);
+            synth.render(block, block, i / CATALOG_RATE);
+          }
           add(
             `${nameWithId(PRESETS.acid, 'acid')} ${wave} cutoff ${cutoff} resonance ${resonance}`,
             noteShape(out, CATALOG_RATE, places, { length }),

@@ -13,19 +13,19 @@ export const INAUDIBLE = -100;
 export const file = (path: string) =>
   readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 
-export interface Passage {
+export interface Passage<Note = SynthNote> {
   values: Readonly<Record<string, number>>;
-  notes: readonly SynthNote[];
+  notes: readonly Note[];
   seconds: number;
   rate?: number;
   bpm?: number;
   /** Called before each block, to turn controls or cut notes */
-  before?: (synth: Synth, time: number) => void;
+  before?: (synth: Synth<Note>, time: number) => void;
 }
 
-export function play(
-  create: (rate: number, bpm: number) => Synth,
-  { values, notes, seconds, rate = 48_000, bpm = 120, before }: Passage,
+export function play<Note = SynthNote>(
+  create: (rate: number, bpm: number) => Synth<Note>,
+  { values, notes, seconds, rate = 48_000, bpm = 120, before }: Passage<Note>,
 ) {
   const synth = create(rate, bpm);
   synth.set(values);
@@ -42,10 +42,10 @@ export function play(
 }
 
 /** The loudest difference between two versions in dBFS, and the peak of the first one */
-export function difference(
-  one: (rate: number, bpm: number) => Synth,
-  other: (rate: number, bpm: number) => Synth,
-  passage: Passage,
+export function difference<Note = SynthNote>(
+  one: (rate: number, bpm: number) => Synth<Note>,
+  other: (rate: number, bpm: number) => Synth<Note>,
+  passage: Passage<Note>,
 ) {
   const [a, b] = [play(one, passage), play(other, passage)];
   let most = 0;

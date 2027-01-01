@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.116 – 2027-01-01
+
+### Changed
+
+- **Hiisi** runs as WebAssembly from a signal model in Rust ([#228](https://github.com/aeontune/aeontune/issues/228)). Of 324 renders 322 have the same samples as before, and the others differ by less than −260 dBFS. It takes about 55 % of the time to compute in Node. **Engine** in the transport bar now shows for a Hiisi track too.
+
 ## 0.1.115 – 2027-01-01
 
 ### Changed
