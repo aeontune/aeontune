@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.125 – 2027-01-01
+
+### Added
+
+- The panels of the native app move ([#233](https://github.com/aeontune/aeontune/issues/233)). Drag the name of Instruments or Mixer to the right edge to dock it beside the timeline, or lower down to dock it below, and drop it above or below another panel to change their order. A button in the bar of the panel docks it too.
+- Drag the edge of a panel in the native app to set the height of the instruments or the width of the panels beside the timeline, or use the arrow keys, Home and End.
+- The native app remembers the places and sizes of its panels and which instruments are folded.
+
+The web app does not change.
+
 ## 0.1.124 – 2027-01-01
 
 ### Added

@@ -14,12 +14,12 @@ pub const CONTROL: f32 = 32.0;
 pub const HEADER: f32 = CONTROL + 1.0;
 /// The strip of the instrument and its program
 pub const STRIP: f32 = CONTROL + 2.0 * GAP + 1.0;
+/// The same with a row for each of them, beside the timeline
+const HIGH_STRIP: f32 = STRIP + CONTROL + GAP;
 /// The model plate at the end of a panel
 pub const PLATE: f32 = 26.0;
 /// The name of a section with the line below it
 pub const LABEL: f32 = 19.0;
-/// The height of a module with a panel
-pub const ROW: f32 = 328.0;
 const CELL: f32 = 58.0;
 const NARROW_CELL: f32 = 34.0;
 /// Around the controls of a section
@@ -110,6 +110,8 @@ pub struct Module {
     pub folded: bool,
     /// From the corner of the rack
     pub place: Place,
+    /// The height of the strip below its title
+    pub strip: f32,
     /// It fills a row, and its plate lies along the bottom.
     pub wide: bool,
     pub boxes: Vec<Box>,
@@ -174,13 +176,17 @@ pub fn panel(kind: &Kind) -> Panel {
 
 type Measure<'a> = &'a dyn Fn(&SharedString) -> f32;
 
-/// A section with its controls, at the corner of the panel
-fn section(group: &Group, measure: Measure) -> Box {
+/// A section with its controls, at the corner of the panel. It has fewer columns where it would be
+/// wider than the room.
+fn section(group: &Group, room: f32, measure: Measure) -> Box {
     let cell = if group.drawbars { NARROW_CELL } else { CELL };
+    let most = ((room - 2.0 * (INSET + 1.0)) / cell) as usize;
+    let widest = group.items.iter().map(|item| item.columns).max();
+    let columns = group.columns.min(most).max(widest.unwrap_or(1));
     let mut rows: Vec<Vec<(&Item, usize)>> = vec![Vec::new()];
     let mut column = 0;
     for item in &group.items {
-        if column + item.columns > group.columns {
+        if column + item.columns > columns {
             rows.push(Vec::new());
             column = 0;
         }
@@ -208,7 +214,7 @@ fn section(group: &Group, measure: Measure) -> Box {
         }));
         y += height + BETWEEN;
     }
-    let width = group.columns as f32 * cell + 2.0 * (INSET + 1.0);
+    let width = columns as f32 * cell + 2.0 * (INSET + 1.0);
     Box {
         name: group.name.clone(),
         place: place(0.0, 0.0, width, y - BETWEEN + INSET + 1.0),
@@ -217,8 +223,11 @@ fn section(group: &Group, measure: Measure) -> Box {
     }
 }
 
-fn boxes(panel: &Panel, measure: Measure) -> Vec<Box> {
-    let groups = panel.groups.iter().map(|group| section(group, measure));
+fn boxes(panel: &Panel, room: f32, measure: Measure) -> Vec<Box> {
+    let groups = panel
+        .groups
+        .iter()
+        .map(|group| section(group, room, measure));
     let words = |note: &'static str, height: f32, lanes: bool| Box {
         name: note.into(),
         place: place(0.0, 0.0, NOTE, height),
@@ -286,8 +295,24 @@ fn programs_height(kind: &Kind, width: f32) -> f32 {
     groups.sum::<f32>() - GAP
 }
 
+/// What the modules stand in
+#[derive(Clone, Copy)]
+pub struct Room {
+    pub width: f32,
+    /// The height of a module with a panel that shares its row with others
+    pub row: f32,
+    /// Beside the timeline each module fills a row.
+    pub stacked: bool,
+}
+
 /// Find the places of the modules, which are given as what they show and the width of their title.
-pub fn arrange(shapes: &[(Shape, f32)], room: f32, measure: Measure) -> Layout {
+pub fn arrange(shapes: &[(Shape, f32)], room: Room, measure: Measure) -> Layout {
+    let Room {
+        width: room,
+        row,
+        stacked,
+    } = room;
+    let inner = room - 2.0 * EDGE - 2.0 * GAP;
     let frame = 2.0 * EDGE;
     let mut modules = Vec::new();
     let (mut x, mut y, mut tall) = (0.0, 0.0, 0.0_f32);
@@ -297,19 +322,27 @@ pub fn arrange(shapes: &[(Shape, f32)], room: f32, measure: Measure) -> Layout {
         let mut wide = false;
         // The width of the panel, and the least one of its module
         let mut stand = |panel: &Panel| {
-            found = boxes(panel, measure);
-            let stage = ROW - frame - HEADER - STRIP;
+            found = boxes(panel, f32::MAX, measure);
+            let stage = row - frame - HEADER - STRIP;
             let width = stand_up(&mut found, stage - 2.0 * GAP) + 2.0 * GAP + PLATE + frame;
             let least = if panel.programs {
                 WITH_PROGRAMS
             } else {
                 narrow
             };
-            wide = width.max(least) > room;
+            wide = stacked || width.max(least) > room;
+            if wide {
+                found = boxes(panel, inner, measure);
+            }
             width.max(least)
         };
-        let inner = room - frame - 2.0 * GAP;
-        let around = 2.0 * GAP + HEADER + STRIP + frame;
+        let strip = match shape {
+            Shape::Panel(Panel { programs: true, .. }) | Shape::Programs(_) if stacked => {
+                HIGH_STRIP
+            }
+            _ => STRIP,
+        };
+        let around = 2.0 * GAP + HEADER + strip + frame;
         let (width, height) = match shape {
             Shape::Folded => (narrow, CONTROL + frame),
             Shape::Plain(least) => (narrow.max(*least), HEADER + STRIP - 1.0 + frame),
@@ -318,7 +351,7 @@ pub fn arrange(shapes: &[(Shape, f32)], room: f32, measure: Measure) -> Layout {
                 if wide {
                     (room, lie_down(&mut found, inner) + PLATE + around)
                 } else {
-                    (width, ROW)
+                    (width, row)
                 }
             }
             Shape::Programs(kind) => {
@@ -328,17 +361,18 @@ pub fn arrange(shapes: &[(Shape, f32)], room: f32, measure: Measure) -> Layout {
                 if wide {
                     (room, programs_height(kind, inner) + around)
                 } else {
-                    (width, ROW)
+                    (width, row)
                 }
             }
         };
-        let width = width.min(room);
+        let width = if stacked { room } else { width.min(room) };
         if x > 0.0 && x + width > room {
             (x, y, tall) = (0.0, y + tall + GAP, 0.0);
         }
         modules.push(Module {
             folded: matches!(shape, Shape::Folded),
             place: place(x, y, width, height),
+            strip,
             wide,
             boxes: found,
         });

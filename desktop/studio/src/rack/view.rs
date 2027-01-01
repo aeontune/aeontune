@@ -3,7 +3,7 @@
 use super::drag::drop_place;
 use super::layout::{
     self, CONTROL, Cell, EDGE, GAP, Group, Item, KNOB, LABEL, Layout, Module, NAME, PLATE, Panel,
-    Shape, arrange,
+    Room, Shape, arrange,
 };
 use super::parts::{Choice, DRAWBAR, Paint, badge, name, option, press, rotary, switch};
 use super::{Look, MIDI, available, choices, is_hiisi, kind_of, look_of};
@@ -24,7 +24,7 @@ use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use std::cell::{Cell as Slot, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -43,12 +43,11 @@ pub struct Rack {
     session: Entity<Session>,
     drags: Drags,
     pub colors: &'static Colors,
-    pub width: f32,
+    /// Set by the window before it draws
+    pub room: Room,
     /// What the rack is scrolled in, and how far below its top it starts
     page: ScrollHandle,
     pub top: f32,
-    /// Modules that show only their title, by song and track
-    folded: HashSet<(String, String)>,
     /// The track whose programs are listed in place of its panel
     listed: Option<String>,
     list: FocusHandle,
@@ -207,10 +206,13 @@ impl Rack {
             session,
             drags,
             colors,
-            width: 0.0,
+            room: Room {
+                width: 0.0,
+                row: 0.0,
+                stacked: false,
+            },
             page,
             top: 0.0,
-            folded: HashSet::new(),
             listed: None,
             list: cx.focus_handle(),
             turned: None,
@@ -224,9 +226,13 @@ impl Rack {
 
     fn shape(&self, session: &Session, project: &Project, index: usize) -> Shape {
         let track = &project.tracks[index];
-        let key = (project.project_id.clone(), track.id.clone());
         match kind_of(track) {
-            _ if self.folded.contains(&key) => Shape::Folded,
+            _ if session
+                .panels
+                .is_module_folded(&project.project_id, &track.id) =>
+            {
+                Shape::Folded
+            }
             Some(kind) if !is_hiisi(kind) && self.listed.as_ref() == Some(&track.id) => {
                 Shape::Programs(kind)
             }
@@ -255,7 +261,7 @@ impl Rack {
                 )
             })
             .collect();
-        arrange(&shapes, self.width, &|label| {
+        arrange(&shapes, self.room, &|label| {
             let mut widths = self.widths.borrow_mut();
             *widths
                 .entry(label.clone())
@@ -308,9 +314,10 @@ impl Rack {
         }) else {
             return;
         };
-        if !self.folded.remove(&key) {
-            self.folded.insert(key);
-        }
+        self.session.update(cx, |session, _| {
+            let folded = session.panels.is_module_folded(&key.0, &key.1);
+            session.panels.fold_module(&key.0, &key.1, !folded);
+        });
         cx.notify();
     }
 
@@ -1131,10 +1138,16 @@ impl Rack {
         let strip = (!folded).then(|| {
             div()
                 .flex_none()
-                .h(px(layout::STRIP))
+                .h(px(module.strip))
                 .px(px(GAP))
                 .flex()
-                .items_center()
+                .map(|this| {
+                    if module.strip > layout::STRIP {
+                        this.flex_col().justify_center()
+                    } else {
+                        this.items_center()
+                    }
+                })
                 .gap(px(GAP))
                 .border_t_1()
                 .when(source.is_some(), |this| this.border_b_1())
@@ -1151,7 +1164,15 @@ impl Rack {
                 .child(self.sounds(index, track, look, empty, paint))
                 .children(
                     kind.filter(|kind| !is_hiisi(kind))
-                        .map(|kind| self.programs(index, track, kind, paint, cx)),
+                        .map(|kind| self.programs(index, track, kind, paint, cx))
+                        .map(|programs| {
+                            let row = div().flex().min_w_0().child(programs);
+                            if module.strip > layout::STRIP {
+                                row.flex_none().w_full()
+                            } else {
+                                row.flex_1()
+                            }
+                        }),
                 )
                 .when(!available(look), |this| {
                     this.child(
@@ -1223,18 +1244,30 @@ impl Rack {
     /// Where the dragged module would land
     fn mark(&self, project: &Project, modules: &[Module]) -> Option<impl IntoElement + use<>> {
         let (from, to) = self.dragged?;
-        let (at, x) = match landing(&project.tracks, from, to)? {
-            Landing::Before(at) => (at, modules[at].place.left() - px(GAP / 2.0 + 2.0)),
-            Landing::After(at) => (at, modules[at].place.right() + px(GAP / 2.0 - 2.0)),
+        let (at, after) = match landing(&project.tracks, from, to)? {
+            Landing::Before(at) => (at, false),
+            Landing::After(at) => (at, true),
         };
         let place = modules[at].place;
+        let thick = px(4.0);
+        let line = |start: Pixels, end: Pixels| {
+            let gap = px(GAP / 2.0);
+            (if after { end + gap } else { start - gap }) - thick / 2.0
+        };
+        let line = if self.room.stacked {
+            let corner = point(place.left(), line(place.top(), place.bottom()));
+            Bounds::new(corner, size(place.size.width, thick))
+        } else {
+            let corner = point(line(place.left(), place.right()), place.top());
+            Bounds::new(corner, size(thick, place.size.height))
+        };
         Some(
             div()
                 .absolute()
-                .left(x)
-                .top(place.top())
-                .w(px(4.0))
-                .h(place.size.height)
+                .left(line.left())
+                .top(line.top())
+                .w(line.size.width)
+                .h(line.size.height)
                 .bg(rgb(self.colors.focus)),
         )
     }

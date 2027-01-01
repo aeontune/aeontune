@@ -7,6 +7,7 @@ mod lanes;
 pub use channels::Owner;
 pub use lanes::Follows;
 
+use crate::panels::Panels;
 use crate::songs::{BUILT_IN, Origin, Song, unpack};
 use aeon_devices::{Notice, Sound, Status};
 use aeon_dsp::Param;
@@ -77,6 +78,8 @@ pub struct Session {
     /// Counts the songs that were open.
     last: u64,
     pub recent: Recent,
+    /// Where the panels of the window stand
+    pub panels: Panels,
     /// The sounds of the songs that were open, where the computer has a folder for them
     pub sounds: Option<Sounds>,
     /// Keeps a copy of the song while it has changes that are not in its file.
@@ -108,6 +111,7 @@ impl Session {
             song: None,
             last: 0,
             recent: Recent::default(),
+            panels: Panels::default(),
             sounds: None,
             recovery: None,
             copied: None,
@@ -133,6 +137,7 @@ impl Session {
     /// Keep what the app has to remember in this folder.
     pub fn keep_in(&mut self, folder: &Path) {
         self.recent = Recent::load(folder);
+        self.panels = Panels::load(folder);
         self.left = left(folder);
         let sounds = Sounds::new(folder);
         for song in &self.left {

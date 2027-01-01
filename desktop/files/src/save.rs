@@ -140,7 +140,7 @@ fn because(path: &Path, error: &io::Error) -> Problem {
 }
 
 /// Write something small of the app itself.
-pub(crate) fn write_own(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub fn write_own(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;
     }

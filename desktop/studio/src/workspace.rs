@@ -3,7 +3,8 @@
 use crate::colors::{AMBER, Colors, DARK, GREEN, LIGHT, WELL};
 use crate::controls::{Drags, Plate, button, icon, lit_button};
 use crate::mixer::{self, Mixer, Opened};
-use crate::rack::Rack;
+use crate::panels::{Dock, Extent, Panel, Placement};
+use crate::rack::{Rack, Room};
 use crate::save_dialog::SaveDialog;
 use crate::session::{Mode, Session};
 use crate::songs::{self, BUILT_IN, Picture, key_name};
@@ -21,6 +22,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use std::time::{Duration, Instant};
 
+mod docks;
 mod files;
 
 pub const MARGIN: f32 = 8.0;
@@ -60,9 +62,8 @@ pub struct Workspace {
     /// Everything below the transport scrolls.
     page: ScrollHandle,
     rack: Entity<Rack>,
-    /// Which panels are open
-    instruments: bool,
-    mixer: bool,
+    /// The panel that is dragged, and where it would land
+    moving: Option<docks::Moving>,
     channels: ScrollHandle,
     opened: Entity<Opened>,
     saving: Option<Entity<SaveDialog>>,
@@ -83,12 +84,32 @@ pub struct Workspace {
 /// The size of the lanes, and where the panels start on the page
 struct Places {
     lanes: Size<f32>,
-    rack: f32,
-    mixer: f32,
-    /// The height of the mixer without its bar
-    inside: f32,
+    /// Whether all of the page can be seen, so that the lanes take what the panels leave
+    fits: bool,
+    /// The widths of the timeline and of the panels beside it
+    main: f32,
+    side: Option<f32>,
+    panels: Vec<Spot>,
     /// Where the panel below the channels begins in the mixer
     below: f32,
+}
+
+/// Where a panel stands
+#[derive(Clone, Copy)]
+struct Spot {
+    place: Placement,
+    /// From the top of the page
+    top: f32,
+    /// Of the whole panel, and of what is below its bar
+    height: f32,
+    inside: f32,
+}
+
+impl Places {
+    fn of(&self, panel: Panel) -> &Spot {
+        let spot = self.panels.iter().find(|spot| spot.place.panel == panel);
+        spot.expect("every panel has a spot")
+    }
 }
 
 /// What can be seen of the built-in songs before one is opened
@@ -214,8 +235,7 @@ impl Workspace {
             dark: !dark,
             page,
             rack,
-            instruments: true,
-            mixer: true,
+            moving: None,
             channels: ScrollHandle::new(),
             opened,
             saving: None,
@@ -379,84 +399,6 @@ impl Workspace {
         if self.focus.is_focused(window) || self.timeline.focus_handle(cx).is_focused(window) {
             self.act(cx, Session::toggle);
         }
-    }
-
-    /// Measure the window: the lanes take what the panels leave. Where that is too little, the page
-    /// scrolls and the lanes take a share of it.
-    fn measure(&self, window: &Window, cx: &mut Context<Self>) -> Places {
-        let size_of = window.viewport_size();
-        let width = (f32::from(size_of.width) - lanes_left() - EDGE - MARGIN).max(1.0);
-        let rack = self.rack.update(cx, |rack, cx| {
-            rack.width = width + NAMES - 2.0 * GAP_IN_RACK;
-            rack.height(window, cx) + 2.0 * GAP_IN_RACK
-        });
-        let panel =
-            |open: bool, height: f32| EDGE * 2.0 + PANEL_BAR + if open { height } else { 0.0 };
-        let rack = panel(self.instruments, rack);
-        let open = self.session.read(cx).open();
-        self.opened.update(cx, |opened, _| opened.follow(open));
-        let session = self.session.clone();
-        self.timeline
-            .update(cx, |timeline, cx| timeline.follow(session.read(cx)));
-        let (opened, session) = (self.opened.read(cx), self.session.read(cx));
-        let inside = opened.height(session, width + NAMES);
-        let below = EDGE + PANEL_BAR + opened.strips(session);
-        let mixer = panel(self.mixer, inside);
-        let chrome = EDGE * 2.0 + PANEL_BAR + RULER + OVERVIEW;
-        let page = f32::from(size_of.height) - (MARGIN + TRANSPORT + GAP);
-        let rows = self.timeline.read(cx).view.content;
-        let left = page - chrome - GAP * 2.0 - rack - mixer - MARGIN;
-        let height = if left < LOWEST {
-            rows.min(page * LANES).max(LOWEST)
-        } else {
-            left
-        };
-        let lanes = size(width, height);
-        let rack_top = chrome + lanes.height + GAP;
-        self.rack.update(cx, |this, _| {
-            this.top = rack_top + EDGE + PANEL_BAR + GAP_IN_RACK
-        });
-        Places {
-            lanes,
-            rack: rack_top,
-            mixer: rack_top + rack + GAP,
-            inside,
-            below,
-        }
-    }
-
-    /// Show the panel that has opened below the channels.
-    fn reveal_mixer(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let places = self.measure(window, cx);
-        let end = places.mixer + 2.0 * EDGE + PANEL_BAR + places.inside + MARGIN;
-        let seen = f32::from(window.viewport_size().height) - (MARGIN + TRANSPORT + GAP);
-        let from = -f32::from(self.page.offset().y);
-        if end > from + seen {
-            let to = (end - seen).min(places.mixer + places.below);
-            self.page.set_offset(point(px(0.0), px(-to)));
-        }
-    }
-
-    /// Open a panel and go to it, or fold the one that is in view.
-    fn show_panel(&mut self, rack: bool, window: &Window, cx: &mut Context<Self>) {
-        let open = if rack { self.instruments } else { self.mixer };
-        let places = self.measure(window, cx);
-        let top = if rack { places.rack } else { places.mixer };
-        let from = -f32::from(self.page.offset().y);
-        let seen = f32::from(self.page.bounds().size.height);
-        let open = !(open && top >= from - PANEL_BAR && top < from + seen / 2.0);
-        if rack {
-            self.instruments = open;
-        } else {
-            self.mixer = open;
-        }
-        if open {
-            // Measured again, as the lanes give room to a panel that opens.
-            let places = self.measure(window, cx);
-            let top = if rack { places.rack } else { places.mixer };
-            self.page.set_offset(point(px(0.0), px(-top)));
-        }
-        cx.notify();
     }
 
     /// A song that can be opened
@@ -946,26 +888,6 @@ impl Workspace {
             .overflow_hidden()
     }
 
-    /// The strip with the name of a panel
-    fn bar(&self, name: &'static str) -> Div {
-        let colors = self.colors();
-        div()
-            .h(px(PANEL_BAR))
-            .flex_none()
-            .pl(px(10.0))
-            .flex()
-            .items_center()
-            .border_b_1()
-            .border_color(rgb(colors.line))
-            .child(
-                div()
-                    .flex_1()
-                    .text_size(px(11.0))
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(name),
-            )
-    }
-
     fn marker(&self, size: Size<f32>, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let colors = self.colors();
         let session = self.session.read(cx);
@@ -1239,140 +1161,6 @@ impl Workspace {
                 )),
         )
     }
-
-    fn studio(
-        &self,
-        places: &Places,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> Option<impl IntoElement + use<>> {
-        let colors = self.colors();
-        self.session.read(cx).song()?;
-        let lanes = places.lanes;
-        let tool = |id: &'static str, name: &'static str, shape: &'static str| {
-            button(id, name, colors)
-                .size(px(PANEL_BAR - 1.0))
-                .border_color(transparent_black())
-                .bg(transparent_black())
-                .child(icon(shape, rgb(colors.ink)))
-        };
-        let arrangement = self
-            .plate()
-            .flex_none()
-            .child(
-                self.bar("ARRANGEMENT")
-                    .child(
-                        tool("zoom-out", "Zoom out", "minus")
-                            .on_click(cx.listener(|this, _, _, cx| this.zoom(0.5, cx))),
-                    )
-                    .child(
-                        tool("zoom-in", "Zoom in", "plus")
-                            .on_click(cx.listener(|this, _, _, cx| this.zoom(2.0, cx))),
-                    ),
-            )
-            .child(
-                div()
-                    .relative()
-                    .h(px(RULER + lanes.height))
-                    .child(
-                        // It is drawn again only when it changes, not with every move of the marker.
-                        AnyView::from(self.timeline.clone())
-                            .cached(StyleRefinement::default().size_full()),
-                    )
-                    .children(self.marker(lanes, cx)),
-            )
-            .children(self.overview(cx));
-        let mixer = Mixer {
-            session: &self.session,
-            opened: &self.opened,
-            drags: &self.drags,
-            colors,
-            scroll: &self.channels,
-            width: lanes.width + NAMES,
-        };
-        let fold = |id: &'static str, name: &'static str, open: bool| {
-            let what = if open { "Fold" } else { "Open" };
-            button(id, format!("{what} the {name}"), colors)
-                .size(px(PANEL_BAR - 1.0))
-                .border_color(transparent_black())
-                .bg(transparent_black())
-                .aria_expanded(open)
-                .child(icon(if open { "minus" } else { "plus" }, rgb(colors.ink)))
-        };
-        // It is drawn again only when it changes or moves, as it has hundreds of knobs.
-        let height = self.rack.read(cx).height(window, cx);
-        let modules = AnyView::from(self.rack.clone())
-            .cached(StyleRefinement::default().w_full().h(px(height)));
-        let rack = self
-            .plate()
-            .flex_none()
-            .child(self.bar("INSTRUMENTS").child(
-                fold("fold-rack", "instruments", self.instruments).on_click(cx.listener(
-                    |this, _, _, cx| {
-                        this.instruments = !this.instruments;
-                        cx.notify();
-                    },
-                )),
-            ))
-            .when(self.instruments, |this| {
-                this.child(
-                    div()
-                        .p(px(GAP_IN_RACK))
-                        .bg(rgb(colors.inset))
-                        .child(modules),
-                )
-            });
-        let mixer = self
-            .plate()
-            .flex_none()
-            .child(
-                self.bar("MIXER")
-                    .child(
-                        fold("fold-mixer", "mixer", self.mixer).on_click(cx.listener(
-                            |this, _, _, cx| {
-                                this.mixer = !this.mixer;
-                                cx.notify();
-                            },
-                        )),
-                    ),
-            )
-            .when(self.mixer, |this| {
-                // Its meters move with every frame, so it is made only where it can be seen.
-                let seen = self.page.bounds().size.height - self.page.offset().y;
-                let shown = self.page.bounds().size.height == px(0.0) || px(places.mixer) < seen;
-                this.child(
-                    div()
-                        .h(px(places.inside))
-                        .children(shown.then(|| mixer.draw(cx))),
-                )
-            });
-        Some(
-            div()
-                .size_full()
-                .px(px(MARGIN))
-                .pt(px(MARGIN))
-                .flex()
-                .flex_col()
-                .gap(px(GAP))
-                .children(self.transport(f32::from(window.viewport_size().width) >= ROOMY, cx))
-                .child(
-                    div()
-                        .id("page")
-                        .test_support()
-                        .flex_1()
-                        .min_h_0()
-                        .overflow_y_scroll()
-                        .track_scroll(&self.page)
-                        .flex()
-                        .flex_col()
-                        .gap(px(GAP))
-                        .pb(px(MARGIN))
-                        .child(arrangement)
-                        .child(rack)
-                        .child(mixer),
-                ),
-        )
-    }
 }
 
 impl Render for Workspace {
@@ -1406,10 +1194,10 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.zoom(2.0, cx)))
             .on_action(cx.listener(|this, _: &ZoomOut, _, cx| this.zoom(0.5, cx)))
             .on_action(cx.listener(|this, _: &ShowRack, window, cx| {
-                this.show_panel(true, window, cx);
+                this.show_panel(Panel::Rack, window, cx);
             }))
             .on_action(cx.listener(|this, _: &ShowMixer, window, cx| {
-                this.show_panel(false, window, cx);
+                this.show_panel(Panel::Mixer, window, cx);
             }))
             .on_action(cx.listener(|this, _: &SystemMode, window, cx| {
                 this.appear(Appearance::System, window, cx);
@@ -1482,6 +1270,7 @@ impl Render for Workspace {
                 Some(studio) => this.child(studio),
                 None => this.child(self.list(cx)),
             })
+            .children(self.zone())
             .children(self.saving.clone())
     }
 }

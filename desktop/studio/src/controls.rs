@@ -98,7 +98,7 @@ impl Drags {
 }
 
 /// The icons of the web version, from `client/icons.tsx`
-const ICONS: [(&str, &str); 14] = [
+const ICONS: [(&str, &str); 16] = [
     (
         "undo",
         "M6 2v3h4a4 4 0 0 1 0 9H4v-2h6a2 2 0 0 0 0-5H6v3L1 6z",
@@ -127,6 +127,8 @@ const ICONS: [(&str, &str); 14] = [
         "grip",
         "M4 2h3v3H4zM9 2h3v3H9zM4 6.5h3v3H4zM9 6.5h3v3H9zM4 11h3v3H4zM9 11h3v3H9z",
     ),
+    ("side", "M1 2h14v12H1zm2 2v8h6V4z"),
+    ("bottom", "M1 2h14v12H1zm2 2v4h10V4z"),
     // Half of a disc, for light and dark
     (
         "contrast",

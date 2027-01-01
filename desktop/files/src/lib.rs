@@ -11,5 +11,5 @@ mod zip;
 pub use project::{OpenedFile, Stamp, open, pack, read, sha256, shown};
 pub use recent::{Entry, MOST, Recent, app_folder};
 pub use recovery::{Home, Left, Recovery, left};
-pub use save::{Problem, Saved, save, swap, with_ending};
+pub use save::{Problem, Saved, save, swap, with_ending, write_own};
 pub use sounds::Sounds;

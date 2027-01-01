@@ -1,6 +1,7 @@
 //! The window without a screen and without a device: real hit tests, focus and the names for a
 //! screen reader
 
+use crate::panels::{Dock, Extent, Panel};
 use crate::session::{Channel, Mode, Session};
 use crate::songs::{Origin, Song};
 use crate::view::MIN_BAR;
@@ -1115,5 +1116,103 @@ fn a_group_folds_its_tracks_in_the_timeline(cx: &mut TestAppContext) {
         window.click(("fold-tracks", 0usize), cx);
         assert_eq!(height(cx), 10.0 * 49.0);
         assert!(window.try_find(("track", 5usize)).is_none());
+    });
+}
+
+#[gpui_kit::test]
+fn a_panel_goes_beside_the_timeline_and_comes_back(cx: &mut TestAppContext) {
+    let studio = open(cx);
+    studio.run(cx, |window, cx, studio| {
+        let lanes = window.find("lanes").bounds().size.width;
+        assert_eq!(
+            window.find(("dock", 1usize)).label(),
+            Some("Dock Mixer beside the timeline")
+        );
+        window.click(("dock", 1usize), cx);
+        window.render_frame(cx);
+        let mixer = window.find(("panel", 1usize)).bounds();
+        assert_eq!(mixer.size.width, px(440.0));
+        assert!(mixer.left() > window.find(("panel", 0usize)).bounds().right());
+        let narrower = window.find("lanes").bounds().size.width;
+        assert_eq!(narrower, lanes - px(448.0));
+        // The edge is dragged to the left, or moved by keys.
+        let edge = window.find(("edge", 1usize)).bounds().center();
+        window.drag(edge, edge - point(px(60.0), px(0.0)), cx);
+        window.render_frame(cx);
+        assert_eq!(window.find(("edge", 1usize)).value(), Some("500 pixels"));
+        assert_eq!(
+            window.find(("panel", 1usize)).bounds().size.width,
+            px(500.0)
+        );
+        window.click(("dock", 1usize), cx);
+        window.render_frame(cx);
+        assert_eq!(window.find("lanes").bounds().size.width, lanes);
+        assert!(window.try_find(("edge", 1usize)).is_none());
+        let places = studio.session.read(cx).panels.places().to_vec();
+        assert!(places.iter().all(|place| place.dock == Dock::Bottom));
+    });
+}
+
+#[gpui_kit::test]
+fn panels_are_dragged_by_their_names(cx: &mut TestAppContext) {
+    let studio = open(cx);
+    let order = |studio: &Studio, cx: &App| {
+        let places = studio.session.read(cx).panels.places();
+        places
+            .iter()
+            .map(|place| (place.panel, place.dock))
+            .collect::<Vec<_>>()
+    };
+    studio.run(cx, |window, cx, studio| {
+        let before = order(studio, cx);
+        let grip = window.find(("panel-grip", 1usize)).bounds().center();
+        // A click moves nothing.
+        window.drag(grip, grip + point(px(2.0), px(0.0)), cx);
+        assert_eq!(order(studio, cx), before);
+        // Above the instruments
+        let rack = window.find(("panel", 0usize)).bounds();
+        window.drag(grip, rack.origin + point(px(40.0), px(2.0)), cx);
+        let swapped = [(Panel::Mixer, Dock::Bottom), (Panel::Rack, Dock::Bottom)];
+        assert_eq!(order(studio, cx), swapped);
+        window.render_frame(cx);
+        let grip = window.find(("panel-grip", 0usize)).bounds().center();
+        window.drag(grip, point(px(1400.0), px(300.0)), cx);
+        let beside = [(Panel::Mixer, Dock::Bottom), (Panel::Rack, Dock::Side)];
+        assert_eq!(order(studio, cx), beside);
+    });
+}
+
+#[gpui_kit::test]
+fn the_instruments_have_a_height_that_is_set(cx: &mut TestAppContext) {
+    let studio = open(cx);
+    studio.run(cx, |window, cx, studio| {
+        window.click("fold-mixer", cx);
+        window.click("fold-rack", cx);
+        window.render_frame(cx);
+        let height = |window: &Window| window.find(("module", 0usize)).bounds().size.height;
+        assert_eq!(height(window), px(328.0));
+        studio.session.update(cx, |session, cx| {
+            session.panels.resize(Extent::RackHeight, 420.0);
+            cx.notify();
+        });
+        window.render_frame(cx);
+        assert_eq!(height(window), px(408.0));
+    });
+}
+
+#[gpui_kit::test]
+fn a_narrow_window_has_all_panels_below_the_timeline(cx: &mut TestAppContext) {
+    let studio = open(cx);
+    studio.run(cx, |window, cx, _| {
+        window.click(("dock", 0usize), cx);
+    });
+    cx.simulate_window_resize(studio.window, size(px(900.0), px(1020.0)));
+    studio.run(cx, |window, _, _| {
+        let (rack, mixer) = (("panel", 0usize), ("panel", 1usize));
+        assert_eq!(
+            window.find(rack).bounds().size.width,
+            window.find(mixer).bounds().size.width
+        );
+        assert!(window.try_find(("dock", 1usize)).is_none());
     });
 }

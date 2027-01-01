@@ -6,6 +6,7 @@
 mod colors;
 mod controls;
 mod mixer;
+mod panels;
 mod rack;
 mod save;
 mod save_dialog;
