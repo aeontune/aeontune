@@ -1,6 +1,7 @@
 import workletUrl from './worklet.ts?worker&url';
 import type { EngineNote, EngineValues, EngineVoice } from '../engine.js';
 import type { InstrumentMessage, InstrumentOptions } from '../instrument-worklet.js';
+import { followSignalModel, signalModel } from '../signal-model.js';
 import { synced } from '../../worklet-sync.js';
 
 const ready = new WeakSet<BaseAudioContext>();
@@ -24,6 +25,7 @@ export function loadC64(context: BaseAudioContext) {
 
 export class C64Voice implements EngineVoice {
   readonly node: AudioWorkletNode;
+  private readonly unfollow: () => void;
 
   /** Undefined until the context has loaded the voice */
   static create(context: BaseAudioContext, values: EngineValues, bpm: number) {
@@ -34,7 +36,7 @@ export class C64Voice implements EngineVoice {
     const processorOptions: InstrumentOptions = {
       values: { ...values },
       bpm,
-      model: 'ts',
+      model: signalModel(context, 'c64'),
     };
     this.node = new AudioWorkletNode(context, 'c64', {
       numberOfInputs: 0,
@@ -42,6 +44,9 @@ export class C64Voice implements EngineVoice {
       outputChannelCount: [2],
       processorOptions,
     });
+    this.unfollow = followSignalModel(context, 'c64', (model) =>
+      this.send({ type: 'model', model }),
+    );
   }
 
   private send(message: InstrumentMessage) {
@@ -61,6 +66,7 @@ export class C64Voice implements EngineVoice {
     this.send({ type: 'silence' });
   }
   finish(ended?: () => void) {
+    this.unfollow();
     if (ended) this.node.port.onmessage = () => ended();
     this.send({ type: 'finish' });
   }

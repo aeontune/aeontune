@@ -93,7 +93,7 @@ Never raise the limit of −100 dBFS (`INAUDIBLE` in `client/engines/parity.ts`)
 
 - Steps 4 and 6 passed after the last edit. Report the result, and what was not run.
 - The tests cover every program, some turned controls and a cut. They do not cover every value of every control, so add a case to `parity.test.ts` for a control that no program uses.
-- A change of the sound needs the ear of the owner.
+- A change of the sound needs the ear of the owner. Use **Experimental WASM instruments** in Settings to compare the two signal models.
 
 ## Add or retire a version
 

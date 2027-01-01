@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.111 – 2027-01-01
+
+### Added
+
+- **Experimental WASM instruments** in Settings enables the Rust engines for playback and WAV export, with a choice for each supported instrument ([#228](https://github.com/aeontune/aeontune/issues/228)). The switch starts off and the browser remembers the choices.
+
+### Changed
+
+- The signed-in initials menu contains Account, Settings, Administration for administrators, and Sign out.
+
 ## 0.1.110 – 2027-01-01
 
 ### Added

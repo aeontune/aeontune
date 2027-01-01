@@ -4,13 +4,15 @@ import { AccountPanel, AdministrationPanel } from './account.js';
 import { AiUsagePanel } from './ai-usage-panel.js';
 import { accountRequest } from './api.js';
 import { AppPage } from './app-page.js';
+import { SettingsPanel } from './settings.js';
 import { Studio } from './studio.js';
 
-type WorkspacePage = 'home' | 'projects' | 'studio' | 'account' | 'administration';
+type WorkspacePage = 'home' | 'projects' | 'studio' | 'account' | 'settings' | 'administration';
 
 function currentPage(): WorkspacePage {
   if (window.location.hash === '#projects') return 'projects';
   if (window.location.hash === '#studio') return 'studio';
+  if (window.location.hash === '#settings') return 'settings';
   if (window.location.hash === '#account') return 'account';
   if (window.location.hash === '#administration') return 'administration';
   return 'home';
@@ -72,12 +74,29 @@ export function Workspace({
     { page: 'projects', label: 'Projects' },
   ];
   if (hasProject) items.push({ page: 'studio', label: 'Studio' });
-  if (user) items.push({ page: 'account', label: 'Account' });
-  if (isAdministrator) items.push({ page: 'administration', label: 'Administration' });
+  if (!user) items.push({ page: 'settings', label: 'Settings' });
+  const accountLinks = [
+    { href: '#account', label: 'Account', current: page === 'account' },
+    { href: '#settings', label: 'Settings', current: page === 'settings' },
+  ];
+  if (isAdministrator)
+    accountLinks.push({
+      href: '#administration',
+      label: 'Administration',
+      current: page === 'administration',
+    });
 
   return (
     <AppPage
-      session={user && { signingOut, notice, signOut: () => void logout() }}
+      session={
+        user && {
+          email: user.email,
+          accountLinks,
+          signingOut,
+          notice,
+          signOut: () => void logout(),
+        }
+      }
       navigation={
         <nav className="workspace-nav" aria-label="Workspace">
           {items.map((item) => (
@@ -104,6 +123,7 @@ export function Workspace({
             window.location.hash = 'studio';
           }}
         />
+        {page === 'settings' && <SettingsPanel />}
         {page === 'account' && user && (
           <AccountPanel email={user.email} access={access} accessFailed={accessFailed} />
         )}

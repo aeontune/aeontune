@@ -9,6 +9,7 @@ import type { WavFormat } from './audio-track/wav.js';
 import { insertLatency } from './channel-effects.js';
 import { limiterLatency } from './effects/limiter.js';
 import { loadEffects } from './effects/node.js';
+import { instrumentSettings, setOfflineInstrumentSettings } from './engines/signal-model.js';
 import { decodeKit } from './drum-kit.js';
 import type { Kit, Samples } from './drum-kit.js';
 import { everOpen, playbackEvents, Transport, TRANSPORT_LEAD } from './preview.js';
@@ -469,6 +470,7 @@ export function fileName(name: string, fallback: string) {
 }
 
 interface Sounds {
+  instruments: ReturnType<typeof instrumentSettings>;
   master: number;
   audio?: ReadonlyMap<string, AudioBuffer>;
   /** Drum machines that an earlier render of the same save has decoded */
@@ -508,6 +510,7 @@ async function render(plan: RenderPlan, sounds: Sounds, options: RenderOptions) 
     length: skipped + renderedFrames(song),
     sampleRate: WAV_RATE,
   });
+  setOfflineInstrumentSettings(context, sounds.instruments);
   const range = { start: 0, end: song.duration, loop: false };
   if (!('suspend' in context)) {
     const waiting = new Map<number, number>();
@@ -619,7 +622,12 @@ export async function renderWav(
       'This song is too long to save as a multitrack in the browser. Save a stereo mix, or solo fewer tracks at a time.',
     );
 
-  const sounds: Sounds = { master: source.master, audio: source.audio, kits: new Map() };
+  const sounds: Sounds = {
+    master: source.master,
+    audio: source.audio,
+    kits: new Map(),
+    instruments: instrumentSettings(),
+  };
   const rendered: Float32Array[][] = [];
   for (const [index, plan] of plans.entries()) {
     rendered.push(

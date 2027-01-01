@@ -429,6 +429,50 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
 .app-bar-end button {
   min-height: 32px;
 }
+.app-bar-end .profile-button {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  font-weight: 700;
+}
+.profile-menu {
+  inset: 44px var(--gap) auto auto;
+  inset: anchor(bottom) anchor(right) auto auto;
+  width: 180px;
+  margin: 4px 0 0;
+  padding: 6px;
+  border: 1px solid var(--ink);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 3px 3px 0 var(--edge);
+}
+.profile-menu a {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding-inline: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+.profile-menu a:hover,
+.profile-menu a[aria-current='page'] {
+  background: var(--ink);
+  color: var(--surface);
+}
+.profile-menu > button {
+  width: 100%;
+  margin-block-start: 6px;
+}
+@media (pointer: coarse) {
+  .app-bar-end .profile-button,
+  .profile-menu a {
+    min-height: 44px;
+  }
+  .app-bar-end .profile-button {
+    width: 44px;
+  }
+}
 .site-footer {
   max-width: none;
   margin-block-start: 0;
@@ -1930,6 +1974,25 @@ a {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+.settings-panel {
+  max-width: 560px;
+}
+.settings-panel fieldset {
+  display: grid;
+  padding: 8px 12px;
+}
+.settings-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+.settings-option input {
+  accent-color: var(--ink);
+}
+.settings-panel fieldset:disabled {
+  color: var(--quiet);
 }
 .account-details {
   display: grid;
