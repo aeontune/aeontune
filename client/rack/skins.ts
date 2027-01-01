@@ -486,14 +486,12 @@ export const SKINS = {
 
 export type SkinName = keyof typeof SKINS;
 
-/**
- * Sounds that wear the skin of another: the SID kit is a C-64, the GM kit a GM module and the
- * model of the TR-808 the machine that it models.
- */
+/** Sounds that wear the skin of another: Ahjo Vasara is Ahjo Kantele and the GM kit a GM module. */
 const SHARED: Readonly<Record<string, SkinName>> = {
   sid: 'c64',
   gm: 'general-midi',
-  'tr-808m': 'tr-808',
+  // The model of Tuoni is a trial of that kit and looks like it
+  'tuoni-model': 'tr-808',
 };
 
 /**

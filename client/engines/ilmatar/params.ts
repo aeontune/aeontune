@@ -10,13 +10,13 @@ import { LANGUAGE_NAMES } from '../vipunen/params.js';
 export const OPEN_SOUNDS = ['M', 'UW', 'AA', 'OW', 'EH', 'IY'] as const;
 const SOUND_NAMES = ['Mm', 'Ooh', 'Aah', 'Oh', 'Eh', 'Ee'];
 
-/** How freely the voice sings, from 0 where Autotune is at full to 1 where it is off */
+/** How freely the voice sings, from 0 where Hard tune is at full to 1 where it is off */
 export const freedom = (tune: number) => 1 - Math.min(1, Math.max(0, tune));
 /** Seconds of a glide from one note to the next */
 export const glideSeconds = (tune: number) => 0.005 * 28 ** freedom(tune);
 /** Cents that a held note strays from its pitch, as a standard deviation */
 export const strayCents = (tune: number) => 2 + 9 * freedom(tune) ** 1.2;
-/** Cents of the vibrato, each way from the pitch. Autotune flattens it. */
+/** Cents of the vibrato, each way from the pitch. Hard tune flattens it. */
 export const vibratoCents = (position: number, tune: number) =>
   70 * position * (0.04 + 0.96 * freedom(tune) ** 1.2);
 /** The tension of the vocal folds, as the Rd of `glottis.ts` */
@@ -56,7 +56,13 @@ export const ILMATAR_PARAMS: readonly EngineParam[] = [
   knob('Words', 'speed', 'Speed', 1, (value) => `×${value.toFixed(2)}`, 0.5, 2),
   knob('Words', 'sibilance', 'Sibilance', 0.5),
 
-  knob('Pitch', 'tune', 'Autotune', 0.5, (value) => `${Math.round(glideSeconds(value) * 1000)} ms`),
+  knob(
+    'Pitch',
+    'tune',
+    'Hard tune',
+    0.5,
+    (value) => `${Math.round(glideSeconds(value) * 1000)} ms`,
+  ),
   knob('Pitch', 'vibrato', 'Vibrato', 0.4),
   knob('Pitch', 'turns', 'Turns', 0.3),
   choice('Pitch', 'octave', 'Octave', ['-2', '-1', '0', '+1', '+2'], 0, -2),

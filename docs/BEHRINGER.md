@@ -4,7 +4,7 @@ A study of moving patterns to the Behringer TD-3 and RD series and playing in ti
 
 ## Recommendation
 
-1. **Pattern files first.** They work in every browser, also in Safari on an iPhone, and AeonTune never writes to a device. The TB-303 editor saves a `.seq` file, which the maker's SynthTribe app sends to the TD-3.
+1. **Pattern files first.** They work in every browser, also in Safari on an iPhone, and AeonTune never writes to a device. The Hiisi editor saves a `.seq` file, which the maker's SynthTribe app sends to the TD-3.
 2. **Live MIDI next**, for both the TD-3 and the RD series: notes, clock, start and stop. It uses documented messages and overwrites nothing. It needs Web MIDI, so it does not work in Safari.
 3. **SysEx transfer later, if at all.** It saves a step on a computer, but it overwrites patterns, needs an extra permission and relies on unofficial documentation. It would have to read the old pattern first, offer it as a backup, ask, write, and read back.
 4. **No pattern files for the RD series yet.** We found no usable description of the RD-6 and RD-9 formats.
@@ -84,7 +84,7 @@ Other browsers on an iPhone use the engine of Safari unless their maker says oth
 
 ## To try on real hardware
 
-1. Save a bar with an accent, a slide, a tie and rests with the **TD-3** button in the TB-303 editor.
+1. Save a bar with an accent, a slide, a tie and rests with the **TD-3** button in the Hiisi editor.
 2. In SynthTribe, save the pattern that is on the TD-3 now as a backup.
 3. Open the `.seq` file in SynthTribe and send it to that pattern.
 4. Compare the steps, the octave and the length, and listen to the tie and the slide.

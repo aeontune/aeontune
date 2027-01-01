@@ -51,7 +51,7 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: 'dist/app',
       // The second page is the listening page of the spike for issue 227.
-      rollupOptions: { input: ['index.html', 'tr808-compare.html'] },
+      rollupOptions: { input: ['index.html', 'tuoni-compare.html'] },
     },
     server: {
       host: '0.0.0.0',

@@ -1,14 +1,14 @@
-// The listening page of the spike for issue 227: each sound of the recorded TR-808 and of its
+// The listening page of the spike for issue 227: each sound of Tuoni, the recorded kit, and of its
 // model one after the other, and beats that switch between the two while they play. It is how
 // the owner decides by ear, and it goes away with the decision.
 import { decodeKit, voices } from '../drum-kit.js';
 import type { Kit, Samples } from '../drum-kit.js';
-import { TR808_APART } from '../drum-synth/tr808-values.js';
-import { beatLoop, BEATS } from './tr808-beats.js';
-import './tr808-compare.css';
+import { TUONI_APART } from '../drum-synth/tuoni-model-values.js';
+import { beatLoop, BEATS } from './tuoni-beats.js';
+import './tuoni-compare.css';
 
-const RECORDED: Kit = 'TR-808';
-const MODEL: Kit = 'TR-808M';
+const RECORDED: Kit = 'tr-808';
+const MODEL: Kit = 'tuoni-model';
 const sounds = voices.filter(({ levels }) => levels[MODEL] !== undefined);
 
 interface Ready {
@@ -98,7 +98,7 @@ function soundTable() {
     }
     const apart = row.insertCell();
     apart.className = 'number';
-    apart.textContent = TR808_APART[id] === undefined ? '' : `${TR808_APART[id].toFixed(1)} dB`;
+    apart.textContent = TUONI_APART[id] === undefined ? '' : `${TUONI_APART[id].toFixed(1)} dB`;
   }
   return table;
 }
@@ -205,10 +205,10 @@ function beatControls() {
 }
 
 root.append(
-  element('h1', 'TR-808: recording and model'),
+  element('h1', 'Tuoni: recording and model'),
   element(
     'p',
-    'A spike for issue 227. The recording is the file that the TR-808 of the studio plays. The model is made in code, with numbers fitted to that recording. Nobody has listened to the model yet: that is what this page is for.',
+    'A spike for issue 227. The recording is the file that Tuoni plays in the studio. The model is made in code, with numbers fitted to that recording. Nobody has listened to the model yet: that is what this page is for.',
   ),
   element('h2', 'In a beat'),
   element(

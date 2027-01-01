@@ -492,7 +492,7 @@ export function composeRandomAcid(
     locked: false,
   } as const;
   // The lead starts lower than in Monolith, because the knob ends at 2.4 kHz and the envelope of
-  // the TB-303 opens the filter further.
+  // Hiisi opens the filter further.
   const synth = (id: 'bass' | 'lead', hz: number, knobs: Partial<Tb303Settings>) => {
     const cutoff = cutoffLane(song.cut[id], hz);
     return {

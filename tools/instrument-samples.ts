@@ -31,8 +31,21 @@ interface Part {
 
 const GAIN = 0.5;
 
+/** The start of the file name for instruments whose ID is not their name */
+const FILE_NAMES: Readonly<Record<string, string>> = {
+  'tr-808': 'tuoni',
+  'tr-909': 'kaleva',
+  'cr-78': 'mielikki',
+  'tr-606': 'sampsa',
+  sid: 'ahjo-vasara',
+  acid: 'hiisi',
+  c64: 'ahjo-kantele',
+};
+/** What the files of an instrument on the site start with, as its picture and its samples */
+export const siteName = (instrument: string) => FILE_NAMES[instrument] ?? instrument;
+
 function sample(instrument: string, name: string, sound: Sound, part: Part): InstrumentSample {
-  const file = `${instrument}-${name}`;
+  const file = `${siteName(instrument)}-${name}`;
   return {
     instrument,
     file,
@@ -76,7 +89,7 @@ const pluck = (part: Part): InstrumentSample => {
 };
 
 const acid = (wave: 'saw' | 'square', part: Part, cutoff: [number, number]): InstrumentSample => {
-  const file = `acid-${wave}`;
+  const file = `${siteName('acid')}-${wave}`;
   return {
     instrument: 'acid',
     file,
@@ -97,10 +110,10 @@ const acid = (wave: 'saw' | 'square', part: Part, cutoff: [number, number]): Ins
   };
 };
 
-const LOOP = 'tr-909-beat';
+const LOOP = 'kaleva-beat';
 const LOOP_BPM = 128;
 
-/** The beat of the TR-909 in slices: once as it was, and then in an order of its own */
+/** The beat of Kaleva in slices: once as it was, and then in an order of its own */
 const sliced = (id: string, order: readonly number[]): InstrumentSample => {
   const file = `sampo-${id}`;
   return {

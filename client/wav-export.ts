@@ -13,7 +13,7 @@ import { decodeKit } from './drum-kit.js';
 import type { Kit, Samples } from './drum-kit.js';
 import { everOpen, playbackEvents, Transport, TRANSPORT_LEAD } from './preview.js';
 import type { Channel, Tap } from './preview.js';
-import { loadTb303 } from './tb303-node.js';
+import { loadHiisi } from './hiisi-node.js';
 import { measureLoudness, measurePeaks } from '../shared/loudness.js';
 import { zip } from '../shared/zip.js';
 
@@ -522,7 +522,7 @@ async function render(plan: RenderPlan, sounds: Sounds, options: RenderOptions) 
   const drums = song.tracks.map((track, index) => kitDrums(track, channels[index]));
   const loads: Promise<unknown>[] = [];
   if (channels.some(({ engine, preset }, index) => !engine && preset === 'acid' && !drums[index]))
-    loads.push(loadTb303(context));
+    loads.push(loadHiisi(context));
   // Playback leaves out an insert that cannot load, and falls back to another limiter. A file
   // must not.
   if (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KITS, kitId } from '../drum-sounds.js';
+import { KITS } from '../drum-sounds.js';
 import { isDark, luminance, rgb, skinOf, SKINS, skinStyle } from './skins.js';
 import type { Skin } from './skins.js';
 
@@ -35,7 +35,7 @@ const grounds = (skin: Skin) => [
 describe('skins of the rack', () => {
   const skins = Object.entries<Skin>(SKINS);
 
-  it('gives every synth, the TB-303 and every drum machine a skin', () => {
+  it('gives every synth, Hiisi and every drum machine a skin', () => {
     for (const id of [
       'otava',
       'ukko',
@@ -52,11 +52,11 @@ describe('skins of the rack', () => {
     expect(skinOf('general-midi')).toBe('general-midi');
     expect(skinOf('midi')).toBe('midi');
     expect(skinOf('acid')).toBe('acid');
-    for (const kit of KITS) expect(skinOf(kitId(kit)), kit).toBeDefined();
+    for (const kit of KITS) expect(skinOf(kit), kit).toBeDefined();
     expect(skinOf('sid')).toBe('c64');
     expect(skinOf('gm')).toBe('general-midi');
-    // The model of the TR-808 is a trial of that machine and looks like it
-    expect(skinOf('tr-808m')).toBe('tr-808');
+    // The model of Tuoni is a trial of that kit and looks like it
+    expect(skinOf('tuoni-model')).toBe('tr-808');
   });
 
   it('leaves the other sounds in the plain look of the studio', () => {

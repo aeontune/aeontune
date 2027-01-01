@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { voices } from '../drum-sounds.js';
-import { beatLoop, BEATS } from './tr808-beats.js';
+import { beatLoop, BEATS } from './tuoni-beats.js';
 
 const RATE = 8000;
 const sound = (samples: number[], level = 1) => ({
@@ -10,9 +10,9 @@ const sound = (samples: number[], level = 1) => ({
 const pitch = (id: string) => voices.find((voice) => voice.id === id)!.pitches[0];
 
 describe('beats of the listening page', () => {
-  it('play every sound of the TR-808 between them, in rows of two bars', () => {
+  it('play every sound of Tuoni between them, in rows of two bars', () => {
     const played = new Set(BEATS.flatMap(({ rows }) => Object.keys(rows)));
-    const machine = voices.filter(({ levels }) => levels['TR-808'] !== undefined);
+    const machine = voices.filter(({ levels }) => levels['tr-808'] !== undefined);
     expect([...played].sort()).toEqual(machine.map(({ id }) => id).sort());
     for (const { rows } of BEATS)
       for (const row of Object.values(rows)) expect(row).toMatch(/^[xo.]{32}$/);

@@ -1,10 +1,10 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { KITS, kitId, TRIAL_KITS } from '../client/drum-kit.js';
+import { KIT_NAMES, KITS, TRIAL_KITS } from '../client/drum-kit.js';
 import { engines } from '../client/engines/registry.js';
 import { presets } from '../client/instruments.js';
 import { AUDIO_PRESET_ID } from '../shared/project.js';
-import { INSTRUMENT_SAMPLES } from '../tools/instrument-samples.js';
+import { INSTRUMENT_SAMPLES, siteName } from '../tools/instrument-samples.js';
 
 const site = new URL('../site/src/', import.meta.url);
 const page = readFileSync(new URL('content/instruments.md', site), 'utf8');
@@ -24,8 +24,8 @@ const entries = page
 describe('instruments page of the site', () => {
   it('presents every instrument of the studio once, by its name', () => {
     const studio = [
-      // A kit on trial has a working name, and the site presents it once it has its own.
-      ...KITS.filter((kit) => !TRIAL_KITS.includes(kit)).map((kit) => [kitId(kit), kit]),
+      // A kit on trial is not presented on the site before it is decided about.
+      ...KITS.filter((kit) => !TRIAL_KITS.includes(kit)).map((kit) => [kit, KIT_NAMES[kit]]),
       ...engines.map(({ id, label }) => [id, label]),
       ...Object.entries(presets).map(([id, { label }]) => [id, label]),
       [AUDIO_PRESET_ID, 'Audio'],
@@ -45,7 +45,7 @@ describe('instruments page of the site', () => {
     for (const { id, pictured } of entries) {
       expect(pictured, id).toBe(id !== 'pluck');
       if (pictured)
-        expect(existsSync(new URL(`assets/instruments/${id}.webp`, site)), id).toBe(true);
+        expect(existsSync(new URL(`assets/instruments/${siteName(id)}.webp`, site)), id).toBe(true);
     }
   });
 
@@ -71,7 +71,7 @@ describe('instruments page of the site', () => {
       const programs = engines.find((engine) => engine.id === id)?.programs;
       if (!programs) continue;
       for (const { file, name } of samples) {
-        const program = programs.find((program) => `${id}-${program.id}` === file);
+        const program = programs.find((program) => `${siteName(id)}-${program.id}` === file);
         expect(name.split(',')[0], file).toBe(program?.name);
       }
     }

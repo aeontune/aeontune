@@ -128,13 +128,20 @@ const arp = (mode: number, speed: number, octaves = 1): Values => ({
   arpOctaves: octaves,
 });
 
+/** The IDs of programs whose names have changed. Songs save the ID, so it stays. */
+const SAVED_IDS: Readonly<Record<string, string>> = {
+  'Acid Bass': 'acid-64',
+  'Wobble Bass': 'wobble-64',
+  Clav: 'clavi-64',
+};
+
 const program = (
   category: string,
   name: string,
   level: number,
   ...parts: Values[]
 ): EngineProgram => ({
-  id: name.toLowerCase().replaceAll(' ', '-'),
+  id: SAVED_IDS[name] ?? name.toLowerCase().replaceAll(' ', '-'),
   name,
   category,
   values: Object.assign({ level }, ...parts) as Values,
@@ -320,7 +327,7 @@ export const C64_PROGRAMS: readonly EngineProgram[] = [
   // A saw through the stronger resonance of the new chip, with slides between overlapping notes
   program(
     'Bass',
-    'Acid 64',
+    'Acid Bass',
     -5.5,
     osc(1, SAW),
     env(1, 0, 8, 10, 2),
@@ -368,7 +375,7 @@ export const C64_PROGRAMS: readonly EngineProgram[] = [
   // The LFO opens and closes the low-pass on every eighth note
   program(
     'Bass',
-    'Wobble 64',
+    'Wobble Bass',
     -11.5,
     osc(1, SAW),
     osc(2, PULSE, { tune: -12, pw: 0.4 }),
@@ -491,7 +498,7 @@ export const C64_PROGRAMS: readonly EngineProgram[] = [
   // A very narrow pulse through the high-pass
   program(
     'Keys',
-    'Clavi 64',
+    'Clav',
     -3,
     osc(1, PULSE, { pw: 0.08 }),
     env(1, 0, 8, 0, 6),

@@ -18,9 +18,9 @@ const values = (program: string) => engineValues(c64, { program, values: {} });
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('C-64 panel', () => {
+describe('Ahjo Kantele panel', () => {
   it('is an instrument of its own, after the three synths', () => {
-    expect(c64).toMatchObject({ id: 'c64', label: 'C-64', order: 35 });
+    expect(c64).toMatchObject({ id: 'c64', label: 'Ahjo Kantele', order: 35 });
     expect(c64.arpeggio).toBeUndefined();
     expect(new Set(c64.params.map(({ id }) => id)).size).toBe(c64.params.length);
   });
@@ -107,15 +107,15 @@ describe('C-64 panel', () => {
     expect(shown('mode', 3)).toBe('Arp up');
     expect(shown('arpOctaves', 3)).toBe('3');
     expect(shown('octave', -2)).toBe('-2');
-    expect(shown('model', 0)).toBe('6581');
-    expect(shown('model', 1)).toBe('8580');
+    expect(shown('model', 0)).toBe('Early');
+    expect(shown('model', 1)).toBe('Late');
     expect(shown('speed', 2)).toBe('4×');
     expect(shown('hardRestart', 1)).toBe('On');
     expect(shown('level', -3)).toBe('-3.0 dB');
   });
 });
 
-describe('C-64 programs', () => {
+describe('Ahjo Kantele programs', () => {
   it('has the classic sounds of the machine by category', () => {
     const { programs } = c64;
     expect(programs.length).toBeGreaterThanOrEqual(50);
@@ -216,7 +216,7 @@ describe('C-64 programs', () => {
   }, 60_000);
 });
 
-describe('C-64 and the host', () => {
+describe('Ahjo Kantele and the host', () => {
   it('tells the host to play one note at a time in Mono and Legato only', () => {
     const base = engineValues(c64);
     expect(MODES.map((_, mode) => c64Monophonic({ ...base, mode }))).toEqual([

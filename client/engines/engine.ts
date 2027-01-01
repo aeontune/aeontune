@@ -141,7 +141,7 @@ export interface InstrumentEngine {
   monophonic?(values: EngineValues): boolean;
   /**
    * The lanes of a track that turn controls of the engine in place of its channel filter, as they
-   * turn the knobs of a TB-303. A lane turns the control with its name as ID, a knob from 0 to 1.
+   * turn the knobs of Hiisi. A lane turns the control with its name as ID, a knob from 0 to 1.
    * `OWN_LANES` in `shared/project.ts` names the same lanes for the code without engines. Songs
    * have lanes for the channel filter, so an engine that is in use cannot start to list them.
    */

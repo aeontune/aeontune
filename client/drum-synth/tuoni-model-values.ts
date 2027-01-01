@@ -1,7 +1,7 @@
-// The numbers of the model of the TR-808 in tr808.ts, fitted to the recordings of the machine
+// The numbers of the model of the TR-808 in tuoni-model.ts, fitted to the recordings of the machine
 // in client/samples/808. Written by `npm run fit -- --all --write`: change the model or the
 // ranges of the search there and run it again, and do not edit the numbers by hand.
-export const TR808_VALUES: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+export const TUONI_VALUES: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   BD: {
     to: 48.96,
     rise: 3.332,
@@ -231,7 +231,7 @@ export const TR808_VALUES: Readonly<Record<string, Readonly<Record<string, numbe
 };
 
 /** Decibels that each sound is from its recording by the measure of `npm run match`: less is closer */
-export const TR808_APART: Readonly<Record<string, number>> = {
+export const TUONI_APART: Readonly<Record<string, number>> = {
   BD: 1.7,
   SD: 2,
   CP: 0.8,

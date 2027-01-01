@@ -11,12 +11,12 @@ import { C64_PROGRAMS } from './programs.js';
 export const c64Monophonic = (values: EngineValues) => Math.round(values.mode) <= MODE_LEGATO;
 
 /**
- * C-64, the SID sound chip of the Commodore 64 with the tricks of the music routines that
+ * Ahjo Kantele, the SID sound chip of the Commodore 64 with the tricks of the music routines that
  * played it: three oscillators, one filter, wave tables and everything in steps of a frame.
  */
 const c64: InstrumentEngine = {
   id: 'c64',
-  label: 'C-64',
+  label: 'Ahjo Kantele',
   order: 35,
   params: C64_PARAMS,
   programs: C64_PROGRAMS,

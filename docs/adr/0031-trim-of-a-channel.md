@@ -2,6 +2,8 @@
 
 Status: proposed, 2027-01-01 ([#207](https://github.com/aeontune/aeontune/issues/207)). Verified by measurement and in a browser. Nobody has judged it by ear yet.
 
+Names have changed since: TR-808 is Tuoni, TR-909 is Kaleva, TR-606 is Sampsa, CR-78 is Mielikki and the kit SID is Ahjo Vasara ([ADR 0034](0034-names-apart-from-ids.md)).
+
 Context: the fader of a track and of a group, and the `volume` lane, end at 0 dB. With the fader there a drum kit plays at −23 to −27 LUFS ([below](#levels-of-the-drum-kits)), and converted songs needed 8 to 15 dB more for their drums. They took it from the makeup gain of a compressor, which hides a level in an effect and does not reach the compressors that listen to the drums. Saved songs have to sound as they did.
 
 Decision:

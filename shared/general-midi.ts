@@ -45,7 +45,7 @@ export const GM_PROGRAM_NAMES = [
   'Electric Piano 1',
   'Electric Piano 2',
   'Harpsichord',
-  'Clavinet',
+  'Clavi',
 
   'Celesta',
   'Glockenspiel',
@@ -201,10 +201,13 @@ const slug = (name: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
 
+/** The end of the IDs of programs whose names have changed. Patches save the ID, so it stays. */
+const SAVED_IDS: Readonly<Record<string, string>> = { Clavi: 'clavinet' };
+
 /** Every program in order, so that the index of a program is its number */
 export const GM_PROGRAMS: readonly GmProgram[] = GM_PROGRAM_NAMES.map((name, number) => ({
   number,
-  id: `gm-${String(number + 1).padStart(3, '0')}-${slug(name)}`,
+  id: `gm-${String(number + 1).padStart(3, '0')}-${SAVED_IDS[name] ?? slug(name)}`,
   name,
   family: GM_FAMILIES[number >> 3],
 }));

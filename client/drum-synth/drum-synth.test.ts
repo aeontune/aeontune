@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { chip, chipFrames, FRAME_RATE as CHIP_FRAME_RATE } from './chip.js';
 import { downsample, PEAK, seeded, square } from './dsp.js';
 import { clearRenders, isSynthKit, renderDrum, SYNTH_KITS } from './index.js';
-import { FRAME_RATE as SID_FRAME_RATE, sid, sidDrums } from './sid.js';
+import { FRAME_RATE as SID_FRAME_RATE, sid, sidDrums } from './ahjo-vasara.js';
 import { centroid, dominant, likeness, pitch, rms, soundingTime, spectrum } from './spectrum.js';
 
 const RATE = 48000;
@@ -13,18 +13,18 @@ const sounds = Object.entries(SYNTH_KITS).flatMap(([kit, kitSounds]) =>
 describe('synthesised drum machines', () => {
   it('offers the eight kits with the sounds that the step editor starts with', () => {
     expect(Object.keys(SYNTH_KITS)).toEqual([
-      'TR-808M',
-      'CR-78',
-      'TR-606',
-      'Chip',
-      'SID',
-      'Hex',
-      'Kohina',
-      'GM',
+      'tuoni-model',
+      'cr-78',
+      'tr-606',
+      'chip',
+      'sid',
+      'hex',
+      'kohina',
+      'gm',
     ]);
     for (const kit of Object.values(SYNTH_KITS))
       expect(Object.keys(kit)).toEqual(expect.arrayContaining(['BD', 'SD', 'CH', 'OH']));
-    expect(Object.keys(SYNTH_KITS['CR-78']).sort()).toEqual(
+    expect(Object.keys(SYNTH_KITS['cr-78']).sort()).toEqual(
       [
         'BD',
         'SD',
@@ -43,13 +43,13 @@ describe('synthesised drum machines', () => {
         'MB',
       ].sort(),
     );
-    expect(Object.keys(SYNTH_KITS['TR-606']).sort()).toEqual(
+    expect(Object.keys(SYNTH_KITS['tr-606']).sort()).toEqual(
       ['BD', 'SD', 'LT', 'HT', 'CH', 'OH', 'CY'].sort(),
     );
-    expect(isSynthKit('TR-808')).toBe(false);
+    expect(isSynthKit('tr-808')).toBe(false);
     expect(isSynthKit('toString')).toBe(false);
-    expect(() => renderDrum('TR-808', 'BD', RATE)).toThrow(RangeError);
-    expect(() => renderDrum('Chip', 'GU', RATE)).toThrow(RangeError);
+    expect(() => renderDrum('tr-808', 'BD', RATE)).toThrow(RangeError);
+    expect(() => renderDrum('chip', 'GU', RATE)).toThrow(RangeError);
   });
 
   describe.each([44100, 48000])('at %i Hz', (sampleRate) => {
@@ -64,9 +64,9 @@ describe('synthesised drum machines', () => {
       }
       // Loud enough to hear, and below full scale before the kit level
       expect(peak).toBeCloseTo(PEAK, 5);
-      // The model of the TR-808 has the lengths of its recordings: its cymbal rings for 2.3 s,
-      // which is longer and so quieter on average than a cymbal of the other kits.
-      const recorded = kit === 'TR-808M' && id === 'CY';
+      // The model of Tuoni has the lengths of its recordings: its cymbal rings for 2.3 s, which
+      // is longer and so quieter on average than a cymbal of the other kits.
+      const recorded = kit === 'tuoni-model' && id === 'CY';
       expect(rms(samples)).toBeGreaterThan(recorded ? 0.02 : 0.03);
       // No offset that would thump when the sound starts or stops
       expect(Math.abs(sum / samples.length)).toBeLessThan(0.002);
@@ -84,7 +84,7 @@ describe('synthesised drum machines', () => {
 
   it('renders the same samples every time', () => {
     const first = sounds.map(([kit, id]) => Float32Array.from(renderDrum(kit, id, RATE)));
-    expect(renderDrum('CR-78', 'SD', RATE)).toBe(renderDrum('CR-78', 'SD', RATE));
+    expect(renderDrum('cr-78', 'SD', RATE)).toBe(renderDrum('cr-78', 'SD', RATE));
     clearRenders();
     sounds.forEach(([kit, id], index) => expect(renderDrum(kit, id, RATE)).toEqual(first[index]));
     const random = seeded(78);
@@ -98,46 +98,46 @@ describe('synthesised drum machines', () => {
   // The pitch where most of the energy is. Sounds that fall in pitch are given
   // the range that they fall through.
   it.each([
-    ['CR-78', 'BD', 62, 70],
-    ['CR-78', 'SD', 205, 225],
-    ['CR-78', 'LC', 192, 208],
-    ['CR-78', 'LB', 340, 360],
-    ['CR-78', 'HB', 505, 535],
-    ['CR-78', 'RS', 1700, 1800],
-    ['CR-78', 'CL', 2400, 2500],
-    ['CR-78', 'CB', 535, 825],
-    ['TR-606', 'BD', 55, 70],
-    ['TR-606', 'SD', 178, 192],
-    ['TR-606', 'LT', 120, 140],
-    ['TR-606', 'HT', 185, 215],
-    ['Chip', 'BD', 50, 110],
-    ['Chip', 'LT', 52, 147],
-    ['Chip', 'MT', 70, 196],
-    ['Chip', 'HT', 94, 262],
-    ['Chip', 'RS', 1700, 1800],
-    ['Chip', 'CB', 530, 810],
-    ['Chip', 'CL', 2440, 2540],
-    ['SID', 'BD', 42, 100],
-    ['SID', 'LT', 50, 135],
-    ['SID', 'MT', 70, 190],
-    ['SID', 'HT', 100, 265],
-    ['Hex', 'BD', 48, 75],
-    ['Hex', 'LT', 80, 152],
-    ['Hex', 'MT', 115, 216],
-    ['Hex', 'HT', 160, 300],
-    ['GM', 'BD', 48, 75],
-    ['GM', 'LC', 192, 208],
-    ['GM', 'MC', 290, 310],
-    ['GM', 'HC', 305, 335],
-    ['GM', 'TL', 340, 360],
-    ['GM', 'TH', 505, 535],
-    ['GM', 'AL', 775, 805],
-    ['GM', 'AH', 1160, 1200],
-    ['GM', 'WO', 740, 780],
-    ['GM', 'WH', 1070, 1130],
-    ['GM', 'WS', 2250, 2450],
-    ['GM', 'MB', 4400, 4560],
-    ['GM', 'TM', 4400, 4560],
+    ['cr-78', 'BD', 62, 70],
+    ['cr-78', 'SD', 205, 225],
+    ['cr-78', 'LC', 192, 208],
+    ['cr-78', 'LB', 340, 360],
+    ['cr-78', 'HB', 505, 535],
+    ['cr-78', 'RS', 1700, 1800],
+    ['cr-78', 'CL', 2400, 2500],
+    ['cr-78', 'CB', 535, 825],
+    ['tr-606', 'BD', 55, 70],
+    ['tr-606', 'SD', 178, 192],
+    ['tr-606', 'LT', 120, 140],
+    ['tr-606', 'HT', 185, 215],
+    ['chip', 'BD', 50, 110],
+    ['chip', 'LT', 52, 147],
+    ['chip', 'MT', 70, 196],
+    ['chip', 'HT', 94, 262],
+    ['chip', 'RS', 1700, 1800],
+    ['chip', 'CB', 530, 810],
+    ['chip', 'CL', 2440, 2540],
+    ['sid', 'BD', 42, 100],
+    ['sid', 'LT', 50, 135],
+    ['sid', 'MT', 70, 190],
+    ['sid', 'HT', 100, 265],
+    ['hex', 'BD', 48, 75],
+    ['hex', 'LT', 80, 152],
+    ['hex', 'MT', 115, 216],
+    ['hex', 'HT', 160, 300],
+    ['gm', 'BD', 48, 75],
+    ['gm', 'LC', 192, 208],
+    ['gm', 'MC', 290, 310],
+    ['gm', 'HC', 305, 335],
+    ['gm', 'TL', 340, 360],
+    ['gm', 'TH', 505, 535],
+    ['gm', 'AL', 775, 805],
+    ['gm', 'AH', 1160, 1200],
+    ['gm', 'WO', 740, 780],
+    ['gm', 'WH', 1070, 1130],
+    ['gm', 'WS', 2250, 2450],
+    ['gm', 'MB', 4400, 4560],
+    ['gm', 'TM', 4400, 4560],
   ] as const)('tunes %s %s between %i and %i Hz', (kit, id, low, high) => {
     const frequency = dominant(renderDrum(kit, id, RATE), RATE);
     expect(frequency).toBeGreaterThanOrEqual(low);
@@ -148,15 +148,15 @@ describe('synthesised drum machines', () => {
     const tuned = (kit: string, ...ids: string[]) =>
       ids.map((id) => dominant(renderDrum(kit, id, RATE), RATE));
     for (const frequencies of [
-      tuned('CR-78', 'BD', 'LC', 'LB', 'HB', 'RS', 'CL'),
-      tuned('TR-606', 'BD', 'LT', 'HT'),
-      tuned('Chip', 'BD', 'LT', 'MT', 'HT'),
-      tuned('SID', 'BD', 'LT', 'MT', 'HT'),
-      tuned('Hex', 'BD', 'LT', 'MT', 'HT'),
-      tuned('GM', 'BD', 'LT', 'MT', 'HT'),
-      tuned('GM', 'LC', 'MC', 'HC', 'LB', 'HB'),
-      tuned('GM', 'TL', 'TH', 'AL', 'AH'),
-      tuned('GM', 'WO', 'WH'),
+      tuned('cr-78', 'BD', 'LC', 'LB', 'HB', 'RS', 'CL'),
+      tuned('tr-606', 'BD', 'LT', 'HT'),
+      tuned('chip', 'BD', 'LT', 'MT', 'HT'),
+      tuned('sid', 'BD', 'LT', 'MT', 'HT'),
+      tuned('hex', 'BD', 'LT', 'MT', 'HT'),
+      tuned('gm', 'BD', 'LT', 'MT', 'HT'),
+      tuned('gm', 'LC', 'MC', 'HC', 'LB', 'HB'),
+      tuned('gm', 'TL', 'TH', 'AL', 'AH'),
+      tuned('gm', 'WO', 'WH'),
     ])
       expect(frequencies).toEqual([...frequencies].sort((a, b) => a - b));
   });
@@ -171,15 +171,15 @@ describe('synthesised drum machines', () => {
     expect(centroid(renderDrum(kit, 'BD', RATE), RATE)).toBeLessThan(600);
     expect(soundingTime(closed, RATE)).toBeLessThan(0.08);
     expect(soundingTime(open, RATE)).toBeGreaterThan(3 * soundingTime(closed, RATE));
-    // The hats of the model of the TR-808 are as long as their recordings, which are 0.17 and 0.43 s.
-    expect(open.length).toBeGreaterThan((kit === 'TR-808M' ? 2 : 3) * closed.length);
+    // The hats of the model of Tuoni are as long as their recordings, which are 0.17 and 0.43 s.
+    expect(open.length).toBeGreaterThan((kit === 'tuoni-model' ? 2 : 3) * closed.length);
     expect(soundingTime(renderDrum(kit, 'CY', RATE), RATE)).toBeGreaterThan(
       2 * soundingTime(open, RATE),
     );
   });
 
   it('gives the GM kit the long and the short form of its paired sounds', () => {
-    const time = (id: string) => soundingTime(renderDrum('GM', id, RATE), RATE);
+    const time = (id: string) => soundingTime(renderDrum('gm', id, RATE), RATE);
     // Long and short whistle, long and short güiro, open and mute triangle and conga
     expect(time('WL')).toBeGreaterThan(3 * time('WS'));
     expect(time('GL')).toBeGreaterThan(1.5 * time('GU'));
@@ -187,10 +187,10 @@ describe('synthesised drum machines', () => {
     expect(time('MC')).toBeGreaterThan(2 * time('HC'));
     expect(time('QO')).toBeGreaterThan(2 * time('QM'));
     // The cuíca slides up in pitch, and further when it is open.
-    const open = renderDrum('GM', 'QO', RATE);
+    const open = renderDrum('gm', 'QO', RATE);
     expect(pitch(open, RATE, 0.15, 0.25)).toBeGreaterThan(1.2 * pitch(open, RATE, 0, 0.03));
     // Cymbals are bright and long, the splash is the shortest and the Chinese one the darkest.
-    const bright = (id: string) => centroid(renderDrum('GM', id, RATE), RATE);
+    const bright = (id: string) => centroid(renderDrum('gm', id, RATE), RATE);
     for (const id of ['CY', 'RD', 'SC', 'CC']) expect(bright(id)).toBeGreaterThan(3000);
     expect(bright('CC')).toBeLessThan(bright('SC'));
     expect(bright('CC')).toBeLessThan(bright('RD'));
@@ -297,7 +297,7 @@ describe('Chip kit', () => {
   });
 });
 
-describe('SID kit', () => {
+describe('Ahjo Vasara', () => {
   it('switches waveform and pitch once per 50 Hz frame', () => {
     expect(SID_FRAME_RATE).toBe(50);
     const samples = sid(RATE, {
@@ -343,16 +343,16 @@ describe('SID kit', () => {
   });
 
   it('sounds unlike the Chip kit', () => {
-    const shared = Object.keys(SYNTH_KITS.SID).filter((id) => SYNTH_KITS.Chip[id]);
+    const shared = Object.keys(SYNTH_KITS.sid).filter((id) => SYNTH_KITS.chip[id]);
     expect(shared.length).toBeGreaterThanOrEqual(10);
     for (const id of shared) {
-      const sound = renderDrum('SID', id, RATE);
+      const sound = renderDrum('sid', id, RATE);
       expect(likeness(sound, sound, RATE)).toBeCloseTo(1, 6);
-      expect(likeness(sound, renderDrum('Chip', id, RATE), RATE)).toBeLessThan(0.9);
+      expect(likeness(sound, renderDrum('chip', id, RATE), RATE)).toBeLessThan(0.9);
     }
     // The SID kick is a filtered pulse wave with a buzz that the triangle of the Chip kick lacks
-    expect(centroid(renderDrum('SID', 'BD', RATE), RATE)).toBeGreaterThan(
-      2 * centroid(renderDrum('Chip', 'BD', RATE), RATE),
+    expect(centroid(renderDrum('sid', 'BD', RATE), RATE)).toBeGreaterThan(
+      2 * centroid(renderDrum('chip', 'BD', RATE), RATE),
     );
   });
 });

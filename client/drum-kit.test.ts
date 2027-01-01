@@ -6,7 +6,6 @@ import {
   drumSound,
   isHat,
   isKitId,
-  kitId,
   KITS,
   shapeSample,
   trackKit,
@@ -18,7 +17,7 @@ import { PEAK } from './drum-synth/dsp.js';
 import { isSynthKit, renderDrum, SYNTH_KITS } from './drum-synth/index.js';
 import { rms } from './drum-synth/spectrum.js';
 
-const SAMPLED: readonly Kit[] = ['TR-808', 'TR-909'];
+const SAMPLED: readonly Kit[] = ['tr-808', 'tr-909'];
 const synthesised = KITS.filter((kit) => !SAMPLED.includes(kit));
 const kitVoices = (kit: Kit) => voices.filter(({ levels }) => levels[kit] !== undefined);
 
@@ -40,21 +39,9 @@ function fakeContext(sampleRate: number) {
 describe('drum machines', () => {
   it('lists the sampled kits first and stores each kit as a lower-case sound', () => {
     expect(KITS).toEqual([
-      'TR-808',
-      'TR-909',
-      'TR-808M',
-      'CR-78',
-      'TR-606',
-      'Chip',
-      'SID',
-      'Hex',
-      'Kohina',
-      'GM',
-    ]);
-    expect(KITS.map(kitId)).toEqual([
       'tr-808',
       'tr-909',
-      'tr-808m',
+      'tuoni-model',
       'cr-78',
       'tr-606',
       'chip',
@@ -63,27 +50,28 @@ describe('drum machines', () => {
       'kohina',
       'gm',
     ]);
-    expect(kitId('GM')).toBe(GM_KIT_ID);
+    expect(KITS).toContain(GM_KIT_ID);
     for (const kit of KITS) {
-      expect(kitId(kit)).toMatch(/^[a-z0-9][a-z0-9-]*$/);
-      expect(isKitId(kitId(kit))).toBe(true);
-      expect(trackKit({ presetId: kitId(kit) })).toBe(kit);
+      expect(kit).toMatch(/^[a-z0-9][a-z0-9-]*$/);
+      expect(isKitId(kit)).toBe(true);
+      expect(trackKit({ presetId: kit })).toBe(kit);
     }
-    expect(new Set(KITS.map(kitId)).size).toBe(KITS.length);
+    expect(new Set(KITS).size).toBe(KITS.length);
     expect(isKitId('CR-78')).toBe(false);
+    expect(isKitId('Mielikki')).toBe(false);
     expect(isKitId('cr78')).toBe(false);
     expect(isKitId(null)).toBe(false);
-    expect(trackKit({ presetId: 'unknown' })).toBe('TR-808');
-    expect(trackKit({ presetId: null })).toBe('TR-808');
+    expect(trackKit({ presetId: 'unknown' })).toBe('tr-808');
+    expect(trackKit({ presetId: null })).toBe('tr-808');
     // Every kit that has no recordings has a synthesiser, and no other kit does
     expect(synthesised).toEqual(Object.keys(SYNTH_KITS));
     for (const kit of SAMPLED) expect(isSynthKit(kit)).toBe(false);
   });
 
-  it('keeps the TR-808 and TR-909 as they were', () => {
+  it('keeps Tuoni and Kaleva as they were', () => {
     const table = (kit: Kit) =>
       kitVoices(kit).map(({ id, name, pitches, levels }) => [id, name, pitches, levels[kit]]);
-    expect(table('TR-808')).toEqual([
+    expect(table('tr-808')).toEqual([
       ['BD', 'Kick', [36, 35], 0.48],
       ['SD', 'Snare', [38, 40], 0.82],
       ['CP', 'Clap', [39], 0.64],
@@ -101,7 +89,7 @@ describe('drum machines', () => {
       ['MA', 'Maracas', [70], 0.37],
       ['CL', 'Claves', [75], 0.44],
     ]);
-    expect(table('TR-909')).toEqual([
+    expect(table('tr-909')).toEqual([
       ['BD', 'Kick', [36, 35], 1.32],
       ['SD', 'Snare', [38, 40], 0.9],
       ['CP', 'Clap', [39], 0.92],
@@ -114,7 +102,7 @@ describe('drum machines', () => {
       ['CY', 'Crash', [49, 57], 1.62],
       ['RD', 'Ride', [51, 53, 59], 2.2],
     ]);
-    expect([...drumRows('TR-808', [{ pitch: 60 }, { pitch: 81 }])].slice(16)).toEqual([
+    expect([...drumRows('tr-808', [{ pitch: 60 }, { pitch: 81 }])].slice(16)).toEqual([
       [60, 'High bongo'],
       [81, 'Open triangle'],
     ]);
@@ -144,9 +132,9 @@ describe('drum machines', () => {
     for (const { id, levels } of sounds) {
       const level = levels[kit]!;
       expect(level).toBeGreaterThan(0.1);
-      // The rim of the model of the TR-808 is 12 ms long, and it is as loud over 50 ms as the
+      // The rim of the model of Tuoni is 12 ms long, and it is as loud over 50 ms as the
       // recording that it models. That takes more level and a higher peak than any other sound.
-      const rim = kit === 'TR-808M' && id === 'RS';
+      const rim = kit === 'tuoni-model' && id === 'RS';
       expect(level).toBeLessThan(rim ? 0.75 : 0.7);
       // As loud at its loudest as the same kind of sound of the recorded kits, within a few dB
       const samples = renderDrum(kit, id, 48000);
@@ -176,7 +164,7 @@ describe('drum machines', () => {
     // Notes of sounds that the kit lacks keep their rows below
     const extra = [...drumRows(kit, [{ pitch: 36 }, { pitch: 58 }, { pitch: 79 }, { pitch: 90 }])];
     expect(extra.slice(rows.length)).toEqual(
-      kit === 'GM'
+      kit === 'gm'
         ? [[90, 'Note 90']]
         : [
             [58, 'Vibraslap'],
@@ -188,7 +176,7 @@ describe('drum machines', () => {
 
   it('has a sound in the GM kit for every key of the General MIDI percussion map', async () => {
     const { context } = fakeContext(48000);
-    const samples = await decodeKit('GM', context);
+    const samples = await decodeKit('gm', context);
     const keys = Array.from(
       { length: GM_PERCUSSION_LAST - GM_PERCUSSION_FIRST + 1 },
       (_, index) => GM_PERCUSSION_FIRST + index,
@@ -196,15 +184,15 @@ describe('drum machines', () => {
     expect([GM_PERCUSSION_FIRST, GM_PERCUSSION_LAST]).toEqual([35, 81]);
     expect([...samples.keys()].sort((a, b) => a - b)).toEqual(keys);
     for (const key of keys) {
-      expect(drumRows('GM', []).has(drumSound(key)), `key ${key}`).toBe(true);
+      expect(drumRows('gm', []).has(drumSound(key)), `key ${key}`).toBe(true);
       expect(samples.get(key)!.buffer.length).toBeGreaterThan(0);
     }
     // No other kit has all of them.
-    for (const kit of KITS.filter((other) => other !== 'GM')) {
+    for (const kit of KITS.filter((other) => other !== 'gm')) {
       expect(kitVoices(kit).flatMap(({ pitches }) => pitches).length).toBeLessThan(keys.length);
     }
     // The drum set comes first, and the rows carry the names of General MIDI where they differ.
-    const rows = [...drumRows('GM', [])];
+    const rows = [...drumRows('gm', [])];
     expect(rows).toHaveLength(38);
     expect(rows.slice(0, 12)).toEqual([
       [36, 'Kick'],
@@ -228,17 +216,17 @@ describe('drum machines', () => {
     expect(names.get(80)).toBe('Mute triangle');
     expect(names.get(81)).toBe('Open triangle');
     // The other kits keep their names for the same keys.
-    expect(new Map(drumRows('TR-808', [])).get(63)).toBe('Mid conga');
-    expect(new Map(drumRows('CR-78', [])).get(81)).toBe('Metallic beat');
+    expect(new Map(drumRows('tr-808', [])).get(63)).toBe('Mid conga');
+    expect(new Map(drumRows('cr-78', [])).get(81)).toBe('Metallic beat');
     // Sounds that the kit borrows are the samples of the machine they come from.
-    expect(renderDrum('GM', 'BD', 48000)).toEqual(renderDrum('Hex', 'BD', 48000));
-    expect(renderDrum('GM', 'CH', 48000)).toEqual(renderDrum('TR-606', 'CH', 48000));
-    expect(renderDrum('GM', 'LC', 48000)).toEqual(renderDrum('CR-78', 'LC', 48000));
-    expect(renderDrum('GM', 'MB', 48000)).not.toEqual(renderDrum('CR-78', 'MB', 48000));
+    expect(renderDrum('gm', 'BD', 48000)).toEqual(renderDrum('hex', 'BD', 48000));
+    expect(renderDrum('gm', 'CH', 48000)).toEqual(renderDrum('tr-606', 'CH', 48000));
+    expect(renderDrum('gm', 'LC', 48000)).toEqual(renderDrum('cr-78', 'LC', 48000));
+    expect(renderDrum('gm', 'MB', 48000)).not.toEqual(renderDrum('cr-78', 'MB', 48000));
   });
 
-  it('names the rows of the CR-78', () => {
-    expect([...drumRows('CR-78', [])]).toEqual([
+  it('names the rows of Mielikki', () => {
+    expect([...drumRows('cr-78', [])]).toEqual([
       [36, 'Kick'],
       [38, 'Snare'],
       [42, 'Closed hi-hat'],
@@ -255,7 +243,7 @@ describe('drum machines', () => {
       [73, 'Güiro'],
       [81, 'Metallic beat'],
     ]);
-    expect([...drumRows('TR-606', [])].map(([pitch]) => pitch)).toEqual([
+    expect([...drumRows('tr-606', [])].map(([pitch]) => pitch)).toEqual([
       36, 38, 42, 46, 41, 48, 49,
     ]);
   });
@@ -290,25 +278,25 @@ describe('drum machines', () => {
 
   it('shapes a sound for one track and leaves the kit as it is', async () => {
     const { context, created } = fakeContext(48000);
-    const kit = await decodeKit('Hex', context);
+    const kit = await decodeKit('hex', context);
     const kick = kit.get(36)!;
     const before = kick.buffer.getChannelData(0).slice();
     // Without a turned control it is the very sound of the kit.
-    expect(shapeSample(context, 'Hex', 36, kick, undefined)).toBe(kick);
-    expect(shapeSample(context, 'Hex', 36, kick, {})).toBe(kick);
-    expect(shapeSample(context, 'Hex', 36, kick, { tune: 0, length: 1 })).toBe(kick);
+    expect(shapeSample(context, 'hex', 36, kick, undefined)).toBe(kick);
+    expect(shapeSample(context, 'hex', 36, kick, {})).toBe(kick);
+    expect(shapeSample(context, 'hex', 36, kick, { tune: 0, length: 1 })).toBe(kick);
     const count = created.length;
-    const long = shapeSample(context, 'Hex', 36, kick, { length: 2 });
+    const long = shapeSample(context, 'hex', 36, kick, { length: 2 });
     expect(long.level).toBe(kick.level);
     expect(long.buffer.length).toBeGreaterThan(kick.buffer.length * 1.5);
     expect(long.buffer.sampleRate).toBe(48000);
     // The next hit, also on the other key of the kick, takes the buffer that is there.
-    expect(shapeSample(context, 'Hex', 35, kit.get(35)!, { length: 2 }).buffer).toBe(long.buffer);
+    expect(shapeSample(context, 'hex', 35, kit.get(35)!, { length: 2 }).buffer).toBe(long.buffer);
     expect(created).toHaveLength(count + 1);
     // A knob that turns for long does not fill the memory.
     for (let step = 0; step < 40; step++)
-      shapeSample(context, 'Hex', 36, kick, { tune: step / 10 + 0.1 });
-    expect(shapeSample(context, 'Hex', 36, kick, { length: 2 }).buffer).not.toBe(long.buffer);
+      shapeSample(context, 'hex', 36, kick, { tune: step / 10 + 0.1 });
+    expect(shapeSample(context, 'hex', 36, kick, { length: 2 }).buffer).not.toBe(long.buffer);
     expect(kick.buffer.getChannelData(0)).toEqual(before);
   });
 });

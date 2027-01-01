@@ -5,9 +5,9 @@ import { isHat } from './drum-kit.js';
 import type { DrumSample } from './drum-kit.js';
 import type { EngineValues, InstrumentEngine } from './engines/engine.js';
 
-/** The sounds that an oscillator plays: the Glass pluck, and the TB-303 where its voice cannot load */
+/** The sounds that an oscillator plays: the Glass pluck, and Hiisi where its voice cannot load */
 export const presets = {
-  acid: { label: 'TB-303', wave: 'sawtooth', cutoff: 1200, attack: 0.003, level: 0.24 },
+  acid: { label: 'Hiisi', wave: 'sawtooth', cutoff: 1200, attack: 0.003, level: 0.24 },
   pluck: { label: 'Glass pluck', wave: 'triangle', cutoff: 5500, attack: 0.003, level: 0.2 },
 } as const;
 export type Preset = keyof typeof presets;
@@ -68,7 +68,7 @@ function frequency(pitch: number) {
   return 440 * 2 ** ((pitch - 69) / 12);
 }
 
-/** One oscillator per note. The TB-303 uses it only where its own voice cannot load. */
+/** One oscillator per note. Hiisi uses it only where its own voice cannot load. */
 export function synthVoice(
   context: BaseAudioContext,
   instrument: Instrument,

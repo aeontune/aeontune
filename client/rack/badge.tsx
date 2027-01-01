@@ -74,7 +74,7 @@ export const GLYPHS = {
     '.######.',
     '########',
   ],
-  /** A chip with its pins, for the C-64 */
+  /** A chip with its pins, for Ahjo Kantele */
   chip: [
     '..#..#..',
     '.######.',
@@ -247,7 +247,7 @@ const BADGES: Readonly<Record<string, GlyphName>> = {
   acid: 'squiggle',
   'tr-808': 'drum',
   'tr-909': 'drum',
-  'tr-808m': 'drum',
+  'tuoni-model': 'drum',
   'tr-606': 'drum',
   'cr-78': 'metronome',
   chip: 'square',

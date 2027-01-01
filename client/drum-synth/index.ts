@@ -1,27 +1,27 @@
 // The synthesised drum machines. Each renders its sounds from code, once per
 // sample rate, so no kit here ships a recording.
 import { chipKit } from './chip.js';
-import { cr78 } from './cr78.js';
+import { mielikki } from './mielikki.js';
 import type { Render } from './dsp.js';
 import { gm } from './gm.js';
 import { hex } from './hex.js';
-import { sidKit } from './sid.js';
+import { ahjoVasaraKit } from './ahjo-vasara.js';
 import { colored, isPlain, strikeOf } from './shape.js';
 import { kohinaKit } from './kohina.js';
-import { tr606 } from './tr606.js';
-import { tr808 } from './tr808.js';
+import { sampsa } from './sampsa.js';
+import { tuoniModel } from './tuoni-model.js';
 import type { DrumShape } from '../../shared/drum-shapes.js';
 
-/** The sounds of each synthesised kit by the voice id of the drum table */
+/** The sounds of each synthesised kit by the ID of the kit and the voice id of the drum table */
 export const SYNTH_KITS: Readonly<Record<string, Readonly<Record<string, Render>>>> = {
-  'TR-808M': tr808,
-  'CR-78': cr78,
-  'TR-606': tr606,
-  Chip: chipKit,
-  SID: sidKit,
-  Hex: hex,
-  Kohina: kohinaKit,
-  GM: gm,
+  'tuoni-model': tuoniModel,
+  'cr-78': mielikki,
+  'tr-606': sampsa,
+  chip: chipKit,
+  sid: ahjoVasaraKit,
+  hex,
+  kohina: kohinaKit,
+  gm,
 };
 
 export const isSynthKit = (kit: string) => Object.hasOwn(SYNTH_KITS, kit);

@@ -3,8 +3,8 @@ import { resolve } from 'node:path';
 import { format, resolveConfig } from 'prettier';
 import { voices } from '../client/drum-sounds.js';
 import { rms } from '../client/drum-synth/spectrum.js';
-import { TR808_VOICES } from '../client/drum-synth/tr808.js';
-import { TR808_VALUES } from '../client/drum-synth/tr808-values.js';
+import { TUONI_VOICES } from '../client/drum-synth/tuoni-model.js';
+import { TUONI_VALUES } from '../client/drum-synth/tuoni-model-values.js';
 import { decodeWav } from './audio-file.js';
 import { apart, rounded, search, wantedOf } from './drum-fit.js';
 import type { Numbers, Range } from './drum-fit.js';
@@ -14,7 +14,7 @@ import { fail } from './cli.js';
  * Fits the model of the TR-808 to the recordings of the machine in client/samples/808: for each
  * sound it searches the numbers of the model that bring it closest to the recording, by the
  * measure of `npm run match` and the level over time. It starts from the numbers that are in
- * client/drum-synth/tr808-values.ts, so a second run can only come closer.
+ * client/drum-synth/tuoni-model-values.ts, so a second run can only come closer.
  *
  *   npm run fit                          how far each sound is from its recording now
  *   npm run fit -- BD SD --tries 4000    search for the kick and the snare, and show the result
@@ -25,7 +25,7 @@ import { fail } from './cli.js';
  * Nobody listens here. A smaller number is a closer spectrum and level, not a better drum.
  */
 
-const VALUES_FILE = resolve(import.meta.dirname, '../client/drum-synth/tr808-values.ts');
+const VALUES_FILE = resolve(import.meta.dirname, '../client/drum-synth/tuoni-model-values.ts');
 const SAMPLES = resolve(import.meta.dirname, '../client/samples/808');
 
 type Ranges = Readonly<Record<string, Range>>;
@@ -183,8 +183,8 @@ for (const id of Object.keys(RANGES)) {
   const { rate, samples } = recording(id);
   const wanted = wantedOf(samples, rate);
   const fixed = { ...FIXED[id], time: lengthOf(samples, rate) };
-  const render = (numbers: Numbers) => TR808_VOICES[id]({ ...numbers, ...fixed })(rate);
-  const known = TR808_VALUES[id] as Numbers | undefined;
+  const render = (numbers: Numbers) => TUONI_VOICES[id]({ ...numbers, ...fixed })(rate);
+  const known = TUONI_VALUES[id] as Numbers | undefined;
   const complete = known && Object.keys(RANGES[id]).every((name) => known[name] !== undefined);
   const kept = complete
     ? Object.fromEntries(Object.keys(RANGES[id]).map((name) => [name, known[name]]))
@@ -231,23 +231,23 @@ if (flag('--levels')) {
   console.log('\nLevels for the table of sounds:');
   for (const id of Object.keys(RANGES)) {
     const { rate, samples } = recording(id);
-    const level = voices.find((voice) => voice.id === id)!.levels['TR-808']!;
-    const model = TR808_VOICES[id](values[id])(rate);
+    const level = voices.find((voice) => voice.id === id)!.levels['tr-808']!;
+    const model = TUONI_VOICES[id](values[id])(rate);
     console.log(`  ${id}: ${((level * loudest(samples, rate)) / loudest(model, rate)).toFixed(2)}`);
   }
 }
 
 if (flag('--write')) {
   const text = [
-    '// The numbers of the model of the TR-808 in tr808.ts, fitted to the recordings of the machine',
+    '// The numbers of the model of the TR-808 in tuoni-model.ts, fitted to the recordings of the machine',
     '// in client/samples/808. Written by `npm run fit -- --all --write`: change the model or the',
     '// ranges of the search there and run it again, and do not edit the numbers by hand.',
-    'export const TR808_VALUES: Readonly<Record<string, Readonly<Record<string, number>>>> = ',
+    'export const TUONI_VALUES: Readonly<Record<string, Readonly<Record<string, number>>>> = ',
     JSON.stringify(values),
     ';',
     '',
     '/** Decibels that each sound is from its recording by the measure of `npm run match`: less is closer */',
-    'export const TR808_APART: Readonly<Record<string, number>> = ',
+    'export const TUONI_APART: Readonly<Record<string, number>> = ',
     JSON.stringify(distances),
     ';',
   ].join('\n');

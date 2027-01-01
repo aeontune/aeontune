@@ -4,63 +4,63 @@ Generated from the code of the studio by `npm run aeon -- --instruments`. Do not
 
 ## Drum machines
 
-The `presetId` of a track on channel 9, with the MIDI pitches that have a sound. The controls are those of `drumShapes`, whose ranges are in [format.md](format.md).
+The `presetId` of a track on channel 9 with its name in the studio, and the MIDI pitches that have a sound. The controls are those of `drumShapes`, whose ranges are in [format.md](format.md).
 
-### `tr-808`
+### `tr-808` (Tuoni)
 
 36/35 Kick, 38/40 Snare, 39 Clap, 42/44 Closed hi-hat, 46 Open hi-hat, 37 Rim, 41/43 Low tom, 45/47 Mid tom, 48/50 High tom, 49/57 Crash, 56 Cowbell, 62 High conga, 63 Mid conga, 64 Low conga, 70 Maracas, 75 Claves.
 
 Controls: 36 `tune`, `length`, `body`, `fall`; 38 `tune`, `length`; 42 `tune`, `length`, `tone`; 46 `tune`, `length`, `tone`.
 
-### `tr-909`
+### `tr-909` (Kaleva)
 
 36/35 Kick, 38/40 Snare, 39 Clap, 42/44 Closed hi-hat, 46 Open hi-hat, 37 Rim, 41/43 Low tom, 45/47 Mid tom, 48/50 High tom, 49/57 Crash, 51/53/59 Ride.
 
 Controls: 36 `tune`, `length`, `body`, `fall`; 38 `tune`, `length`; 42 `tune`, `length`, `tone`; 46 `tune`, `length`, `tone`.
 
-### `tr-808m`
+### `tuoni-model` (Tuoni model)
 
 36/35 Kick, 38/40 Snare, 39 Clap, 42/44 Closed hi-hat, 46 Open hi-hat, 37 Rim, 41/43 Low tom, 45/47 Mid tom, 48/50 High tom, 49/57 Crash, 56 Cowbell, 62 High conga, 63 Mid conga, 64 Low conga, 70 Maracas, 75 Claves.
 
 Controls: 36 `tune`, `length`, `body`, `fall`; 38 `tune`, `length`; 42 `tune`, `length`, `tone`; 46 `tune`, `length`, `tone`.
 
-### `cr-78`
+### `cr-78` (Mielikki)
 
 36/35 Kick, 38/40 Snare, 42/44 Closed hi-hat, 46 Open hi-hat, 37 Rim, 49/57 Crash, 56 Cowbell, 60 High bongo, 61 Low bongo, 64 Low conga, 70 Maracas, 75 Claves, 54 Tambourine, 73 Güiro, 81 Metallic beat.
 
 Controls: 36 `tune`, `length`, `body`; 38 `tune`, `length`; 42 `tune`, `length`, `tone`; 46 `tune`, `length`, `tone`.
 
-### `tr-606`
+### `tr-606` (Sampsa)
 
 36/35 Kick, 38/40 Snare, 42/44 Closed hi-hat, 46 Open hi-hat, 41/43 Low tom, 48/50 High tom, 49/57 Crash.
 
 Controls: 36 `tune`, `length`, `body`, `fall`; 38 `tune`, `length`; 42 `tune`, `length`, `tone`; 46 `tune`, `length`, `tone`.
 
-### `chip`
+### `chip` (Chip)
 
 36/35 Kick, 38/40 Snare, 39 Clap, 42/44 Closed hi-hat, 46 Open hi-hat, 37 Rim, 41/43 Low tom, 45/47 Mid tom, 48/50 High tom, 49/57 Crash, 51/53/59 Ride, 56 Cowbell, 75 Claves.
 
 Controls: 36 `tune`, `length`, `body`, `fall`; 38 `tune`, `length`; 42 `tune`, `length`, `tone`; 46 `tune`, `length`, `tone`.
 
-### `sid`
+### `sid` (Ahjo Vasara)
 
 36/35 Kick, 38/40 Snare, 39 Clap, 42/44 Closed hi-hat, 46 Open hi-hat, 37 Rim, 41/43 Low tom, 45/47 Mid tom, 48/50 High tom, 49/57 Crash, 56 Cowbell.
 
 Controls: 36 `tune`, `length`, `body`, `fall`; 38 `tune`, `length`; 42 `tune`, `length`, `tone`; 46 `tune`, `length`, `tone`.
 
-### `hex`
+### `hex` (Hex)
 
 36/35 Kick, 38/40 Snare, 39 Clap, 42/44 Closed hi-hat, 46 Open hi-hat, 37 Rim, 41/43 Low tom, 45/47 Mid tom, 48/50 High tom, 49/57 Crash.
 
 Controls: 36 `tune`, `length`, `body`, `fall`; 38 `tune`, `length`; 42 `tune`, `length`, `tone`; 46 `tune`, `length`, `tone`.
 
-### `kohina`
+### `kohina` (Kohina)
 
 36/35 Kick, 38/40 Snare, 39 Clap, 42/44 Closed hi-hat, 46 Open hi-hat, 49/57 Crash.
 
 Controls: 36 `tune`, `length`, `body`, `fall`; 38 `tune`, `length`; 42 `tune`, `length`, `tone`; 46 `tune`, `length`, `tone`.
 
-### `gm`
+### `gm` (GM)
 
 36/35 Kick, 38/40 Snare, 39 Clap, 42/44 Closed hi-hat, 46 Open hi-hat, 37 Rim, 41/43 Low tom, 45/47 Mid tom, 48/50 High tom, 49/57 Crash, 51/53/59 Ride, 56 Cowbell, 60 High bongo, 61 Low bongo, 62 Mute high conga, 63 Open high conga, 64 Low conga, 70 Maracas, 75 Claves, 54 Tambourine, 73 Short güiro, 81 Open triangle, 52 Chinese cymbal, 55 Splash cymbal, 58 Vibraslap, 65 High timbale, 66 Low timbale, 67 High agogo, 68 Low agogo, 69 Cabasa, 71 Short whistle, 72 Long whistle, 74 Long güiro, 76 High wood block, 77 Low wood block, 78 Mute cuíca, 79 Open cuíca, 80 Mute triangle.
 
@@ -70,14 +70,15 @@ Controls: 36 `tune`, `length`, `body`, `fall`; 38 `tune`, `length`; 42 `tune`, `
 
 The `presetId` of a melodic track. The `program` of its `patch` is one of the programs, and
 `values` holds only the controls that are turned away from the program. The value of a switch
-is the number before its name. The first program is the default.
+is the number before its name. The first program is the default. A name in parentheses is what the
+studio shows, where it is not the ID.
 
 ### `otava` (Otava)
 
 Programs:
 
 - Arp: `plough-pluck`, `gate-runner`, `hollow-step`, `glass-bell`, `soft-lantern`, `bright-arp`, `octave-hopper`, `blip-stream`, `night-runner`, `sync-sparks`, `rubber-square`, `acid-thread`, `fifth-cascade`, `tin-rain`, `slow-tide`, `triplet-chimes`, `wobble-steps`
-- Lead: `north-lead`, `sync-blade`, `square-one`, `soft-whistle`, `storm-lead`
+- Lead: `north-lead` (Northern Lead), `sync-blade`, `square-one`, `soft-whistle`, `storm-lead`
 - Pad: `seven-sisters`, `polar-strings`, `dark-hall`, `glass-pad`, `tidal-sweep`, `warm-pad`
 - Bass: `deep-sub`, `rolling-bass`, `rubber-bass`, `growl-bass`
 - Stab: `warehouse-stab`, `fifth-stab`, `organ-stab`, `brass-stab`
@@ -137,7 +138,7 @@ Programs:
 
 - Wobble: `thunder-wobble`, `eighth-wub`, `triplet-roll`, `sixteenth-chop`, `dotted-lurch`, `half-time-sweep`, `bear-growl`, `yoi`, `vowel-talker`, `reese-wobble`, `robot-voice`, `neuro-notch`, `sub-wobble`, `accelerator`, `metal-jaw`, `steady-wub`, `hollow-wub`, `talking-wub`, `torn-wub`, `wire-wub`, `wide-wub`
 - Arp: `wub-climb`, `wub-ladder`, `wub-chatter`, `wub-triplets`, `wub-answer`
-- Riser: `uplifter-2`, `uplifter-4`, `uplifter-8`, `pitch-riser-4`, `pitch-riser-8`, `downlifter-2`, `downlifter-4`, `sub-drop`, `impact`, `siren`, `laser-zap`, `wobble-riser`, `reverse-swell`, `tension-rise`
+- Riser: `uplifter-2` (Uplifter 2 Bars), `uplifter-4` (Uplifter 4 Bars), `uplifter-8` (Uplifter 8 Bars), `pitch-riser-4` (Pitch Riser 4 Bars), `pitch-riser-8` (Pitch Riser 8 Bars), `downlifter-2` (Downlifter 2 Bars), `downlifter-4` (Downlifter 4 Bars), `sub-drop`, `impact`, `siren`, `laser-zap`, `wobble-riser`, `reverse-swell`, `tension-rise`
 - Bass: `sub-sine`, `sub-bass`, `reese`, `rubber-bass`, `fm-donk`, `saw-bass`, `fold-bass`
 - Lead: `sync-lead`, `storm-lead`, `vowel-lead`, `pulse-lead`
 - Pluck: `glass-pluck`, `phase-pluck`, `digital-pluck`
@@ -404,7 +405,7 @@ Programs:
 - Power chord: `power-fifths`, `heavy-fifths`, `low-fourths`, `octave-riff`
 - Lead: `singing-lead`, `slow-bends`, `octave-lead`, `wah-lead`
 - Chords: `open-chords`, `crunch-chords`, `dark-wall`
-- Flanger and wah: `flanger-wall`, `jet-wall`, `swirling-drive`, `wah-wall`, `talking-chords`, `wah-riff`
+- Flanger and wah: `flanger-wall`, `jet-wall`, `swirling-drive`, `wah-wall` (Auto-wah wall), `talking-chords`, `wah-riff`
 
 Controls:
 
@@ -446,14 +447,14 @@ Controls:
 
 Lanes with the values of these controls: `ilmarinen.tone`.
 
-### `c64` (C-64)
+### `c64` (Ahjo Kantele)
 
 Programs:
 
 - Lead: `pwm-lead`, `loader-lead`, `twin-pulse`, `sync-lead`, `sync-sweep`, `ring-lead`, `triangle-flute`, `hollow-lead`, `octave-lead`, `glide-lead`, `wah-lead`, `lazy-lead`
-- Bass: `filter-bass`, `pulse-bass`, `click-bass`, `triangle-sub`, `acid-64`, `buzz-bass`, `hard-bass`, `rubber-bass`, `wobble-64`
+- Bass: `filter-bass`, `pulse-bass`, `click-bass`, `triangle-sub`, `acid-64` (Acid Bass), `buzz-bass`, `hard-bass`, `rubber-bass`, `wobble-64` (Wobble Bass)
 - Arp: `chord-arp`, `slow-chord`, `ladder-chord`, `arp-pluck`, `wide-chord`, `major-shimmer`, `minor-shimmer`, `seventh-shimmer`, `octave-bubble`, `fifth-bubble`
-- Keys: `pulse-pluck`, `clavi-64`, `harpsichord`, `ring-bell`, `marimba`, `soft-keys`, `chip-organ`
+- Keys: `pulse-pluck`, `clavi-64` (Clav), `harpsichord`, `ring-bell`, `marimba`, `soft-keys`, `chip-organ`
 - Pad: `pwm-strings`, `fat-strings`, `glass-pad`, `notch-pad`, `sweep-pad`
 - Drums: `kick`, `snare`, `tom`, `hi-hat`, `open-hat`, `cowbell`
 - FX: `laser`, `falling-bomb`, `explosion`, `pickup`, `siren`, `alarm`, `mainframe`, `wind`
@@ -524,7 +525,7 @@ Controls:
 - `arpSpeed`: 1 to 8 (1 fr to 8 fr)
 - `arpOctaves`: 1 1, 2 2, 3 3
 - `octave`: -2 -2, -1 -1, 0 0, 1 +1, 2 +2
-- `model`: 0 6581, 1 8580
+- `model`: 0 Early, 1 Late
 - `speed`: 0 1×, 1 2×, 2 4×, 3 8×
 - `hardRestart`: 0 Off, 1 On
 - `velocity`: 0 to 1 (0% to 100%)
@@ -534,8 +535,8 @@ Controls:
 
 Programs:
 
-- Loop: `loop`, `loop-dry`, `loop-long`
-- Shaped: `tight`, `ticks`, `soft`
+- Loop: `loop`, `loop-dry` (Dry Cut), `loop-long` (Long Tails)
+- Shaped: `tight`, `ticks`, `soft` (Soft Attack)
 - Filtered: `muffled`, `plucked`, `radio`, `thin`
 - Effect: `reversed`, `octave-down`, `octave-up`
 
@@ -602,7 +603,7 @@ Lanes with the values of these controls: `vipunen.formant`, `vipunen.noise`, `vi
 Programs:
 
 - Lead: `studio-voice`, `high-studio-voice`, `deep-studio-voice`, `free-voice`, `high-free-voice`
-- Autotune: `hard-tune`, `high-hard-tune`, `deep-hard-tune`, `turning-tune`
+- Hard tune: `hard-tune`, `high-hard-tune`, `deep-hard-tune`, `turning-tune`
 - Soft: `soft-voice`, `high-soft-voice`, `deep-soft-voice`
 - Hum: `humming`, `high-humming`, `deep-humming`, `tuned-humming`
 - Vowel: `ooh`, `aah`, `tuned-oh`
@@ -638,7 +639,7 @@ Lanes with the values of these controls: `ilmatar.size`, `ilmatar.tension`, `ilm
 
 Programs:
 
-- Piano: `gm-001-acoustic-grand-piano`, `gm-002-bright-acoustic-piano`, `gm-003-electric-grand-piano`, `gm-004-honky-tonk-piano`, `gm-005-electric-piano-1`, `gm-006-electric-piano-2`, `gm-007-harpsichord`, `gm-008-clavinet`
+- Piano: `gm-001-acoustic-grand-piano`, `gm-002-bright-acoustic-piano`, `gm-003-electric-grand-piano`, `gm-004-honky-tonk-piano`, `gm-005-electric-piano-1`, `gm-006-electric-piano-2`, `gm-007-harpsichord`, `gm-008-clavinet` (Clavi)
 - Chromatic Percussion: `gm-009-celesta`, `gm-010-glockenspiel`, `gm-011-music-box`, `gm-012-vibraphone`, `gm-013-marimba`, `gm-014-xylophone`, `gm-015-tubular-bells`, `gm-016-dulcimer`
 - Organ: `gm-017-drawbar-organ`, `gm-018-percussive-organ`, `gm-019-rock-organ`, `gm-020-church-organ`, `gm-021-reed-organ`, `gm-022-accordion`, `gm-023-harmonica`, `gm-024-tango-accordion`
 - Guitar: `gm-025-acoustic-guitar-nylon`, `gm-026-acoustic-guitar-steel`, `gm-027-electric-guitar-jazz`, `gm-028-electric-guitar-clean`, `gm-029-electric-guitar-muted`, `gm-030-overdriven-guitar`, `gm-031-distortion-guitar`, `gm-032-guitar-harmonics`

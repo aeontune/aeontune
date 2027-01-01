@@ -1,4 +1,5 @@
-// TR-808 as a model: every sound follows the structure of its circuit, and the
+// Tuoni as a model. The kit Tuoni plays recordings of a TR-808, and this makes the same
+// sounds in code: every sound follows the structure of its circuit, and the
 // numbers were fitted to the recordings of the owner's machine in
 // client/samples/808 by `npm run fit`. Nothing of a recording is played. The
 // tuned drums are a ringing circuit whose pitch falls as it starts, the snare
@@ -8,7 +9,7 @@ import { Biquad, decay, downsample, finish, seconds, whiteNoise } from './dsp.js
 import type { Render } from './dsp.js';
 import { PLAIN } from './shape.js';
 import type { Strike } from './shape.js';
-import { TR808_VALUES } from './tr808-values.js';
+import { TUONI_VALUES } from './tuoni-model-values.js';
 
 /** The numbers of one sound, by name. `npm run fit` finds them. */
 export type Values = Readonly<Record<string, number>>;
@@ -319,7 +320,7 @@ const cowbell: Voice =
   };
 
 /** How each sound is built. `npm run fit` renders them with the numbers that it tries. */
-export const TR808_VOICES: Readonly<Record<string, Voice>> = {
+export const TUONI_VOICES: Readonly<Record<string, Voice>> = {
   BD: drum(8085),
   SD: snare,
   CP: clap,
@@ -338,6 +339,6 @@ export const TR808_VOICES: Readonly<Record<string, Voice>> = {
   CL: stick,
 };
 
-export const tr808: Readonly<Record<string, Render>> = Object.fromEntries(
-  Object.entries(TR808_VOICES).map(([id, voice]) => [id, voice(TR808_VALUES[id])]),
+export const tuoniModel: Readonly<Record<string, Render>> = Object.fromEntries(
+  Object.entries(TUONI_VOICES).map(([id, voice]) => [id, voice(TUONI_VALUES[id])]),
 );

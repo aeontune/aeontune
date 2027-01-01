@@ -73,7 +73,7 @@ export const LEAD_SOUNDS: readonly GeneratedSound[] = [
   ukko('digital-pluck'),
 ];
 
-/** The drum machines of acid. The Random Acid song was written for the TR-909. */
+/** The drum machines of acid. The Random Acid song was written for Kaleva. */
 export const ACID_KITS = ['tr-909', 'tr-808', 'tr-606'] as const;
 
 const SONG_SALT = 0x50756e64;

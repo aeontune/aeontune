@@ -7,7 +7,7 @@ import { decodeKit } from './drum-kit.js';
 import type { Kit, Samples } from './drum-kit.js';
 import { initialChannel } from './playback.js';
 import { Transport } from './preview.js';
-import { loadTb303 } from './tb303-node.js';
+import { loadHiisi } from './hiisi-node.js';
 
 export type SongPreviewState =
   { mode: 'stopped'; error?: string } | { mode: 'loading' | 'playing'; tick: number };
@@ -36,7 +36,7 @@ export class SongPreview {
       // A synth engine that fails to load leaves its track on a plain oscillator.
       const engines = new Set(channels.flatMap(({ engine }) => engine?.engine ?? []));
       await Promise.all([
-        loadTb303(clock),
+        loadHiisi(clock),
         loadEffects(clock).catch(() => undefined),
         ...[...engines].map((engine) => engine.load(clock).catch(() => undefined)),
         ...[...missing].map(async (kit) => this.kits.set(kit, await decodeKit(kit, clock))),
