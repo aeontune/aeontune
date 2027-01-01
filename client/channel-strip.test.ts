@@ -123,6 +123,27 @@ describe('channel strip', () => {
     expect(own.level.gain.setValueAtTime).toHaveBeenCalledWith(0.8, 1);
   });
 
+  it('trims the sound in front of the inserts and of the sidechains that listen', () => {
+    const quiet: StripSettings = { gain: 0.5, pan: 0 };
+    const { strip: made, level } = strip({ ...quiet, trimDb: 20 }, new FakeNode());
+    const { gain } = fake(made.toned);
+    expect(gain.value).toBeCloseTo(10);
+    expect(fake(made.toned).reaches(level)).toBe(true);
+    expect(level.gain.value).toBe(0.5);
+
+    // It glides to a new trim, and nothing is written where the trim stays.
+    made.update({ ...quiet, trimDb: 20, pan: 0.5 }, { silent: false }, lanes);
+    expect(gain.setTargetAtTime).not.toHaveBeenCalled();
+    made.update(quiet, { silent: false }, { ...lanes, now: 3 });
+    expect(gain.setTargetAtTime.mock.calls).toEqual([[1, 3, expect.any(Number)]]);
+  });
+
+  it('plays a channel without a trim as it comes', () => {
+    const { strip: made } = strip({ gain: 1, pan: 0 }, new FakeNode());
+    expect(fake(made.toned).gain.value).toBe(1);
+    expect(fake(made.toned).gain.setTargetAtTime).not.toHaveBeenCalled();
+  });
+
   it('stays silent whatever its volume lane says', () => {
     const settings: StripSettings = {
       gain: 0.5,

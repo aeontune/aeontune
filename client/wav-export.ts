@@ -27,7 +27,7 @@ export const WAV_RATE = 48_000;
 
 /**
  * How the file of a track is made: as the track sounds in the mix, without its insert effects, or
- * raw, which is the instrument alone without automation, filter, tone, effects, fader and pan. No
+ * raw, which is the instrument alone without automation, filter, tone, trim, effects, fader and pan. No
  * file of a track has the channel of its group in it. The first two also save each group, which
  * is its tracks through its channel. A raw save leaves the groups out.
  */
@@ -217,6 +217,7 @@ const shapes: Record<StemMode, Shape> = {
   raw: (channel) => ({
     ...channel,
     gain: 1,
+    trimDb: undefined,
     pan: 0,
     filter: undefined,
     tone: undefined,

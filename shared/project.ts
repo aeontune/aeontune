@@ -244,6 +244,10 @@ export interface AudioClip {
 export type DrumLevels = Readonly<Record<string, number>>;
 export const MAX_DRUM_LEVEL = 2;
 
+/** Decibels that the trim of a track or a group can take away and add */
+export const MIN_TRIM_DB = -24;
+export const MAX_TRIM_DB = 24;
+
 /** Tracks refer to a color of the studio by its number, from 0. */
 export const TRACK_COLOR_COUNT = 12;
 
@@ -278,7 +282,10 @@ export interface ProjectTrack {
   readonly channel: number;
   readonly muted: boolean;
   readonly solo: boolean;
+  /** The fader, from 0 to 1 */
   readonly gain: number;
+  /** Decibels in front of the effects and the fader. Without it the sound comes as it is. */
+  readonly trimDb?: number;
   readonly pan: number;
   readonly locked: boolean;
   /** The group whose channel the track plays through. Without it, it plays into the master. */
@@ -295,6 +302,8 @@ export interface ProjectGroup {
   readonly muted: boolean;
   readonly solo: boolean;
   readonly gain: number;
+  /** As of a track, for the sum of the tracks */
+  readonly trimDb?: number;
   readonly pan: number;
   readonly automation?: Partial<Record<GroupLane, readonly AutomationPoint[]>>;
   readonly filter?: TrackFilter;
@@ -702,6 +711,12 @@ function validateLane(value: unknown, parameter: LaneName, durationTicks: number
   });
 }
 
+/** The trim of a channel. One that changes nothing is left out. */
+function validateTrim(value: unknown, field: string) {
+  const trimDb = value === undefined ? 0 : number(value, MIN_TRIM_DB, MAX_TRIM_DB, field);
+  return trimDb ? { trimDb } : {};
+}
+
 function validateGroup(
   value: unknown,
   entityId: (value: unknown) => string,
@@ -725,6 +740,7 @@ function validateGroup(
     muted: boolean(group.muted, 'group mute'),
     solo: boolean(group.solo, 'group solo'),
     gain: number(group.gain, 0, 1, 'group gain'),
+    ...validateTrim(group.trimDb, 'group trim'),
     pan: number(group.pan, -1, 1, 'group pan'),
     ...(Object.keys(automation).length ? { automation } : {}),
     ...(group.filter === undefined ? {} : { filter: validateFilter(group.filter) }),
@@ -817,6 +833,7 @@ export function validateProject(value: unknown): Project {
       muted: boolean(track.muted, 'track mute'),
       solo: boolean(track.solo, 'track solo'),
       gain: number(track.gain, 0, 1, 'track gain'),
+      ...validateTrim(track.trimDb, 'track trim'),
       pan: number(track.pan, -1, 1, 'track pan'),
       locked: boolean(track.locked, 'track lock'),
       ...(Object.keys(automation).length ? { automation } : {}),

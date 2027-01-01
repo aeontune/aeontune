@@ -931,6 +931,34 @@ describe('project transactions', () => {
     ).toThrow(/master gain/);
   });
 
+  it('raises and lowers a track by its trim and leaves a neutral one out', () => {
+    const project = composeProject(DEFAULT_BRIEF, 'trim');
+    const trackId = project.tracks[0].id;
+    const trim = (source: Project, trimDb: number) =>
+      applyProjectEdit(source, {
+        type: 'set-track-mix',
+        expectedRevision: source.revisionId,
+        trackId,
+        mix: { trimDb },
+      });
+    const raised = trim(project, 14.5);
+    expect(raised.tracks[0]).toEqual({ ...project.tracks[0], trimDb: 14.5 });
+    expect(raised.schemaVersion).toBe(project.schemaVersion);
+    expect(parseProjectJson(serializeProject(raised))).toEqual(raised);
+    expect(exportMidi(raised)).toEqual(exportMidi(project));
+    expect(trim(raised, 0).tracks[0]).toEqual(project.tracks[0]);
+    for (const limit of [-24, 24]) expect(trim(project, limit).tracks[0].trimDb).toBe(limit);
+    for (const beyond of [-24.5, 24.5, NaN]) expect(() => trim(project, beyond)).toThrow(/trim/);
+
+    const locked = applyProjectEdit(raised, {
+      type: 'set-track-lock',
+      expectedRevision: 1,
+      trackId,
+      locked: true,
+    });
+    expect(() => trim(locked, 3)).toThrow(/locked track/);
+  });
+
   it('forks a shared pattern by default and preserves unrelated tracks and source identities', () => {
     const project = projectFixture();
     const before = serializeProject(project);

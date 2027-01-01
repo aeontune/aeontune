@@ -149,15 +149,18 @@ export function describeProject(project: Project, table = true): string[] {
         `${String(events.length).padStart(5)} ${track.audio ? 'clips' : 'notes'}`,
         range.padEnd(12),
         `bars ${spans(events.map(({ tick }) => Math.floor(tick / bar) + 1))}`,
-      ].join('  '),
+      ].join('  ') + trimmed(project.tracks[index]),
     );
   }
-  for (const { id, name } of project.groups ?? []) {
-    const names = groupTracks(project.tracks, id).map((track) => track.name);
-    rows.push(`  Group ${name}: ${names.join(', ') || 'no tracks'}`);
+  for (const group of project.groups ?? []) {
+    const names = groupTracks(project.tracks, group.id).map((track) => track.name);
+    rows.push(`  Group ${group.name}: ${names.join(', ') || 'no tracks'}${trimmed(group)}`);
   }
   return rows;
 }
+
+const trimmed = ({ trimDb }: Pick<ProjectTrack, 'trimDb'>) =>
+  trimDb ? `, trim ${trimDb > 0 ? '+' : ''}${trimDb} dB` : '';
 
 const soundName = ({ presetId, patch, moreLoops }: ProjectTrack) =>
   (patch ? `${presetId} ${patch.program}` : String(presetId)) +
