@@ -39,6 +39,8 @@ pub struct Player {
     /// The tick that playback begins or goes on from, and the time when it sounds
     entry: (u32, f64),
     playing: bool,
+    /// Whether the clock stands still in the middle of the song
+    paused: bool,
     /// Whether the song ran to its end
     ended: bool,
     /// Whether the sound goes on behind the end, for a file
@@ -75,6 +77,7 @@ impl Player {
             frame: 0,
             timing,
             playing: false,
+            paused: false,
             ended: false,
             tails,
             fade: 1.0,
@@ -99,6 +102,28 @@ impl Player {
         self.playing && !self.stops
     }
 
+    /// Whether a song that plays stands still
+    pub fn paused(&self) -> bool {
+        self.paused
+    }
+
+    /// Stand still, with every note and every tail as it is.
+    pub fn pause(&mut self) {
+        if self.playing() && !self.paused {
+            self.paused = true;
+            self.fades = true;
+        }
+    }
+
+    /// Go on from where `pause` stood still.
+    pub fn resume(&mut self) {
+        if self.paused {
+            self.paused = false;
+            // After a jump, what is left of the place before stays silent until it is cleared.
+            self.fades = self.clears.is_some();
+        }
+    }
+
     /// Whether the song ran to its end since `play`
     pub fn ended(&self) -> bool {
         self.ended
@@ -120,7 +145,10 @@ impl Player {
 
     /// The tick that is heard, when the sound takes so many seconds from here to the ear
     pub fn heard(&self, delay: f64) -> f64 {
-        let waiting = BLOCK - self.rest_at + self.latency();
+        // A song that stands still does so in whole blocks.
+        let still = self.paused && self.fade == 0.0;
+        let rest = if still { 0 } else { BLOCK - self.rest_at };
+        let waiting = rest + self.latency();
         let time = self.time() - waiting as f64 / self.rate - delay;
         if time < self.entry.1 {
             return f64::from(self.entry.0);
@@ -147,20 +175,24 @@ impl Player {
         let sounds = self.playing;
         self.playing = true;
         self.stops = false;
+        self.paused = false;
         self.ended = false;
         self.place(tick, if sounds { JUMP_LEAD } else { LEAD });
     }
 
-    /// Move the playhead. A song that stands still stays so.
+    /// Move the playhead. A song that is stopped or paused stays so.
     pub fn seek(&mut self, tick: u32) {
         if self.playing() {
+            let paused = self.paused;
             self.play(tick);
+            self.paused = paused;
         }
     }
 
     pub fn stop(&mut self) {
         if self.playing {
             self.stops = true;
+            self.paused = false;
             self.fades = true;
             self.clears = None;
         }
@@ -333,6 +365,13 @@ impl Player {
             }
         }
         output.clear();
+        if self.paused && self.fade == 0.0 {
+            // The limiter still gives what it held when everything had faded out.
+            self.desk.peaks.fill(0.0);
+            self.limiter.process(output, MASTER_GAIN_DB);
+            self.peak = output.peak();
+            return;
+        }
         if self.playing {
             if self.clears.is_some_and(|at| until > at) {
                 self.clears = None;

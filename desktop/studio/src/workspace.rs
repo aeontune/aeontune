@@ -1,0 +1,1034 @@
+//! The window: the list of songs, and the studio with its transport, timeline and mixer
+
+use crate::colors::{AMBER, Colors, DARK, GREEN, LIGHT, WELL};
+use crate::controls::{Drags, Plate, button, icon, lit_button};
+use crate::mixer::{self, Mixer};
+use crate::session::{Mode, Session};
+use crate::songs::{self, BUILT_IN, Picture, key_name};
+use crate::timeline::{BAND, NAMES, RULER, Timeline, lanes_left, marker_key};
+use crate::view::{Edge, View, bar_and_beat};
+use crate::{
+    CloseSong, DarkMode, GoToStart, LightMode, OpenSong, PlayLoop, PlaySong, ShowMixer, Stop,
+    SystemMode, TogglePlay, ZoomIn, ZoomOut,
+};
+use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
+use gpui_kit::component::{Theme, ThemeMode};
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::*;
+use std::time::{Duration, Instant};
+
+pub const MARGIN: f32 = 8.0;
+pub const EDGE: f32 = 2.0;
+const GAP: f32 = 8.0;
+const TRANSPORT: f32 = 58.0;
+const PANEL_BAR: f32 = 28.0;
+const OVERVIEW: f32 = 34.0;
+/// Room for the edges of the window in the overview
+const GRIP: f32 = 14.0;
+/// How often the sound is asked for news, and after how many times for new devices
+const NEWS: Duration = Duration::from_millis(250);
+const LOOK: u32 = 8;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Appearance {
+    System,
+    Light,
+    Dark,
+}
+
+pub struct Workspace {
+    session: Entity<Session>,
+    pub timeline: Entity<Timeline>,
+    drags: Drags,
+    focus: FocusHandle,
+    appearance: Appearance,
+    dark: bool,
+    mixer: bool,
+    channels: ScrollHandle,
+    /// When the meters were read last, while the screen is drawn again and again
+    frame: Option<Instant>,
+}
+
+/// What can be seen of the built-in songs before one is opened
+struct Card {
+    title: String,
+    about: String,
+    tracks: usize,
+    missing: usize,
+}
+
+/// A button of the transport
+fn square(button: impl Plate) -> impl Plate {
+    button.size(px(40.0)).ml(px(-1.0))
+}
+
+fn cards() -> Vec<Card> {
+    let card = |(name, file): &(&str, &[u8])| match songs::unpack(file) {
+        Ok(project) => {
+            let picture = Picture::new(&project);
+            Card {
+                title: project.title.clone(),
+                about: format!(
+                    "{} BPM · {} · {} bars · {} tracks",
+                    project.bpm(),
+                    key_name(&project),
+                    picture.end,
+                    project.tracks.len()
+                ),
+                tracks: project.tracks.len(),
+                missing: picture.missing.len(),
+            }
+        }
+        Err(error) => Card {
+            title: (*name).into(),
+            about: error,
+            tracks: 0,
+            missing: 0,
+        },
+    };
+    BUILT_IN.iter().map(card).collect()
+}
+
+fn is_dark(window: &Window) -> bool {
+    matches!(
+        window.appearance(),
+        WindowAppearance::Dark | WindowAppearance::VibrantDark
+    )
+}
+
+impl Workspace {
+    pub fn new(session: Entity<Session>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let dark = is_dark(window);
+        let drags = Drags::default();
+        let timeline = cx.new(|cx| {
+            let colors = if dark { &DARK } else { &LIGHT };
+            Timeline::new(session.clone(), drags.clone(), colors, cx)
+        });
+        cx.observe(&timeline, |_, _, cx| cx.notify()).detach();
+        cx.observe_in(&session, window, |this, _, window, cx| {
+            this.animate(window, cx);
+            cx.notify();
+        })
+        .detach();
+        cx.observe_window_appearance(window, |this, window, cx| {
+            this.show_colors(window, cx);
+        })
+        .detach();
+        let news = session.downgrade();
+        cx.spawn(async move |_, cx| {
+            let mut round = 0;
+            loop {
+                let open = news.update(cx, |session, cx| {
+                    if round % LOOK == 0 {
+                        session.sound().look();
+                    }
+                    if session.check() {
+                        cx.notify();
+                    }
+                    // For long runs of a script: buffers that were late, and the highest load
+                    #[cfg(feature = "driver")]
+                    if round % (LOOK * 5) == 0 {
+                        eprintln!(
+                            "{:?} {:?}",
+                            session.sound().status(),
+                            session.sound().load()
+                        );
+                    }
+                });
+                if open.is_err() {
+                    break;
+                }
+                round += 1;
+                cx.background_executor().timer(NEWS).await;
+            }
+        })
+        .detach();
+        let focus = cx.focus_handle();
+        focus.focus(window, cx);
+        let mut this = Self {
+            session,
+            timeline,
+            drags,
+            focus,
+            appearance: Appearance::System,
+            dark: !dark,
+            mixer: true,
+            channels: ScrollHandle::new(),
+            frame: None,
+        };
+        this.show_colors(window, cx);
+        this
+    }
+
+    pub fn colors(&self) -> &'static Colors {
+        if self.dark { &DARK } else { &LIGHT }
+    }
+
+    /// Light or dark, for the studio and the menus of the kit
+    fn show_colors(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let dark = match self.appearance {
+            Appearance::System => is_dark(window),
+            Appearance::Light => false,
+            Appearance::Dark => true,
+        };
+        if dark == self.dark {
+            return;
+        }
+        self.dark = dark;
+        let mode = if dark {
+            ThemeMode::Dark
+        } else {
+            ThemeMode::Light
+        };
+        Theme::change(mode, None, cx);
+        let colors = self.colors();
+        self.timeline.update(cx, |timeline, cx| {
+            timeline.colors = colors;
+            cx.notify();
+        });
+        cx.notify();
+    }
+
+    fn appear(&mut self, appearance: Appearance, window: &mut Window, cx: &mut Context<Self>) {
+        self.appearance = appearance;
+        self.show_colors(window, cx);
+    }
+
+    /// Draw again with every frame for as long as something moves.
+    fn animate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.frame.is_none() && self.session.read(cx).moving() {
+            self.frame = Some(Instant::now());
+            cx.on_next_frame(window, Self::next_frame);
+        }
+    }
+
+    fn next_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(before) = self.frame.replace(Instant::now()) else {
+            return;
+        };
+        let seconds = before.elapsed().as_secs_f32();
+        // Without a word to those who watch the session: only the meters and the marker move.
+        let moving = self.session.update(cx, |session, _| {
+            session.read_levels(seconds);
+            session.moving()
+        });
+        if moving {
+            cx.on_next_frame(window, Self::next_frame);
+        } else {
+            self.frame = None;
+        }
+        cx.notify();
+    }
+
+    fn act(&self, cx: &mut Context<Self>, act: impl FnOnce(&mut Session)) {
+        self.session.update(cx, |session, cx| {
+            act(session);
+            cx.notify();
+        });
+    }
+
+    fn zoom(&self, factor: f32, cx: &mut Context<Self>) {
+        self.timeline.update(cx, |timeline, cx| {
+            timeline.change(|view| view.zoom(factor), cx)
+        });
+    }
+
+    /// The space bar, where nothing else has the keyboard
+    fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let stroke = &event.keystroke;
+        if stroke.key != "space" || stroke.modifiers.modified() || event.is_held {
+            return;
+        }
+        if self.focus.is_focused(window) || self.timeline.focus_handle(cx).is_focused(window) {
+            self.act(cx, Session::toggle);
+        }
+    }
+
+    /// The size of the lanes in a window of this size
+    fn lanes(&self, window: Size<Pixels>) -> Size<f32> {
+        let mixer = PANEL_BAR + if self.mixer { mixer::HEIGHT } else { 0.0 };
+        let height = f32::from(window.height)
+            - (MARGIN + TRANSPORT + GAP + GAP + MARGIN)
+            - (mixer + EDGE * 2.0)
+            - (EDGE * 2.0 + PANEL_BAR + RULER + OVERVIEW);
+        let width = f32::from(window.width) - lanes_left() - EDGE - MARGIN;
+        size(width.max(1.0), height.max(1.0))
+    }
+
+    fn list(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let colors = self.colors();
+        let message = self.session.read(cx).message.clone();
+        let cards = cards().into_iter().enumerate().map(|(index, card)| {
+            let open = cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.act(cx, |session| session.open_song(index));
+            });
+            button(("song", index), format!("Open {}", card.title), colors)
+                .h_auto()
+                .w_full()
+                .justify_start()
+                .gap(px(16.0))
+                .p(px(16.0))
+                .bg(rgb(colors.surface))
+                .cursor_pointer()
+                .on_click(open)
+                .child(icon("play", rgb(colors.play)))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.0))
+                        .child(
+                            div()
+                                .font_family("Space Grotesk")
+                                .font_weight(FontWeight::BOLD)
+                                .text_size(px(18.0))
+                                .child(card.title),
+                        )
+                        .child(
+                            div()
+                                .text_color(rgb(colors.quiet))
+                                .text_size(px(14.0))
+                                .child(card.about),
+                        )
+                        .when(card.missing > 0, |this| {
+                            this.child(
+                            div()
+                                .text_color(rgb(colors.quiet))
+                                .text_size(px(13.0))
+                                .child(if card.missing == card.tracks {
+                                    "Silent until its instruments are available".into()
+                                } else {
+                                    format!(
+                                        "{} tracks are silent until their instruments are available",
+                                        card.missing
+                                    )
+                                }),
+                        )
+                        }),
+                )
+        });
+        div()
+            .id("songs")
+            .role(Role::Group)
+            .aria_label("Example songs")
+            .test_support()
+            .size_full()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .items_center()
+            .p(px(48.0))
+            .child(
+                div()
+                    .w_full()
+                    .max_w(px(640.0))
+                    .flex()
+                    .flex_col()
+                    .gap(px(12.0))
+                    .child(
+                        div()
+                            .id("heading")
+                            .role(Role::Heading)
+                            .aria_level(1)
+                            .aria_label("Example songs")
+                            .font_family("Space Grotesk")
+                            .font_weight(FontWeight::BOLD)
+                            .text_size(px(28.0))
+                            .child("Example songs"),
+                    )
+                    .children(message.map(|message| self.alert(message)))
+                    .children(cards),
+            )
+    }
+
+    fn alert(&self, message: String) -> impl IntoElement + use<> {
+        div()
+            .id("message")
+            .role(Role::Alert)
+            .aria_label(message.clone())
+            .test_support()
+            .overflow_hidden()
+            .whitespace_nowrap()
+            .text_ellipsis()
+            .text_size(px(13.0))
+            .text_color(rgb(self.colors().alert))
+            .child(message)
+    }
+
+    /// Dark wells with a name and a value
+    fn display(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+        let session = self.session.read(cx);
+        let song = session.song()?;
+        let (bar, beat) = bar_and_beat(session.position(), song.picture.bar);
+        let on = session.mode() != Mode::Stopped;
+        let place = if on && session.looping { "Loop" } else { "Bar" };
+        let lamp = session.mode() == Mode::Playing;
+        let cells = [
+            (place, format!("{bar}.{beat}"), 74.0),
+            ("BPM", song.project.bpm().to_string(), 58.0),
+            ("Key", key_name(&song.project), 64.0),
+            ("Bars", song.picture.end.to_string(), 58.0),
+        ];
+        Some(
+            div()
+                .id("display")
+                .role(Role::Group)
+                .aria_label(format!("Bar {bar}, beat {beat}"))
+                .test_support()
+                .relative()
+                .flex()
+                .h(px(40.0))
+                .bg(rgb(WELL))
+                .border_1()
+                .border_color(rgb(0x000000))
+                .children(
+                    cells
+                        .into_iter()
+                        .enumerate()
+                        .map(|(at, (name, value, width))| {
+                            div()
+                                .w(px(width))
+                                .px(px(10.0))
+                                .when(at > 0, |this| this.border_l_1().border_color(rgb(0x3a3a37)))
+                                .child(
+                                    div()
+                                        .text_size(px(11.0))
+                                        .line_height(px(16.0))
+                                        .text_color(rgb(0xc9c9c2))
+                                        .child(name),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(16.0))
+                                        .line_height(px(20.0))
+                                        .font_weight(FontWeight::BOLD)
+                                        .whitespace_nowrap()
+                                        .text_color(rgb(GREEN))
+                                        .child(value),
+                                )
+                        }),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(5.0))
+                        .left(px(65.0))
+                        .size(px(4.0))
+                        .bg(rgb(if lamp { GREEN } else { 0x24402c })),
+                ),
+        )
+    }
+
+    /// The device that plays, and a menu of those that could
+    fn output(&self, cx: &App) -> impl IntoElement + use<> {
+        let session = self.session.clone();
+        let sound = self.session.read(cx).sound();
+        let current = sound.device();
+        let label = current.as_ref().map_or_else(
+            || "Output".into(),
+            |(device, _)| SharedString::from(device.name.clone()),
+        );
+        Button::new("output")
+            .ghost()
+            .label(label)
+            .accessibility_label("Audio output")
+            .dropdown_caret(true)
+            .dropdown_menu(move |menu, _, cx| {
+                let sound = session.read(cx).sound();
+                let chosen = session.read(cx).output().map(String::from);
+                let item = |name: String, id: Option<String>| {
+                    let (session, checked) = (session.clone(), id == chosen);
+                    PopupMenuItem::new(name)
+                        .checked(checked)
+                        .on_click(move |_, _, cx| {
+                            session.update(cx, |session, cx| {
+                                session.set_output(id.clone());
+                                cx.notify();
+                            });
+                        })
+                };
+                let menu = menu.item(item("Same as the system".into(), None));
+                sound
+                    .outputs()
+                    .into_iter()
+                    .fold(menu.separator(), |menu, device| {
+                        menu.item(item(device.name, Some(device.id)))
+                    })
+            })
+    }
+
+    fn transport(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let colors = self.colors();
+        let session = self.session.read(cx);
+        let song = session.song()?;
+        let (mode, looping) = (session.mode(), session.looping);
+        let (stopped, at_start) = (mode == Mode::Stopped, song.cursor == 0);
+        let title = song.project.title.clone();
+        let message = session.message.clone();
+        let (playing, paused) = (mode == Mode::Playing, mode == Mode::Paused);
+        // The tip tells what the space bar would press.
+        let key = |id: &'static str, name: &'static str, space: bool, on: Option<u32>| {
+            let tip = format!("{name}{}", if space { " (Space)" } else { "" });
+            square(lit_button(id, name, tip, on, colors))
+        };
+        let shape = |name, on: bool, color: u32| icon(name, rgb(if on { 0x141414 } else { color }));
+        let amber = if self.dark { AMBER } else { 0x8a5a00 };
+        let (song_on, loop_on) = (playing && !looping, playing && looping);
+        let play = key(
+            "play",
+            "Play song",
+            stopped && !looping,
+            song_on.then_some(GREEN),
+        )
+        .on_click(cx.listener(|this, _, _, cx| this.act(cx, |session| session.play(false))))
+        .child(shape("play", song_on, colors.play));
+        let repeat = key(
+            "loop",
+            "Play loop",
+            stopped && looping,
+            loop_on.then_some(AMBER),
+        )
+        .on_click(cx.listener(|this, _, _, cx| this.act(cx, |session| session.play(true))))
+        .child(shape("loop", loop_on, amber));
+        let pause = key(
+            "pause",
+            if paused { "Resume" } else { "Pause" },
+            !stopped,
+            paused.then_some(AMBER),
+        )
+        .when(stopped, |this| this.opacity(0.45))
+        .on_click(cx.listener(|this, _, _, cx| this.act(cx, Session::pause_or_resume)))
+        .child(shape("pause", paused, colors.ink));
+        let (name, idle) = if stopped && !at_start {
+            ("Back to the start", false)
+        } else {
+            ("Stop", stopped)
+        };
+        let stop = key("stop", name, false, None)
+            .when(idle, |this| this.opacity(0.45))
+            .on_click(cx.listener(|this, _, _, cx| this.act(cx, Session::stop_or_return)))
+            .child(shape("stop", false, colors.ink));
+        let about = match message {
+            Some(message) => self.alert(message).into_any_element(),
+            None => div()
+                .text_size(px(12.0))
+                .text_color(rgb(colors.quiet))
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .child("Example song · Changes in the mixer last until you quit")
+                .into_any_element(),
+        };
+        Some(
+            self.plate()
+                .h(px(TRANSPORT))
+                .px(px(8.0))
+                .flex()
+                .items_center()
+                .gap(px(12.0))
+                .child(
+                    div()
+                        .id("transport")
+                        .role(Role::Group)
+                        .aria_label("Transport")
+                        .flex()
+                        .pl(px(1.0))
+                        .child(play)
+                        .child(repeat)
+                        .child(pause)
+                        .child(stop),
+                )
+                .children(self.display(cx))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .font_family("Space Grotesk")
+                                .font_weight(FontWeight::BOLD)
+                                .text_size(px(16.0))
+                                .line_height(px(20.0))
+                                .overflow_hidden()
+                                .whitespace_nowrap()
+                                .text_ellipsis()
+                                .child(title),
+                        )
+                        .child(about),
+                )
+                .child(self.output(cx))
+                .child(
+                    button("appearance", "Light or dark", colors)
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            let next = if this.dark {
+                                Appearance::Light
+                            } else {
+                                Appearance::Dark
+                            };
+                            this.appear(next, window, cx);
+                        }))
+                        .child(icon("contrast", rgb(colors.ink))),
+                )
+                .child(
+                    button("close", "All songs", colors)
+                        .gap(px(6.0))
+                        .text_size(px(14.0))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.act(cx, Session::close_song);
+                        }))
+                        .child(icon("left", rgb(colors.ink)))
+                        .child("Songs"),
+                ),
+        )
+    }
+
+    /// A box with a black edge
+    fn plate(&self) -> Div {
+        let colors = self.colors();
+        div()
+            .border(px(EDGE))
+            .border_color(rgb(colors.edge))
+            .bg(rgb(colors.surface))
+            .overflow_hidden()
+    }
+
+    /// The strip with the name of a panel
+    fn bar(&self, name: &'static str) -> Div {
+        let colors = self.colors();
+        div()
+            .h(px(PANEL_BAR))
+            .flex_none()
+            .pl(px(10.0))
+            .flex()
+            .items_center()
+            .border_b_1()
+            .border_color(rgb(colors.line))
+            .child(
+                div()
+                    .flex_1()
+                    .text_size(px(11.0))
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(name),
+            )
+    }
+
+    fn marker(&self, size: Size<f32>, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let colors = self.colors();
+        let session = self.session.read(cx);
+        let song = session.song()?;
+        let view = self.timeline.read(cx).view;
+        let tick = session.position();
+        let (bar, duration) = (song.picture.bar, song.picture.duration);
+        let x = (tick / f64::from(bar)) as f32 * view.bar_width - view.left;
+        let (now, beat) = bar_and_beat(tick, bar);
+        let (timeline, drags) = (self.timeline.downgrade(), self.drags.clone());
+        let held = self.session.clone();
+        let (play, focus) = (rgb(colors.play), rgb(colors.focus));
+        let grip = div()
+            .id("position")
+            .role(Role::Slider)
+            .aria_label("Play position")
+            .aria_value(format!("Bar {now}, beat {beat}"))
+            .aria_numeric_value(tick.floor())
+            .aria_min_numeric_value(0.0)
+            .aria_max_numeric_value(f64::from(duration.saturating_sub(1)))
+            .test_support()
+            .tab_index(0)
+            .absolute()
+            .left(px(x - 9.0))
+            .top(px(BAND))
+            .w(px(18.0))
+            .h(px(17.0))
+            .border_2()
+            .border_color(transparent_black())
+            .focus_visible(move |style| style.border_color(focus))
+            .cursor(CursorStyle::ResizeLeftRight)
+            .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                cx.stop_propagation();
+                let (timeline, session) = (timeline.clone(), held.clone());
+                drags.start(move |at, _, cx| {
+                    let Ok(view) = timeline.read_with(cx, |timeline, _| timeline.view) else {
+                        return;
+                    };
+                    let tick = view.tick(f32::from(at.x) - lanes_left(), bar, duration);
+                    session.update(cx, |session, cx| {
+                        if session.position() as u32 != tick {
+                            session.seek(tick);
+                            cx.notify();
+                        }
+                    });
+                });
+            })
+            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                let stroke = &event.keystroke;
+                if stroke.key == "space" && !event.is_held {
+                    cx.stop_propagation();
+                    window.dispatch_action(Box::new(TogglePlay), cx);
+                    return;
+                }
+                let step = this.timeline.read(cx).view.step(bar);
+                let from = this.session.read(cx).position();
+                let shift = stroke.modifiers.shift;
+                if let Some(to) = marker_key(&stroke.key, shift, from, step, bar, duration) {
+                    cx.stop_propagation();
+                    this.act(cx, |session| session.seek(to));
+                }
+            }))
+            .child(
+                canvas(
+                    |_, _, _| (),
+                    move |bounds, (), window, _| {
+                        let (left, top) = (bounds.left(), bounds.top());
+                        let at = |x: f32, y: f32| point(left + px(x), top + px(y));
+                        let mut plate = PathBuilder::fill();
+                        plate.add_polygon(
+                            &[
+                                at(0.0, 0.0),
+                                at(14.0, 0.0),
+                                at(14.0, 7.0),
+                                at(7.0, 13.0),
+                                at(0.0, 7.0),
+                            ],
+                            true,
+                        );
+                        if let Ok(path) = plate.build() {
+                            window.paint_path(path, play);
+                        }
+                    },
+                )
+                .size_full(),
+            );
+        Some(
+            div()
+                .absolute()
+                .top_0()
+                .left(px(NAMES))
+                .w(px(size.width))
+                .h(px(size.height + RULER))
+                .overflow_hidden()
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(x - 1.0))
+                        .top(px(BAND))
+                        .bottom_0()
+                        .w(px(2.0))
+                        .bg(play),
+                )
+                .child(grip),
+        )
+    }
+
+    /// The whole song in small. Drag the window to scroll and its edges to zoom.
+    fn overview(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let colors = self.colors();
+        let session = self.session.read(cx);
+        let song = session.song()?;
+        let view = self.timeline.read(cx).view;
+        let wide = view.width + NAMES - GRIP * 2.0;
+        let scale = wide / view.bars as f32;
+        let (start, end) = view.shown();
+        let position = (session.position() / f64::from(song.picture.bar)) as f32;
+        let (picture, project) = (song.picture.clone(), song.project.clone());
+        let left = MARGIN + EDGE + GRIP;
+        let bar_at = move |x: Pixels| (f32::from(x) - left) / scale;
+        let edge = |side: Edge, name: &'static str, bar: f32, x: f32| {
+            let (timeline, drags) = (self.timeline.downgrade(), self.drags.clone());
+            let keys = self.timeline.downgrade();
+            let (ink, focus) = (rgb(colors.ink), rgb(colors.focus));
+            let jump = ((end - start) / 8.0).max(1.0);
+            div()
+                .id(name)
+                .role(Role::Slider)
+                .aria_label(name)
+                .aria_value(format!("Bar {}", bar.ceil()))
+                .aria_numeric_value(f64::from(bar.ceil()))
+                .test_support()
+                .tab_index(0)
+                .absolute()
+                .left(px(x))
+                .top_0()
+                .w(px(GRIP))
+                .h_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(ink)
+                .hover(move |style| style.bg(focus))
+                .focus_visible(move |style| style.bg(focus))
+                .cursor(CursorStyle::ResizeLeftRight)
+                .on_mouse_down(MouseButton::Left, move |event, _, cx| {
+                    cx.stop_propagation();
+                    let (timeline, grab) = (timeline.clone(), bar_at(event.position.x) - bar);
+                    drags.start(move |at, _, cx| {
+                        let _ = timeline.update(cx, |timeline, cx| {
+                            let to = bar_at(at.x) - grab;
+                            timeline.change(|view| view.stretch(side, to), cx);
+                        });
+                    });
+                })
+                .on_key_down(move |event, _, cx| {
+                    let by = match event.keystroke.key.as_str() {
+                        "left" => -jump,
+                        "right" => jump,
+                        _ => return,
+                    };
+                    cx.stop_propagation();
+                    let _ = keys.update(cx, |timeline, cx| {
+                        timeline.change(|view| view.stretch(side, bar + by), cx);
+                    });
+                })
+                .child(div().w(px(2.0)).h(px(13.0)).bg(rgb(colors.surface)))
+        };
+        let (timeline, drags) = (self.timeline.downgrade(), self.drags.clone());
+        let keys = self.timeline.downgrade();
+        let jump = ((end - start) / 8.0).max(1.0);
+        let scroll = move |view: &mut View, bar: f32| {
+            view.scroll(bar * view.bar_width - view.left, 0.0);
+        };
+        let focus = rgb(colors.focus);
+        Some(
+            div()
+                .id("overview")
+                .role(Role::ScrollBar)
+                .aria_label("Song overview")
+                .aria_value(format!(
+                    "Visible bars {} to {}",
+                    start.floor() as u32 + 1,
+                    end.ceil() as u32
+                ))
+                .test_support()
+                .tab_index(0)
+                .relative()
+                .h(px(OVERVIEW))
+                .border_t_2()
+                .border_color(rgb(colors.edge))
+                .focus_visible(move |style| style.border_color(focus))
+                .bg(rgb(colors.ruler))
+                .cursor(CursorStyle::PointingHand)
+                .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+                    window.prevent_default();
+                    let bar = bar_at(event.position.x);
+                    // Outside of the window, the view comes under the pointer first.
+                    let inside = (start..=end).contains(&bar);
+                    let grab = if inside {
+                        bar - start
+                    } else {
+                        (end - start) / 2.0
+                    };
+                    if !inside {
+                        let _ = timeline.update(cx, |timeline, cx| {
+                            timeline.change(|view| view.center(bar), cx);
+                        });
+                    }
+                    let timeline = timeline.clone();
+                    drags.start(move |at, _, cx| {
+                        let _ = timeline.update(cx, |timeline, cx| {
+                            timeline.change(|view| scroll(view, bar_at(at.x) - grab), cx);
+                        });
+                    });
+                })
+                .on_key_down(move |event, _, cx| {
+                    let by = match event.keystroke.key.as_str() {
+                        "left" => -jump,
+                        "right" => jump,
+                        _ => return,
+                    };
+                    cx.stop_propagation();
+                    let _ = keys.update(cx, |timeline, cx| {
+                        timeline.change(|view| view.scroll(by * view.bar_width, 0.0), cx);
+                    });
+                })
+                .child(
+                    canvas(
+                        |_, _, _| (),
+                        move |bounds, (), window, _| {
+                            let mut paint =
+                                |x: f32, y: f32, width: f32, height: f32, color: Hsla| {
+                                    let origin = bounds.origin + point(px(GRIP + x), px(y));
+                                    window.paint_quad(fill(
+                                        Bounds::new(origin, size(px(width), px(height))),
+                                        color,
+                                    ));
+                                };
+                            let height = f32::from(bounds.size.height);
+                            paint(0.0, 0.0, wide, height, rgb(colors.page).into());
+                            let row = (height - 6.0) / project.tracks.len().max(1) as f32;
+                            let bars = |tick: u32| tick as f32 / picture.bar as f32 * scale;
+                            for clip in &picture.clips {
+                                let track = &project.tracks[clip.track];
+                                paint(
+                                    bars(clip.start),
+                                    3.0 + (clip.track as f32 + 0.12) * row,
+                                    bars(clip.end - clip.start),
+                                    row * 0.76,
+                                    crate::colors::track_color(track.color, clip.track, 1),
+                                );
+                            }
+                            let ink: Hsla = rgb(colors.ink).into();
+                            paint(picture.end as f32 * scale, 0.0, 2.0, height, ink);
+                            let (left, width) = (start * scale, (end - start) * scale);
+                            paint(left, 0.0, width, height, rgba(colors.veil).into());
+                            paint(left, 0.0, width, 3.0, ink);
+                            paint(left, height - 3.0, width, 3.0, ink);
+                            paint(position * scale, 0.0, 2.0, height, rgb(colors.play).into());
+                        },
+                    )
+                    .size_full(),
+                )
+                .child(edge(Edge::Left, "First visible bar", start, start * scale))
+                .child(edge(
+                    Edge::Right,
+                    "Last visible bar",
+                    end,
+                    GRIP + end * scale,
+                )),
+        )
+    }
+
+    fn studio(&self, window: &Window, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let colors = self.colors();
+        self.session.read(cx).song()?;
+        let lanes = self.lanes(window.viewport_size());
+        let tool = |id: &'static str, name: &'static str, shape: &'static str| {
+            button(id, name, colors)
+                .size(px(PANEL_BAR - 1.0))
+                .border_color(transparent_black())
+                .bg(transparent_black())
+                .child(icon(shape, rgb(colors.ink)))
+        };
+        let arrangement = self
+            .plate()
+            .child(
+                self.bar("ARRANGEMENT")
+                    .child(
+                        tool("zoom-out", "Zoom out", "minus")
+                            .on_click(cx.listener(|this, _, _, cx| this.zoom(0.5, cx))),
+                    )
+                    .child(
+                        tool("zoom-in", "Zoom in", "plus")
+                            .on_click(cx.listener(|this, _, _, cx| this.zoom(2.0, cx))),
+                    ),
+            )
+            .child(
+                div()
+                    .relative()
+                    .h(px(RULER + lanes.height))
+                    .child(
+                        // It is drawn again only when it changes, not with every move of the marker.
+                        AnyView::from(self.timeline.clone())
+                            .cached(StyleRefinement::default().size_full()),
+                    )
+                    .children(self.marker(lanes, cx)),
+            )
+            .children(self.overview(cx));
+        let mixer = Mixer {
+            session: &self.session,
+            drags: &self.drags,
+            colors,
+            scroll: &self.channels,
+            width: lanes.width + NAMES,
+        };
+        let mixer = self
+            .plate()
+            .child(
+                self.bar("MIXER").child(
+                    tool(
+                        "fold-mixer",
+                        if self.mixer {
+                            "Fold the mixer"
+                        } else {
+                            "Open the mixer"
+                        },
+                        if self.mixer { "minus" } else { "plus" },
+                    )
+                    .aria_expanded(self.mixer)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.mixer = !this.mixer;
+                        cx.notify();
+                    })),
+                ),
+            )
+            .when(self.mixer, |this| this.child(mixer.draw(cx)));
+        Some(
+            div()
+                .size_full()
+                .p(px(MARGIN))
+                .flex()
+                .flex_col()
+                .gap(px(GAP))
+                .children(self.transport(cx))
+                .child(arrangement)
+                .child(mixer),
+        )
+    }
+}
+
+impl Render for Workspace {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Keys reach the studio also after what had the focus is gone.
+        if window.focused(cx).is_none() {
+            self.focus.focus(window, cx);
+        }
+        let lanes = self.lanes(window.viewport_size());
+        self.timeline.update(cx, |timeline, _| {
+            timeline.view.resize(lanes.width, lanes.height)
+        });
+        let colors = self.colors();
+        let open = self.session.read(cx).song().is_some();
+        div()
+            .id("aeontune")
+            .role(Role::Application)
+            .aria_label("AeonTune")
+            .track_focus(&self.focus)
+            .size_full()
+            .font_family("IBM Plex Sans")
+            .text_color(rgb(colors.ink))
+            .bg(rgb(colors.page))
+            .on_key_down(cx.listener(Self::key))
+            .on_action(cx.listener(|this, open: &OpenSong, _, cx| {
+                let index = open.index;
+                this.act(cx, |session| session.open_song(index));
+            }))
+            .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.zoom(2.0, cx)))
+            .on_action(cx.listener(|this, _: &ZoomOut, _, cx| this.zoom(0.5, cx)))
+            .on_action(cx.listener(|this, _: &ShowMixer, _, cx| {
+                this.mixer = !this.mixer;
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &SystemMode, window, cx| {
+                this.appear(Appearance::System, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &LightMode, window, cx| {
+                this.appear(Appearance::Light, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &DarkMode, window, cx| {
+                this.appear(Appearance::Dark, window, cx);
+            }))
+            .when(open, |this| {
+                // Without a song the menu shows these as not available.
+                this.on_action(cx.listener(|this, _: &TogglePlay, _, cx| {
+                    this.act(cx, Session::toggle);
+                }))
+                .on_action(cx.listener(|this, _: &PlaySong, _, cx| {
+                    this.act(cx, |session| session.play(false));
+                }))
+                .on_action(cx.listener(|this, _: &PlayLoop, _, cx| {
+                    this.act(cx, |session| session.play(true));
+                }))
+                .on_action(cx.listener(|this, _: &Stop, _, cx| this.act(cx, Session::stop)))
+                .on_action(cx.listener(|this, _: &GoToStart, _, cx| {
+                    this.act(cx, |session| session.seek(0));
+                }))
+                .on_action(cx.listener(|this, _: &CloseSong, _, cx| {
+                    this.act(cx, Session::close_song);
+                }))
+            })
+            .child(self.drags.watch())
+            .map(|this| match self.studio(window, cx) {
+                Some(studio) => this.child(studio),
+                None => this.child(self.list(cx)),
+            })
+    }
+}

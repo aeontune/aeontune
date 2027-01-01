@@ -1,110 +1,260 @@
-//! The window without a screen: real hit tests, focus and the names for a screen reader
+//! The window without a screen and without a device: real hit tests, focus and the names for a
+//! screen reader
 
-use crate::studio::Studio;
+use crate::session::{Channel, Mode, Session};
+use crate::view::MIN_BAR;
+use crate::workspace::Workspace;
+use aeon_devices::Sound;
 use gpui_kit::base::Root;
-use gpui_kit::test::{TestInput, TestQueryExt, TestWindowExt};
+use gpui_kit::test::{TestQueryExt, TestWindowExt};
 // Not everything of it, because its `test` would take the place of the one of Rust.
 use gpui_kit::{
-    AppContext, ElementInputHandler, Entity, Role, TestAppContext, WindowHandle, point, px, size,
+    AnyWindowHandle, App, AppContext, Entity, Role, TestAppContext, Window, point, px, size,
 };
 
-fn open(cx: &mut TestAppContext) -> (WindowHandle<Root>, Entity<Studio>) {
-    cx.update(gpui_kit::init);
-    let mut studio = None;
+const BAR: u32 = 1920;
+
+struct Studio {
+    window: AnyWindowHandle,
+    session: Entity<Session>,
+    workspace: Entity<Workspace>,
+}
+
+/// The window with Warehouse Sunrise
+fn open(cx: &mut TestAppContext) -> Studio {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::bind(cx);
+    });
+    let session = cx.new(|_| Session::new(Sound::unheard()));
+    let mut workspace = None;
     let window = cx.open_window(size(px(1440.0), px(900.0)), |window, cx| {
-        let view = cx.new(|cx| Studio::new(window, cx));
-        studio = Some(view.clone());
+        let view = cx.new(|cx| Workspace::new(session.clone(), window, cx));
+        workspace = Some(view.clone());
         Root::new(view, window, cx)
     });
-    (window, studio.unwrap())
+    let studio = Studio {
+        window: window.into(),
+        session,
+        workspace: workspace.unwrap(),
+    };
+    studio.run(cx, |window, cx, studio| {
+        assert_eq!(studio.mode(cx), Mode::Stopped);
+        window.click(("song", 0usize), cx);
+        assert!(studio.session.read(cx).song().is_some());
+    });
+    studio
 }
 
-#[gpui_kit::test]
-fn a_click_selects_a_clip_and_a_program(cx: &mut TestAppContext) {
-    let (window, studio) = open(cx);
-    // Not through the handle, which would hold the root that a frame has to draw.
-    cx.update_window(window.into(), |_, window, cx| {
-        window.render_frame(cx);
-        window.click(("clip", 1usize), cx);
-        assert_eq!(window.find(("clip", 1usize)).selected(), Some(true));
-        assert_eq!(window.find(("clip", 0usize)).selected(), Some(false));
-        let option = window.find_by_label("Dark Pad");
-        assert_eq!(option.role(), Some(Role::ListBoxOption));
-        window.click(("program", 3usize), cx);
-        assert_eq!(studio.read(cx).program, 3);
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn a_drag_moves_a_clip_by_bars_and_tracks(cx: &mut TestAppContext) {
-    let (window, studio) = open(cx);
-    // Not through the handle, which would hold the root that a frame has to draw.
-    cx.update_window(window.into(), |_, window, cx| {
-        window.render_frame(cx);
-        let (bar, track) = {
-            let clip = &studio.read(cx).clips[1];
-            (clip.bar, clip.track)
-        };
-        let from = window.find(("clip", 1usize)).bounds().center();
-        // Two bars of 60 pixels and three rows of 44
-        window.drag(from, from + point(px(121.0), px(130.0)), cx);
-        let clip = &studio.read(cx).clips[1];
-        assert_eq!((clip.bar, clip.track), (bar + 2.0, track + 3));
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn a_knob_has_a_name_a_value_and_keys(cx: &mut TestAppContext) {
-    let (window, _) = open(cx);
-    // Not through the handle, which would hold the root that a frame has to draw.
-    cx.update_window(window.into(), |_, window, cx| {
-        window.render_frame(cx);
-        let knob = window.find("Cutoff");
-        assert_eq!(knob.role(), Some(Role::Slider));
-        assert_eq!(knob.label(), Some("Cutoff"));
-        assert_eq!(knob.numeric_value(), Some(20.0));
-        window.click("Cutoff", cx);
-        window.press("up", cx);
-        assert_eq!(window.find("Cutoff").numeric_value(), Some(25.0));
-        window.press("end", cx);
-        assert_eq!(window.find("Cutoff").numeric_value(), Some(100.0));
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn a_dead_key_composes_a_letter(cx: &mut TestAppContext) {
-    let (window, studio) = open(cx);
-    // Not through the handle, which would hold the root that a frame has to draw.
-    cx.update_window(window.into(), |_, window, cx| {
-        window.render_frame(cx);
-        let name = studio.read(cx).name.clone();
-        let bounds = window.find_by_label("Name of the track").bounds();
-        let handler = ElementInputHandler::new(bounds, name.clone());
-        let mut input = TestInput::new(handler, window);
-        // The accent waits as marked text until the letter comes.
-        input.compose_text(Some(0..10), "¨", Some(1..1), cx);
-        assert_eq!(input.marked_text_range(cx), Some(0..1));
-        input.commit_text("ä", cx);
-        assert_eq!(input.marked_text_range(cx), None);
-        assert_eq!(name.read(cx).value().as_ref(), "ä");
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn dark_mode_changes_the_studio_and_the_fields_of_the_kit(cx: &mut TestAppContext) {
-    use gpui_kit::component::ActiveTheme;
-    let (window, studio) = open(cx);
-    cx.update_window(window.into(), |_, window, cx| {
-        for dark in [true, false] {
-            studio.update(cx, |studio, cx| studio.show(dark, cx));
+impl Studio {
+    /// Not through the handle of the root, which a frame has to draw
+    fn run(&self, cx: &mut TestAppContext, act: impl FnOnce(&mut Window, &mut App, &Self)) {
+        cx.update_window(self.window, |_, window, cx| {
             window.render_frame(cx);
-            assert_eq!(cx.theme().is_dark(), dark);
-            assert_eq!(studio.read(cx).colors().page == 0x14161a, dark);
+            act(window, cx, self);
+        })
+        .unwrap();
+    }
+
+    fn mode(&self, cx: &App) -> Mode {
+        self.session.read(cx).mode()
+    }
+
+    fn bar(&self, cx: &App) -> f64 {
+        self.session.read(cx).position() / f64::from(BAR)
+    }
+
+    fn bar_width(&self, cx: &App) -> f32 {
+        self.workspace.read(cx).timeline.read(cx).view.bar_width
+    }
+}
+
+#[gpui_kit::test]
+fn the_space_bar_plays_and_pauses(cx: &mut TestAppContext) {
+    let studio = open(cx);
+    studio.run(cx, |window, cx, studio| {
+        window.press("space", cx);
+        assert_eq!(studio.mode(cx), Mode::Playing);
+        window.press("space", cx);
+        assert_eq!(studio.mode(cx), Mode::Paused);
+        // A click on a button leaves the space bar with the transport.
+        window.click("loop", cx);
+        assert_eq!(studio.mode(cx), Mode::Playing);
+        window.press("space", cx);
+        assert_eq!(studio.mode(cx), Mode::Paused);
+        window.click("stop", cx);
+        assert_eq!(studio.mode(cx), Mode::Stopped);
+        // So does a fader that was clicked.
+        window.click(("gain", 3usize), cx);
+        window.press("space", cx);
+    });
+    // The fader passes it on, which takes until after the key press.
+    studio.run(cx, |_, cx, studio| {
+        assert_eq!(studio.mode(cx), Mode::Playing);
+        assert!(studio.session.read(cx).looping);
+    });
+}
+
+#[gpui_kit::test]
+fn the_space_bar_presses_a_button_that_the_keyboard_moved_to(cx: &mut TestAppContext) {
+    open(cx).run(cx, |window, cx, studio| {
+        // The fourth button of the transport
+        window.press("tab", cx);
+        window.press("space", cx);
+        assert_eq!(studio.mode(cx), Mode::Playing);
+        window.press("tab", cx);
+        window.press("tab", cx);
+        window.press("tab", cx);
+        window.press("space", cx);
+        assert_eq!(studio.mode(cx), Mode::Stopped);
+    });
+}
+
+#[gpui_kit::test]
+fn a_click_on_the_ruler_moves_the_marker_and_a_drag_scrolls(cx: &mut TestAppContext) {
+    open(cx).run(cx, |window, cx, studio| {
+        // Bars are 64 pixels wide.
+        window.click_at("ruler", point(px(640.0), px(40.0)), cx);
+        assert_eq!(studio.bar(cx), 10.0);
+        let marker = window.find("position");
+        assert_eq!(marker.role(), Some(Role::Slider));
+        assert_eq!(marker.value(), Some("Bar 11, beat 1"));
+        let from = window.find("ruler").bounds().origin + point(px(700.0), px(40.0));
+        window.drag(from, from - point(px(320.0), px(0.0)), cx);
+        assert_eq!(studio.bar(cx), 10.0);
+        let view = studio.workspace.read(cx).timeline.read(cx).view;
+        assert_eq!(view.left, 320.0);
+    });
+}
+
+#[gpui_kit::test]
+fn the_marker_follows_the_pointer_and_the_keys(cx: &mut TestAppContext) {
+    open(cx).run(cx, |window, cx, studio| {
+        let from = window.find("position").bounds().center();
+        window.drag(from, from + point(px(64.0 * 3.0 + 16.0), px(200.0)), cx);
+        assert_eq!(studio.bar(cx), 3.25);
+    });
+}
+
+#[gpui_kit::test]
+fn the_pins_of_the_loop_follow_the_pointer(cx: &mut TestAppContext) {
+    open(cx).run(cx, |window, cx, studio| {
+        let pin = window.find("Loop end");
+        assert_eq!(pin.value(), Some("Bar 4"));
+        let from = pin.bounds().center();
+        window.drag(from, from + point(px(64.0 * 4.0), px(0.0)), cx);
+        assert_eq!(window.find("Loop end").value(), Some("Bar 8"));
+        let from = window.find("Loop start").bounds().center();
+        window.drag(from, from + point(px(64.0 * 40.0), px(0.0)), cx);
+        // It stops at the other pin, also where the pointer leaves the window.
+        assert_eq!(studio.session.read(cx).song().unwrap().loop_bars, (8, 8));
+    });
+}
+
+#[gpui_kit::test]
+fn the_overview_scrolls_and_zooms(cx: &mut TestAppContext) {
+    open(cx).run(cx, |window, cx, studio| {
+        assert_eq!(studio.bar_width(cx), 64.0);
+        let from = window.find("Last visible bar").bounds().center();
+        let end = window.find("overview").bounds().right() - px(7.0);
+        window.drag(from, point(end, from.y), cx);
+        // The whole song with its spare bars
+        assert_eq!(studio.bar_width(cx), 19.0);
+        window.click("zoom-in", cx);
+        assert_eq!(studio.bar_width(cx), 38.0);
+        for _ in 0..4 {
+            window.press("cmd--", cx);
         }
-    })
-    .unwrap();
+        assert_eq!(studio.bar_width(cx), MIN_BAR);
+    });
+}
+
+#[gpui_kit::test]
+fn the_mixer_turns_what_is_heard(cx: &mut TestAppContext) {
+    open(cx).run(cx, |window, cx, studio| {
+        let strip = |cx: &App| {
+            let session = studio.session.read(cx);
+            session.strip(Channel::Track(3)).unwrap()
+        };
+        assert_eq!(
+            window.find(("gain", 3usize)).label(),
+            Some("Reese bass volume")
+        );
+        let before = strip(cx);
+        // From the cap of the fader, which stays under the pointer
+        let well = window.find(("gain", 3usize)).bounds();
+        let cap = well.bottom() - px(2.0 + 11.0 + before.gain as f32 * 118.0);
+        let from = point(well.center().x, cap + px(4.0));
+        window.drag(from, from + point(px(0.0), px(59.0)), cx);
+        assert!((strip(cx).gain - (before.gain - 0.5)).abs() < 0.011);
+        let pan = window.find(("pan", 3usize)).bounds().center();
+        window.drag(pan, pan + point(px(20.0), px(0.0)), cx);
+        assert_eq!(strip(cx).pan, 0.28);
+        window.press("end", cx);
+        assert_eq!(strip(cx).pan, 1.0);
+        window.double_click(("pan", 3usize), cx);
+        assert_eq!(strip(cx).pan, 0.0);
+        window.click(("trim", 3usize), cx);
+        window.press("up", cx);
+        assert_eq!(strip(cx).trim, 0.5);
+        window.click(("mute", 3usize), cx);
+        window.click(("solo", 3usize), cx);
+        assert!(strip(cx).muted && strip(cx).solo);
+        assert_eq!(
+            window.find(("mute", 3usize)).label(),
+            Some("Mute Reese bass")
+        );
+    });
+}
+
+#[gpui_kit::test]
+fn what_cannot_be_heard_yet_says_so(cx: &mut TestAppContext) {
+    open(cx).run(cx, |window, _, _| {
+        let name = |track: usize| window.find(("track", track)).label().map(String::from);
+        assert_eq!(
+            name(0).as_deref(),
+            Some("Kaleva break, Kaleva · Not available yet")
+        );
+        assert_eq!(name(3).as_deref(), Some("Reese bass, Ukko"));
+        let clip = window.find_by_label("Pattern 1 of Kaleva break, bars 5 to 8");
+        assert_eq!(clip.role(), Some(Role::Cell));
+    });
+}
+
+#[gpui_kit::test]
+fn the_mixer_folds_and_the_songs_come_back(cx: &mut TestAppContext) {
+    open(cx).run(cx, |window, cx, studio| {
+        let height = window.find("lanes").bounds().size.height;
+        window.click("fold-mixer", cx);
+        assert!(window.try_find("channels").is_none());
+        assert!(window.find("lanes").bounds().size.height > height + px(300.0));
+        window.press("space", cx);
+        window.click("close", cx);
+        assert_eq!(studio.mode(cx), Mode::Stopped);
+        assert!(window.try_find("timeline").is_none());
+        // Without a song the space bar has nothing to play.
+        window.press("space", cx);
+        assert_eq!(studio.mode(cx), Mode::Stopped);
+        window.click(("song", 1usize), cx);
+        let song = studio.session.read(cx).song().unwrap();
+        assert_eq!(song.project.title, "Pocket Quest");
+    });
+}
+
+#[gpui_kit::test]
+fn light_and_dark_change_the_studio_and_the_menus(cx: &mut TestAppContext) {
+    use gpui_kit::component::ActiveTheme;
+    open(cx).run(cx, |window, cx, studio| {
+        for _ in 0..2 {
+            let before = studio.workspace.read(cx).colors().page;
+            window.click("appearance", cx);
+            let page = studio.workspace.read(cx).colors().page;
+            assert_ne!(page, before);
+            assert_eq!(cx.theme().is_dark(), page == crate::colors::DARK.page);
+            // All of it on and off in both colours
+            for button in ["play", "loop", "pause", "stop"] {
+                window.click(button, cx);
+            }
+        }
+    });
 }

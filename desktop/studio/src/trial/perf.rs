@@ -8,8 +8,8 @@
 //!   frame of the video, and sends them to ffmpeg (`AEONTUNE_PERF_VIDEO=<file.mp4>`). A frame that
 //!   was late in the live run stays as long in the video. The numbers are those of the live run.
 
-use crate::demo::{BARS, TRACKS};
-use crate::studio::{ROW, Studio};
+use super::demo::{BARS, TRACKS};
+use super::{ROW, Studio};
 use gpui_kit::*;
 use std::io::Write;
 use std::process::{Child, Command, Stdio};
@@ -153,7 +153,7 @@ fn place(studio: &mut Studio, at: f32) {
         let turn = (at - 15.0) * std::f32::consts::PI;
         let row = ((studio.scroll.y / ROW) as usize + 6).min(TRACKS - 5);
         let id = *studio.held.get_or_insert_with(|| {
-            let near = |clip: &&std::rc::Rc<crate::demo::Clip>| {
+            let near = |clip: &&std::rc::Rc<super::demo::Clip>| {
                 clip.track == row && clip.bar >= MIDDLE - 6.0
             };
             studio.clips.iter().find(near).map_or(0, |clip| clip.id)

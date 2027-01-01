@@ -1,0 +1,547 @@
+//! Buttons, knobs and faders, with the mouse, the keyboard and their names for a screen reader
+
+use crate::TogglePlay;
+use crate::colors::{AMBER, Colors, GREEN};
+use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::*;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+/// The share of its range that a knob turns by for each pixel, as in the web version
+const TURN: f64 = 0.007;
+pub const FADER: f32 = 140.0;
+const CAP: f32 = 22.0;
+
+type Move = Rc<dyn Fn(Point<Pixels>, &mut Window, &mut App)>;
+
+/// What the pointer holds. A drag goes on outside of its element and of the window.
+#[derive(Clone, Default)]
+pub struct Drags(Rc<RefCell<Option<Move>>>);
+
+impl Drags {
+    pub fn start(&self, step: impl Fn(Point<Pixels>, &mut Window, &mut App) + 'static) {
+        *self.0.borrow_mut() = Some(Rc::new(step));
+    }
+
+    /// Has to be on the screen for drags to work
+    pub fn watch(&self) -> impl IntoElement {
+        let drags = self.0.clone();
+        canvas(
+            |_, _, _| (),
+            move |_, (), window, _| {
+                let held = drags.clone();
+                window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+                    if phase != DispatchPhase::Capture {
+                        return;
+                    }
+                    if event.pressed_button != Some(MouseButton::Left) {
+                        held.borrow_mut().take();
+                    }
+                    let step = held.borrow().clone();
+                    if let Some(step) = step {
+                        step(event.position, window, cx);
+                    }
+                });
+                window.on_mouse_event(move |_: &MouseUpEvent, phase, _, _| {
+                    if phase == DispatchPhase::Capture {
+                        drags.borrow_mut().take();
+                    }
+                });
+            },
+        )
+        .absolute()
+        .size_0()
+    }
+}
+
+/// The icons of the web version, from `client/icons.tsx`
+const ICONS: [(&str, &str); 8] = [
+    ("play", "M4 2v12l10-6z"),
+    (
+        "loop",
+        "M3 3h8V1l4 3-4 3V5H4v3H2V3zM13 13H5v2l-4-3 4-3v2h7V8h2v5z",
+    ),
+    ("pause", "M3 2h4v12H3zM9 2h4v12H9z"),
+    ("stop", "M3 3h10v10H3z"),
+    ("plus", "M7 2h2v5h5v2H9v5H7V9H2V7h5z"),
+    ("minus", "M2 7h12v2H2z"),
+    ("left", "M10 2v12L3 8z"),
+    // Half of a disc, for light and dark
+    (
+        "contrast",
+        "M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1zm0 2v10A5 5 0 0 0 8 3z",
+    ),
+];
+
+/// The icons above, and those of the kit
+pub struct Icons;
+
+impl AssetSource for Icons {
+    fn load(&self, path: &str) -> Result<Option<std::borrow::Cow<'static, [u8]>>> {
+        let own = path
+            .strip_prefix("aeontune/")
+            .and_then(|name| ICONS.iter().find(|(known, _)| *known == name));
+        match own {
+            Some((_, shape)) => Ok(Some(
+                format!(
+                    r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill-rule="evenodd" d="{shape}"/></svg>"#
+                )
+                .into_bytes()
+                .into(),
+            )),
+            None => gpui_kit::assets::Assets.load(path),
+        }
+    }
+
+    fn list(&self, path: &str) -> Result<Vec<SharedString>> {
+        gpui_kit::assets::Assets.list(path)
+    }
+}
+
+/// A plate that can be pressed. A click leaves the focus where it is, so that the space bar stays
+/// with the transport.
+pub fn button(
+    id: impl Into<ElementId>,
+    name: impl Into<SharedString>,
+    colors: &Colors,
+) -> impl Plate + 'static {
+    let name = name.into();
+    lit_button(id, name.clone(), name, None, colors)
+}
+
+/// A button that shines in a colour while it is on
+pub fn lit_button(
+    id: impl Into<ElementId>,
+    name: impl Into<SharedString>,
+    tip: impl Into<SharedString>,
+    on: Option<u32>,
+    colors: &Colors,
+) -> impl Plate + 'static {
+    let tip = tip.into();
+    let focus = rgb(colors.focus);
+    div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(name)
+        .test_support()
+        .tab_index(0)
+        .flex()
+        .items_center()
+        .justify_center()
+        .h(px(32.0))
+        .min_w(px(32.0))
+        .px(px(8.0))
+        .border_1()
+        .border_color(rgb(colors.control))
+        .bg(rgb(on.unwrap_or(colors.button)))
+        .hover({
+            let light = rgb(on.unwrap_or(colors.light));
+            move |style| style.bg(light)
+        })
+        .focus_visible(move |style| style.border_2().border_color(focus))
+        .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+        .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+}
+
+/// Something that can be pressed and turned. In tests it is another type than in the app.
+pub trait Plate:
+    StatefulInteractiveElement + Styled + ParentElement + FluentBuilder + IntoElement
+{
+}
+impl<T: StatefulInteractiveElement + Styled + ParentElement + FluentBuilder + IntoElement> Plate
+    for T
+{
+}
+
+pub fn icon(name: &str, color: impl Into<Hsla>) -> Svg {
+    svg()
+        .path(format!("aeontune/{name}"))
+        .size(px(16.0))
+        .flex_none()
+        .text_color(color)
+}
+
+/// Mute or solo, with its lamp
+pub fn switch(
+    id: impl Into<ElementId>,
+    name: String,
+    letter: &'static str,
+    on: Option<u32>,
+    colors: &Colors,
+) -> impl Plate + 'static {
+    lit_button(id, name.clone(), name, on, colors)
+        .aria_toggled(if on.is_some() {
+            accesskit::Toggled::True
+        } else {
+            accesskit::Toggled::False
+        })
+        .flex_1()
+        .gap(px(8.0))
+        .font_weight(FontWeight::BOLD)
+        .text_size(px(14.0))
+        .when(on.is_some(), |this| {
+            this.text_color(rgb(0x000000)).border_color(rgb(colors.ink))
+        })
+        .child(
+            div()
+                .size(px(6.0))
+                .bg(rgb(if on.is_some() { 0xfff6d6 } else { 0x9a9a93 })),
+        )
+        .child(letter)
+}
+
+pub type Change = Rc<dyn Fn(f64, &mut Window, &mut App)>;
+
+/// What a knob and a fader have in common: a value from `min` to 1
+#[derive(Clone)]
+pub struct Value {
+    pub id: ElementId,
+    pub name: String,
+    /// The value in words
+    pub text: String,
+    pub value: f64,
+    pub min: f64,
+    pub step: f64,
+    pub disabled: bool,
+    pub change: Change,
+}
+
+impl Value {
+    /// The nearest step inside the range
+    fn limit(&self, value: f64) -> f64 {
+        let steps = ((value.clamp(self.min, 1.0) - self.min) / self.step).round();
+        ((self.min + steps * self.step) * 10_000.0).round() / 10_000.0
+    }
+
+    /// Where a key moves the value to
+    fn key(&self, key: &str) -> Option<f64> {
+        let by = match key {
+            "up" | "right" => 1.0,
+            "down" | "left" => -1.0,
+            "pageup" => 10.0,
+            "pagedown" => -10.0,
+            "home" => return Some(self.min),
+            "end" => return Some(1.0),
+            _ => return None,
+        };
+        Some(self.limit(self.value + by * self.step))
+    }
+
+    /// The element that has the value, its name and its keys
+    fn slider(&self, colors: &Colors) -> impl Plate + use<> {
+        let keys = self.clone();
+        let step = |by: f64| {
+            let this = self.clone();
+            move |_: Option<&accesskit::ActionData>, window: &mut Window, cx: &mut App| {
+                if !this.disabled {
+                    (this.change)(this.limit(this.value + by * this.step), window, cx);
+                }
+            }
+        };
+        let focus = rgb(colors.focus);
+        div()
+            .id(self.id.clone())
+            .role(Role::Slider)
+            .aria_label(self.name.clone())
+            .aria_value(self.text.clone())
+            .aria_numeric_value(self.value)
+            .aria_min_numeric_value(self.min)
+            .aria_max_numeric_value(1.0)
+            .on_a11y_action(AccessibleAction::Increment, step(1.0))
+            .on_a11y_action(AccessibleAction::Decrement, step(-1.0))
+            .test_support()
+            .tab_index(0)
+            .border_2()
+            .border_color(transparent_black())
+            .focus_visible(move |style| style.border_color(focus))
+            .when(self.disabled, |this| this.opacity(0.4))
+            .on_key_down(move |event, window, cx| {
+                if event.keystroke.modifiers.modified() {
+                    return;
+                }
+                if event.keystroke.key == "space" && !event.is_held {
+                    // A slider has no use for it, so it stays with the transport.
+                    window.dispatch_action(Box::new(TogglePlay), cx);
+                    cx.stop_propagation();
+                } else if let Some(next) = keys.key(&event.keystroke.key) {
+                    cx.stop_propagation();
+                    if !keys.disabled {
+                        (keys.change)(next, window, cx);
+                    }
+                }
+            })
+    }
+}
+
+/// A rotary knob: drag up or right to turn it, and click twice for its middle.
+pub fn knob(value: Value, label: &'static str, drags: &Drags, colors: &'static Colors) -> Div {
+    let (turn, drags) = (value.clone(), drags.clone());
+    let share = ((value.value - value.min) / (1.0 - value.min)) as f32;
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .text_size(px(12.0))
+        .line_height(px(16.0))
+        .child(
+            value
+                .slider(colors)
+                .cursor(CursorStyle::ResizeUpDown)
+                .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+                    if turn.disabled {
+                        return;
+                    }
+                    if event.click_count == 2 {
+                        (turn.change)(0.0, window, cx);
+                        return;
+                    }
+                    let (from, turn) = (event.position, turn.clone());
+                    drags.start(move |at, window, cx| {
+                        let pixels = f32::from(at.x - from.x) + f32::from(from.y - at.y);
+                        let turned = f64::from(pixels) * TURN * (1.0 - turn.min);
+                        (turn.change)(turn.limit(turn.value + turned), window, cx);
+                    });
+                })
+                .child(
+                    canvas(
+                        |_, _, _| (),
+                        move |bounds, (), window, _| dial(bounds, share, colors, window),
+                    )
+                    .size(px(50.0)),
+                ),
+        )
+        .child(label)
+        .child(div().text_color(rgb(colors.quiet)).child(value.text))
+}
+
+/// The scale, the skirt, the cap and the pointer
+fn dial(bounds: Bounds<Pixels>, share: f32, colors: &Colors, window: &mut Window) {
+    let center = bounds.center() + point(px(0.0), px(2.0));
+    let at = |share: f32, radius: f32| {
+        let angle = (share * 270.0 - 225.0).to_radians();
+        center + point(px(angle.cos() * radius), px(angle.sin() * radius))
+    };
+    let mut line = |from: Point<Pixels>, to: Point<Pixels>, width: f32, color: u32| {
+        let mut path = PathBuilder::stroke(px(width));
+        path.move_to(from);
+        path.line_to(to);
+        if let Ok(path) = path.build() {
+            window.paint_path(path, rgb(color));
+        }
+    };
+    for step in 0..=10 {
+        let step = step as f32 / 10.0;
+        line(at(step, 22.0), at(step, 25.0), 1.0, colors.ink);
+    }
+    let mut disc = |radius: f32, color: Background, border: f32, edge: u32| {
+        let place = Bounds::centered_at(center, size(px(radius * 2.0), px(radius * 2.0)));
+        window.paint_quad(quad(
+            place,
+            px(radius),
+            color,
+            px(border),
+            rgb(edge),
+            BorderStyle::default(),
+        ));
+    };
+    let shine = |from: u32, to: u32| {
+        linear_gradient(
+            135.0,
+            linear_color_stop(rgb(from), 0.0),
+            linear_color_stop(rgb(to), 1.0),
+        )
+    };
+    disc(20.0, shine(0xf8f8f2, 0x85857e), 2.0, 0x2c2c29);
+    disc(13.5, shine(0xffffff, 0xd2d2ca), 1.5, 0x45453f);
+    let mut pointer = PathBuilder::stroke(px(4.0));
+    pointer.move_to(at(share, 3.0));
+    pointer.line_to(at(share, 17.0));
+    if let Ok(path) = pointer.build() {
+        window.paint_path(path, rgb(0x141414));
+    }
+}
+
+/// A fader in its well with its meter beside it, and its level in decibels below
+pub fn fader(value: Value, level: f32, drags: &Drags, colors: &'static Colors) -> Div {
+    let place = Rc::new(Cell::new(Bounds::default()));
+    let (grab, drags, seen) = (value.clone(), drags.clone(), place.clone());
+    let share = value.value as f32;
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(px(4.0))
+        .pt(px(8.0))
+        .pb(px(6.0))
+        .bg(rgb(colors.ruler))
+        .border_1()
+        .border_color(rgb(colors.line))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(4.0))
+                .child(
+                    value
+                        .slider(colors)
+                        .aria_orientation(accesskit::Orientation::Vertical)
+                        .cursor(CursorStyle::ResizeUpDown)
+                        .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+                            if grab.disabled {
+                                return;
+                            }
+                            let bounds: Bounds<Pixels> = place.get();
+                            let way = f32::from(bounds.size.height) - CAP;
+                            let bottom = bounds.bottom() - px(CAP / 2.0);
+                            let cap = bottom - px(grab.value as f32 * way);
+                            // The cap stays under the pointer that took it. Elsewhere it jumps there.
+                            let taken = (event.position.y - cap).abs() <= px(CAP / 2.0);
+                            let offset = if taken {
+                                event.position.y - cap
+                            } else {
+                                px(0.0)
+                            };
+                            let grab = grab.clone();
+                            let slide =
+                                move |at: Point<Pixels>, window: &mut Window, cx: &mut App| {
+                                    let share = f32::from(bottom - (at.y - offset)) / way;
+                                    (grab.change)(grab.limit(f64::from(share)), window, cx);
+                                };
+                            slide(event.position, window, cx);
+                            drags.start(slide);
+                        })
+                        .child(
+                            canvas(
+                                move |bounds, _, _| seen.set(bounds),
+                                move |bounds, (), window, _| slot(bounds, share, colors, window),
+                            )
+                            .w(px(44.0))
+                            .h(px(FADER)),
+                        ),
+                )
+                .child(meter(level)),
+        )
+        .child(div().text_size(px(13.0)).child(value.text))
+}
+
+/// The slot of the fader with its scale, and the cap
+fn slot(bounds: Bounds<Pixels>, share: f32, colors: &Colors, window: &mut Window) {
+    let middle = bounds.center().x;
+    let mut bar = |x: Pixels, y: Pixels, width: f32, height: f32, color: u32| {
+        window.paint_quad(fill(
+            Bounds::new(point(x, y), size(px(width), px(height))),
+            rgb(color),
+        ));
+    };
+    let top = bounds.top();
+    for mark in 0..9 {
+        let y = top + px((FADER - 2.0) / 8.0 * mark as f32);
+        bar(middle - px(14.0), y, 28.0, 2.0, colors.control);
+    }
+    bar(middle - px(2.0), top, 6.0, FADER, colors.light);
+    bar(middle - px(3.0), top, 6.0, FADER, 0x000000);
+    let y = bounds.bottom() - px(CAP) - px(share * (FADER - CAP));
+    let left = middle - px(18.0);
+    bar(left + px(2.0), y + px(3.0), 36.0, CAP, colors.line);
+    bar(left, y, 36.0, CAP, 0x000000);
+    bar(left + px(2.0), y + px(2.0), 32.0, 7.0, 0xd6d6cf);
+    bar(left + px(2.0), y + px(2.0), 32.0, 2.0, 0xfafaf6);
+    bar(left + px(2.0), y + px(12.0), 32.0, 8.0, 0xc4c4bd);
+}
+
+/// A peak meter from -60 dB to 0 dB
+fn meter(level: f32) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, (), window, _| {
+            window.paint_quad(fill(bounds, rgb(0x0b0b0b)));
+            let height = FADER;
+            let mut from = 0.0;
+            while from < height {
+                let (share, size_of) = (from / height, 5.0_f32.min(height - from));
+                let color = if share >= level {
+                    0x2a2a2a
+                } else if share < 0.7 {
+                    0x3ecf6a
+                } else if share < 0.9 {
+                    0xffb000
+                } else {
+                    0xff4a3d
+                };
+                let y = bounds.bottom() - px(2.0 + from + size_of);
+                let place = Bounds::new(
+                    point(bounds.left() + px(2.0), y),
+                    size(px(12.0), px(size_of)),
+                );
+                window.paint_quad(fill(place, rgb(color)));
+                from += 7.0;
+            }
+        },
+    )
+    .w(px(16.0))
+    .h(px(FADER + 4.0))
+}
+
+/// The switch colours of the web version: amber for mute and green for solo
+pub const MUTE: u32 = AMBER;
+pub const SOLO: u32 = GREEN;
+
+pub fn decibels(gain: f64) -> String {
+    if gain > 0.0 {
+        format!("{:.1} dB", 20.0 * gain.log10()).replace('-', "−")
+    } else {
+        "−∞ dB".into()
+    }
+}
+
+pub fn pan(pan: f64) -> String {
+    if pan == 0.0 {
+        return "Center".into();
+    }
+    let side = if pan < 0.0 { 'L' } else { 'R' };
+    format!("{side}{}", (pan.abs() * 100.0).round())
+}
+
+pub fn trim(decibels: f64) -> String {
+    let sign = match decibels {
+        0.0 => "",
+        ..0.0 => "−",
+        _ => "+",
+    };
+    format!("{sign}{:.1} dB", decibels.abs())
+}
+
+#[cfg(test)]
+mod tests {
+    // Not everything of GPUI, because its `test` would take the place of the one of Rust.
+    use super::{Value, decibels, pan, trim};
+    use std::rc::Rc;
+
+    #[test]
+    fn values_read_as_in_the_web_version() {
+        assert_eq!(decibels(0.8), "−1.9 dB");
+        assert_eq!(decibels(0.0), "−∞ dB");
+        assert_eq!(pan(0.0), "Center");
+        assert_eq!((pan(-0.15), pan(0.2)), ("L15".into(), "R20".into()));
+        assert_eq!((trim(0.0), trim(-3.5)), ("0.0 dB".into(), "−3.5 dB".into()));
+    }
+
+    #[test]
+    fn keys_move_by_steps_inside_the_range() {
+        let value = Value {
+            id: "pan".into(),
+            name: String::new(),
+            text: String::new(),
+            value: 0.995,
+            min: -1.0,
+            step: 0.01,
+            disabled: false,
+            change: Rc::new(|_, _, _| ()),
+        };
+        assert_eq!(value.key("up"), Some(1.0));
+        assert_eq!(value.key("pagedown"), Some(0.9));
+        assert_eq!(value.key("home"), Some(-1.0));
+        assert_eq!(value.key("a"), None);
+    }
+}

@@ -1,9 +1,17 @@
 //! The hardest parts of the interface in one window: a long timeline, a piano roll, an instrument
 //! module with knobs and a text field. It is a trial of GPUI and plays nothing.
 
-use crate::colors::{Colors, DARK, LIGHT};
-use crate::demo::{self, BARS, Clip, TRACKS};
-use crate::knob::Knob;
+mod colors;
+mod demo;
+mod knob;
+#[cfg(feature = "perf")]
+mod perf;
+#[cfg(test)]
+mod tests;
+
+use self::colors::{Colors, DARK, LIGHT};
+use self::demo::{BARS, Clip, TRACKS};
+use self::knob::Knob;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::{Theme, ThemeMode};
 use gpui_kit::prelude::FluentBuilder;
@@ -66,7 +74,7 @@ pub struct Studio {
     /// Clips that the last frame had as elements
     pub drawn: usize,
     #[cfg(feature = "perf")]
-    pub perf: Option<crate::perf::Perf>,
+    pub perf: Option<self::perf::Perf>,
     #[cfg(feature = "perf")]
     pub held: Option<usize>,
 }
@@ -106,7 +114,7 @@ impl Studio {
             hold: None,
             drawn: 0,
             #[cfg(feature = "perf")]
-            perf: crate::perf::Perf::asked(),
+            perf: self::perf::Perf::asked(),
             #[cfg(feature = "perf")]
             held: None,
         }
@@ -328,7 +336,7 @@ impl Studio {
 
     #[cfg(feature = "perf")]
     fn overlay(&self) -> Option<impl IntoElement + use<>> {
-        crate::perf::display(self)
+        self::perf::display(self)
     }
 
     #[cfg(not(feature = "perf"))]
@@ -497,7 +505,7 @@ impl Studio {
 impl Render for Studio {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(feature = "perf")]
-        crate::perf::frame(self, window, cx);
+        self::perf::frame(self, window, cx);
         let colors = self.colors();
         let view = window.viewport_size();
         let (width, height) = (f32::from(view.width), f32::from(view.height));

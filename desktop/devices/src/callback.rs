@@ -12,6 +12,8 @@ pub(crate) enum Command {
     Desk(Box<Desk>),
     Play(u32),
     Seek(u32),
+    Pause,
+    Resume,
     Stop,
 }
 
@@ -71,6 +73,8 @@ impl Callback {
                     self.player.play(tick);
                 }
                 Ok(Command::Seek(tick)) => self.player.seek(tick),
+                Ok(Command::Pause) => self.player.pause(),
+                Ok(Command::Resume) => self.player.resume(),
                 Ok(Command::Stop) => self.player.stop(),
                 Err(_) => break,
             }
@@ -109,6 +113,7 @@ impl Callback {
             tick: self.player.heard(delay + frames as f64 / self.rate),
             seconds_per_tick: self.player.seconds_per_tick(),
             playing: self.player.playing(),
+            paused: self.player.paused(),
         });
         self.shared
             .ended

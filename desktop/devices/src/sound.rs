@@ -34,7 +34,9 @@ pub(crate) struct Info {
 /// What is heard now
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Status {
+    /// Also while it is paused
     pub playing: bool,
+    pub paused: bool,
     /// The tick that is heard, or the last one
     pub tick: f64,
     /// Whether the song ran to its end
@@ -67,6 +69,12 @@ impl Sound {
             });
         }
         sound
+    }
+
+    /// A sound that opens no device and answers as if all that was asked for had just happened. It
+    /// is for tests of a screen.
+    pub fn unheard() -> Self {
+        Self::parts(System).0
     }
 
     /// The sound and what its thread has to run
@@ -119,10 +127,25 @@ impl Sound {
         self.want(true, tick, Request::Play(tick));
     }
 
+    /// Stand still. `resume` goes on with every note and tail as it was.
+    pub fn pause(&mut self) {
+        let status = self.status();
+        self.want(status.playing, status.tick as u32, Request::Pause);
+        self.wanted.paused = status.playing;
+    }
+
+    pub fn resume(&mut self) {
+        let status = self.status();
+        self.want(status.playing, status.tick as u32, Request::Resume);
+    }
+
     /// Move to another place while it plays.
     pub fn seek(&mut self, tick: u32) {
-        let playing = self.status().playing;
+        let Status {
+            playing, paused, ..
+        } = self.status();
         self.want(playing, tick, Request::Seek(tick));
+        self.wanted.paused = paused;
     }
 
     pub fn stop(&mut self) {
@@ -134,6 +157,7 @@ impl Sound {
         self.asked += 1;
         self.wanted = Status {
             playing,
+            paused: false,
             tick: f64::from(tick),
             ended: false,
         };
@@ -146,13 +170,14 @@ impl Sound {
         }
         let heard = self.shared.heard();
         let since = self.shared.now().saturating_sub(heard.at) as f64 / 1e9;
-        let ahead = if heard.playing && heard.seconds_per_tick > 0.0 {
+        let ahead = if heard.playing && !heard.paused && heard.seconds_per_tick > 0.0 {
             since.min(AHEAD) / heard.seconds_per_tick
         } else {
             0.0
         };
         Status {
             playing: heard.playing,
+            paused: heard.paused,
             tick: heard.tick + ahead,
             ended: self.shared.ended.load(Ordering::Relaxed),
         }

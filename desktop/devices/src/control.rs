@@ -26,6 +26,8 @@ pub(crate) enum Request {
     Song(Arc<Project>, Range),
     Play(u32),
     Seek(u32),
+    Pause,
+    Resume,
     Stop,
     /// Play through the device with this ID, or through the one that the system uses.
     Output(Option<String>),
@@ -56,6 +58,7 @@ pub(crate) struct Control<B: Backend> {
     choice: Option<String>,
     /// Whether the user wants to hear the song
     playing: bool,
+    paused: bool,
     /// Requests to play, move or stop that were handled
     handled: u64,
     trouble: (Sender<Trouble>, Receiver<Trouble>),
@@ -75,6 +78,7 @@ impl<B: Backend> Control<B> {
             changed: false,
             choice: None,
             playing: false,
+            paused: false,
             handled: 0,
             trouble: channel(),
             awake: Instant::now(),
@@ -106,7 +110,10 @@ impl<B: Backend> Control<B> {
     }
 
     fn handle(&mut self, request: Request, now: Instant) {
-        if let Request::Play(_) | Request::Seek(_) | Request::Stop = request {
+        if !matches!(
+            request,
+            Request::Song(..) | Request::Output(_) | Request::Look
+        ) {
             self.handled += 1;
         }
         match request {
@@ -122,7 +129,7 @@ impl<B: Backend> Control<B> {
             }
             Request::Play(tick) => {
                 self.return_to_choice(now);
-                self.playing = true;
+                (self.playing, self.paused) = (true, false);
                 self.awake = now;
                 if self.open.is_none() {
                     self.open(tick, now);
@@ -132,8 +139,18 @@ impl<B: Backend> Control<B> {
                 }
             }
             Request::Seek(tick) => self.command(Command::Seek(tick), now),
+            Request::Pause => {
+                self.paused = self.playing;
+                self.awake = now;
+                self.command(Command::Pause, now);
+            }
+            Request::Resume => {
+                self.paused = false;
+                self.awake = now;
+                self.command(Command::Resume, now);
+            }
             Request::Stop => {
-                self.playing = false;
+                (self.playing, self.paused) = (false, false);
                 self.awake = now;
                 self.command(Command::Stop, now);
             }
@@ -169,7 +186,7 @@ impl<B: Backend> Control<B> {
         } else if now.duration_since(self.buffers.1) > STUCK {
             self.reopen(now);
         }
-        if !self.playing && now.duration_since(self.awake) > AWAKE {
+        if (!self.playing || self.paused) && now.duration_since(self.awake) > AWAKE {
             self.rest(true);
         }
     }
@@ -196,7 +213,7 @@ impl<B: Backend> Control<B> {
     fn command(&mut self, command: Command, now: Instant) {
         // What was asked for earlier comes first.
         self.send_desk(true);
-        if matches!(command, Command::Play(_)) {
+        if matches!(command, Command::Play(_) | Command::Resume) {
             self.rest(false);
         }
         let sent = self
@@ -242,13 +259,16 @@ impl<B: Backend> Control<B> {
         };
         for choice in choices {
             let mut parts = None;
-            let (shared, playing) = (&self.shared, self.playing);
+            let (shared, playing, paused) = (&self.shared, self.playing, self.paused);
             let mut start = |rate: f64, channels: usize| {
                 let mut arranger = Arranger::new(rate);
                 let mut player = Player::new(rate, arranger.desk(project, arrangement, *range));
                 if playing {
                     shared.ended.store(false, Ordering::Relaxed);
                     player.play(tick);
+                    if paused {
+                        player.pause();
+                    }
                 }
                 // No other callback is left that could write it.
                 shared.write_heard(Heard {
@@ -256,6 +276,7 @@ impl<B: Backend> Control<B> {
                     tick: f64::from(tick),
                     seconds_per_tick: player.seconds_per_tick(),
                     playing,
+                    paused,
                 });
                 let (commands, obeyed) = RingBuffer::new(COMMANDS);
                 let (used, back) = RingBuffer::new(DESKS + 2);
@@ -318,6 +339,7 @@ impl<B: Backend> Control<B> {
             let heard = self.shared.heard();
             self.shared.write_heard(Heard {
                 playing: false,
+                paused: false,
                 ..heard
             });
         }
@@ -344,7 +366,8 @@ impl<B: Backend> Control<B> {
             trouble == Trouble::Gone || !self.backend.outputs().iter().any(|x| x.id == before.id);
         if gone {
             // A loudspeaker in the room should not go on with what headphones played.
-            let played = std::mem::take(&mut self.playing);
+            let played = std::mem::take(&mut self.playing) && !self.paused;
+            self.paused = false;
             self.reopen(now);
             self.tell(|info| {
                 info.device = None;

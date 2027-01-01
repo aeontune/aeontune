@@ -82,6 +82,8 @@ jobs:
       - run: cargo fmt --check
       # The Tauri version needs the built studio and waits.
       - run: cargo clippy --locked -p aeon-devices -p aeon-render -p aeontune-studio --all-targets -- -D warnings
+      # The measurement of frames opens the trial in place of the studio.
+      - run: cargo clippy --locked -p aeontune-studio --features perf -- -D warnings
       - run: cargo test --locked -p aeon-devices -p aeon-render -p aeontune-studio
 
   preview:

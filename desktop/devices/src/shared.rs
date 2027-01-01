@@ -14,6 +14,7 @@ pub(crate) struct Heard {
     pub tick: f64,
     pub seconds_per_tick: f64,
     pub playing: bool,
+    pub paused: bool,
 }
 
 /// How much of its time the audio thread needs
@@ -33,6 +34,7 @@ pub(crate) struct Shared {
     tick: AtomicU64,
     seconds_per_tick: AtomicU64,
     playing: AtomicBool,
+    paused: AtomicBool,
     /// Commands that the audio thread has carried out
     pub done: AtomicU64,
     /// Buffers that were filled. It stands still when a device has gone quiet.
@@ -63,6 +65,7 @@ impl Shared {
             tick: AtomicU64::new(0),
             seconds_per_tick: AtomicU64::new(0),
             playing: AtomicBool::new(false),
+            paused: AtomicBool::new(false),
             done: AtomicU64::new(0),
             buffers: AtomicU64::new(0),
             ended: AtomicBool::new(false),
@@ -87,6 +90,7 @@ impl Shared {
         self.seconds_per_tick
             .store(heard.seconds_per_tick.to_bits(), Ordering::Relaxed);
         self.playing.store(heard.playing, Ordering::Relaxed);
+        self.paused.store(heard.paused, Ordering::Relaxed);
         self.turn.store(turn + 2, Ordering::Release);
     }
 
@@ -98,6 +102,7 @@ impl Shared {
                 tick: f64::from_bits(self.tick.load(Ordering::Relaxed)),
                 seconds_per_tick: f64::from_bits(self.seconds_per_tick.load(Ordering::Relaxed)),
                 playing: self.playing.load(Ordering::Relaxed),
+                paused: self.paused.load(Ordering::Relaxed),
             };
             fence(Ordering::Acquire);
             if turn.is_multiple_of(2) && turn == self.turn.load(Ordering::Relaxed) {

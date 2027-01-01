@@ -225,6 +225,33 @@ fn it_plays_moves_and_stops() {
 }
 
 #[test]
+fn it_pauses_and_goes_on() {
+    let mut studio = Studio::new();
+    studio.sound.play(0);
+    studio.hear(50);
+    studio.sound.pause();
+    assert!(studio.sound.status().paused);
+    studio.hear(5);
+    let place = studio.sound.status().tick;
+    assert_eq!(loudest(&studio.hear(50)), 0.0);
+    let status = studio.sound.status();
+    assert!(status.playing && status.paused && status.tick == place);
+    // The device rests, and another one that opens in between is paused too.
+    studio.now += Duration::from_secs(6);
+    studio.work();
+    assert!(studio.room.borrow().resting);
+    studio.room.borrow_mut().rate = 44_100.0;
+    studio.trouble(Trouble::Changed);
+    studio.hear(5);
+    assert!(studio.sound.status().paused);
+    assert_eq!(loudest(&studio.hear(20)), 0.0);
+    studio.sound.resume();
+    assert!(loudest(&studio.hear(50)) > 0.1);
+    let status = studio.sound.status();
+    assert!(!status.paused && status.tick > place);
+}
+
+#[test]
 fn a_song_changes_while_it_plays() {
     let mut studio = Studio::new();
     studio.sound.play(0);

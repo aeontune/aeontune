@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.115 – 2027-01-01
+
+### Added
+
+- The native app has a window ([#233](https://github.com/aeontune/aeontune/issues/233)). `npm run start:desktop` opens it. It plays the three example songs, with the transport, the space bar, the loop, the play marker, the timeline with zoom and overview, and the mixer with faders, trim, pan, mute, solo and meters. It follows light and dark mode of the system or a choice, and plays through a chosen audio device.
+- Tracks whose instrument is not in Rust yet are silent and say **Not available yet**. So far only Ukko plays, so much of the example songs is missing. Changes in the mixer last until the app is closed.
+- The player can pause and go on with every note and tail as it was.
+
+The web app does not change.
+
 ## 0.1.114 – 2027-01-01
 
 ### Added

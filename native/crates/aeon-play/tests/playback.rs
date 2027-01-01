@@ -313,7 +313,49 @@ fn nothing_clicks() {
     assert_eq!(loudest(&gone[gone.len() / 2..]), 0.0);
     let stopped = no_click("stop", |_, player| player.stop());
     assert_eq!(loudest(&stopped[stopped.len() / 2..]), 0.0);
+    no_click("pause", |_, player| player.pause());
+    no_click("pause and back", |_, player| {
+        player.pause();
+        run(player, 100);
+        player.resume();
+    });
     no_click("jump", |_, player| player.seek(1000));
+}
+
+#[test]
+fn a_pause_keeps_everything_as_it_is() {
+    let untouched = run(&mut Studio::new(song()).player(), 900);
+    let mut player = Studio::new(song()).player();
+    let before = run(&mut player, 500);
+    player.pause();
+    assert!(player.playing() && player.paused());
+    run(&mut player, 20);
+    let place = player.position();
+    assert_eq!(loudest(&run(&mut player, 300)), 0.0);
+    assert_eq!(player.position(), place);
+    player.resume();
+    let after = run(&mut player, 300);
+    assert_eq!(untouched[..before.len()], before);
+    // The song faded out over two blocks. Behind the fade it is where it would have been.
+    let at = 502 * BLOCK;
+    let pairs = untouched[at + 1000..].iter().zip(&after[1000..]);
+    let worst = pairs.fold(0.0_f32, |worst, (a, b)| worst.max((a - b).abs()));
+    // The limiter did not hear the same just before.
+    assert!(worst < 0.02, "{worst}");
+
+    // A jump and a stop while it is paused
+    player.pause();
+    run(&mut player, 20);
+    player.seek(7680);
+    assert_eq!(loudest(&run(&mut player, 50)), 0.0);
+    assert!(player.paused() && player.position() == 7680);
+    player.resume();
+    assert!(loudest(&run(&mut player, 100)) > 0.1);
+    player.pause();
+    run(&mut player, 20);
+    player.stop();
+    run(&mut player, 1);
+    assert!(!player.playing() && !player.paused());
 }
 
 #[test]

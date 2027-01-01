@@ -1,6 +1,6 @@
 {
   "name": "aeontune",
-  "version": "0.1.114",
+  "version": "0.1.115",
   "private": true,
   "type": "module",
   "engines": {
@@ -21,6 +21,7 @@
     "cases:player": "vitest run tools/player-cases.test.ts --update",
     "cases:mixer": "tsx tools/write-mixer-cases.ts",
     "cases:nodes": "tsx tools/write-browser-nodes.ts",
+    "start:desktop": "cargo run --manifest-path desktop/Cargo.toml -p aeontune-studio --release",
     "build:desktop:render": "cargo build --manifest-path desktop/Cargo.toml -p aeon-render --release",
     "build:desktop:checks": "vite build --mode desktop-checks && cargo build --manifest-path desktop/Cargo.toml -p aeontune-tauri --release --features checks",
     "build:server": "tsc -p tsconfig.server.json",

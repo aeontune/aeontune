@@ -1,6 +1,6 @@
 # ADR 0039: The player of the native app reads a finished song
 
-Status: accepted, 2027-01-01. Built, without a window.
+Status: accepted, 2027-01-01. Built.
 
 Context: the web version plans notes ahead with a timer and gives them to Web Audio. The native app has to compute the sound itself, inside a callback that may not wait, allocate or lock. Saving a WAV file has to give the same sound as playing.
 
@@ -24,7 +24,10 @@ Live sound, in `desktop/devices`:
 - While a knob turns, only the newest copy goes to the audio thread. At most two are on their way.
 - The app plays through the device of the system or a chosen one, with the settings that the device has. At another sample rate the song goes on from its place.
 - When the device that plays is unplugged, the song stops, so that a loudspeaker does not go on with what headphones played. A chosen device that is back is used from the next start on.
-- The device rests 5 seconds after a stop, so the computer can sleep.
+- A pause keeps every note and every tail, as the browser does when it suspends its sound. The player fades out over a few milliseconds and then stands still.
+- The device rests 5 seconds after a stop or a pause, so the computer can sleep.
+
+The screens in `desktop/studio` hold no musical logic. While a song plays, only the play marker, the meters and the position are drawn again. The timeline is drawn when the song or the view changes.
 
 Measured on an Apple M5 Max with buffers of about 10 ms: 128 tracks of Ukko without effects need 51 % of the time of the audio thread. With a compressor, a reverb or moving filters on each track they need 107 %, and the sound breaks up. Sharing the channels between cores is the next step when real songs come near that.
 

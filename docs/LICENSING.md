@@ -16,6 +16,8 @@ External code contributions are not accepted or merged until an approved contrib
 
 The Rust code in `native/` links one third-party crate into the WebAssembly of the app: `libm` 0.2.16 (MIT, [license and notices](../native/libm-LICENSE.txt), linked from the Licenses page), beside the standard library of Rust (MIT or Apache-2.0). Both allow AGPL and commercial distribution with their notices.
 
+The native app in `desktop/` links the crates of its `Cargo.lock`, and carries the original files of IBM Plex Sans and Space Grotesk under the [SIL Open Font License](../desktop/studio/fonts/). It is not published. A published build needs the notices of all of them.
+
 ## Music and assets
 
 The project intends that users may use, modify, release and monetize their generated MIDI and audio without AeonTune-imposed royalties or a requirement to license their music under AGPL merely because they used the software. AGPL section 0 governs output: a work is covered only if its content constitutes a covered work. This is not a guarantee of copyright ownership, originality or clearance. Third-party material, model/provider terms and asset-specific licenses may apply.
