@@ -259,12 +259,14 @@ describe('pattern workflow', () => {
     for (const levels of wrong) expect(() => set(levels)).toThrow(/drum volume/);
   });
 
-  it('stores the controls of the kick and the snare', () => {
+  it('stores the controls of the kick, the snare and the hi-hats', () => {
     const set = (shapes: unknown) =>
       edit(song, { type: 'set-drum-shapes', trackId: 'drums', shapes: shapes as DrumShapes });
     const shapes = {
       36: { tune: -2.5, length: 2, body: 3.5, fall: 2.75 },
       38: { tune: 12, length: 0.25 },
+      42: { tune: 2, length: 0.5, tone: 4.5 },
+      46: { length: 4, tone: -12 },
     };
     const shaped = set(shapes);
     expect(shaped.tracks[0].drumShapes).toEqual(shapes);
@@ -287,13 +289,17 @@ describe('pattern workflow', () => {
       { 36: { decay: 1 } },
       { 38: { body: 3 } },
       { 35: { tune: 1 } },
-      { 42: { tune: 1 } },
+      { 36: { tone: 1 } },
+      { 39: { tune: 1 } },
+      { 42: { body: 1 } },
+      { 44: { tune: 1 } },
+      { 46: { tone: 12.5 } },
       { toString: { tune: 1 } },
       { 36: 2 },
     ];
     for (const shape of wrong)
       expect(() => set(shape), JSON.stringify(shape)).toThrow(
-        /drum (shape|control|tune|length|body|fall)/,
+        /drum (shape|control|tune|length|body|fall|tone)/,
       );
     const locked = edit(song, { type: 'set-track-lock', trackId: 'drums', locked: true });
     expect(() => edit(locked, { type: 'set-drum-shapes', trackId: 'drums', shapes })).toThrow(

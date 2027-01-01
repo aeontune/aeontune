@@ -228,6 +228,19 @@ export const sidSnare = ({ pitch, length }: Strike = PLAIN): SidDrum => ({
   tail: 0.1 * length,
 });
 
+/** A hi-hat: noise whose pitch and filter move together */
+const sidHat =
+  (frequencies: readonly number[], decay: number, tail: number) =>
+  ({ pitch, length }: Strike = PLAIN): SidDrum => ({
+    frames: frames('noise', struckFrames(frequencies, { pitch, length, fall: length })),
+    decay,
+    filter: { type: 'band', cutoff: 7000 * pitch, resonance: 0.1 },
+    slow: length,
+    tail: tail * length,
+  });
+const sidClosed = sidHat([2800, 2800], 2, 0.03);
+const sidOpen = sidHat(fall(2800, 0.995, 12), 8, 0.14);
+
 /** The wave tables of the kit */
 export const sidDrums: Readonly<Record<string, SidDrum>> = {
   BD: sidKick(),
@@ -245,18 +258,8 @@ export const sidDrums: Readonly<Record<string, SidDrum>> = {
     filter: { type: 'band', cutoff: 1500, resonance: 0.4 },
     tail: 0.12,
   },
-  CH: {
-    frames: frames('noise', [2800, 2800]),
-    decay: 2,
-    filter: { type: 'band', cutoff: 7000, resonance: 0.1 },
-    tail: 0.03,
-  },
-  OH: {
-    frames: frames('noise', fall(2800, 0.995, 12)),
-    decay: 8,
-    filter: { type: 'band', cutoff: 7000, resonance: 0.1 },
-    tail: 0.14,
-  },
+  CH: sidClosed(),
+  OH: sidOpen(),
   RS: {
     frames: [
       { wave: 'noise', frequency: 3848 },
@@ -293,4 +296,6 @@ export const sidKit: Readonly<Record<string, Render>> = {
   ),
   BD: (sampleRate, strike) => sid(sampleRate, sidKick(strike)),
   SD: (sampleRate, strike) => sid(sampleRate, sidSnare(strike)),
+  CH: (sampleRate, strike) => sid(sampleRate, sidClosed(strike)),
+  OH: (sampleRate, strike) => sid(sampleRate, sidOpen(strike)),
 };

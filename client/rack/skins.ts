@@ -438,6 +438,28 @@ export const SKINS = {
     skirt: '#4a4a58',
     pointer: '#ff5c85',
   },
+  /** A screen between two channels: graphite with pale marks and a cold blue light */
+  static: {
+    plate: '#23272e',
+    ink: '#f1f5f9',
+    quiet: '#c2cad6',
+    field: '#12151a',
+    ruler: '#30363f',
+    strip: '#14171c',
+    line: '#4a525e',
+    control: '#98a3b3',
+    focus: '#ffd75e',
+    label: '#dfe6ee',
+    labelInk: '#14171c',
+    display: '#0b1013',
+    displayInk: '#d6f3ff',
+    displayQuiet: '#8fb1c0',
+    accent: '#7fd8f5',
+    cap: '#dfe6ee',
+    ring: '#0c0e11',
+    skirt: '#565f6c',
+    pointer: '#14171c',
+  },
 } as const satisfies Record<string, Skin>;
 
 export type SkinName = keyof typeof SKINS;

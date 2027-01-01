@@ -162,6 +162,17 @@ export const GLYPHS = {
     '..####..',
     '........',
   ],
+  /** The snow of a screen without a channel, for the noise of Static */
+  snow: [
+    '#..#.#..',
+    '.#...#.#',
+    '..##..#.',
+    '#...#...',
+    '.##..#.#',
+    '...#..#.',
+    '#.#..#..',
+    '..#.#..#',
+  ],
   /** A mill, for Sampo */
   mill: [
     '#..##...',
@@ -229,6 +240,7 @@ const BADGES: Readonly<Record<string, GlyphName>> = {
   chip: 'square',
   sid: 'square',
   hex: 'hexagon',
+  static: 'snow',
   midi: 'socket',
   audio: 'wave',
 };

@@ -206,6 +206,15 @@ export const INSTRUMENT_SAMPLES: readonly InstrumentSample[] = [
       41: '................|............x.x.',
     }),
   }),
+  drums('static', {
+    bpm: 128,
+    notes: hits(2, {
+      36: 'X...X...X...X...|X...X...X...X..x',
+      39: times(2, '....x.......x...'),
+      42: 'xox.xox.xox.xox.|xox.xox.xoxoxoxo',
+      46: '...x...x...x...x|...x...x........',
+    }),
+  }),
   drums('gm', {
     bpm: 100,
     notes: swung(

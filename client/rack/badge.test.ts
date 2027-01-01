@@ -22,11 +22,12 @@ describe('pixel badges of the rack', () => {
     expect(badgeOf('ilmatar')).toBe('bird');
     expect(badgeOf('acid')).toBe('squiggle');
     expect(['tr-808', 'tr-909', 'tr-606'].map(badgeOf)).toEqual(['drum', 'drum', 'drum']);
-    expect(['cr-78', 'chip', 'sid', 'hex'].map(badgeOf)).toEqual([
+    expect(['cr-78', 'chip', 'sid', 'hex', 'static'].map(badgeOf)).toEqual([
       'metronome',
       'square',
       'square',
       'hexagon',
+      'snow',
     ]);
     for (const id of [undefined, '', 'warm-pad', 'toString', 'constructor'])
       expect(badgeOf(id)).toBe('bars');

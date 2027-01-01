@@ -337,6 +337,59 @@ describe('Web Audio playback', () => {
     player.stop();
   });
 
+  it('cuts a long open hat with the closed one of its track, whatever their lengths are', () => {
+    const { clock, song, mix, stops } = fixture();
+    vi.clearAllTimers();
+    const buffer = (length: number) => {
+      const data = new Float32Array(length);
+      return { length, sampleRate: 48_000, duration: length / 48_000, getChannelData: () => data };
+    };
+    const context = {
+      ...clock,
+      currentTime: 0,
+      createBuffer: (_: number, length: number) => buffer(length),
+    };
+    const at = (pitch: number, step: number) => ({
+      pitch,
+      velocity: 100,
+      tick: (step * song.ppq) / 4,
+      duration: 10,
+    });
+    const notes = [at(46, 0), at(42, 1), at(42, 3)];
+    const sample = { buffer: buffer(4800) as unknown as AudioBuffer, level: 0.5 };
+    const player = new Transport(
+      context as unknown as AudioContext,
+      { ...song, tracks: [{ ...song.tracks[0], notes }] },
+      { start: 0, end: song.ppq, loop: false },
+      {
+        ...mix,
+        channels: [
+          {
+            ...channel,
+            kit: 'Static',
+            // The open hat lasts 0.8 s and the closed one 0.16 s. A step is 0.125 s.
+            drumShapes: { 42: { length: 4 }, 46: { length: 4, tone: 3 } },
+          },
+        ],
+        kits: new Map([['Static' as const, new Map([42, 46].map((pitch) => [pitch, sample]))]]),
+      },
+      vi.fn(),
+      vi.fn(),
+      0,
+      'master',
+    );
+    player.queue(1);
+    // The open hat is told its own end, the end of the range, and then that of the closed one.
+    const step = 0.125;
+    const [open, closed, last] = stops as unknown as number[][];
+    expect(open).toEqual([TRANSPORT_LEAD + 4 * step, TRANSPORT_LEAD + step]);
+    // The closed one is over before the next, and nothing follows the last.
+    expect(closed).toHaveLength(1);
+    expect(closed[0]).toBeCloseTo(TRANSPORT_LEAD + step + 0.185, 3);
+    expect(last).toHaveLength(1);
+    player.stop();
+  });
+
   it('lets an offline render hear the master, one channel or one instrument', () => {
     function heard(tap: Tap | undefined) {
       const { clock, song, mix } = fixture();
