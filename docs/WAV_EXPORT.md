@@ -120,6 +120,10 @@ The limiter alone in Chromium, with a sine of 1 kHz:
 
 A song that drove the old node gets a different sound: up to −4.2 dBFS behind the master fader nothing is turned down now, and above it the ceiling holds. Not measured: songs that drive the limiter, other browsers, and what the limiter sounds like.
 
+## In the native app
+
+**Save WAV** of the [native app](PLAN.md#native-app) saves the same mix and the same multitrack archive, and its player renders them in place of the browser. It asks for the place of the file first, and the dialog shows the name of the saved file. A track whose instrument the app does not have yet is silent in the mix and gets no file in the archive. The other files keep their numbers. Saving one pattern comes with the note editor.
+
 ## Verified and open
 
 Checked in Chromium on a Mac with the example songs: the stereo mix of Warehouse Sunrise (86 seconds, 14 tracks) rendered in about 6 seconds and its multitrack saves in 6 to 9 seconds. The first sound of each of its tracks was within a few samples of the tick of its first note, exactly so for the drum machines. A solo limited the save to its track, the three ways gave the expected levels and tails, and the dialog, its progress and the button of the note editor worked.

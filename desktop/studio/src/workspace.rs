@@ -3,13 +3,14 @@
 use crate::colors::{AMBER, Colors, DARK, GREEN, LIGHT, WELL};
 use crate::controls::{Drags, Plate, button, icon, lit_button};
 use crate::mixer::{self, Mixer};
+use crate::save_dialog::SaveDialog;
 use crate::session::{Mode, Session};
 use crate::songs::{self, BUILT_IN, Picture, key_name};
 use crate::timeline::{BAND, NAMES, RULER, Timeline, lanes_left, marker_key};
 use crate::view::{Edge, View, bar_and_beat};
 use crate::{
-    CloseSong, DarkMode, GoToStart, LightMode, OpenSong, PlayLoop, PlaySong, ShowMixer, Stop,
-    SystemMode, TogglePlay, ZoomIn, ZoomOut,
+    CloseSong, DarkMode, GoToStart, LightMode, OpenSong, PlayLoop, PlaySong, SaveWav, ShowMixer,
+    Stop, SystemMode, TogglePlay, ZoomIn, ZoomOut,
 };
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
@@ -46,6 +47,7 @@ pub struct Workspace {
     dark: bool,
     mixer: bool,
     channels: ScrollHandle,
+    saving: Option<Entity<SaveDialog>>,
     /// When the meters were read last, while the screen is drawn again and again
     frame: Option<Instant>,
 }
@@ -155,6 +157,7 @@ impl Workspace {
             dark: !dark,
             mixer: true,
             channels: ScrollHandle::new(),
+            saving: None,
             frame: None,
         };
         this.show_colors(window, cx);
@@ -187,6 +190,12 @@ impl Workspace {
             timeline.colors = colors;
             cx.notify();
         });
+        if let Some(dialog) = &self.saving {
+            dialog.update(cx, |dialog, cx| {
+                dialog.colors = colors;
+                cx.notify();
+            });
+        }
         cx.notify();
     }
 
@@ -226,6 +235,26 @@ impl Workspace {
             act(session);
             cx.notify();
         });
+    }
+
+    fn save_wav(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(song) = self.session.read(cx).song() else {
+            return;
+        };
+        if self.saving.is_some() {
+            return;
+        }
+        // The song as it is now. What the mixer does later is not in the file.
+        let (project, colors) = (song.project.clone(), self.colors());
+        let dialog = cx.new(|cx| SaveDialog::new(project, colors, window, cx));
+        cx.subscribe_in(&dialog, window, |this, _, _: &DismissEvent, window, cx| {
+            this.saving = None;
+            this.focus.focus(window, cx);
+            cx.notify();
+        })
+        .detach();
+        self.saving = Some(dialog);
+        cx.notify();
     }
 
     fn zoom(&self, factor: f32, cx: &mut Context<Self>) {
@@ -558,6 +587,12 @@ impl Workspace {
                         .child(about),
                 )
                 .child(self.output(cx))
+                .child(
+                    button("save-wav", "Save WAV", colors)
+                        .text_size(px(14.0))
+                        .on_click(cx.listener(|this, _, window, cx| this.save_wav(window, cx)))
+                        .child("Save WAV"),
+                )
                 .child(
                     button("appearance", "Light or dark", colors)
                         .on_click(cx.listener(|this, _, window, cx| {
@@ -987,10 +1022,6 @@ impl Render for Workspace {
             .text_color(rgb(colors.ink))
             .bg(rgb(colors.page))
             .on_key_down(cx.listener(Self::key))
-            .on_action(cx.listener(|this, open: &OpenSong, _, cx| {
-                let index = open.index;
-                this.act(cx, |session| session.open_song(index));
-            }))
             .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.zoom(2.0, cx)))
             .on_action(cx.listener(|this, _: &ZoomOut, _, cx| this.zoom(0.5, cx)))
             .on_action(cx.listener(|this, _: &ShowMixer, _, cx| {
@@ -1006,6 +1037,21 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &DarkMode, window, cx| {
                 this.appear(Appearance::Dark, window, cx);
             }))
+            // The menu shows what has to wait for the dialog as not available.
+            .when(self.saving.is_none(), |this| {
+                this.on_action(cx.listener(|this, open: &OpenSong, _, cx| {
+                    let index = open.index;
+                    this.act(cx, |session| session.open_song(index));
+                }))
+            })
+            .when(open && self.saving.is_none(), |this| {
+                this.on_action(cx.listener(|this, _: &CloseSong, _, cx| {
+                    this.act(cx, Session::close_song);
+                }))
+                .on_action(cx.listener(|this, _: &SaveWav, window, cx| {
+                    this.save_wav(window, cx);
+                }))
+            })
             .when(open, |this| {
                 // Without a song the menu shows these as not available.
                 this.on_action(cx.listener(|this, _: &TogglePlay, _, cx| {
@@ -1021,14 +1067,12 @@ impl Render for Workspace {
                 .on_action(cx.listener(|this, _: &GoToStart, _, cx| {
                     this.act(cx, |session| session.seek(0));
                 }))
-                .on_action(cx.listener(|this, _: &CloseSong, _, cx| {
-                    this.act(cx, Session::close_song);
-                }))
             })
             .child(self.drags.watch())
             .map(|this| match self.studio(window, cx) {
                 Some(studio) => this.child(studio),
                 None => this.child(self.list(cx)),
             })
+            .children(self.saving.clone())
     }
 }

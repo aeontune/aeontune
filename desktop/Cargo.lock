@@ -235,6 +235,7 @@ dependencies = [
  "aeon-play",
  "aeon-project",
  "gpui-kit",
+ "jiff 1.2.0",
  "libc",
  "zip",
 ]
@@ -11246,6 +11247,7 @@ dependencies = [
  "flate2",
  "getrandom 0.4.4",
  "indexmap",
+ "jiff 1.2.0",
  "libc",
  "memchr",
  "nix",

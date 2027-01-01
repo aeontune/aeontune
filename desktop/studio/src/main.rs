@@ -6,6 +6,8 @@
 mod colors;
 mod controls;
 mod mixer;
+mod save;
+mod save_dialog;
 mod session;
 mod songs;
 #[cfg(test)]
@@ -23,8 +25,8 @@ use gpui_kit::*;
 actions!(
     aeontune,
     [
-        Quit, Minimize, CloseSong, TogglePlay, PlaySong, PlayLoop, Stop, GoToStart, ZoomIn,
-        ZoomOut, ShowMixer, SystemMode, LightMode, DarkMode
+        Quit, Minimize, CloseSong, TogglePlay, PlaySong, PlayLoop, Stop, GoToStart, SaveWav,
+        ZoomIn, ZoomOut, ShowMixer, SystemMode, LightMode, DarkMode
     ]
 );
 
@@ -65,6 +67,8 @@ fn menus() -> Vec<Menu> {
                 .chain([
                     MenuItem::separator(),
                     MenuItem::action("All Songs", CloseSong),
+                    MenuItem::separator(),
+                    MenuItem::action("Save WAV…", SaveWav),
                 ])
                 .collect(),
         ),
@@ -110,6 +114,7 @@ fn bind(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new(main_key!("q"), Quit, None),
         KeyBinding::new(main_key!("m"), Minimize, None),
+        KeyBinding::new(main_key!("e"), SaveWav, None),
         KeyBinding::new(main_key!("enter"), PlayLoop, None),
         KeyBinding::new(main_key!("="), ZoomIn, None),
         KeyBinding::new(main_key!("+"), ZoomIn, None),

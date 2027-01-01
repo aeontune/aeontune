@@ -18,6 +18,52 @@ const FADE: f64 = 0.05;
 /// The two sides of a sound
 pub type Sound = [Vec<f32>; 2];
 
+/// Everything that was rendered, with the whole time that a tail may take
+pub struct Take {
+    sound: Sound,
+    /// The frames of the song alone
+    song: usize,
+    rate: f64,
+}
+
+/// The frames of a song and of the time for its tail
+pub fn frames(ticks: u32, bpm: f64, ppq: u32, rate: f64) -> [usize; 2] {
+    let seconds = 60.0 / bpm / f64::from(ppq);
+    let song = js_round(f64::from(ticks) * seconds * rate) as usize;
+    [song, js_round(TAIL * rate) as usize]
+}
+
+impl Take {
+    /// The frames up to the last one that can be heard
+    pub fn sounding(&self) -> usize {
+        let last = |side: &Vec<f32>| side.iter().rposition(|x| x.abs() > SILENCE);
+        let ends = self.sound.iter().filter_map(last);
+        ends.max().map_or(0, |last| last + 1)
+    }
+
+    /// Cut it behind the last sound, but not before the end of the song.
+    /// @param sounding The frames of this sound, or of the longest one that it has to line up with
+    pub fn cut(self, sounding: usize) -> Sound {
+        let Self {
+            mut sound,
+            song,
+            rate,
+        } = self;
+        let own = sound[0].len();
+        let end = own.min(song.max(sounding + js_round(PAD * rate) as usize));
+        for side in &mut sound {
+            side.truncate(end);
+            if sounding > end {
+                let fade = end.min(js_round(FADE * rate) as usize);
+                for index in 0..fade {
+                    side[end - 1 - index] *= index as f32 / fade as f32;
+                }
+            }
+        }
+        sound
+    }
+}
+
 /// Render the range of a desk from its first tick to the end of its tails.
 /// @param progress Hears the share that is done, from 0 to 1, and says whether to go on
 /// @returns Nothing if it was told to stop
@@ -26,11 +72,10 @@ pub fn render(
     tap: Tap,
     rate: f64,
     mut progress: impl FnMut(f64) -> bool,
-) -> Option<Sound> {
+) -> Option<Take> {
     let range = desk.range;
-    let seconds = 60.0 / desk.bpm / f64::from(desk.ppq);
-    let song = js_round(f64::from(range.end - range.start) * seconds * rate) as usize;
-    let length = song + js_round(TAIL * rate) as usize;
+    let [song, tail] = frames(range.end - range.start, desk.bpm, desk.ppq, rate);
+    let length = song + tail;
     // The lead, the limiter and the inserts delay the sound, and the file leaves that out.
     let late = match tap {
         Tap::Master => desk.late + limiter_latency(rate),
@@ -58,17 +103,5 @@ pub fn render(
         side.truncate(skipped + length);
         side.drain(..skipped);
     }
-    let last = |side: &Vec<f32>| side.iter().rposition(|x| x.abs() > SILENCE);
-    let sounding = sound.iter().filter_map(last).max().map_or(0, |x| x + 1);
-    let end = length.min(song.max(sounding + js_round(PAD * rate) as usize));
-    for side in &mut sound {
-        side.truncate(end);
-        if sounding > end {
-            let fade = end.min(js_round(FADE * rate) as usize);
-            for index in 0..fade {
-                side[end - 1 - index] *= index as f32 / fade as f32;
-            }
-        }
-    }
-    Some(sound)
+    Some(Take { sound, song, rate })
 }

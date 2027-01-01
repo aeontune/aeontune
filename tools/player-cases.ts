@@ -3,6 +3,7 @@ import { Limiter } from '../client/effects/limiter.js';
 import { Reverb } from '../client/effects/reverb.js';
 import { VocalProcessor } from '../client/effects/vocal/vocal.js';
 import { Width } from '../client/effects/width.js';
+import { measureLoudness, measurePeaks } from '../shared/loudness.js';
 import { engineValues } from '../client/engines/engine.js';
 import type { InstrumentEngine } from '../client/engines/engine.js';
 import ukko from '../client/engines/ukko/engine.js';
@@ -71,6 +72,19 @@ function run(input: Sound, process: (input: Float32Array[], output: Float32Array
   return output.map((channel) => Array.from(channel).filter((_, frame) => frame % EVERY === 0));
 }
 
+/** Three seconds and more in parts of different levels, one of them below each gate */
+function parts() {
+  const levels = [0.5, 0.0001, 0.02, 0.8, 0.3, 0.5, 0.002];
+  return hits().map((side) =>
+    Float32Array.from(levels.flatMap((x) => Array.from(side, (y) => x * y))),
+  );
+}
+
+const loudness = (sound: Sound) => [
+  measureLoudness(sound, RATE).integrated,
+  measurePeaks(sound).truePeak,
+];
+
 const compression = { thresholdDb: -24, ratio: 4, attack: 0.01, release: 0.15 };
 const sung = { root: 2, scale: 'minor', tune: 100, speedMs: 0 } as const;
 const treated = { root: 0, scale: 'major', tune: 60, speedMs: 120 } as const;
@@ -92,6 +106,7 @@ export function playerCases() {
     limiter: run(hits(), (input, output) =>
       limiter.process(input, output, { gainDb: 3.233, ceilingDb: -1 }),
     ),
+    loudness: [hits(), voice(), parts()].map(loudness),
     vocalHard: vocal({ ...sung, deEss: 50, compress: 60, double: 15 }),
     vocalSoft: vocal({ ...treated, deEss: 0, compress: 0, double: 0 }),
     engines: ENGINES.map((engine) => ({

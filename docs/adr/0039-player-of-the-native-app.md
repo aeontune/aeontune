@@ -27,6 +27,8 @@ Live sound, in `desktop/devices`:
 - A pause keeps every note and every tail, as the browser does when it suspends its sound. The player fades out over a few milliseconds and then stands still.
 - The device rests 5 seconds after a stop or a pause, so the computer can sleep.
 
+Save WAV makes the files of the web version, with the same names, lengths and loudness. The rules are in `aeon-play`, and `desktop/studio` writes the file. It renders beside playback and can be cancelled at any time. A file is written beside its place and moved there when it is whole, so an error or a cancel never damages a file that was there.
+
 The screens in `desktop/studio` hold no musical logic. While a song plays, only the play marker, the meters and the position are drawn again. The timeline is drawn when the song or the view changes.
 
 Measured on an Apple M5 Max with buffers of about 10 ms: 128 tracks of Ukko without effects need 51 % of the time of the audio thread. With a compressor, a reverb or moving filters on each track they need 107 %, and the sound breaks up. Sharing the channels between cores is the next step when real songs come near that.

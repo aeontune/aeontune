@@ -16,11 +16,11 @@ const RELEASE: f64 = 0.1;
 const REST: f64 = 1e-5;
 
 /// Samples on each side of a point that the true peak is worked out from
-const REACH: usize = 12;
-const TAPS: usize = 2 * REACH;
+pub(crate) const REACH: usize = 12;
+pub(crate) const TAPS: usize = 2 * REACH;
 
 /// The weights of the samples around a point between two samples, for each quarter of the way
-fn true_peak_phases() -> [[f64; TAPS]; 3] {
+pub(crate) fn true_peak_phases() -> [[f64; TAPS]; 3] {
     let bessel = |x: f64| {
         let (mut sum, mut term) = (1.0, 1.0);
         for k in 1..32 {

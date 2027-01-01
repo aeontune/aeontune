@@ -3,7 +3,7 @@
 
 use crate::desk::{Arranger, Desk, Range};
 use crate::instruments::Sound as Preset;
-use crate::offline::{Sound, render};
+use crate::offline::{Sound, Take, render};
 use crate::player::Tap;
 use aeon_project::{
     Arrangement, Automation, Effect, Project, Switches, sidechain_sources, silences,
@@ -26,14 +26,23 @@ pub struct Plan {
     pub name: String,
     /// The place of the track, or of the group behind all tracks. Nothing for the mix.
     pub place: Option<usize>,
+    /// Whether any of it sounds. An instrument that the player does not have yet is silent.
+    pub sounds: bool,
     project: Project,
     arrangement: Arc<Arrangement>,
     tap: Tap,
 }
 
 impl Plan {
-    /// See `offline::render`.
+    /// The file of this plan alone
     pub fn render(&self, rate: f64, progress: impl FnMut(f64) -> bool) -> Option<Sound> {
+        let take = self.take(rate, progress)?;
+        let sounding = take.sounding();
+        Some(take.cut(sounding))
+    }
+
+    /// See `offline::render`.
+    pub fn take(&self, rate: f64, progress: impl FnMut(f64) -> bool) -> Option<Take> {
         let range = Range {
             start: 0,
             end: self.arrangement.duration,
@@ -246,13 +255,38 @@ fn cut_down(
     (project, arrangement, places)
 }
 
+/// What sounds in the mix
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Counts {
+    pub tracks: usize,
+    pub groups: usize,
+    /// More tracks, which are silent because the player does not have their instruments yet
+    pub silent: usize,
+}
+
+pub fn counts(project: &Project, arrangement: &Arrangement) -> Counts {
+    let song = Heard::new(project, arrangement);
+    let heard = project.tracks.iter().zip(&song.tracks).filter(|x| *x.1);
+    let (playing, silent): (Vec<_>, Vec<_>) = heard
+        .map(|(track, _)| track)
+        .partition(|track| plays(track));
+    let groups: HashSet<_> = playing.iter().filter_map(|x| x.group_id.as_ref()).collect();
+    Counts {
+        tracks: playing.len(),
+        groups: groups.len(),
+        silent: silent.len(),
+    }
+}
+
 /// The whole song as it plays, behind the master fader and the limiter
 pub fn mix_plan(project: &Project, arrangement: &Arrangement) -> Plan {
     let song = Heard::new(project, arrangement);
+    let sounds = counts(project, arrangement).tracks > 0;
     let (cut, arrangement, _) = cut_down(&song, &song.tracks, &song.groups, StemMode::Mixed);
     Plan {
         name: project.title.clone(),
         place: None,
+        sounds,
         project: cut,
         arrangement: Arc::new(arrangement),
         tap: Tap::Master,
@@ -274,6 +308,7 @@ pub fn stem_plans(project: &Project, arrangement: &Arrangement, mode: StemMode) 
         plans.push(Plan {
             name: track.name.clone(),
             place: Some(index),
+            sounds: plays(track),
             project: cut,
             arrangement: Arc::new(arrangement),
             tap: if mode == StemMode::Raw {
@@ -300,6 +335,11 @@ pub fn stem_plans(project: &Project, arrangement: &Arrangement, mode: StemMode) 
         plans.push(Plan {
             name: format!("{} (group)", group.name),
             place: Some(project.tracks.len() + index),
+            sounds: project
+                .tracks
+                .iter()
+                .zip(&parts)
+                .any(|(track, part)| *part && plays(track)),
             tap: Tap::Channel(cut.tracks.len() + place.unwrap_or(0)),
             project: cut,
             arrangement: Arc::new(arrangement),

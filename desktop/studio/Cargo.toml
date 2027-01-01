@@ -16,7 +16,8 @@ aeon-devices = { path = "../devices" }
 aeon-play = { path = "../../native/crates/aeon-play" }
 aeon-project = { path = "../../native/crates/aeon-project" }
 gpui-kit = "=1.2.0"
-zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+jiff = "1.2"
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs", "jiff-1"] }
 libc = { version = "0.2", optional = true }
 
 [dev-dependencies]

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.116 – 2027-01-01
+
+### Added
+
+- **Save WAV** in the native app ([#233](https://github.com/aeontune/aeontune/issues/233)): a stereo mix with its loudness and true peak, or an archive with a file for each track and group, as in the web version. It shows the progress, can be cancelled, and leaves no half file behind. It saves the song as the mixer has it.
+- Tracks whose instrument is not in Rust yet are silent in the mix and get no file in the archive. The dialog says how many.
+
+The web app does not change.
+
 ## 0.1.115 – 2027-01-01
 
 ### Added

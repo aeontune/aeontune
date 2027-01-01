@@ -258,3 +258,112 @@ fn light_and_dark_change_the_studio_and_the_menus(cx: &mut TestAppContext) {
         }
     });
 }
+
+/// Pick a place in the dialog of the system.
+fn choose(cx: &mut TestAppContext, name: &str) -> std::path::PathBuf {
+    let folder = format!("aeontune-window-{}", std::process::id());
+    let folder = std::env::temp_dir().join(folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join(name);
+    let chosen = path.clone();
+    cx.simulate_new_path_selection(|_| Some(chosen));
+    path
+}
+
+#[gpui_kit::test]
+fn a_song_is_saved_as_a_mix_and_as_tracks(cx: &mut TestAppContext) {
+    let studio = open(cx);
+    studio.run(cx, |window, cx, studio| {
+        // One track alone takes less time.
+        window.click(("solo", 3usize), cx);
+        window.click("save-wav", cx);
+        window.render_frame(cx);
+        assert_eq!(window.find("mix").role(), Some(Role::RadioButton));
+        assert!(window.try_find("Raw").is_none());
+        // Keys stay in the dialog.
+        window.press("space", cx);
+        assert_eq!(studio.mode(cx), Mode::Stopped);
+        window.click("save", cx);
+    });
+    let path = choose(cx, "mix.wav");
+    cx.run_until_parked();
+    studio.run(cx, |window, cx, _| {
+        assert_eq!(window.find("saved").label(), Some("Saved mix.wav."));
+        assert!(std::fs::read(&path).unwrap().starts_with(b"RIFF"));
+        window.click("tracks", cx);
+        // The result of the mix is gone, and the ways to save a track are there.
+        assert!(window.try_find("saved").is_none());
+        window.click("Raw", cx);
+        window.click("save", cx);
+    });
+    let path = choose(cx, "tracks.zip");
+    cx.run_until_parked();
+    studio.run(cx, |window, cx, _| {
+        assert!(window.try_find("saved").is_some());
+        assert!(std::fs::read(&path).unwrap().starts_with(b"PK"));
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+        window.press("escape", cx);
+    });
+    studio.run(cx, |window, cx, studio| {
+        assert!(window.try_find("save").is_none());
+        // The space bar is back with the transport.
+        window.press("space", cx);
+        assert_eq!(studio.mode(cx), Mode::Playing);
+    });
+}
+
+#[gpui_kit::test]
+fn a_save_without_a_place_or_a_sound_does_nothing(cx: &mut TestAppContext) {
+    let studio = open(cx);
+    studio.run(cx, |window, cx, _| {
+        window.press("cmd-e", cx);
+    });
+    studio.run(cx, |window, cx, _| {
+        window.click("save", cx);
+    });
+    cx.simulate_new_path_selection(|_| None);
+    cx.run_until_parked();
+    studio.run(cx, |window, cx, _| {
+        assert!(window.try_find("saved").is_none() && window.try_find("error").is_none());
+        window.click("leave", cx);
+    });
+    studio.run(cx, |window, cx, _| {
+        assert!(window.try_find("save").is_none());
+        // Kaleva has no instrument here yet, so alone it is silent.
+        window.click(("solo", 0usize), cx);
+        window.click("save-wav", cx);
+        window.render_frame(cx);
+        window.click("save", cx);
+    });
+    assert!(!cx.did_prompt_for_new_path());
+}
+
+#[gpui_kit::test]
+fn a_save_that_runs_can_be_cancelled(cx: &mut TestAppContext) {
+    let studio = open(cx);
+    studio.run(cx, |window, cx, _| {
+        window.click("save-wav", cx);
+        window.render_frame(cx);
+        window.click("save", cx);
+    });
+    let path = choose(cx, "never.wav");
+    let mut cancelled = false;
+    while !cancelled && cx.executor().tick() {
+        studio.run(cx, |window, cx, _| {
+            if window.try_find("progress").is_some() {
+                assert_eq!(window.find("leave").label(), Some("Cancel"));
+                window.press("escape", cx);
+                assert!(window.try_find("progress").is_none());
+                // It ends the save and leaves the dialog open.
+                assert_eq!(window.find("leave").label(), Some("Close"));
+                cancelled = true;
+            }
+        });
+    }
+    assert!(cancelled);
+    cx.run_until_parked();
+    assert!(!path.exists());
+    studio.run(cx, |window, _, _| {
+        assert!(window.try_find("saved").is_none() && window.try_find("error").is_none());
+    });
+}

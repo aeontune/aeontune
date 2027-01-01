@@ -6,6 +6,7 @@ use aeon_play::effects::reverb::Reverb;
 use aeon_play::effects::vocal::{Vocal, VocalSettings};
 use aeon_play::effects::width::Width;
 use aeon_play::limiter::{Limiter, MASTER_GAIN_DB};
+use aeon_play::loudness::{Loudness, measure};
 use aeon_project::VocalScale;
 use serde_json::Value;
 
@@ -145,4 +146,29 @@ fn the_vocal_processor_is_the_same() {
             vocal.process(block, &settings);
         });
     }
+}
+
+#[test]
+fn a_file_is_as_loud_as_in_the_web_version() {
+    let parts = [0.5, 0.0001, 0.02, 0.8, 0.3, 0.5, 0.002];
+    let parts = parts.iter().flat_map(|level| {
+        let part = hits().into_iter();
+        part.map(move |x| x.map(|side| (level * f64::from(side)) as f32))
+    });
+    for (sound, web) in [hits(), voice(), parts.collect()]
+        .iter()
+        .zip(cases()["loudness"].as_array().unwrap())
+    {
+        let sides = [0, 1].map(|side| sound.iter().map(|frame| frame[side]).collect());
+        let ours = measure(&sides, RATE, || true).unwrap();
+        assert!((ours.integrated - web[0].as_f64().unwrap()).abs() < 1e-9);
+        assert!((ours.true_peak - web[1].as_f64().unwrap()).abs() < 1e-9);
+    }
+    let silent = [vec![0.0; 48_000], vec![0.0; 48_000]];
+    let nothing = Loudness {
+        integrated: f64::NEG_INFINITY,
+        true_peak: f64::NEG_INFINITY,
+    };
+    assert_eq!(measure(&silent, RATE, || true), Some(nothing));
+    assert_eq!(measure(&silent, RATE, || false), None);
 }

@@ -14,7 +14,8 @@ The web version plays with Web Audio, and the native app with the crate `native/
 | Inserts and sidechains | `channel-effects.ts` | `inserts.rs` |
 | Compressor, reverb, width, vocal processor, limiter | `effects/` | `effects/`, `limiter.rs` |
 | Filters, delay, overdrive, pan, oscillator | The browser | `nodes.rs` |
-| Mix and tracks as files | `wav-export.ts` | `plans.rs`, `offline.rs`, `wav.rs` |
+| Mix and tracks as files | `wav-export.ts` | `plans.rs`, `offline.rs`, `export.rs`, `wav.rs` |
+| Loudness and true peak of a file | `../shared/loudness.ts` | `loudness.rs` |
 | Instruments | `engines/` | `instruments.rs`, `pluck.rs` |
 
 ## Change something
