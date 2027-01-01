@@ -24,6 +24,6 @@ Rules for a signal model:
 
 - No files, threads, clock or code for one platform, and no allocation in `render`.
 - Take `sin`, `pow` and the like from `aeon_dsp::math`. The methods of `f64` call the system and differ between platforms. `sqrt`, `abs`, `floor`, `ceil`, `min`, `max` and `clamp` are exact and fine.
-- While `client/engines/ukko/dsp.ts` exists, make every change of the sound there too.
+- While `client/engines/ukko/dsp.ts` exists, make every change of the sound there too. The [engine sync skill](../.agents/skills/aeontune-engine-sync/SKILL.md) has the steps and what to do when a check fails.
 
 `cargo test` compares a hash of each program with `crates/ukko/tests/hashes.txt`. After a wanted change of the sound, write them with `WRITE_HASHES=1 cargo test --release`, and say in the PR that the sound changes.

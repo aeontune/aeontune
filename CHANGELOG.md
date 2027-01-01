@@ -7,6 +7,7 @@
 - **Ukko** runs as WebAssembly from a signal model in Rust, which plugins for a DAW will share ([#228](https://github.com/aeontune/aeontune/issues/228), [ADR 0034](docs/adr/0034-rust-instrument-cores.md)). Every program gives the same samples as before or differs by less than −210 dBFS, and takes less than half of the time to compute in Node. Where a browser refuses WebAssembly, the version in TypeScript plays. `?dsp=ts` in the address of the studio chooses it for a comparison.
 - The content security policy of the app allows WebAssembly. JavaScript `eval` stays refused, and the content site is as before.
 - `npm run build:native` builds the instruments in `native/`. CI checks the result.
+- A [skill for coding agents](.agents/skills/aeontune-engine-sync/SKILL.md) keeps the Rust and the TypeScript version of an instrument the same.
 
 Songs, programs and the schema version do not change.
 
