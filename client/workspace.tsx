@@ -3,7 +3,7 @@ import type { UserAccess } from '../server/access.js';
 import { AccountPanel, AdministrationPanel } from './account.js';
 import { AiUsagePanel } from './ai-usage-panel.js';
 import { accountRequest } from './api.js';
-import { AppPage } from './app-page.js';
+import { AppPage, ProfileMenu } from './app-page.js';
 import { SettingsPanel } from './settings.js';
 import { Studio } from './studio.js';
 
@@ -73,9 +73,6 @@ export function Workspace({
   }
 
   const isAdministrator = access?.administrator === true;
-  const items: { page: WorkspacePage; label: string }[] = [{ page: 'projects', label: 'Projects' }];
-  if (!showStudio) items.push({ page: 'studio', label: 'Studio' });
-  if (!user) items.push({ page: 'settings', label: 'Settings' });
   const accountLinks = [
     { href: '#account', label: 'Account', current: page === 'account' },
     { href: '#settings', label: 'Settings', current: page === 'settings' },
@@ -87,37 +84,36 @@ export function Workspace({
       current: page === 'administration',
     });
 
+  const accountControl = user ? (
+    <ProfileMenu
+      email={user.email}
+      accountLinks={accountLinks}
+      signingOut={signingOut}
+      notice={notice}
+      signOut={() => void logout()}
+    />
+  ) : (
+    <a className="button-link" href="#settings">
+      Settings
+    </a>
+  );
+
   return (
-    <AppPage
-      session={
-        user && {
-          email: user.email,
-          accountLinks,
-          signingOut,
-          notice,
-          signOut: () => void logout(),
-        }
-      }
-      navigation={
-        <nav className="workspace-nav" aria-label="Workspace">
-          {items.map((item) => (
-            <a
-              key={item.page}
-              href={`#${item.page}`}
-              aria-haspopup={item.page === 'projects' ? 'dialog' : undefined}
-              aria-current={page === item.page ? 'page' : undefined}
-            >
-              {item.label}
-            </a>
-          ))}
-        </nav>
-      }
-    >
+    <AppPage>
       <main className={showStudio ? 'workspace workspace-studio' : 'workspace'}>
         <h1 className="visually-hidden">AeonTune studio</h1>
+        {!showStudio && (
+          <div className="workspace-subpage-controls">
+            <a className="button-link" href="#studio">
+              Back to Studio
+            </a>
+            {user && accountControl}
+          </div>
+        )}
         <Studio
           subject={subject}
           showStudio={showStudio}
+          accountControl={accountControl}
           projectsOpen={page === 'projects'}
           onUnsavedChange={setUnsaved}
           onOpen={goToStudio}
@@ -144,7 +140,6 @@ export function Workspace({
                     ? 'Administrator access is required.'
                     : 'Checking account access…'}
               </p>
-              <a href="#studio">Back to Studio</a>
             </section>
           ))}
       </main>

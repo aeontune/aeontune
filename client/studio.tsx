@@ -1,6 +1,6 @@
 import { download } from './download.js';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { composeProject, DEFAULT_BRIEF, GENRES } from '../shared/music.js';
 import type { Brief, SongPlan } from '../shared/music.js';
 import { AI_SONG_VERSION, parseSongProposal } from '../shared/ai-song.js';
@@ -108,6 +108,7 @@ function newProject(brief: Brief | SongPlan) {
 export function Studio({
   subject,
   showStudio,
+  accountControl,
   projectsOpen,
   onCloseProjects,
   onOpen,
@@ -115,12 +116,14 @@ export function Studio({
 }: {
   subject?: string;
   showStudio: boolean;
+  accountControl: ReactNode;
   projectsOpen: boolean;
   onCloseProjects: () => void;
   onOpen: () => void;
   onUnsavedChange: (unsaved: boolean) => void;
 }) {
   const projectDialog = useRef<HTMLDialogElement>(null);
+  const saveMenuId = useId();
   const [creation, setCreation] = useState<'blank' | 'local' | 'acid' | 'describe'>();
   const [brief, setBrief] = useState<Brief>(DEFAULT_BRIEF);
   const [acid, setAcid] = useState(() => ({ title: '', bpm: 120, seed: randomSeed() }));
@@ -922,7 +925,11 @@ export function Studio({
               keyName={`${KEYS[project.key.root]} ${project.key.mode === 'minor' ? 'min' : 'maj'}`}
               tools={
                 <>
-                  <div className="button-group" role="group" aria-label="Project history">
+                  <div
+                    className="button-group project-history"
+                    role="group"
+                    aria-label="Project history"
+                  >
                     <button
                       type="button"
                       className="icon-button"
@@ -957,75 +964,112 @@ export function Studio({
                     role="group"
                     aria-label="Project files"
                   >
+                    <a
+                      className="button-link icon-button"
+                      href="#projects"
+                      aria-label="Open projects"
+                      title="Open projects"
+                      aria-haspopup="dialog"
+                    >
+                      <Icon name="folder" />
+                    </a>
                     <button
                       type="button"
-                      className="icon-button"
-                      aria-label="Save project"
-                      title="Save project"
+                      className="project-save-button"
+                      aria-label="Save and export"
+                      title="Save and export"
+                      popoverTarget={saveMenuId}
                       data-unsaved={dirty || undefined}
-                      disabled={busy}
-                      onClick={() =>
-                        void fileAction(
-                          (signal) => save(signal, project),
-                          'Could not save this project in the browser.',
-                        )
-                      }
                     >
                       <Icon name="save" />
+                      <span>Save</span>
                     </button>
-                    <button
-                      type="button"
-                      aria-label="Export .aeon"
-                      title="Export .aeon"
-                      disabled={busy}
-                      onClick={() =>
-                        void fileAction(
-                          (signal) => exportProject(signal, project),
-                          'Could not export this project.',
-                        )
-                      }
+                    <div
+                      id={saveMenuId}
+                      className="project-save-menu"
+                      role="group"
+                      aria-label="Save and export"
+                      popover="auto"
                     >
-                      <Icon name="download" /> .aeon
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Export MIDI"
-                      title="Export MIDI"
-                      onClick={() =>
-                        download(
-                          project.title,
-                          '.mid',
-                          new Blob([new Uint8Array(exportMidi(project)).buffer], {
-                            type: 'audio/midi',
-                          }),
-                        )
-                      }
-                    >
-                      <Icon name="download" /> MIDI
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Save WAV"
-                      title="Save WAV"
-                      aria-haspopup="dialog"
-                      disabled={!project.tracks.length}
-                      onClick={() => playback.current?.saveWav()}
-                    >
-                      <Icon name="download" /> WAV
-                    </button>
+                      <button
+                        type="button"
+                        popoverTarget={saveMenuId}
+                        popoverTargetAction="hide"
+                        aria-label="Save project"
+                        title="Save project"
+                        disabled={busy}
+                        onClick={() =>
+                          void fileAction(
+                            (signal) => save(signal, project),
+                            'Could not save this project in the browser.',
+                          )
+                        }
+                      >
+                        <Icon name="save" /> Save project
+                      </button>
+                      <button
+                        type="button"
+                        popoverTarget={saveMenuId}
+                        popoverTargetAction="hide"
+                        aria-label="Export .aeon"
+                        title="Export .aeon"
+                        disabled={busy}
+                        onClick={() =>
+                          void fileAction(
+                            (signal) => exportProject(signal, project),
+                            'Could not export this project.',
+                          )
+                        }
+                      >
+                        <Icon name="download" /> Export .aeon
+                      </button>
+                      <button
+                        type="button"
+                        popoverTarget={saveMenuId}
+                        popoverTargetAction="hide"
+                        aria-label="Export MIDI"
+                        title="Export MIDI"
+                        onClick={() =>
+                          download(
+                            project.title,
+                            '.mid',
+                            new Blob([new Uint8Array(exportMidi(project)).buffer], {
+                              type: 'audio/midi',
+                            }),
+                          )
+                        }
+                      >
+                        <Icon name="download" /> Export MIDI
+                      </button>
+                      <button
+                        type="button"
+                        popoverTarget={saveMenuId}
+                        popoverTargetAction="hide"
+                        aria-label="Save WAV"
+                        title="Save WAV"
+                        aria-haspopup="dialog"
+                        disabled={!project.tracks.length}
+                        onClick={() => playback.current?.saveWav()}
+                      >
+                        <Icon name="download" /> Save WAV
+                      </button>
+                    </div>
                   </div>
-                  <button
-                    ref={assistantToggle}
-                    type="button"
-                    className="assistant-toggle"
-                    aria-label="Assistant"
-                    title={assistantOpen ? 'Close the assistant' : 'Open the assistant'}
-                    aria-expanded={assistantOpen}
-                    aria-controls="assistant"
-                    onClick={() => setWorkspaceSizes({ assistantOpen: !assistantOpen })}
-                  >
-                    <Icon name="chat" /> <span>Assistant</span>
-                  </button>
+                  <div className="studio-tools">
+                    <button
+                      ref={assistantToggle}
+                      type="button"
+                      className="assistant-toggle"
+                      aria-label="Assistant"
+                      title={assistantOpen ? 'Close the assistant' : 'Open the assistant'}
+                      aria-expanded={assistantOpen}
+                      aria-controls="assistant"
+                      onClick={() => setWorkspaceSizes({ assistantOpen: !assistantOpen })}
+                    >
+                      <Icon name="chat" /> <span>Assistant</span>
+                    </button>
+                    {showStudio && accountControl}
+                  </div>
                 </>
               }
             >
@@ -1056,8 +1100,11 @@ export function Studio({
           </section>
         ) : (
           <section className="studio-empty">
-            <h2>Studio</h2>
-            <a className="button-link" href="#projects">
+            <div className="studio-empty-heading">
+              <h2>Studio</h2>
+              {showStudio && accountControl}
+            </div>
+            <a className="button-link" href="#projects" aria-haspopup="dialog">
               Open projects
             </a>
           </section>

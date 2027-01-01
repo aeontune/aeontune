@@ -315,7 +315,7 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   display: flex;
   flex: none;
 }
-.button-group > button + button {
+.button-group > :is(button, .button-link) + button {
   margin-left: -1px;
 }
 .button-group > button:is(:hover, :focus-visible, [data-on]) {
@@ -367,88 +367,62 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   white-space: nowrap;
 }
 
-/* The pages of the app */
-.app-bar {
-  display: flex;
-  align-items: stretch;
-  gap: 4px 16px;
-  min-height: 44px;
-  padding: 0 var(--gap) 0 14px;
-  border-bottom: 2px solid var(--edge);
-  background: var(--surface);
-  font-size: 14px;
-}
-.app-brand,
-.app-guide {
+.profile-control,
+.studio-tools,
+.workspace-subpage-controls,
+.studio-empty-heading {
   display: flex;
   align-items: center;
+  gap: var(--gap);
 }
-.app-brand img {
-  display: block;
-  height: 24px;
+.workspace-subpage-controls,
+.studio-empty-heading {
+  justify-content: space-between;
+  margin-bottom: 12px;
 }
-.workspace-nav {
-  display: flex;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
+.studio-empty-heading h2 {
+  margin: 0;
 }
-.workspace-nav a {
-  display: flex;
-  flex: none;
-  align-items: center;
-  padding: 0 14px;
-  color: var(--quiet);
-  font-weight: 600;
-  text-decoration: none;
+.profile-control [role='status']:empty {
+  display: none;
 }
-.workspace-nav a:hover {
-  color: var(--ink);
-}
-.workspace-nav a[aria-current='page'] {
-  background: var(--ink);
-  color: var(--surface);
-}
-.workspace-nav a:focus-visible {
-  outline-offset: -4px;
-}
-.workspace-nav a[aria-current='page']:focus-visible {
-  outline-color: var(--lavender);
-}
-.app-bar-end {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-left: auto;
-  color: var(--quiet);
-}
-.app-guide {
-  min-height: 44px;
-  color: inherit;
-}
-.app-bar-end button {
-  min-height: 32px;
-}
-.app-bar-end .profile-button {
+.profile-button {
   anchor-name: --profile-button;
   width: 36px;
   height: 36px;
   padding: 0;
   border-radius: 50%;
-  font-weight: 700;
 }
-.profile-menu {
+.profile-menu,
+.project-save-menu {
   position: fixed;
   inset: 44px var(--gap) auto auto;
-  top: anchor(--profile-button bottom, 44px);
-  right: anchor(--profile-button right, var(--gap));
-  width: 180px;
   margin: 4px 0 0;
   padding: 6px;
   border: 1px solid var(--ink);
   background: var(--surface);
   color: var(--ink);
   box-shadow: 3px 3px 0 var(--edge);
+}
+.profile-menu {
+  top: anchor(--profile-button bottom, 44px);
+  right: anchor(--profile-button right, var(--gap));
+  width: 180px;
+}
+.project-save-button {
+  anchor-name: --project-save-button;
+}
+.project-save-menu {
+  top: anchor(--project-save-button bottom, 44px);
+  right: anchor(--project-save-button right, var(--gap));
+  width: 184px;
+}
+.project-save-menu:popover-open {
+  display: grid;
+  gap: 2px;
+}
+.project-save-menu button {
+  justify-content: flex-start;
 }
 .profile-menu a {
   display: flex;
@@ -468,11 +442,11 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   margin-block-start: 6px;
 }
 @media (pointer: coarse) {
-  .app-bar-end .profile-button,
+  .profile-button,
   .profile-menu a {
     min-height: 44px;
   }
-  .app-bar-end .profile-button {
+  .profile-button {
     width: 44px;
   }
 }
@@ -480,19 +454,6 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   max-width: none;
   margin-block-start: 0;
 }
-@media (max-width: 700px) {
-  .app-bar {
-    gap: 8px;
-    padding-left: 10px;
-  }
-  .workspace-nav a {
-    padding-inline: 10px;
-  }
-  .app-guide {
-    display: none;
-  }
-}
-
 /* Transport, position, history and files in one bar that stays in view */
 .playback {
   display: contents;
@@ -720,7 +681,7 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
     order: -2;
   }
   .transport .project-files {
-    order: -1;
+    order: -2;
   }
   .transport-display {
     flex: 1 1 0;
@@ -4474,15 +4435,22 @@ a {
   .assistant-toggle span {
     display: none;
   }
-  /* On a phone the button of the assistant stands in the project row, so the display of the
-     transport keeps its room beside the transport buttons. */
-  .transport .assistant-toggle {
-    order: -1;
+  /* Keep the project title and Studio controls together above the file and playback controls. */
+  .transport .studio-tools {
+    order: -2;
+    margin-left: auto;
   }
   .transport .project-title {
-    flex-basis: 90px;
+    flex: 1 1 calc(100% - 224px);
   }
-  .project-files button:not(.icon-button) .icon {
+  .transport .project-history {
+    order: -1;
+  }
+  .project-save-button {
+    width: var(--size);
+    padding: 0;
+  }
+  .project-save-button span {
     display: none;
   }
 }
