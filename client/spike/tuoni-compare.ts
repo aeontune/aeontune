@@ -212,7 +212,7 @@ root.append(
   element('h1', 'Tuoni: recording and model'),
   element(
     'p',
-    'A spike for issue 227. The recording is the file that Tuoni plays in the studio. The model is made in code, with numbers fitted to that recording. The first fit was listened to once, and its noise at the top was measured and taken out. Nobody has listened to this second fit: that is what this page is for.',
+    'A spike for issue 227. The recording is the file that Tuoni plays in the studio. The model is made in code, with numbers fitted to that recording. It has been listened to twice: the noise at the top of the first fit and the tones of the snare of the second were measured and put right. Nobody has listened to this third fit: that is what this page is for.',
   ),
   element('h2', 'In a beat'),
   element(

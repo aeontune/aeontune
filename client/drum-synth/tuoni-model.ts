@@ -194,15 +194,45 @@ const drum =
     return finish(samples, sampleRate);
   };
 
-/** Two ringing circuits for the skin and noise behind a high-pass for the snares */
+/**
+ * The noise of the snares: it starts steeply, 24 dB an octave above `low`, and its top falls
+ * gently above `high`, as the noise of the recording does.
+ */
+function rattle(
+  samples: Float32Array,
+  sampleRate: number,
+  gain: number,
+  seed: number,
+  { low, high, t60 }: { low: number; high: number; t60: number },
+) {
+  const noise = whiteNoise(seed);
+  const first = Biquad.highpass(sampleRate, low);
+  const second = Biquad.highpass(sampleRate, low);
+  const pole = 1 - Math.exp((-2 * Math.PI * Math.min(high, sampleRate * 0.45)) / sampleRate);
+  const fade = decay(sampleRate, t60);
+  let level = gain;
+  let soft = 0;
+  let softer = 0;
+  for (let i = 0; i < samples.length; i++) {
+    soft += pole * (second.process(first.process(noise())) - soft);
+    softer += pole * (soft - softer);
+    samples[i] += softer * level;
+    level *= fade;
+  }
+}
+
+/**
+ * Two ringing circuits for the skin and noise for the snares. The upper circuit is over in a
+ * third of the time of the lower one, so it colours the stroke and does not ring on.
+ */
 const snare: Voice =
   (v) =>
   (sampleRate, strike = PLAIN) => {
     const samples = buffer(sampleRate, v.time, strike.length);
-    const skin = { rise: v.rise, bend: v.bend, start: v.start };
-    ring(samples, sampleRate, 1, { ...skin, to: v.low, t60: v.t1 }, strike);
-    ring(samples, sampleRate, v.upper, { ...skin, to: v.high, t60: v.t2 }, strike);
-    hiss(samples, sampleRate, v.noise, 8081, {
+    const skin = { bend: v.bend, start: v.start };
+    ring(samples, sampleRate, 1, { ...skin, rise: v.rise, to: v.low, t60: v.t1 }, strike);
+    ring(samples, sampleRate, v.upper, { ...skin, rise: v.lift, to: v.high, t60: v.t2 }, strike);
+    rattle(samples, sampleRate, v.noise, 8081, {
       low: v.snappy,
       high: v.top,
       t60: v.air * strike.length,

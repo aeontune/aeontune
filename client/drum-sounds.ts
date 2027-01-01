@@ -82,7 +82,7 @@ export const voices: Voice[] = [
     pitches: [38, 40],
     levels: {
       'tr-808': 0.82,
-      'tuoni-model': 0.51,
+      'tuoni-model': 0.58,
       'tr-909': 0.9,
       'cr-78': 0.5,
       'tr-606': 0.59,

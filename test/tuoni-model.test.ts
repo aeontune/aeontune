@@ -8,10 +8,12 @@ import { TUONI_APART, TUONI_TOP, TUONI_VALUES } from '../client/drum-synth/tuoni
 import { decodeWav } from '../tools/audio-file.js';
 import {
   apart,
+  BEATS,
   loudest,
   peakHeight,
   QUIET,
   SPANS,
+  toneCurve,
   topCurve,
   TOPS,
   wantedOf,
@@ -104,6 +106,31 @@ describe('model of Tuoni', () => {
     );
   });
 
+  // The first two fits let both tones of the snare ring for 0.15 s, the upper one a semitone
+  // low. In the recording the upper one is over in 0.07 s and the lower one rings for 0.19 s,
+  // which the owner heard as the largest difference of the kit.
+  it('rings each tone of the snare as long as the recording does', () => {
+    const { rate, samples } = recording('SD');
+    const tones = [172.1, 339];
+    const beats = BEATS.length - 1;
+    const model = toneCurve(tuoniModel.SD(rate), rate, tones);
+    const wanted = toneCurve(samples, rate, tones);
+    wanted.forEach((level, at) => {
+      if (level < -50 && model[at] < -50) return;
+      expect(
+        Math.abs(model[at] - level),
+        `tone ${tones[Math.floor(at / beats)]} Hz, beat ${at % beats}`,
+      ).toBeLessThan(4);
+    });
+    // From 10 ms to 60 ms the upper tone falls by 30 dB and the lower one by less than 10
+    expect(model[beats + 6] - model[beats + 2]).toBeLessThan(-30);
+    expect(model[6] - model[2]).toBeGreaterThan(-10);
+    // The upper tone is where the recording has it: the strongest line between 280 and 420 Hz
+    const early = (sound: Float32Array) =>
+      dominant(sound.subarray(Math.round(0.015 * rate), Math.round(0.05 * rate)), rate, 280, 420);
+    expect(Math.abs(early(tuoniModel.SD(rate)) / early(samples) - 1)).toBeLessThan(0.012);
+  });
+
   it('lets the top of the cymbal die before its middle, as in the recording', () => {
     const { rate, samples } = recording('CY');
     const spans = SPANS.length - 1;
@@ -133,7 +160,7 @@ describe('model of Tuoni', () => {
     expect(Math.abs(20 * Math.log10(model / wanted))).toBeLessThan(0.5);
   });
 
-  it.each(['BD', 'LT', 'MT', 'HT', 'LC', 'MC', 'HC', 'CL'])(
+  it.each(['BD', 'SD', 'LT', 'MT', 'HT', 'LC', 'MC', 'HC', 'CL'])(
     'rings %s at the pitch of its recording',
     (id) => {
       const { rate, samples } = recording(id);

@@ -70,17 +70,20 @@ const metal: Ranges = {
 const RANGES: Readonly<Record<string, Ranges>> = {
   BD: drum(49.6),
   SD: {
-    low: [165, 180],
-    high: [320, 360],
+    // The two tones of the snare, read from the recording: the lower from 30 ms on, and the
+    // upper in its first 60 ms, after which it is gone
+    low: [172.1 * 0.997, 172.1 * 1.003],
+    high: [339 * 0.995, 339 * 1.005],
     start: [0.01, 0.5],
     rise: [0.005, 1.5],
+    lift: [0.005, 1.5],
     bend: [0.001, 0.03],
     t1: [0.03, 0.6],
     t2: [0.02, 0.4],
-    upper: [0.01, 2],
-    noise: [0.02, 4],
-    snappy: [500, 6000],
-    top: [4000, 16_000],
+    upper: [0.01, 4],
+    noise: [0.02, 30],
+    snappy: [500, 4000],
+    top: [2000, 20_000],
     air: [0.03, 1.5],
     click: [0.0005, 1],
   },
@@ -159,6 +162,12 @@ const RANGES: Readonly<Record<string, Ranges>> = {
   },
 };
 
+/**
+ * The tones in Hz of a sound with more than one ringing circuit, read from its recording. The
+ * search then hears how long each of them rings.
+ */
+const TONES: Readonly<Record<string, readonly number[]>> = { SD: [172.1, 339] };
+
 /** Numbers that are not searched for */
 const FIXED: Readonly<Record<string, Numbers>> = { CP: { bursts: 3 } };
 
@@ -194,10 +203,12 @@ const searched = new Set(flag('--all') ? Object.keys(RANGES) : named);
 const values: Record<string, Numbers> = {};
 const distances: Record<string, number> = {};
 const tops: Record<string, number> = {};
-console.log('sound   apart  spectrum  time  level    top   peak   (decibels, less is closer)');
+console.log(
+  'sound   apart  spectrum  time  level    top   body   tone   peak   (decibels, less is closer)',
+);
 for (const id of Object.keys(RANGES)) {
   const { rate, samples } = recording(id);
-  const wanted = wantedOf(samples, rate);
+  const wanted = wantedOf(samples, rate, TONES[id]);
   const fixed = { ...FIXED[id], time: lengthOf(samples, rate) };
   const render = (numbers: Numbers) => TUONI_VOICES[id]({ ...numbers, ...fixed })(rate);
   const known = TUONI_VALUES[id] as Numbers | undefined;
@@ -237,6 +248,8 @@ for (const id of Object.keys(RANGES)) {
       result.time.toFixed(1).padStart(5),
       result.level.toFixed(1).padStart(6),
       result.top.toFixed(1).padStart(6),
+      result.body.toFixed(1).padStart(6),
+      (TONES[id] ? result.tone.toFixed(1) : '').padStart(6),
       result.peak.toFixed(1).padStart(6),
       edge.length ? `  at the end of its range: ${edge.join(', ')}` : '',
     ].join(' '),

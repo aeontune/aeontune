@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { seeded } from '../client/drum-synth/dsp.js';
 import {
   apart,
+  BEATS,
+  BODIES,
+  bodyCurve,
   levelCurve,
   levelsApart,
   loudest,
@@ -9,6 +12,7 @@ import {
   QUIET,
   search,
   SPANS,
+  toneCurve,
   topCurve,
   TOPS,
   wantedOf,
@@ -79,6 +83,39 @@ describe('fit of a drum to a recording', () => {
     expect(hissing.top).toBeGreaterThan(8);
     expect(hissing.total).toBeGreaterThan(hissing.distance + 2);
     expect(apart(tone(100, 0.5), wanted).top).toBe(0);
+  });
+
+  it('reads the body of a sound in the octaves below the top', () => {
+    const spans = SPANS.length - 1;
+    const body = bodyCurve(tone(180, 0.5), RATE);
+    expect(body).toHaveLength(BODIES.length * spans);
+    // A tone of 180 Hz is in the octave from 125 to 250 Hz. The filters fall by 24 dB an octave,
+    // so the octave from 500 Hz has it 30 dB lower and not at nothing.
+    const at = (band: number, span: number) => body[band * spans + span];
+    expect(at(1, 2)).toBeGreaterThan(-6);
+    expect(at(3, 2)).toBeLessThan(at(1, 2) - 30);
+    // 60 dB in half a second is 120 dB a second. A span is as loud as its mean power, which is
+    // near its start: from the span that starts at 20 ms to the one at 150 ms it is some 22 dB.
+    expect(at(1, 4) - at(1, 2)).toBeLessThan(-18);
+    expect(at(1, 4) - at(1, 2)).toBeGreaterThan(-26);
+  });
+
+  it('hears a second tone that rings on where the recording has it over', () => {
+    const spans = BEATS.length - 1;
+    const struck = mixed(tone(170, 0.2), tone(340, 0.06));
+    const ringing = mixed(tone(170, 0.2), tone(340, 0.2));
+    const curve = toneCurve(struck, RATE, [170, 340]);
+    expect(curve).toHaveLength(2 * spans);
+    // The upper tone of the struck sound is 60 dB down after 60 ms, the lower one is not
+    expect(curve[spans + 8]).toBe(QUIET);
+    expect(curve[8]).toBeGreaterThan(-35);
+    expect(toneCurve(struck, RATE, [])).toEqual([]);
+    const named = apart(ringing, wantedOf(struck, RATE, [170, 340]));
+    expect(named.tone).toBeGreaterThan(8);
+    expect(named.total).toBeGreaterThan(named.distance + 2.4);
+    // Without the names of the tones, the search does not listen for them
+    expect(apart(ringing, wantedOf(struck, RATE)).tone).toBe(0);
+    expect(apart(struck, wantedOf(struck, RATE, [170, 340])).tone).toBe(0);
   });
 
   it('tells a hard stroke from a soft one of the same level and spectrum', () => {
