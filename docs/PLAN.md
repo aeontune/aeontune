@@ -48,6 +48,8 @@ The rhythm bass ([#179](https://github.com/aeontune/aeontune/issues/179)) adds T
 
 Lanes for more controls of an instrument ([#189](https://github.com/aeontune/aeontune/issues/189), [ADR 0025](adr/0025-lanes-for-controls-of-an-instrument.md)) let one track change its sound where it took a track for each sound: the sub and the wobble of Turso, the size, tension, breath and brightness of Ilmatar, the formant, noises, hiss and brightness of Vipunen and the tone of Ilmarinen. A lane is named by the engine and the control and has the values of the control. Ukko has them for its filter, its sub and the depth, rate and pattern of its wobble. A lane for the channel filter of a TB-303 track is a later candidate.
 
+The organ ([#218](https://github.com/aeontune/aeontune/issues/218), part of [#137](https://github.com/aeontune/aeontune/issues/137)) adds Louhi, with drawbars that are pulled down on its panel, a percussion apart from the held tone, a rotary speaker, a mono mode for organ basses and the arpeggiator of the other synths ([ADR 0030](adr/0030-louhi-organ.md)).
+
 An `.aeon` file is a ZIP archive that carries the sounds of the song: imported files, takes and loops ([#133](https://github.com/aeontune/aeontune/issues/133), [ADR 0014](adr/0014-aeon-file-as-zip-archive.md)). Files and saved projects from before that change do not open.
 
 Lyrics ([#143](https://github.com/aeontune/aeontune/issues/143), [ADR 0015](adr/0015-song-lyrics.md)) are timed lines of the project with a lane on the timeline, a panel that follows playback, tap timing and SRT files. Sections can be a verse, pre-chorus, chorus or bridge. The words on the notes of Vipunen stay separate. Lyric events in MIDI files, words timed one by one and copying a line to notes are later candidates.

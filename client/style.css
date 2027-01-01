@@ -4626,6 +4626,54 @@ a {
     2px 4px 0 rgb(20 20 20 / 0.14);
 }
 
+/* A drawbar: a ruled bar that comes out of the edge above it, with a cap at its end */
+.drawbar .knob-dial {
+  --out: calc(var(--turn) * 56px);
+  width: 24px;
+  height: 80px;
+  margin: 3px 0 5px;
+  aspect-ratio: auto;
+  border-radius: 0;
+  background: linear-gradient(rgb(0 0 0 / 0.45), rgb(0 0 0 / 0.2)) center / 12px 100% no-repeat;
+  box-shadow: inset 0 3px 0 var(--knob-rim, #2c2c29);
+}
+.drawbar .knob-dial::before {
+  top: 0;
+  left: calc(50% - 5px);
+  width: 10px;
+  height: var(--out);
+  background:
+    repeating-linear-gradient(to top, transparent 0 6px, rgb(0 0 0 / 0.55) 6px 7px),
+    var(--knob-skirt-hi, #f8f8f2);
+  transform: none;
+}
+.drawbar .knob-dial::after {
+  inset: var(--out) 0 auto;
+  height: 22px;
+  border-radius: 2px 2px 7px 7px;
+  background:
+    linear-gradient(to bottom, rgb(255 255 255 / 0.45), transparent 35%, rgb(0 0 0 / 0.25)),
+    var(--bar-cap, var(--knob-cap, #dcdcd5));
+  box-shadow:
+    inset 0 0 0 1px var(--knob-rim, #2c2c29),
+    0 2px 0 rgb(0 0 0 / 0.4);
+  -webkit-mask: none;
+  mask: none;
+}
+.drawbar .knob-dial:has(:focus-visible) {
+  outline-offset: 2px;
+}
+.rack-group:has(.drawbar) {
+  --cell: 34px;
+}
+/* The two lowest tones, the octaves and the tones between them */
+.drawbar:nth-child(-n + 2) {
+  --bar-cap: #c9843a;
+}
+.drawbar:is(:nth-child(5), :nth-child(7), :nth-child(8)) {
+  --bar-cap: #4b5560;
+}
+
 /* Rack: the title strip of a module, its sections and its model plate */
 .rack-module {
   box-shadow: var(--cast);
@@ -5538,6 +5586,34 @@ a {
     background: var(--sucker) center top / 16px 18px round;
   }
 
+  /* Louhi: the sun behind a hill at the end of the strip, and the grain of dark wood */
+  .rack-module[data-skin='louhi'] {
+    --skin-marks: repeating-linear-gradient(
+      92deg,
+      rgb(0 0 0 / 0.08) 0 1px,
+      transparent 1px 7px,
+      rgb(255 255 255 / 0.025) 7px 8px,
+      transparent 8px 19px
+    );
+    --skin-strip-marks:
+      linear-gradient(to bottom right, transparent 49%, #7a4048 50% 53%, #431a20 54%) right 60px
+        bottom 0 / 60px 24px no-repeat,
+      linear-gradient(to bottom left, transparent 49%, #7a4048 50% 53%, #431a20 54%) right 0 bottom
+        0 / 60px 24px no-repeat,
+      radial-gradient(
+          circle at 50% 100%,
+          #ffc247 0 20px,
+          rgb(255 194 71 / 0.3) 20.5px 25px,
+          transparent 26px
+        )
+        right 12px bottom 8px / 96px 32px no-repeat;
+    --skin-strip-room: 132px;
+  }
+  .rack-module[data-skin='louhi'] .rack-plate::after {
+    width: 14px;
+    background: radial-gradient(circle, #ffc247 0 5px, #240a0f 5.5px);
+  }
+
   /* The C-64: the screen is blue inside a lighter frame, and the lamp of the case is red. */
   .rack-module[data-skin='c64'] .program-current,
   .rack-module[data-skin='c64'] .program-current[aria-expanded='true'] {
@@ -5745,6 +5821,7 @@ a {
     :is(.workspace-panel[data-dock='side'] .rack-module, .rack-module[data-wide]):is(
         [data-skin='ilmarinen'],
         [data-skin='turso'],
+        [data-skin='louhi'],
         [data-skin='vipunen'],
         [data-skin='ilmatar']
       )

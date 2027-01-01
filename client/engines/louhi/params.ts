@@ -24,9 +24,13 @@ export const DRAWBARS = [
 export const STRIKES = ['8′', '5⅓′', '4′', '2⅔′'] as const;
 /** The drawbar of each of them, as its place in the list above */
 export const STRIKE_BARS = [2, 1, 3, 4] as const;
-export const STRIKE_MODES = ['Every note', 'First note'] as const;
+export const STRIKE_MODES = ['Every', 'First'] as const;
 export const MOVEMENTS = ['Off', 'Chorus', 'Rotary'] as const;
 export const SPEEDS = ['Slow', 'Fast'] as const;
+export const ARP_MODES = ['Off', 'Up', 'Down', 'Up-down', 'Random'] as const;
+export const ARP_RATES = ['1/4', '1/8', '1/8T', '1/16', '1/16T', '1/32'] as const;
+/** Steps in a whole note, by position of the arpeggiator Rate switch */
+export const ARP_DIVISIONS = [4, 8, 12, 16, 24, 32] as const;
 export const PLAY_MODES = ['Poly', 'Mono'] as const;
 
 /** The velocity at which the knobs stand as they are: a plain note of the step editor */
@@ -100,15 +104,17 @@ const choice = (
   label: string,
   options: readonly string[],
   initial = 0,
-): EngineParam => ({ id, label, group, min: 0, max: options.length - 1, initial, options });
+  min = 0,
+): EngineParam => ({ id, label, group, min, max: min + options.length - 1, initial, options });
 
 /** How far each drawbar is pulled out of itself: 16′, 5⅓′ and 8′, as most organ basses start */
 const PULLED: Readonly<Record<string, number>> = { bar16: 1, bar513: 0.75, bar8: 1 };
 
 export const LOUHI_PARAMS: readonly EngineParam[] = [
-  ...DRAWBARS.map(({ id, label }) =>
-    knob('Drawbars', id, label, PULLED[id] ?? 0, (value) => (8 * value).toFixed(1)),
-  ),
+  ...DRAWBARS.map(({ id, label }) => ({
+    ...knob('Drawbars', id, label, PULLED[id] ?? 0, (value) => (8 * value).toFixed(1)),
+    drawbar: true,
+  })),
   knob('Percussion', 'percussion', 'Level', 0.5),
   choice('Percussion', 'harmonic', 'Harmonic', STRIKES, 3),
   knob('Percussion', 'strike', 'Strike', 0.2),
@@ -136,8 +142,28 @@ export const LOUHI_PARAMS: readonly EngineParam[] = [
   knob('Playing', 'velocityStrike', 'Vel strike', 0),
   knob('Playing', 'velocityFilter', 'Vel filter', 0),
   knob('Playing', 'velocityLevel', 'Vel level', 0.3),
+  choice('Arp', 'arpMode', 'Mode', ARP_MODES),
+  choice('Arp', 'arpRate', 'Rate', ARP_RATES, 3),
+  choice('Arp', 'arpOctaves', 'Octaves', ['1', '2', '3', '4'], 1, 1),
+  {
+    ...knob('Arp', 'arpGate', 'Gate', 60, (value) => `${Math.round(value)}%`),
+    min: 5,
+    max: 100,
+  },
   knob('Output', 'volume', 'Volume', 0.7),
 ];
+
+/** The controls with a lane of their own, whose names have the engine in front (ADR 0025) */
+export const LOUHI_AUTOMATED = [
+  'bar16',
+  'bar513',
+  'bar8',
+  'percussion',
+  'percussionDecay',
+  'strike',
+  'cutoff',
+  'speed',
+] as const;
 
 /** The value of every control where nothing else is given */
 export const LOUHI_INITIAL: Readonly<Record<string, number>> = Object.fromEntries(

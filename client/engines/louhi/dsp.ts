@@ -62,7 +62,8 @@ const SLOTS = MAX_VOICES + 8;
 /** Samples between two looks at the controls */
 const STEP = 8;
 const MAX_QUEUE = 4096;
-const SMOOTHING_SECONDS = 0.008;
+/** A knob passes two of these in a row, so that its start has no corner that a pure tone shows. */
+const SMOOTHING_SECONDS = 0.01;
 /** The fade of a contact, which every start has and a note that gives way */
 const CONTACT_SECONDS = 0.001;
 const GIVE_SECONDS = 0.005;
@@ -274,6 +275,8 @@ class Voice {
 /** Louhi for one track */
 export class Louhi {
   private readonly target = Float64Array.from(LOUHI_PARAMS, ({ initial }) => initial);
+  /** Halfway to the target, and then the value that sounds */
+  private readonly halfway = Float64Array.from(LOUHI_PARAMS, ({ initial }) => initial);
   private readonly smooth = Float64Array.from(LOUHI_PARAMS, ({ initial }) => initial);
   private queue: LouhiNote[] = [];
   private readonly voices = Array.from({ length: SLOTS }, () => new Voice());
@@ -410,6 +413,7 @@ export class Louhi {
 
   /** Put every control where it was turned, while nothing sounds. */
   private settle() {
+    this.halfway.set(this.target);
     this.smooth.set(this.target);
     this.moving = true;
     for (let bar = 0; bar < BARS; bar++) this.bars[bar] = barGain(this.target[BAR_PARAMS[bar]]);
@@ -583,17 +587,21 @@ export class Louhi {
 
   /** A few samples with the same controls */
   private block(left: Float32Array, right: Float32Array, position: number, length: number) {
-    const { target, smooth, rate, bars, barSteps, bus } = this;
+    const { target, halfway, smooth, rate, bars, barSteps, bus } = this;
     const near = 1 - Math.exp(-length / (SMOOTHING_SECONDS * rate));
     let { moving } = this;
     this.moving = false;
     for (let i = 0; i < smooth.length; i++) {
-      if (smooth[i] === target[i]) continue;
+      const aim = target[i];
+      if (smooth[i] === aim && halfway[i] === aim) continue;
       moving = true;
-      const next = smooth[i] + near * (target[i] - smooth[i]);
+      const middle = halfway[i] + near * (aim - halfway[i]);
+      const next = smooth[i] + near * (middle - smooth[i]);
       // Arriving ends the work that a turned knob makes.
-      if (SWITCHES[i] || Math.abs(target[i] - next) < 1e-7) smooth[i] = target[i];
+      const arrived = Math.abs(aim - middle) < 1e-7 && Math.abs(aim - next) < 1e-7;
+      if (SWITCHES[i] || arrived) halfway[i] = smooth[i] = aim;
       else {
+        halfway[i] = middle;
         smooth[i] = next;
         this.moving = true;
       }
@@ -847,6 +855,9 @@ export class Louhi {
     this.hornTurns += (1 - Math.exp(-length / (HORN_INERTIA * rate))) * (hornAim - this.hornTurns);
     this.drumTurns += (1 - Math.exp(-length / (DRUM_INERTIA * rate))) * (drumAim - this.drumTurns);
     const hornStep = this.hornTurns / rate;
+    // A fast chorus swings by less. The swing follows the speed, so that a switch does not click.
+    const share = (this.hornTurns - CHORUS_TURNS[0]) / (CHORUS_TURNS[1] - CHORUS_TURNS[0]);
+    const swing = 0.0022 - 0.0016 * clamp(share, 0, 1);
     const drumStep = this.drumTurns / rate;
     const split = 1 - Math.exp((-TAU * HORN_HZ) / rate);
     const size = high.length;
@@ -924,7 +935,6 @@ export class Louhi {
             (1 + 0.5 * depth * far) * late(high, way * (1 - far)) +
             (1 + 0.3 * depth * drumFar) * late(middle, way * (1 - drumFar));
         } else {
-          const swing = fast ? 0.0006 : 0.0022;
           const one = 0.006 + swing * sine(this.horn);
           const two = 0.006 + swing * sine(this.horn + 0.5);
           const wet = 0.7 * depth;

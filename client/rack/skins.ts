@@ -152,6 +152,28 @@ export const SKINS = {
     skirt: '#75507f',
     pointer: '#2a0d18',
   },
+  /** The mistress of the North, who hid the sun in a hill: dark red wood, gold and bone */
+  louhi: {
+    plate: '#431a20',
+    ink: '#f9ece0',
+    quiet: '#dcb9ae',
+    field: '#270c11',
+    ruler: '#582830',
+    strip: '#240a0f',
+    line: '#7a4048',
+    control: '#c99496',
+    focus: '#ffd27a',
+    label: '#e9b44c',
+    labelInk: '#241004',
+    display: '#14060a',
+    displayInk: '#ffc861',
+    displayQuiet: '#c0903f',
+    accent: '#ffc247',
+    cap: '#f0e2cc',
+    ring: '#240a0f',
+    skirt: '#8f5a58',
+    pointer: '#431a20',
+  },
   /** A home computer of the 1980s: a beige case, brown keys and a blue screen */
   c64: {
     plate: '#c9bca3',

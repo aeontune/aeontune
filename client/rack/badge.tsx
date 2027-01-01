@@ -63,6 +63,17 @@ export const GLYPHS = {
     '#..##..#',
     '.##..##.',
   ],
+  /** The sun behind the hill where Louhi hid it */
+  hill: [
+    '..####..',
+    '.######.',
+    '########',
+    '###..###',
+    '##.##.##',
+    '#.####.#',
+    '.######.',
+    '########',
+  ],
   /** A chip with its pins, for the C-64 */
   chip: [
     '..#..#..',
@@ -217,6 +228,7 @@ const BADGES: Readonly<Record<string, GlyphName>> = {
   kullervo: 'sword',
   ilmarinen: 'hammer',
   turso: 'octopus',
+  louhi: 'hill',
   c64: 'chip',
   sampo: 'mill',
   vipunen: 'bubble',

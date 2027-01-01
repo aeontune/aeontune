@@ -5,13 +5,16 @@ basses, stabs, chords and techno arpeggios ([#218](https://github.com/aeontune/a
 In the Kalevala, Louhi is the mistress of the North. It models no particular organ, and nothing in
 it is a sample.
 
-This is the sound model alone. The folder has no `engine.ts` yet, so the studio does not list it.
+[ADR 0030](../../../docs/adr/0030-louhi-organ.md) has the reasons for its design.
 
 | File              | What it is                                                                         |
 | ----------------- | ---------------------------------------------------------------------------------- |
 | `params.ts`       | The controls, their groups and the curves from a knob position to a physical value |
-| `programs.ts`     | 8 programs, written in drawbar steps or decibels, hertz, seconds and switch names  |
-| `dsp.ts`          | The signal model: plain arithmetic that runs in Node, and later in the worklet     |
+| `engine.ts`       | The label, the arpeggiator, the mono mode and the lanes for the studio              |
+| `node.ts`         | Loads the worklet and sends notes and controls to it                               |
+| `worklet.ts`      | Runs the model on the audio thread                                                 |
+| `programs.ts`     | 25 programs, written in drawbar steps or decibels, hertz, seconds and switch names  |
+| `dsp.ts`          | The signal model: plain arithmetic that runs in the worklet and in Node     |
 | `offline.ts`      | Renders the model without an audio context, for tests and measurements             |
 | `test-helpers.ts` | Levels, spectra and other measurements for the tests                               |
 
@@ -19,7 +22,7 @@ This is the sound model alone. The folder has no `engine.ts` yet, so the studio 
 
 ```
 drawbars    9 sines ─ envelope ──────┐
-percussion  a tone with overtones ───┼─ drive (4x) ─ filter ─┬─ below 200 Hz ─────────┬─ volume
+percussion  a tone with overtones ───┼─ drive (4x) ─ filter ─┬─ below 250 Hz ─────────┬─ volume
 click       a tick of noise ─────────┘                       └─ rotary or chorus (L/R) ┘
 ```
 
@@ -41,16 +44,21 @@ and the 8′ of a bass do not follow the velocity.
 struck opens it anew by **Env**, and it closes in **Env decay**. The plan has no envelope for the level.
 **Fade** and **Hold** were added, for stabs whose held tone dies away.
 
-**Movement.** What lies below 200 Hz stays in the middle. A horn and a drum turn with the rest and take
+**Movement.** What lies below 250 Hz stays in the middle. A horn and a drum turn with the rest and take
 their time to get to another speed, or a chorus takes their place.
+
+**Arpeggiator.** The host plays it from the held keys, as on Otava, so it is in the MIDI export.
+
+**Lanes.** `bar16`, `bar513`, `bar8`, `percussion`, `percussionDecay`, `strike`, `cutoff` and `speed`. A
+turned knob passes two smoothing steps in a row, because a pure tone hides no corner.
 
 ## Levels
 
-The basses measure −21 LUFS on one line. One note of the others at full velocity peaks at −12 dBFS
+The basses measure −21 to −23 LUFS on two lines. One note of the others at full velocity peaks at −12 dBFS
 or lower, and a chord of four notes at −3.4 dBFS or lower.
 
 ## Cost
 
-With 16 held notes the programs take 19 to 21 ms for a second of sound on the Mac that they were made
-on, and the slowest program of the General MIDI set takes 19 ms. With every drawbar out, a percussion
-that does not end, drive and the rotary it is 35 ms.
+With 16 held notes the programs take 17 to 21 ms for a second of sound on the Mac that they were made
+on, and Metal strike 25 ms. The slowest program of the General MIDI set takes 20 ms. With every
+drawbar out, a percussion that does not end, drive and the rotary it is 34 ms.

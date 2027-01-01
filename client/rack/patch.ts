@@ -81,6 +81,8 @@ export const controlCells = (param: EngineParam) => ((param.options?.length ?? 0
 
 /** Columns of a section: one row up to four cells, two rows beyond, so no section is tall */
 export function groupColumns(params: readonly EngineParam[]) {
+  // Drawbars stand side by side, as their heights are read as one shape.
+  if (params.length && params.every(({ drawbar }) => drawbar)) return params.length;
   const cells = params.reduce((sum, param) => sum + controlCells(param), 0);
   const widest = Math.max(1, ...params.map(controlCells));
   // A wide control that does not fit the end of the first row leaves a cell empty.
