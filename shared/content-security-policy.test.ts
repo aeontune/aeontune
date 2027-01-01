@@ -55,4 +55,12 @@ describe('content security policy', () => {
     expect(policy.match(/data:/g)).toHaveLength(1);
     expect([...scriptSources(settings), ...STYLE_SOURCES]).not.toContain('data:');
   });
+
+  it('lets only the desktop app reach the commands of Tauri', () => {
+    const app = { analytics: false, wasm: true };
+    expect(contentSecurityPolicy({ ...app, desktop: true })).toContain(
+      "connect-src 'self' data: ipc: http://ipc.localhost;",
+    );
+    expect(contentSecurityPolicy(app)).not.toContain('ipc');
+  });
 });

@@ -9,6 +9,8 @@ export default tseslint.config(
       '.astro/**',
       'site/.astro/**',
       'dist-server/**',
+      'dist-desktop/**',
+      'desktop/target/**',
       'coverage/**',
       'node_modules/**',
     ],

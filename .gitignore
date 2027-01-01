@@ -22,3 +22,6 @@ assets/private/
 reference-midi/
 work/
 native/target/
+dist-desktop/
+desktop/target/
+desktop/tauri/gen/

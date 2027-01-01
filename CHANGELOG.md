@@ -6,6 +6,8 @@
 
 - Decisions for two desktop versions, one around the web studio with Tauri and one in Rust with an interface drawn by the GPU ([#232](https://github.com/aeontune/aeontune/issues/232), [#233](https://github.com/aeontune/aeontune/issues/233), [ADR 0036](docs/adr/0036-two-desktop-versions.md), [ADR 0037](docs/adr/0037-offline-desktop-and-sign-in.md)). Neither can be used yet.
 - `npm run compare:features` lists the features of the studio with their state in each desktop version. A test fails when a part of the user interface document has no entry ([#234](https://github.com/aeontune/aeontune/issues/234)).
+- Trials of both toolkits in `desktop/`: the studio in a Tauri window, and a timeline, a piano roll and an instrument module in GPUI with light and dark mode. `AEONTUNE_PERF` measures the frames of the second and makes a video of them.
+- `npm run compare:versions` renders a song in the web and in the Tauri version and compares the files. A [skill for coding agents](.agents/skills/aeontune-version-comparison/SKILL.md) compares the versions.
 
 The web app does not change.
 

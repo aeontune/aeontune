@@ -19,6 +19,7 @@
     {"id": "ai-song", "section": "Describe a song", "feature": "A song from a description, with the mock provider", "tauri": {"status": "missing"}, "rust": {"status": "missing"}},
     {"id": "ai-edit", "section": "Assistant", "feature": "Edits proposed by the assistant, with versions, for beta testers", "tauri": {"status": "missing"}, "rust": {"status": "missing"}},
     {"id": "look", "section": "Visual direction", "feature": "Light square surface with the colors and states of the studio", "tauri": {"status": "missing"}, "rust": {"status": "missing"}},
+    {"id": "color-modes", "section": "Visual direction", "feature": "Light and dark mode that follow the system or a choice (planned, the web version is light only)", "tauri": {"status": "missing"}, "rust": {"status": "missing"}},
     {"id": "skins", "section": "Visual direction", "feature": "A skin and a badge for each instrument", "tauri": {"status": "missing"}, "rust": {"status": "missing"}},
     {"id": "high-contrast", "section": "Visual direction", "feature": "Plain look for high contrast", "tauri": {"status": "missing"}, "rust": {"status": "missing"}},
     {"id": "mixer", "section": "Playback and mixer", "feature": "Faders, trim, pan, mute, solo and meters", "tauri": {"status": "missing"}, "rust": {"status": "missing"}},

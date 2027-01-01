@@ -13,6 +13,7 @@ export default defineConfig(({ mode }) => {
   const version = metadata.version;
   const sha = env.COMMIT_SHA || process.env.COMMIT_SHA || '';
   const preview = (env.PR_PREVIEW || process.env.PR_PREVIEW) === 'true';
+  const desktop = mode.startsWith('desktop');
   const apiUrl = env.API_URL || (mode === 'development' ? 'http://localhost:4201' : '');
   return {
     plugins: [
@@ -29,7 +30,7 @@ export default defineConfig(({ mode }) => {
             attrs: {
               'http-equiv': 'Content-Security-Policy',
               // The app loads no script of another party. Only content pages have analytics.
-              content: contentSecurityPolicy({ apiUrl, analytics: false, wasm: true }),
+              content: contentSecurityPolicy({ apiUrl, analytics: false, wasm: true, desktop }),
             },
           },
         ],
@@ -47,8 +48,19 @@ export default defineConfig(({ mode }) => {
       },
     ],
     // The app is one part of the site. The content site in site/ is built into dist first.
-    base: (env.BASE_HREF || '/') + 'app/',
-    build: { outDir: 'dist/app' },
+    base: desktop ? '/' : (env.BASE_HREF || '/') + 'app/',
+    build: desktop
+      ? {
+          outDir: 'dist-desktop',
+          rollupOptions: {
+            input: [
+              'index.html',
+              // Pages that the app opens only when it is built with its checks
+              ...(mode === 'desktop-checks' ? ['desktop/tauri/checks/checks.html'] : []),
+            ],
+          },
+        }
+      : { outDir: 'dist/app' },
     server: {
       host: '0.0.0.0',
       port: 4200,
@@ -61,6 +73,7 @@ export default defineConfig(({ mode }) => {
       __BUILD_SHA__: JSON.stringify(sha),
       __PR_PREVIEW__: JSON.stringify(preview),
       __API_URL__: JSON.stringify(apiUrl),
+      __DESKTOP__: JSON.stringify(desktop),
     },
   };
 });

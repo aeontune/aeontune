@@ -1,0 +1,19 @@
+[package]
+name = "aeontune-studio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Measures the frames and makes a video of them, see src/perf.rs
+perf = ["gpui-kit/test-support", "dep:libc"]
+# Scripted input and screenshots for the comparison of versions. Debug builds only.
+driver = ["gpui-kit/driver"]
+
+[dependencies]
+gpui-kit = "=1.2.0"
+libc = { version = "0.2", optional = true }
+
+[dev-dependencies]
+gpui-kit = { version = "=1.2.0", features = ["test-support"] }

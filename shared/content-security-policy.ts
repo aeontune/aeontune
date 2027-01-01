@@ -7,6 +7,8 @@ export interface PolicySettings {
   analytics: boolean;
   /** Whether the page runs WebAssembly. Only the app does, for the instruments in `native/`. */
   wasm?: boolean;
+  /** Whether the page is inside the Tauri app, whose commands travel as requests */
+  desktop?: boolean;
 }
 
 // The policy of the content site and the app. GitHub Pages sends no headers of ours, so the policy
@@ -29,13 +31,15 @@ type Directive =
   `${'default-src' | 'connect-src' | 'img-src' | 'font-src' | 'base-uri' | 'form-action'} ${string}`;
 
 /** Everything but scripts and styles. What is not named here is refused. */
-export function resourceDirectives({ apiUrl, analytics }: PolicySettings): Directive[] {
+export function resourceDirectives({ apiUrl, analytics, desktop }: PolicySettings): Directive[] {
   const connect = [
     "'self'",
     // The bundle holds the drum samples as data URLs, and the studio reads them with fetch.
     'data:',
     ...(apiUrl ? [new URL(apiUrl).origin] : []),
     ...(analytics ? [ANALYTICS_COLLECTOR] : []),
+    // The first is the address on macOS, the second on Windows.
+    ...(desktop ? ['ipc:', 'http://ipc.localhost'] : []),
   ];
   return [
     "default-src 'none'",

@@ -147,4 +147,7 @@ function Framed() {
 }
 
 const root = createRoot(document.getElementById('root')!);
-root.render(import.meta.env.DEV ? <Workspace /> : framed() ? <Framed /> : <SessionGate />);
+// The desktop app works without an account, as local development does.
+root.render(
+  import.meta.env.DEV || __DESKTOP__ ? <Workspace /> : framed() ? <Framed /> : <SessionGate />,
+);

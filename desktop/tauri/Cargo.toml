@@ -1,0 +1,18 @@
+[package]
+name = "aeontune-tauri"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Commands for the checks in checks/. Never part of an app that people get.
+checks = ["dep:percent-encoding"]
+
+[build-dependencies]
+tauri-build = "=2.8.1"
+
+[dependencies]
+percent-encoding = { version = "2", optional = true }
+serde_json = "1"
+tauri = "=2.13.1"

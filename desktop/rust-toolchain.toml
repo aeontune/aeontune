@@ -1,0 +1,6 @@
+# Apart from the version in native/, which the WebAssembly in the repository depends on. GPUI needs
+# a newer one.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["rustfmt", "clippy"]

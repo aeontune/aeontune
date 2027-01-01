@@ -11,5 +11,5 @@
     "skipLibCheck": true,
     "types": ["vite/client", "node"]
   },
-  "include": ["client", "shared", "test", "tools/*.ts", "vite.config.ts"]
+  "include": ["desktop/tauri/checks", "client", "shared", "test", "tools/*.ts", "vite.config.ts"]
 }
