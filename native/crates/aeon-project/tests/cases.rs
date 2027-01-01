@@ -1,9 +1,10 @@
 //! Asks the model what `tools/project-cases.ts` asked the TypeScript, and compares the answers
 
 use aeon_project::{
-    Arpeggio, Arrangement, Direction, PlayedNote, Point, Project, Switches, arpeggiate,
-    automation_value, compile, holds_at, line_points, midi_file, parse, silences, stepped_value,
-    sung_lyrics, validate,
+    Arpeggio, Arrangement, Direction, LoopPlace, PlayedNote, Point, Project, Switches, Take,
+    arpeggiate, automation_value, compile, holds_at, line_points, midi_file, move_point,
+    pan_of_lane, parse, put_point, record_lane, record_steps, silences, simplify_lane,
+    stepped_value, sung_lyrics, validate,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -219,6 +220,70 @@ fn lanes_have_the_same_values() {
             });
             check(&answer, at, "value of a lane");
         }
+    }
+}
+
+fn same_points(points: &[Point], wanted: &Value, what: &str) {
+    let wanted = self::points(wanted);
+    assert_eq!(points.len(), wanted.len(), "{what}: {points:?}");
+    for (point, wanted) in points.iter().zip(wanted) {
+        let same = (point.tick, point.hold) == (wanted.tick, wanted.hold);
+        let near = (point.value - wanted.value).abs() < 1e-8;
+        assert!(same && near, "{what}: {point:?} for {wanted:?}");
+    }
+}
+
+#[test]
+fn lanes_are_drawn_and_recorded_the_same_way() {
+    let cases = &cases()["laneEdits"];
+    let list = |value: &Value| value.as_array().unwrap().clone();
+    let number = |value: &Value| value.as_f64().unwrap();
+    let (lane, line) = (points(&cases["lane"]), points(&cases["line"]));
+    for case in list(&cases["moves"]) {
+        let (index, tick) = (
+            number(&case["index"]) as usize,
+            number(&case["tick"]) as i64,
+        );
+        let moved = move_point(&lane, index, (tick, 0.5), 1920);
+        same_points(&moved, &case["points"], "a moved point");
+    }
+    for (case, tick) in list(&cases["put"]).iter().zip([0, 5, 960, 1919]) {
+        let point = Point {
+            tick,
+            value: 0.3,
+            hold: false,
+        };
+        same_points(&put_point(&lane, point), case, "a new point");
+    }
+    for case in list(&cases["simple"]) {
+        let simple = simplify_lane(&line, number(&case["by"]));
+        same_points(&simple, &case["points"], "a thinned lane");
+    }
+    for case in list(&cases["pans"]) {
+        assert_eq!(pan_of_lane(number(&case[0])), number(&case[1]));
+    }
+    let place = |value: &Value| LoopPlace {
+        cycle: number(&value["cycle"]) as u64,
+        tick: number(&value["tick"]) as u32,
+    };
+    for case in list(&cases["recorded"]) {
+        let lane = points(&case["lane"]);
+        let samples: Vec<_> = list(&case["samples"])
+            .iter()
+            .map(|sample| (place(sample), number(&sample["value"])))
+            .collect();
+        let range = [&case["range"]["start"], &case["range"]["end"]].map(|x| number(x) as u32);
+        let take = Take {
+            start: range[0],
+            end: range[1],
+            duration: 1920,
+            base: 0.6,
+            ramp: 60,
+        };
+        let recorded = record_lane(&lane, &samples, place(&case["end"]), &take);
+        same_points(&recorded, &case["lines"], "a recorded lane");
+        let steps = record_steps(&lane, &samples, 120, take.end);
+        same_points(&steps, &case["steps"], "a recorded switch");
     }
 }
 

@@ -1,7 +1,18 @@
 import { readFileSync } from 'node:fs';
 import { arpeggiate } from '../shared/articulation.js';
 import type { Arpeggio, PlayedNote } from '../shared/articulation.js';
-import { automationValue, holdsAt, linePoints, steppedValue } from '../shared/automation.js';
+import {
+  automationValue,
+  holdsAt,
+  linePoints,
+  moveAutomationPoint,
+  panOfLane,
+  putAutomationPoint,
+  recordAutomation,
+  recordSteps,
+  simplifyAutomation,
+  steppedValue,
+} from '../shared/automation.js';
 import { sungLyrics } from '../shared/lyrics.js';
 import { exportMidi } from '../shared/midi.js';
 import { openProjectFile } from '../shared/project-file.js';
@@ -728,6 +739,84 @@ function lanes() {
   }));
 }
 
+/** Without the last digits, in which processors differ */
+const steady = (points: readonly AutomationPoint[]) =>
+  points.map((point) => ({ ...point, value: Math.round(point.value * 1e9) / 1e9 }));
+
+/** Lanes after edits and recordings, which the app in Rust makes the same way */
+function laneEdits() {
+  const lane: AutomationPoint[] = [
+    { tick: 0, value: 0.2 },
+    { tick: 480, value: 0.8, hold: true },
+    { tick: 960, value: 0.4 },
+    { tick: 1900, value: 1 },
+  ];
+  const turned = (cycle: number, ticks: readonly number[]) =>
+    ticks.map((tick, index) => ({ cycle, tick, value: ((index * 37 + cycle * 11) % 100) / 100 }));
+  const takes = [
+    { samples: [], end: { cycle: 0, tick: 9 } },
+    { samples: turned(0, [0]), end: { cycle: 0, tick: 0 } },
+    { samples: turned(0, [300, 320, 340, 700, 701, 702]), end: { cycle: 0, tick: 980 } },
+    { samples: turned(0, [1800, 1850]), end: { cycle: 1, tick: 100 } },
+    { samples: turned(0, [1800, 1850]), end: { cycle: 3, tick: 400 } },
+    {
+      samples: [...turned(0, [1000, 1040, 1919]), ...turned(1, [960, 1000, 1500])],
+      end: { cycle: 2, tick: 965 },
+    },
+    // The marker was moved back in the same pass.
+    { samples: turned(0, [1500, 1510, 1000, 1030]), end: { cycle: 0, tick: 1200 } },
+    {
+      samples: Array.from({ length: 60 }, (_, at) => ({
+        cycle: 0,
+        tick: 961 + at * 15,
+        value: Math.round(50 + 49 * Math.sin(at / 7)) / 100,
+      })),
+      end: { cycle: 0, tick: 1899 },
+    },
+  ];
+  const ranges = [
+    { start: 0, end: 1920 },
+    { start: 960, end: 1920 },
+  ];
+  const recorded = takes.flatMap(({ samples, end }) =>
+    [lane, []].flatMap((lane) =>
+      // A place outside of the range never plays.
+      ranges
+        .filter(({ start }) => [...samples, end].every(({ tick }) => tick >= start))
+        .map((range) => ({
+          lane,
+          samples,
+          end,
+          range,
+          lines: steady(
+            recordAutomation(lane, samples, end, { range, duration: 1920, base: 0.6, ramp: 60 }),
+          ),
+          steps: recordSteps(lane, samples, { grid: 120, end: range.end }),
+        })),
+    ),
+  );
+  const moves = [-50, 0, 481, 700, 959, 5000].flatMap((tick) =>
+    lane.map((_, index) => ({
+      index,
+      tick,
+      points: moveAutomationPoint(lane, index, { tick, value: 0.5 }, 1920),
+    })),
+  );
+  const line = Array.from({ length: 40 }, (_, at) => ({
+    tick: at * 10,
+    value: Math.round(Math.abs(((at * 7) % 40) - 20)) / 20,
+  }));
+  return {
+    lane,
+    line,
+    recorded,
+    moves,
+    put: [0, 5, 960, 1919].map((tick) => putAutomationPoint(lane, { tick, value: 0.3 })),
+    simple: [0.01, 0.2, 0.6].map((by) => ({ by, points: simplifyAutomation(line, by) })),
+    pans: [0, 0.1, 0.123456789, 0.5, 0.77, 1].map((value) => [value, panOfLane(value)]),
+  };
+}
+
 function arpeggios() {
   const notes: PlayedNote[] = [
     { tick: 0, pitch: 48, velocity: 90, duration: 1900 },
@@ -801,6 +890,7 @@ export async function projectCases() {
     midi: lines(midi()),
     examples: lines(await examples()),
     lanes: lines(lanes()),
+    laneEdits: JSON.stringify(laneEdits()),
     arpeggios: lines(arpeggios()),
     switches: lines(switches()),
     words: JSON.stringify(words()),

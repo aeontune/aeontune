@@ -115,6 +115,24 @@ pub static RESONANCE: Knob = Knob {
     scale: Scale::Share(|resonance| format!("{} dB", fixed(resonance * MAX_RESONANCE_DB, 1))),
 };
 
+/// A gain as a fader shows it
+pub fn decibels(gain: f64) -> String {
+    if gain > 0.0 {
+        format!("{:.1} dB", 20.0 * gain.log10()).replace('-', "−")
+    } else {
+        "−∞ dB".into()
+    }
+}
+
+/// A pan from -1 to 1 in words
+pub fn pan(pan: f64) -> String {
+    if pan == 0.0 {
+        return "Center".into();
+    }
+    let side = if pan < 0.0 { 'L' } else { 'R' };
+    format!("{side}{}", (pan.abs() * 100.0).round())
+}
+
 /// The cutoff that lets everything through
 pub fn open_cutoff(mode: FilterMode) -> f64 {
     match mode {

@@ -12,6 +12,8 @@ const METERS: usize = 1024;
 pub(crate) struct Heard {
     /// Nanoseconds since the start of `Shared`
     pub at: u64,
+    /// The pass of the loop
+    pub cycle: u64,
     pub tick: f64,
     pub seconds_per_tick: f64,
     pub playing: bool,
@@ -32,6 +34,7 @@ pub(crate) struct Shared {
     /// Odd while the audio thread writes the place
     turn: AtomicU64,
     at: AtomicU64,
+    cycle: AtomicU64,
     tick: AtomicU64,
     seconds_per_tick: AtomicU64,
     playing: AtomicBool,
@@ -65,6 +68,7 @@ impl Shared {
             start: Instant::now(),
             turn: AtomicU64::new(0),
             at: AtomicU64::new(0),
+            cycle: AtomicU64::new(0),
             tick: AtomicU64::new(0),
             seconds_per_tick: AtomicU64::new(0),
             playing: AtomicBool::new(false),
@@ -90,6 +94,7 @@ impl Shared {
         self.turn.store(turn + 1, Ordering::Relaxed);
         fence(Ordering::Release);
         self.at.store(heard.at, Ordering::Relaxed);
+        self.cycle.store(heard.cycle, Ordering::Relaxed);
         self.tick.store(heard.tick.to_bits(), Ordering::Relaxed);
         self.seconds_per_tick
             .store(heard.seconds_per_tick.to_bits(), Ordering::Relaxed);
@@ -103,6 +108,7 @@ impl Shared {
             let turn = self.turn.load(Ordering::Acquire);
             let heard = Heard {
                 at: self.at.load(Ordering::Relaxed),
+                cycle: self.cycle.load(Ordering::Relaxed),
                 tick: f64::from_bits(self.tick.load(Ordering::Relaxed)),
                 seconds_per_tick: f64::from_bits(self.seconds_per_tick.load(Ordering::Relaxed)),
                 playing: self.playing.load(Ordering::Relaxed),

@@ -2,6 +2,7 @@
 
 use crate::TogglePlay;
 use crate::colors::{AMBER, Colors, GREEN};
+use crate::session::Follows;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -10,6 +11,8 @@ use std::rc::Rc;
 
 /// The share of its range that a knob turns by for each pixel, as in the web version
 const TURN: f64 = 0.007;
+pub use aeon_play::channel_panel::{decibels, pan};
+
 pub const FADER: f32 = 140.0;
 const CAP: f32 = 22.0;
 
@@ -285,6 +288,7 @@ pub struct Value {
     /// A drawbar is pulled down for more, over so many pixels.
     pub pull: Option<f32>,
     pub disabled: bool,
+    pub follows: Follows,
     pub change: Change,
     pub done: Done,
 }
@@ -327,7 +331,7 @@ impl Value {
             .id(self.id.clone())
             .role(Role::Slider)
             .aria_label(self.name.clone())
-            .aria_value(self.text.clone())
+            .aria_value(format!("{}{}", self.text, self.follows.words()))
             .aria_numeric_value(self.value)
             .aria_min_numeric_value(self.min)
             .aria_max_numeric_value(1.0)
@@ -387,19 +391,50 @@ pub fn turner(value: &Value, drags: &Drags, focus: u32) -> impl Plate + use<> {
         })
 }
 
+/// The dot of a control that follows a lane, takes its place or writes it
+pub fn lane_dot(follows: Follows, line: u32, quiet: u32) -> Div {
+    let dot = div().flex_none().size(px(7.0)).rounded_full();
+    match follows {
+        Follows::Nothing => dot,
+        Follows::Lane => dot.bg(rgb(line)),
+        Follows::Bypassed => dot.border_1().border_color(rgb(quiet)),
+        Follows::Armed => dot.bg(rgb(RECORD)),
+    }
+}
+
+/// What records
+pub const RECORD: u32 = 0xc2281d;
+
 /// A rotary knob with its value in words below it
-pub fn knob(value: Value, label: &'static str, drags: &Drags, colors: &'static Colors) -> Div {
+pub fn knob(
+    value: Value,
+    label: impl Into<SharedString>,
+    drags: &Drags,
+    colors: &'static Colors,
+) -> Div {
     let share = ((value.value - value.min) / (1.0 - value.min)) as f32;
     let look = Dial {
         ticks: colors.ink,
         ..Dial::PLAIN
     };
+    let dot = lane_dot(value.follows, colors.focus, colors.quiet);
     div()
+        .relative()
         .flex()
         .flex_col()
         .items_center()
         .text_size(px(12.0))
         .line_height(px(16.0))
+        .child(
+            div()
+                .absolute()
+                .top(px(-5.0))
+                .left_0()
+                .w_full()
+                .flex()
+                .justify_center()
+                .child(dot),
+        )
         .child(
             turner(&value, drags, colors.focus).child(
                 canvas(
@@ -409,7 +444,7 @@ pub fn knob(value: Value, label: &'static str, drags: &Drags, colors: &'static C
                 .size(px(50.0)),
             ),
         )
-        .child(label)
+        .child(label.into())
         .child(div().text_color(rgb(colors.quiet)).child(value.text))
 }
 
@@ -515,7 +550,10 @@ pub fn fader(value: Value, level: f32, drags: &Drags, colors: &'static Colors) -
     let place = Rc::new(Cell::new(Bounds::default()));
     let (grab, drags, seen) = (value.clone(), drags.clone(), place.clone());
     let share = value.value as f32;
+    let dot = lane_dot(value.follows, colors.focus, colors.quiet);
     div()
+        .relative()
+        .child(div().absolute().top(px(8.0)).left(px(8.0)).child(dot))
         .flex()
         .flex_col()
         .items_center()
@@ -635,14 +673,6 @@ fn meter(level: f32) -> impl IntoElement {
 pub const MUTE: u32 = AMBER;
 pub const SOLO: u32 = GREEN;
 
-pub fn decibels(gain: f64) -> String {
-    if gain > 0.0 {
-        format!("{:.1} dB", 20.0 * gain.log10()).replace('-', "−")
-    } else {
-        "−∞ dB".into()
-    }
-}
-
 /// `-14.2 LUFS`, as `formatLevel` of the web version writes it
 pub fn level(value: f64, unit: &str, digits: usize) -> String {
     if !value.is_finite() {
@@ -652,14 +682,6 @@ pub fn level(value: f64, unit: &str, digits: usize) -> String {
     let zero = text.trim_start_matches(['-', '0', '.']).is_empty();
     let sign = if value < 0.0 && !zero { "−" } else { "" };
     format!("{sign}{} {unit}", text.trim_start_matches('-'))
-}
-
-pub fn pan(pan: f64) -> String {
-    if pan == 0.0 {
-        return "Center".into();
-    }
-    let side = if pan < 0.0 { 'L' } else { 'R' };
-    format!("{side}{}", (pan.abs() * 100.0).round())
 }
 
 pub fn trim(decibels: f64) -> String {
@@ -698,6 +720,7 @@ mod tests {
             initial: 0.0,
             pull: None,
             disabled: false,
+            follows: Default::default(),
             change: Rc::new(|_, _, _| ()),
             done: Rc::new(|_| ()),
         };

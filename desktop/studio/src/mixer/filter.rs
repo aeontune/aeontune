@@ -2,8 +2,9 @@
 
 use super::Mixer;
 use super::opened::FILTER;
+use super::panel::{GAP, HINT, RETURN, hint};
 use crate::controls::settled_press;
-use crate::session::{Channel, Owner};
+use crate::session::{Channel, Follows, Owner, Session};
 use aeon_play::channel_panel::{CUTOFF, RESONANCE, open_cutoff};
 use aeon_project::{Filter, FilterMode};
 use gpui_kit::prelude::FluentBuilder;
@@ -19,6 +20,25 @@ fn switch_mode(filter: &mut Filter) {
     if open {
         filter.cutoff = open_cutoff(filter.mode);
     }
+}
+
+/// What the lanes of a filter need below its knobs: a button for each that took over, and a hint
+pub fn filter_lanes_height(session: &Session, channel: Channel, lanes: &[&str]) -> f32 {
+    let any = |lane: &&&str| session.follows(channel, lane) != Follows::Nothing;
+    if !lanes.iter().any(|lane| any(&lane)) {
+        return 0.0;
+    }
+    HINT + taken_over(session, channel, lanes) as f32 * (RETURN + GAP)
+}
+
+/// How many lanes have points and a control that took over
+pub fn taken_over(session: &Session, channel: Channel, lanes: &[&str]) -> usize {
+    let taken = |lane: &&&str| {
+        let owner = session.lane_owner(channel);
+        session.is_bypassed(channel, lane)
+            && owner.is_some_and(|owner| !owner.points(lane).is_empty())
+    };
+    lanes.iter().filter(taken).count()
 }
 
 impl Mixer<'_> {
@@ -56,11 +76,17 @@ impl Mixer<'_> {
             .border_color(rgb(colors.control))
             .child(head)
             .when(open, |this| {
-                this.child(self.filter_body(channel, key, owner))
+                this.child(self.filter_body(channel, key, owner, cx))
             })
     }
 
-    fn filter_body(&self, channel: Channel, key: usize, owner: &Owner) -> impl IntoElement + use<> {
+    fn filter_body(
+        &self,
+        channel: Channel,
+        key: usize,
+        owner: &Owner,
+        cx: &App,
+    ) -> impl IntoElement + use<> {
         let colors = self.colors;
         let (filter, locked) = (owner.heard_filter(), owner.locked);
         let (high, name) = (filter.mode == FilterMode::HighPass, owner.name);
@@ -138,34 +164,28 @@ impl Mixer<'_> {
                     .child(cap),
             )
             .child(div().child(word("LPF", !high)).child(word("HPF", high)));
+        let lanes = owner.filter_lanes;
         let knobs = [
-            ("cutoff", &CUTOFF, filter.cutoff, open_cutoff(filter.mode)),
-            ("resonance", &RESONANCE, filter.resonance, 0.0),
+            ("cutoff", &CUTOFF, lanes.cutoff, open_cutoff(filter.mode)),
+            ("resonance", &RESONANCE, lanes.resonance, 0.0),
         ];
-        let knobs = knobs.map(|(id, knob, value, initial)| {
-            self.turner(
+        let knobs = knobs.map(|(id, knob, lane, initial)| {
+            self.lane_turner(
                 (id, key).into(),
                 format!("{name} filter {}", knob.label.to_lowercase()),
-                (knob, value, initial),
+                (knob, initial),
                 locked,
-                move |session, value| {
-                    session.turn_filter(channel, |filter| {
-                        // Turning a knob of a filter that is off switches it on.
-                        filter.enabled = true;
-                        if id == "cutoff" {
-                            filter.cutoff = value;
-                        } else {
-                            filter.resonance = value;
-                        }
-                    });
-                },
+                (channel, lane),
+                cx,
             )
         });
+        let lanes = [lanes.cutoff, lanes.resonance];
+        let more = filter_lanes_height(self.session.read(cx), channel, &lanes);
         div()
             .id(("filter-body", key))
             .role(Role::Group)
             .aria_label(format!("Channel filter of {name}"))
-            .h(px(FILTER))
+            .h(px(FILTER + more))
             .p(px(8.0))
             .flex()
             .flex_col()
@@ -181,6 +201,8 @@ impl Mixer<'_> {
                     .flex()
                     .children(knobs.map(|knob| knob.flex_1().text_size(px(11.0)))),
             )
+            .children(self.returns(key, channel, &lanes, cx))
+            .when(more > 0.0, |this| this.child(hint(colors)))
     }
 }
 

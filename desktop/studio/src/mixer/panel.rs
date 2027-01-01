@@ -4,8 +4,8 @@
 use super::Mixer;
 use crate::colors::Colors;
 use crate::controls::{self, Plate, Value, knob, lit_button};
-use crate::rack::{Choice, Paint};
-use crate::session::Session;
+use crate::rack::{Choice, Paint, TAKE_OVER};
+use crate::session::{Channel, Follows, Session};
 use aeon_play::channel_panel::Knob;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::prelude::FluentBuilder;
@@ -22,6 +22,18 @@ pub const HEAD: f32 = 1.0 + INSET + 18.0 + GAP + INSET - GAP;
 pub const BAR: f32 = 32.0;
 pub const TITLE: f32 = 24.0;
 pub const KNOBS: f32 = 92.0;
+/// A button that returns a control to its lane, in two lines
+pub const RETURN: f32 = 36.0;
+/// What turning a control with a lane does
+pub const HINT: f32 = 78.0;
+
+pub fn hint(colors: &Colors) -> Div {
+    div()
+        .text_size(px(11.0))
+        .line_height(px(13.0))
+        .text_color(rgb(colors.quiet))
+        .child(TAKE_OVER)
+}
 
 /// How many cards of a least width stand beside each other
 pub fn columns(width: f32, least: f32, most: usize) -> usize {
@@ -145,6 +157,82 @@ impl Mixer<'_> {
         locked: bool,
         turn: impl Fn(&mut Session, f64) + 'static,
     ) -> Div {
+        self.turner_that(
+            Follows::Nothing,
+            id,
+            name,
+            (scale, value, initial),
+            locked,
+            turn,
+        )
+    }
+
+    /// A knob that may follow a lane. Its name and its first value are given.
+    pub(super) fn lane_turner(
+        &self,
+        id: ElementId,
+        name: String,
+        (scale, initial): (&'static Knob, f64),
+        locked: bool,
+        (channel, lane): (Channel, &'static str),
+        cx: &App,
+    ) -> Div {
+        let session = self.session.read(cx);
+        let value = session.shown(channel, lane);
+        let follows = session.follows(channel, lane);
+        let scale = (scale, value, initial);
+        self.turner_that(follows, id, name, scale, locked, move |session, value| {
+            session.turn_lane(channel, lane, value, |session| {
+                session.turn_control(channel, lane, value);
+            });
+        })
+    }
+
+    /// The lanes that took over, each with a button to return to it
+    pub(super) fn returns(
+        &self,
+        key: usize,
+        channel: Channel,
+        lanes: &[&'static str],
+        cx: &App,
+    ) -> Vec<AnyElement> {
+        let session = self.session.read(cx);
+        let taken = lanes.iter().enumerate().filter(|(_, lane)| {
+            session.follows(channel, lane) != Follows::Nothing && session.is_bypassed(channel, lane)
+        });
+        taken
+            .filter_map(|(place, lane)| {
+                let owner = session.lane_owner(channel)?;
+                let words = format!("Back to {} automation", owner.plain_name(lane));
+                let lane = *lane;
+                // Lanes of the filter count on after those of the strip.
+                let id = match lane {
+                    "volume" | "pan" => ("return-mix", key * 2 + place),
+                    "lowCut" => ("return-tone", key),
+                    _ => ("return-filter", key * 2 + place),
+                };
+                let button = press(id, words.clone(), words.clone(), None, false, self.colors)
+                    .h(px(RETURN))
+                    .px(px(4.0))
+                    .text_size(px(11.0))
+                    .line_height(px(13.0))
+                    .text_center()
+                    .on_click(self.step(move |session| session.bypass(channel, lane, false)))
+                    .child(words);
+                Some(button.into_any_element())
+            })
+            .collect()
+    }
+
+    fn turner_that(
+        &self,
+        follows: Follows,
+        id: ElementId,
+        name: String,
+        (scale, value, initial): (&'static Knob, f64, f64),
+        locked: bool,
+        turn: impl Fn(&mut Session, f64) + 'static,
+    ) -> Div {
         let (session, settled) = (self.session.clone(), self.session.clone());
         let value = Value {
             id,
@@ -156,6 +244,7 @@ impl Mixer<'_> {
             initial: scale.place(initial),
             pull: None,
             disabled: locked,
+            follows,
             change: Rc::new(move |place, _, cx| {
                 session.update(cx, |session, cx| {
                     turn(session, scale.value(place));

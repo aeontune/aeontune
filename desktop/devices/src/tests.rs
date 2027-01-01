@@ -225,6 +225,26 @@ fn it_plays_moves_and_stops() {
 }
 
 #[test]
+fn it_counts_the_passes_of_a_loop() {
+    let mut studio = Studio::new();
+    let range = Range {
+        start: 0,
+        end: 480,
+        repeat: true,
+    };
+    let project = Arc::new(studio.project.clone());
+    studio.sound.set_song(project, range);
+    studio.sound.play(0);
+    studio.hear(20);
+    assert_eq!(studio.sound.status().cycle, 0);
+    // A pass is a beat of 0.47 seconds.
+    studio.hear(75);
+    let status = studio.sound.status();
+    assert!((1..=2).contains(&status.cycle), "{}", status.cycle);
+    assert!(status.tick < 480.0);
+}
+
+#[test]
 fn it_pauses_and_goes_on() {
     let mut studio = Studio::new();
     studio.sound.play(0);

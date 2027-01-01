@@ -2,8 +2,10 @@
 //! of the transport are those of `client/playback.tsx`.
 
 mod channels;
+mod lanes;
 
 pub use channels::Owner;
+pub use lanes::Follows;
 
 use crate::songs::{BUILT_IN, Origin, Song, unpack};
 use aeon_devices::{Notice, Sound, Status};
@@ -94,6 +96,8 @@ pub struct Session {
     pub news: Option<String>,
     /// Shares of the meters: tracks, groups and the master
     levels: Vec<f32>,
+    /// What is automated, recorded and taken over
+    lanes: lanes::Lanes,
 }
 
 impl Session {
@@ -118,6 +122,7 @@ impl Session {
             message: None,
             news: None,
             levels: Vec::new(),
+            lanes: lanes::Lanes::default(),
         }
     }
 
@@ -296,6 +301,7 @@ impl Session {
     pub fn close_song(&mut self) {
         self.stop();
         self.song = None;
+        self.lanes = lanes::Lanes::default();
         self.quiet();
         self.levels.clear();
         if let Some(recovery) = &self.recovery
@@ -345,7 +351,7 @@ impl Session {
 
     fn give(&self) {
         if let Some(song) = self.song() {
-            self.sound.set_song(song.project.clone(), self.range);
+            self.sound.set_song(self.heard(&song.project), self.range);
         }
     }
 
@@ -387,6 +393,7 @@ impl Session {
     /// The marker returns to where the song started.
     pub fn stop(&mut self) {
         if self.active {
+            self.end_gestures();
             self.active = false;
             self.sound.stop();
         }
@@ -570,6 +577,7 @@ impl Session {
 
     /// Keep what was turned as one step for Undo. What came back to where it was is none.
     pub fn settle(&mut self) {
+        self.settle_gestures();
         let Some(song) = self.song_mut() else { return };
         let channel = match song.turning.take() {
             Some(Turning::Mix(channel)) => channel,
@@ -747,6 +755,7 @@ impl Session {
         }
         let Status { playing, .. } = self.sound.status();
         if self.active && !playing {
+            self.end_gestures();
             self.active = false;
             changed = true;
         }

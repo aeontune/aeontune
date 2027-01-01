@@ -1,9 +1,9 @@
 //! The tone of a channel: a low cut, an equalizer with its curve, and the width
 
 use super::Mixer;
-use super::panel::{BAR, EDGE, GAP, HEAD, KNOBS, TITLE, card, columns, grid, press, words};
+use super::panel::{BAR, EDGE, GAP, HEAD, KNOBS, TITLE, card, columns, grid, hint, press, words};
 use crate::colors::AMBER;
-use crate::session::{Channel, Owner};
+use crate::session::{Channel, Follows, Owner};
 use aeon_play::channel_panel::{
     BAND_GAIN, BAND_HZ, BAND_Q, BANDS, LOW_CUT, NO_LOW_CUT, PLAIN_WIDTH, SLOPES, SPREAD, TONE_HZ,
     WIDTH, bands, set_band, tone_db,
@@ -70,7 +70,12 @@ fn curve(tone: Tone, line: u32, grid: u32) -> impl IntoElement {
 }
 
 impl Mixer<'_> {
-    pub(super) fn tone(&self, channel: Channel, owner: &Owner) -> impl IntoElement + use<> {
+    pub(super) fn tone(
+        &self,
+        channel: Channel,
+        owner: &Owner,
+        cx: &App,
+    ) -> impl IntoElement + use<> {
         let (colors, locked, name) = (self.colors, owner.locked, owner.name);
         let tone = owner.tone.unwrap_or_default();
         let bypass = press(
@@ -102,7 +107,7 @@ impl Mixer<'_> {
             }))
         })
         .child("Reset");
-        let mut parts = vec![self.low_cut(channel, owner, &tone)];
+        let mut parts = vec![self.low_cut(channel, owner, &tone, cx)];
         let current = bands(&tone);
         for (index, (title, initial)) in BANDS.into_iter().enumerate() {
             let band = current[index].unwrap_or(initial);
@@ -172,12 +177,17 @@ impl Mixer<'_> {
             )
         });
         let note = "Width changes stereo sounds. Spread widens mono sounds.";
+        let note = div()
+            .text_size(px(11.0))
+            .line_height(px(15.0))
+            .text_color(rgb(colors.quiet))
+            .child(note);
         parts.push(self.part(
             ("part", PARTS - 1),
             "Stereo",
             tone.bypass,
             widths.into(),
-            Some(note),
+            Some(note.into_any_element()),
         ));
         let columns = columns(self.width, PART, PARTS);
         self.panel("tone", format!("{name} tone"), height(self.width))
@@ -202,19 +212,15 @@ impl Mixer<'_> {
             .child(grid(parts, columns, None))
     }
 
-    fn low_cut(&self, channel: Channel, owner: &Owner, tone: &Tone) -> AnyElement {
+    fn low_cut(&self, channel: Channel, owner: &Owner, tone: &Tone, cx: &App) -> AnyElement {
         let (cut, name, locked) = (tone.low_cut.unwrap_or(NO_LOW_CUT), owner.name, owner.locked);
-        let knob = self.turner(
+        let knob = self.lane_turner(
             "low-cut".into(),
             format!("{name} low cut"),
-            (&LOW_CUT, cut.cutoff, 0.0),
+            (&LOW_CUT, 0.0),
             locked,
-            move |session, cutoff| {
-                session.turn_tone(channel, |tone| {
-                    let cut = tone.low_cut.unwrap_or(NO_LOW_CUT);
-                    tone.low_cut = Some(LowCut { cutoff, ..cut });
-                });
-            },
+            (channel, "lowCut"),
+            cx,
         );
         let options = SLOPES.map(|slope| format!("{slope} dB").into()).to_vec();
         let current = SLOPES.iter().position(|slope| *slope == cut.slope);
@@ -241,7 +247,14 @@ impl Mixer<'_> {
             .text_size(px(12.0))
             .child("Slope")
             .child(slope);
-        self.part(("part", 0), "Low cut", tone.bypass, vec![knob, slope], None)
+        let mut back = self.returns(0, channel, &["lowCut"], cx);
+        let follows = self.session.read(cx).follows(channel, "lowCut");
+        // There is room for one of them.
+        if back.is_empty() && follows != Follows::Nothing {
+            back.push(hint(self.colors).into_any_element());
+        }
+        let back = back.pop();
+        self.part(("part", 0), "Low cut", tone.bypass, vec![knob, slope], back)
     }
 
     /// A part with its title, its knobs and a note
@@ -251,7 +264,7 @@ impl Mixer<'_> {
         title: &'static str,
         bypassed: bool,
         knobs: Vec<Div>,
-        note: Option<&'static str>,
+        note: Option<AnyElement>,
     ) -> AnyElement {
         card(id, title.into(), self.colors)
             .h(px(PART_HEIGHT))
@@ -264,13 +277,7 @@ impl Mixer<'_> {
                     .when(bypassed, |this| this.opacity(0.5))
                     .children(knobs),
             )
-            .children(note.map(|note| {
-                div()
-                    .text_size(px(11.0))
-                    .line_height(px(15.0))
-                    .text_color(rgb(self.colors.quiet))
-                    .child(note)
-            }))
+            .children(note)
             .into_any_element()
     }
 }

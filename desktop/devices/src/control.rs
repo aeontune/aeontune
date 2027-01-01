@@ -272,6 +272,7 @@ impl<B: Backend> Control<B> {
                 }
                 // No other callback is left that could write it.
                 shared.write_heard(Heard {
+                    cycle: 0,
                     at: shared.now(),
                     tick: f64::from(tick),
                     seconds_per_tick: player.seconds_per_tick(),

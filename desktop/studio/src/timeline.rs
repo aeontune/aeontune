@@ -1,13 +1,20 @@
 //! The song in lanes, with its ruler, the pins of the loop and the names of the tracks. It is drawn
 //! again only when the song or the view changes, not while the play marker moves.
 
+mod curve;
+mod lane;
+mod rows;
+
 use crate::colors::{AMBER, Colors, track_color};
 use crate::controls::Drags;
-use crate::session::{Boundary, Session};
-use crate::songs::{Picture, instrument};
+use crate::session::{Boundary, Channel, Session};
+use crate::songs::Picture;
 use crate::view::{View, last};
+use curve::{Draft, Selected};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+use rows::Row;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 /// The width of the names
@@ -28,6 +35,15 @@ pub struct Timeline {
     pub view: View,
     /// The song that the view belongs to
     song: Option<u64>,
+    rows: Vec<Row>,
+    /// Tracks and groups whose lane is shown
+    expanded: HashSet<String>,
+    /// Groups whose tracks are out of the way
+    folded: HashSet<String>,
+    /// A point of a lane that is dragged
+    draft: Option<Draft>,
+    /// The point that was added, tapped or moved last
+    selected: Option<Selected>,
 }
 
 /// A line of text on a canvas
@@ -75,24 +91,68 @@ impl Timeline {
             colors,
             view: View::of(0, 0.0),
             song: None,
+            rows: Vec::new(),
+            expanded: HashSet::new(),
+            folded: HashSet::new(),
+            draft: None,
+            selected: None,
             session: session.clone(),
         };
         this.follow(session.read(cx));
         this
     }
 
-    /// Show the start of a song that was opened.
-    fn follow(&mut self, session: &Session) {
-        if self.song == session.open() {
-            return;
+    /// Show the start of a song that was opened, and find the places of its rows. The window calls
+    /// this before it draws too, because it can draw a new song before the session's observers run.
+    pub fn follow(&mut self, session: &Session) {
+        if self.song != session.open() {
+            self.song = session.open();
+            self.expanded.clear();
+            self.folded.clear();
+            (self.draft, self.selected) = (None, None);
+            if let Some(song) = session.song() {
+                let (width, height) = (self.view.width, self.view.height);
+                self.view = View::of(song.picture.bars, 0.0);
+                self.view.resize(width, height);
+            }
         }
-        self.song = session.open();
-        if let Some(song) = session.song() {
-            let (width, height) = (self.view.width, self.view.height);
-            let rows = song.project.tracks.len() as f32 * ROW;
-            self.view = View::of(song.picture.bars, rows);
-            self.view.resize(width, height);
+        self.arrange(session);
+    }
+
+    /// Find the places of the rows.
+    fn arrange(&mut self, session: &Session) {
+        self.rows = rows::rows(session, &self.expanded, &self.folded);
+        self.view.content = self.rows.last().map_or(0.0, Row::bottom);
+        self.view.resize(self.view.width, self.view.height);
+    }
+
+    /// Fold or unfold something of a track or a group by its ID.
+    fn toggle(&mut self, id: &str, folds: bool, cx: &mut Context<Self>) {
+        let set = if folds {
+            &mut self.folded
+        } else {
+            &mut self.expanded
+        };
+        if !set.remove(id) {
+            set.insert(id.into());
         }
+        self.arrange(self.session.clone().read(cx));
+        cx.notify();
+    }
+
+    /// The lanes whose knobs are shown
+    pub fn lanes_shown(&self, session: &Session) -> Vec<(Channel, String)> {
+        let rows = self.rows.iter().filter(|row| row.lane);
+        rows.map(|row| (row.channel, session.lane_shown(row.channel)))
+            .collect()
+    }
+
+    /// The rows that can be seen
+    fn in_view(&self) -> impl Iterator<Item = &Row> {
+        let (top, bottom) = (self.view.top, self.view.top + self.view.height);
+        self.rows
+            .iter()
+            .filter(move |row| row.bottom() >= top && row.top <= bottom)
     }
 
     pub fn change(&mut self, change: impl FnOnce(&mut View), cx: &mut Context<Self>) {
@@ -306,16 +366,29 @@ impl Timeline {
     }
 
     fn lanes(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let curves: Vec<_> = self
+            .in_view()
+            .filter(|row| row.lane)
+            .filter_map(|row| Some(self.curve(row, cx)?.into_any_element()))
+            .collect();
         let song = self.session.read(cx).song()?;
         let (view, colors) = (self.view, self.colors);
         let picture: Arc<Picture> = song.picture.clone();
-        let rows = (view.top / ROW) as usize;
-        let rows = rows..(rows + (view.height / ROW) as usize + 2).min(song.project.tracks.len());
+        let tops: HashMap<usize, f32> = self
+            .in_view()
+            .filter_map(|row| match row.channel {
+                Channel::Track(index) => Some((index, row.top)),
+                _ => None,
+            })
+            .collect();
         let place = |tick: u32| tick as f32 / picture.bar as f32 * view.bar_width - view.left;
         let mut clips = Vec::new();
         for (index, clip) in picture.clips.iter().enumerate() {
             let (left, right) = (place(clip.start), place(clip.end));
-            if !rows.contains(&clip.track) || right < 0.0 || left > view.width {
+            let Some(top) = tops.get(&clip.track) else {
+                continue;
+            };
+            if right < 0.0 || left > view.width {
                 continue;
             }
             let track = &song.project.tracks[clip.track];
@@ -333,7 +406,7 @@ impl Timeline {
                     .test_support()
                     .absolute()
                     .left(px(left))
-                    .top(px(clip.track as f32 * ROW - view.top + 2.0))
+                    .top(px(top - view.top + 2.0))
                     .w(px((right - left).max(2.0)))
                     .h(px(ROW - 5.0))
                     .border_1()
@@ -350,6 +423,12 @@ impl Timeline {
                     ),
             );
         }
+        let groups = self.in_view().filter_map(|row| match row.channel {
+            Channel::Group(index) => Some(self.members(index, row.top, song)),
+            _ => None,
+        });
+        let groups: Vec<_> = groups.collect();
+        let edges: Vec<f32> = self.in_view().flat_map(Row::edges).collect();
         let grid = canvas(
             |_, _, _| (),
             move |bounds, (), window, _| {
@@ -361,8 +440,8 @@ impl Timeline {
                         rgb(colors.grid),
                     ));
                 }
-                for row in 1..=(view.content / ROW) as usize {
-                    let y = bounds.top() + px(row as f32 * ROW - view.top - 1.0);
+                for edge in &edges {
+                    let y = bounds.top() + px(edge - view.top - 1.0);
                     window.paint_quad(fill(
                         Bounds::new(point(bounds.left(), y), size(bounds.size.width, px(1.0))),
                         rgb(colors.line),
@@ -389,70 +468,22 @@ impl Timeline {
                     }),
                 )
                 .child(grid.absolute().size_full())
-                .children(clips),
+                .children(groups)
+                .children(clips)
+                .children(curves),
         )
     }
 
     fn names(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
-        let song = self.session.read(cx).song()?;
-        let (view, colors) = (self.view, self.colors);
-        let rows = song
-            .project
-            .tracks
-            .iter()
-            .enumerate()
-            .map(|(index, track)| {
-                let missing = song.picture.missing.contains(&index);
-                let sound = instrument(track);
-                let about = if missing {
-                    format!("{sound} · Not available yet")
-                } else {
-                    sound.into()
-                };
-                div()
-                    .id(("track", index))
-                    .role(Role::RowHeader)
-                    .aria_label(format!("{}, {about}", track.name))
-                    .test_support()
-                    .absolute()
-                    .top(px(index as f32 * ROW - view.top))
-                    .w_full()
-                    .h(px(ROW))
-                    .pl(px(16.0))
-                    .pr(px(6.0))
-                    .flex()
-                    .flex_col()
-                    .justify_center()
-                    .border_b_1()
-                    .border_color(rgb(colors.line))
-                    .child(
-                        div()
-                            .absolute()
-                            .left_0()
-                            .top_0()
-                            .h(px(ROW - 1.0))
-                            .w(px(9.0))
-                            .border_r_1()
-                            .border_color(rgba(0x14141459))
-                            .bg(track_color(track.color, index, 1)),
-                    )
-                    .child(
-                        div()
-                            .overflow_hidden()
-                            .whitespace_nowrap()
-                            .text_ellipsis()
-                            .text_size(px(14.0))
-                            .font_weight(FontWeight::BOLD)
-                            .when(missing, |this| this.text_color(rgb(colors.quiet)))
-                            .child(track.name.clone()),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(12.0))
-                            .text_color(rgb(colors.quiet))
-                            .child(about),
-                    )
-            });
+        self.session.read(cx).song()?;
+        let colors = self.colors;
+        let mut rows = Vec::new();
+        for row in self.in_view() {
+            rows.extend(self.name(row, cx));
+            if row.lane {
+                rows.extend(self.lane_controls(row, cx));
+            }
+        }
         Some(
             div()
                 .absolute()

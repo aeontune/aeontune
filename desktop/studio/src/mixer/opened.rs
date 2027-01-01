@@ -1,6 +1,8 @@
 //! What is open in the mixer: the filters, the tracks of each group, and a panel below the channels
 
-use super::{effects, tone};
+use super::filter::{filter_lanes_height, taken_over};
+use super::panel::{GAP, RETURN};
+use super::{MIX_LANES, effects, tone};
 use crate::session::{Channel, Session};
 use std::collections::HashSet;
 
@@ -97,10 +99,19 @@ impl Opened {
 
     /// The height of the channels alone
     pub fn strips(&self, session: &Session) -> f32 {
-        let shown = self.channels(session).into_iter();
-        let mut owners = shown.filter_map(|channel| session.owner(channel));
-        let open = !self.filters.is_empty() && owners.any(|owner| self.filter(owner.id));
-        STRIPS + if open { FILTER } else { 0.0 }
+        // The tallest channel gives the height.
+        let more = self.channels(session).into_iter().filter_map(|channel| {
+            let owner = session.owner(channel)?;
+            let returns = taken_over(session, channel, &MIX_LANES) as f32 * (RETURN + GAP);
+            let filter = if self.filter(owner.id) {
+                let lanes = [owner.filter_lanes.cutoff, owner.filter_lanes.resonance];
+                FILTER + filter_lanes_height(session, channel, &lanes)
+            } else {
+                0.0
+            };
+            Some(returns + filter)
+        });
+        STRIPS + more.fold(0.0, f32::max)
     }
 
     /// The height of the whole mixer

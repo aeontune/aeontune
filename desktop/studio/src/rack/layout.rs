@@ -63,6 +63,8 @@ pub struct Box {
     /// From the corner of the panel
     pub place: Place,
     pub cells: Vec<Cell>,
+    /// About the lanes that the controls follow
+    pub lanes: bool,
 }
 
 /// A control that waits for its place
@@ -87,6 +89,8 @@ pub struct Group {
 pub struct Panel {
     pub groups: Vec<Group>,
     pub note: Option<&'static str>,
+    /// Where controls follow lanes: how many of them took over, as each has a button to return
+    pub lanes: Option<usize>,
     /// Whether the strip has programs, which take some width
     pub programs: bool,
 }
@@ -115,6 +119,11 @@ pub struct Layout {
     pub modules: Vec<Module>,
     pub height: f32,
 }
+
+/// Between the buttons that return a control to its lane
+pub const RETURN_GAP: f32 = 4.0;
+pub const TAKE_OVER: &str =
+    "Turn an automated knob to take over. With Rec on, it records during playback.";
 
 const HIISI_NOTE: &str =
     "Use Accent and Slide on notes. Consecutive accents open the filter further.";
@@ -159,6 +168,7 @@ pub fn panel(kind: &Kind) -> Panel {
         groups: sections.into_iter().map(group).collect(),
         note: is_hiisi(kind).then_some(HIISI_NOTE),
         programs: !is_hiisi(kind),
+        lanes: None,
     }
 }
 
@@ -203,16 +213,26 @@ fn section(group: &Group, measure: Measure) -> Box {
         name: group.name.clone(),
         place: place(0.0, 0.0, width, y - BETWEEN + INSET + 1.0),
         cells: placed,
+        lanes: false,
     }
 }
 
 fn boxes(panel: &Panel, measure: Measure) -> Vec<Box> {
     let groups = panel.groups.iter().map(|group| section(group, measure));
-    let note = panel.note.map(|note| Box {
+    let words = |note: &'static str, height: f32, lanes: bool| Box {
         name: note.into(),
-        place: place(0.0, 0.0, NOTE, NOTE_HEIGHT),
+        place: place(0.0, 0.0, NOTE, height),
         cells: Vec::new(),
-    });
+        lanes,
+    };
+    let note = match panel.lanes {
+        Some(buttons) => Some(words(
+            TAKE_OVER,
+            buttons as f32 * (CONTROL + RETURN_GAP) + NOTE_HEIGHT,
+            true,
+        )),
+        None => panel.note.map(|note| words(note, NOTE_HEIGHT, false)),
+    };
     groups.chain(note).collect()
 }
 

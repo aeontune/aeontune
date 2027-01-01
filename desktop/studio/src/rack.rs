@@ -10,6 +10,7 @@ mod parts;
 mod tests;
 mod view;
 
+pub use layout::TAKE_OVER;
 pub use parts::{Choice, Paint};
 pub use view::Rack;
 

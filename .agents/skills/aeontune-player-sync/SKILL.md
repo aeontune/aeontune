@@ -19,6 +19,7 @@ The web version plays with Web Audio, and the native app with the crate `native/
 | Words for a value, sections and programs of a panel | `engines/`, `rack/` | `texts.rs`, `panel.rs` |
 | Knobs of a drum machine | `drum-knobs.ts`, `drum-levels.tsx` | `drum_panel.rs` |
 | Knobs, curve and presets of a channel's filter, tone and effects | `filter-values.ts`, `tone-values.ts`, `effect-values.ts`, `shared/channel-effects.ts`, `shared/vocal.ts` | `channel_panel.rs` |
+| Lanes of a track or a group: which there are, their names, values and texts | `automation-lanes.tsx`, `automation-curve.tsx` | `lane_panel.rs`, and `desktop/studio/src/timeline/curve.rs` for drawing |
 | Instruments | `engines/` | `instruments.rs`, `pluck.rs`, `kits.rs`, `drums.rs`, `resample.rs` |
 
 ## Change something

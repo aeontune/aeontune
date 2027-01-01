@@ -1,3 +1,5 @@
+import mixerSong from '../native/crates/aeon-play/tests/mixer-song.json' with { type: 'json' };
+import type { ChannelOwner } from '../client/channel-owner.js';
 import { Compressor } from '../client/effects/compressor.js';
 import { Limiter } from '../client/effects/limiter.js';
 import { Reverb } from '../client/effects/reverb.js';
@@ -19,6 +21,17 @@ import louhi from '../client/engines/louhi/engine.js';
 import otava from '../client/engines/otava/engine.js';
 import ukko from '../client/engines/ukko/engine.js';
 import { effectKnob } from '../client/effect-values.js';
+import {
+  controlName,
+  formatPosition,
+  laneAt,
+  laneChoices,
+  laneControl,
+  lanePositions,
+  laneSteps,
+  trackLanes,
+} from '../client/lane-values.js';
+import { lanePoints } from '../client/channel-owner.js';
 import { formatCutoff, formatResonance, openCutoff } from '../client/filter-values.js';
 import { formatLowCut, toneDb, toneKnobs } from '../client/tone-values.js';
 import {
@@ -195,6 +208,34 @@ function shortTerm(sound: Sound) {
 }
 
 /** The engines that the player has. A new one gets a line here and in `instruments.rs`. */
+/** The lanes of the tracks and groups of a song: their names, and where they stand */
+function lanes() {
+  const owners = [...mixerSong.tracks, ...mixerSong.groups] as unknown as readonly ChannelOwner[];
+  const basses = ['acid', 'turso'].map(
+    (presetId) => ({ ...owners[2], presetId }) as unknown as ChannelOwner,
+  );
+  const organ = { ...owners[0], presetId: 'louhi', patch: undefined } as unknown as ChannelOwner;
+  const drums = { ...owners[7], channel: 9 } as unknown as ChannelOwner;
+  return [...owners, ...basses, organ, drums].map((owner) => ({
+    owner,
+    lanes: trackLanes(owner).map((lane) => {
+      const control = laneControl(owner, lane);
+      const points = lanePositions(control, lanePoints(owner, lane) ?? []);
+      return {
+        lane,
+        name: controlName(owner, lane) ?? null,
+        steps: laneSteps(control) ?? null,
+        texts: control ? [0, 0.3, 0.5, 1].map((at) => formatPosition(control, at)) : null,
+        at: points.length
+          ? [1000, 2000, 7000].map((tick) => steady(laneAt(control, points, tick, 0)))
+          : null,
+      };
+    }),
+    // The names of the lanes that every track has stand in the interface.
+    choices: laneChoices(owner, (lane) => controlName(owner, lane) ?? lane),
+  }));
+}
+
 const ENGINES: readonly InstrumentEngine[] = [otava, ukko, louhi, kullervo, ilmarinen, c64];
 
 function randomNoise(seed: number) {
@@ -285,6 +326,7 @@ export function playerCases() {
     vocalHard: vocal({ ...sung, deEss: 50, compress: 60, double: 15 }),
     vocalSoft: vocal({ ...treated, deEss: 0, compress: 0, double: 0 }),
     channel: channel(),
+    lanes: lanes(),
     drums: drums(),
     engines: ENGINES.map((engine) => ({
       id: engine.id,

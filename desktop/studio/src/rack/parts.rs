@@ -3,7 +3,8 @@
 use super::layout::{CONTROL, NAME};
 use super::{Look, Skin};
 use crate::colors::Colors;
-use crate::controls::{Dial, Plate, Value, dial, mix};
+use crate::controls::{Dial, Plate, Value, dial, lane_dot, mix};
+use crate::session::Follows;
 use gpui_kit::component::Selectable;
 use gpui_kit::component::menu::DropdownMenu;
 use gpui_kit::component::tooltip::Tooltip;
@@ -268,21 +269,9 @@ impl RenderOnce for Choice {
     }
 }
 
-/// How a control relates to the automation of its track
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Follows {
-    Nothing,
-    Lane,
-}
-
 /// The dot above a control that follows a lane
 fn dot(follows: Follows, paint: &Paint) -> Div {
-    div()
-        .size(px(7.0))
-        .mb(px(4.0))
-        .flex_none()
-        .rounded_full()
-        .when(follows == Follows::Lane, |this| this.bg(rgb(paint.focus)))
+    lane_dot(follows, paint.focus, paint.quiet).mb(px(4.0))
 }
 
 /// The name below a control. The value takes its place while it is turned.
@@ -310,7 +299,6 @@ pub fn name(label: SharedString, width: f32, value: Option<String>, paint: &Pain
 pub fn rotary(
     value: &Value,
     cap: Option<u32>,
-    follows: Follows,
     drags: &crate::controls::Drags,
     paint: &Paint,
 ) -> Div {
@@ -340,7 +328,7 @@ pub fn rotary(
         .flex()
         .flex_col()
         .items_center()
-        .child(dot(follows, paint))
+        .child(dot(value.follows, paint))
         .child(drawn)
 }
 

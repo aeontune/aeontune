@@ -19,7 +19,10 @@ mod text;
 mod validate;
 
 pub use articulation::{Arpeggio, Direction, arpeggiate, monophonic};
-pub use automation::{automation_value, holds_at, lane_of_pan, line_points, stepped_value};
+pub use automation::{
+    LoopPlace, Take, automation_value, holds_at, lane_of_pan, line_points, move_point, pan_of_lane,
+    put_point, record_lane, record_steps, simplify_lane, stepped_value,
+};
 pub use compile::{Arrangement, PlayedClip, PlayedNote, PlayedSection, PlayedTrack, compile};
 pub use edits::*;
 pub use groups::{

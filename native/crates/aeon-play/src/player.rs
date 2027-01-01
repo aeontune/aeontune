@@ -146,15 +146,22 @@ impl Player {
 
     /// The tick that is heard, when the sound takes so many seconds from here to the ear
     pub fn heard(&self, delay: f64) -> f64 {
+        self.heard_in_pass(delay).1
+    }
+
+    /// The pass of a loop that is heard, counted from where the range began, and the tick
+    pub fn heard_in_pass(&self, delay: f64) -> (u64, f64) {
         // A song that stands still does so in whole blocks.
         let still = self.paused && self.fade == 0.0;
         let rest = if still { 0 } else { BLOCK - self.rest_at };
         let waiting = rest + self.latency();
         let time = self.time() - waiting as f64 / self.rate - delay;
         if time < self.entry.1 {
-            return f64::from(self.entry.0);
+            return (0, f64::from(self.entry.0));
         }
-        self.timing.tick(time).min(f64::from(self.timing.end))
+        let tick = self.timing.tick(time).min(f64::from(self.timing.end));
+        let cycle = self.timing.cycle(time).min(self.timing.last_cycle);
+        (cycle, tick)
     }
 
     pub fn seconds_per_tick(&self) -> f64 {

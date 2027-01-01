@@ -7,7 +7,7 @@ use crate::rack::Rack;
 use crate::save_dialog::SaveDialog;
 use crate::session::{Mode, Session};
 use crate::songs::{self, BUILT_IN, Picture, key_name};
-use crate::timeline::{BAND, NAMES, ROW, RULER, Timeline, lanes_left, marker_key};
+use crate::timeline::{BAND, NAMES, RULER, Timeline, lanes_left, marker_key};
 use crate::view::{Edge, View, bar_and_beat};
 use crate::{
     ClearRecent, CloseSong, DarkMode, ExportMidi, FindSounds, GoToStart, LightMode, OpenFile,
@@ -76,6 +76,8 @@ pub struct Workspace {
     named: (String, bool),
     /// When the meters were read last, while the screen is drawn again and again
     frame: Option<Instant>,
+    /// Where the controls of the rack and the timeline stand that follow lanes
+    followed: (u64, u64),
 }
 
 /// The size of the lanes, and where the panels start on the page
@@ -223,6 +225,7 @@ impl Workspace {
             writing: None,
             named: (String::new(), false),
             frame: None,
+            followed: (0, 0),
         };
         this.show_colors(window, cx);
         this
@@ -290,12 +293,29 @@ impl Workspace {
             session.read_levels(seconds);
             session.moving()
         });
+        self.follow_lanes(cx);
         if moving {
             cx.on_next_frame(window, Self::next_frame);
         } else {
             self.frame = None;
         }
         cx.notify();
+    }
+
+    /// Draw the rack and the timeline again where a control follows its lane to another place.
+    fn follow_lanes(&mut self, cx: &mut Context<Self>) {
+        let session = self.session.read(cx);
+        let places = (
+            session.shown_places(session.rack_lanes()),
+            session.shown_places(self.timeline.read(cx).lanes_shown(session)),
+        );
+        let before = std::mem::replace(&mut self.followed, places);
+        if before.0 != places.0 {
+            self.rack.update(cx, |_, cx| cx.notify());
+        }
+        if before.1 != places.1 {
+            self.timeline.update(cx, |_, cx| cx.notify());
+        }
     }
 
     fn act(&self, cx: &mut Context<Self>, act: impl FnOnce(&mut Session)) {
@@ -375,17 +395,19 @@ impl Workspace {
         let rack = panel(self.instruments, rack);
         let open = self.session.read(cx).open();
         self.opened.update(cx, |opened, _| opened.follow(open));
+        let session = self.session.clone();
+        self.timeline
+            .update(cx, |timeline, cx| timeline.follow(session.read(cx)));
         let (opened, session) = (self.opened.read(cx), self.session.read(cx));
         let inside = opened.height(session, width + NAMES);
         let below = EDGE + PANEL_BAR + opened.strips(session);
         let mixer = panel(self.mixer, inside);
         let chrome = EDGE * 2.0 + PANEL_BAR + RULER + OVERVIEW;
         let page = f32::from(size_of.height) - (MARGIN + TRANSPORT + GAP);
-        let song = self.session.read(cx).song();
-        let tracks = song.map_or(0, |song| song.project.tracks.len());
+        let rows = self.timeline.read(cx).view.content;
         let left = page - chrome - GAP * 2.0 - rack - mixer - MARGIN;
         let height = if left < LOWEST {
-            (tracks as f32 * ROW).min(page * LANES).max(LOWEST)
+            rows.min(page * LANES).max(LOWEST)
         } else {
             left
         };

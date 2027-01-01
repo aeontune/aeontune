@@ -13,9 +13,10 @@ use crate::colors::{Colors, track_color};
 use crate::controls::{
     self, Drags, MUTE, SOLO, Value, button, decibels, fader, icon, knob, settled_press, switch,
 };
-use crate::session::{Channel, Owner, Session, Strip};
+use crate::session::{Channel, Follows, Owner, Session, Strip};
 use crate::songs::instrument;
 use aeon_play::channel_panel::is_turned;
+use aeon_project::{lane_of_pan, pan_of_lane};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use opened::Panel;
@@ -23,6 +24,8 @@ use std::rc::Rc;
 
 /// A trim turns from -24 dB to 24 dB, as `aeon-project` allows.
 const MAX_TRIM_DB: f64 = 24.0;
+/// The lanes of the fader and the pan
+const MIX_LANES: [&str; 2] = ["volume", "pan"];
 const NARROW: f32 = 140.0;
 const WIDE: f32 = 200.0;
 
@@ -53,7 +56,17 @@ pub fn settle(session: &Entity<Session>, cx: &mut App) {
 }
 
 impl Mixer<'_> {
-    fn value(&self, channel: Channel, key: usize, strip: &Strip, part: Part) -> Value {
+    fn value(&self, channel: Channel, key: usize, strip: &Strip, part: Part, cx: &App) -> Value {
+        let lane = match part {
+            Part::Gain if channel != Channel::Master => Some("volume"),
+            Part::Pan => Some("pan"),
+            _ => None,
+        };
+        let session = self.session.read(cx);
+        let follows = lane.map_or(Follows::Nothing, |lane| session.follows(channel, lane));
+        let shown = |lane| session.shown(channel, lane);
+        let gain = lane.map_or(strip.gain, |_| shown("volume"));
+        let pan = pan_of_lane(shown("pan"));
         let (id, what, text, value, min, step) = match part {
             Part::Trim => (
                 "trim",
@@ -63,22 +76,8 @@ impl Mixer<'_> {
                 -1.0,
                 0.5 / MAX_TRIM_DB,
             ),
-            Part::Pan => (
-                "pan",
-                "pan",
-                controls::pan(strip.pan),
-                strip.pan,
-                -1.0,
-                0.01,
-            ),
-            Part::Gain => (
-                "gain",
-                "volume",
-                decibels(strip.gain),
-                strip.gain,
-                0.0,
-                0.01,
-            ),
+            Part::Pan => ("pan", "pan", controls::pan(pan), pan, -1.0, 0.01),
+            Part::Gain => ("gain", "volume", decibels(gain), gain, 0.0, 0.01),
         };
         let (session, settled) = (self.session.clone(), self.session.clone());
         Value {
@@ -91,14 +90,25 @@ impl Mixer<'_> {
             initial: 0.0,
             pull: None,
             disabled: strip.locked,
+            follows,
             change: Rc::new(move |value, _, cx| {
                 session.update(cx, |session, cx| {
-                    session.mix(channel, |strip| match part {
-                        // In halves of a decibel
-                        Part::Trim => strip.trim = (value * MAX_TRIM_DB * 2.0).round() / 2.0,
-                        Part::Pan => strip.pan = value,
-                        Part::Gain => strip.gain = value,
-                    });
+                    let position = match part {
+                        Part::Pan => lane_of_pan(value),
+                        _ => value,
+                    };
+                    let mix = |session: &mut Session| {
+                        session.mix(channel, |strip| match part {
+                            // In halves of a decibel
+                            Part::Trim => strip.trim = (value * MAX_TRIM_DB * 2.0).round() / 2.0,
+                            Part::Pan => strip.pan = value,
+                            Part::Gain => strip.gain = value,
+                        });
+                    };
+                    match lane {
+                        Some(lane) => session.turn_lane(channel, lane, position, mix),
+                        None => mix(session),
+                    }
                     cx.notify();
                 });
             }),
@@ -170,7 +180,7 @@ impl Mixer<'_> {
             )
         };
         let volume = fader(
-            self.value(channel, key, &strip, Part::Gain),
+            self.value(channel, key, &strip, Part::Gain, cx),
             level,
             self.drags,
             colors,
@@ -202,7 +212,7 @@ impl Mixer<'_> {
         }
         let turn = |part, label| {
             knob(
-                self.value(channel, key, &strip, part),
+                self.value(channel, key, &strip, part, cx),
                 label,
                 self.drags,
                 colors,
@@ -244,6 +254,7 @@ impl Mixer<'_> {
                             .on_click(press(|strip| strip.solo = !strip.solo)),
                         ),
                 )
+                .children(self.returns(key, channel, &MIX_LANES, cx))
                 .children(owner.map(|owner| self.filter(channel, key, &owner, cx)))
                 .children(owner.map(|owner| self.opener(Panel::Tone, key, &owner, cx)))
                 .children(owner.map(|owner| self.opener(Panel::Effects, key, &owner, cx))),
@@ -367,7 +378,7 @@ impl Mixer<'_> {
         let panel = opened.panel(session).and_then(|(channel, panel)| {
             let owner = session.owner(channel)?;
             Some(match panel {
-                Panel::Tone => self.tone(channel, &owner).into_any_element(),
+                Panel::Tone => self.tone(channel, &owner, cx).into_any_element(),
                 Panel::Effects => self.effects(channel, &owner, cx).into_any_element(),
             })
         });

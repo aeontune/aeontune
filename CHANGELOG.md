@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.124 – 2027-01-01
+
+### Added
+
+- The native app has automation ([#233](https://github.com/aeontune/aeontune/issues/233)). The curve button of a track or a group shows a lane: click to add a point, drag it, click it twice to remove it, or hold its value until the next one. The arrow keys, H and Delete do the same.
+- Arm a track and turn a knob or a fader of the lane, the mixer or the instrument while the song plays to record it. One recording is one step for **Undo**.
+- Knobs and faders in the native app follow their lanes, take over when they are turned, and have a button that gives the control back to the lane.
+- Groups stand above their tracks in the timeline of the native app and fold them.
+
+The web app does not change.
+
 ## 0.1.123 – 2027-01-01
 
 ### Added

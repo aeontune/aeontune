@@ -13,6 +13,7 @@ mod glide;
 mod inserts;
 pub mod instruments;
 pub mod kits;
+pub mod lane_panel;
 mod lanes;
 pub mod limiter;
 pub mod loudness;

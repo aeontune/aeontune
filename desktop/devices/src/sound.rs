@@ -38,6 +38,8 @@ pub struct Status {
     /// Also while it is paused
     pub playing: bool,
     pub paused: bool,
+    /// The pass of a loop that is heard. It starts from 0 again after a jump.
+    pub cycle: u64,
     /// The tick that is heard, or the last one
     pub tick: f64,
     /// Whether the song ran to its end
@@ -159,6 +161,7 @@ impl Sound {
         self.wanted = Status {
             playing,
             paused: false,
+            cycle: 0,
             tick: f64::from(tick),
             ended: false,
         };
@@ -179,6 +182,7 @@ impl Sound {
         Status {
             playing: heard.playing,
             paused: heard.paused,
+            cycle: heard.cycle,
             tick: heard.tick + ahead,
             ended: self.shared.ended.load(Ordering::Relaxed),
         }

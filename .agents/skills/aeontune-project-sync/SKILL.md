@@ -13,7 +13,7 @@ The web version reads songs with `shared/`, and the native app with the crate `n
 | Checks, limits, sounds that were replaced | `validateProject`, `channel-effects.ts`, `channel-tone.ts`, `drum-shapes.ts`, `replaced-sounds.ts`, `song-lyrics.ts` | `validate.rs`, `text.rs` |
 | Clips as notes, fades of recordings | `compileProject`, `clip-level.ts` | `compile.rs` |
 | Mono notes and the arpeggiator | `articulation.ts` | `articulation.rs` |
-| Values of lanes | `automation.ts` | `automation.rs` |
+| Values of lanes, and how points are drawn, recorded and simplified | `automation.ts` | `automation.rs` |
 | Groups, sidechains, mute and solo | `track-groups.ts` | `groups.rs` |
 | Words on notes | `sungLyrics` in `lyrics.ts` | `lyrics.rs` |
 | Edits, locks, Undo and Redo | `project-edits.ts`, `changeLyrics` in `song-lyrics.ts` | `edits.rs`, `history.rs`, `lyrics.rs` |

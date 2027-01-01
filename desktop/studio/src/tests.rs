@@ -984,3 +984,136 @@ fn a_group_folds_its_tracks_in_the_mixer(cx: &mut TestAppContext) {
         assert!(window.try_find(("gain", 10usize)).is_some());
     });
 }
+
+/// The points of a lane of a track, as the song keeps them
+fn points(studio: &Studio, cx: &App, track: usize, lane: &str) -> Vec<(u32, f64, bool)> {
+    let song = studio.session.read(cx).song().unwrap();
+    let lanes = &song.history.current().tracks[track].automation;
+    let points = lanes.get(lane).into_iter().flatten();
+    points.map(|x| (x.tick, x.value, x.hold)).collect()
+}
+
+#[gpui_kit::test]
+fn a_lane_is_drawn_with_the_mouse_and_the_keys(cx: &mut TestAppContext) {
+    let studio = open_mixer_song(cx);
+    studio.run(cx, |window, cx, _| {
+        window.click(("automation", 0usize), cx);
+        window.render_frame(cx);
+        assert!(window.find(("curve", 0usize)).visible());
+        // Two bars from the start, in the middle
+        window.click_at(("curve", 0usize), point(px(128.0), px(94.0)), cx);
+    });
+    studio.run(cx, |window, cx, studio| {
+        let drawn = points(studio, cx, 0, "cutoff");
+        assert_eq!(drawn, [(2 * BAR, 0.5, false)]);
+        window.render_frame(cx);
+        let handle = window.find(("point", 0usize));
+        assert_eq!(handle.label(), Some("Kick Filter cutoff point at 3.1, 50%"));
+        // The second click removes only a point that was there before the first one.
+        window.click(("point", 0usize), cx);
+        window.press("up", cx);
+        window.press("right", cx);
+        window.press("h", cx);
+        assert_eq!(
+            points(studio, cx, 0, "cutoff"),
+            [(2 * BAR + 120, 0.51, true)]
+        );
+        window.render_frame(cx);
+        window.click(("hold", 0usize), cx);
+        assert!(!points(studio, cx, 0, "cutoff")[0].2);
+        window.render_frame(cx);
+        window.double_click(("point", 0usize), cx);
+        assert!(points(studio, cx, 0, "cutoff").is_empty());
+        window.click("undo", cx);
+        assert_eq!(points(studio, cx, 0, "cutoff").len(), 1);
+        window.click(("lane-clear", 0usize), cx);
+        assert!(points(studio, cx, 0, "cutoff").is_empty());
+    });
+}
+
+#[gpui_kit::test]
+fn a_knob_takes_over_from_its_lane_and_gives_it_back(cx: &mut TestAppContext) {
+    let studio = open_mixer_song(cx);
+    let pan = ("pan", 3usize);
+    studio.run(cx, |window, cx, studio| {
+        let words = window.find(pan).value().unwrap().to_owned();
+        assert!(words.ends_with(", automated"), "{words}");
+        let lane = points(studio, cx, 3, "pan");
+        window.click(pan, cx);
+        window.press("home", cx);
+        assert_eq!(window.find(pan).value(), Some("L100, bypassed"));
+        assert_eq!(points(studio, cx, 3, "pan"), lane);
+        window.render_frame(cx);
+        let back = window.find(("return-mix", 7usize));
+        assert_eq!(back.label(), Some("Back to pan automation"));
+        window.click(("return-mix", 7usize), cx);
+        let words = window.find(pan).value().unwrap().to_owned();
+        assert!(words.ends_with(", automated"), "{words}");
+    });
+}
+
+#[gpui_kit::test]
+fn an_armed_track_writes_what_is_turned_while_it_plays(cx: &mut TestAppContext) {
+    use gpui_kit::{MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput};
+    let studio = open_mixer_song(cx);
+    studio.run(cx, |window, cx, studio| {
+        window.click(("arm", 0usize), cx);
+        studio.session.update(cx, |session, _| session.play(false));
+        window.render_frame(cx);
+        window.find(("lane-controls", 0usize));
+        // Hold the fader while the song moves on by a bar.
+        let position = window.find(("gain", 0usize)).bounds().center();
+        let button = MouseButton::Left;
+        let down = MouseDownEvent {
+            button,
+            position,
+            click_count: 1,
+            ..Default::default()
+        };
+        window.dispatch_event(PlatformInput::MouseDown(down), cx);
+        for (bar, lower) in [(0, 20.0), (1, 400.0)] {
+            studio
+                .session
+                .update(cx, |session, _| session.seek(bar * BAR));
+            let to = MouseMoveEvent {
+                position: position + point(px(0.0), px(lower)),
+                pressed_button: Some(button),
+                ..Default::default()
+            };
+            window.dispatch_event(PlatformInput::MouseMove(to), cx);
+        }
+        let up = MouseUpEvent {
+            button,
+            position,
+            click_count: 1,
+            ..Default::default()
+        };
+        window.dispatch_event(PlatformInput::MouseUp(up), cx);
+        let written = points(studio, cx, 0, "volume");
+        assert!(
+            written.iter().any(|x| x.0 == BAR && x.1 == 0.0),
+            "{written:?}"
+        );
+        // The fader itself stays where it was.
+        let song = studio.session.read(cx).song().unwrap();
+        assert!(song.project.tracks[0].gain > 0.5);
+    });
+}
+
+#[gpui_kit::test]
+fn a_group_folds_its_tracks_in_the_timeline(cx: &mut TestAppContext) {
+    let studio = open_mixer_song(cx);
+    studio.run(cx, |window, cx, studio| {
+        let height = |cx: &App| studio.workspace.read(cx).timeline.read(cx).view.content;
+        // Ten tracks and two groups
+        assert_eq!(height(cx), 12.0 * 49.0);
+        let down = ScrollDelta::Pixels(point(px(0.0), px(-150.0)));
+        window.scroll("lanes", down, cx);
+        window.render_frame(cx);
+        let group = window.find(("group", 0usize));
+        assert_eq!(group.label(), Some("Ducks, group of 2 tracks"));
+        window.click(("fold-tracks", 0usize), cx);
+        assert_eq!(height(cx), 10.0 * 49.0);
+        assert!(window.try_find(("track", 5usize)).is_none());
+    });
+}

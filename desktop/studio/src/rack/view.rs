@@ -5,14 +5,14 @@ use super::layout::{
     self, CONTROL, Cell, EDGE, GAP, Group, Item, KNOB, LABEL, Layout, Module, NAME, PLATE, Panel,
     Shape, arrange,
 };
-use super::parts::{Choice, DRAWBAR, Follows, Paint, badge, name, option, press, rotary, switch};
+use super::parts::{Choice, DRAWBAR, Paint, badge, name, option, press, rotary, switch};
 use super::{Look, MIDI, available, choices, is_hiisi, kind_of, look_of};
 use super::{look, marks};
 use crate::TogglePlay;
 use crate::colors::{AMBER, Colors, track_color};
 use crate::controls::{Drags, MUTE, Plate, SOLO, Value, decibels, icon};
 use crate::mixer::settle;
-use crate::session::{Channel, Session};
+use crate::session::{Channel, Follows, Session};
 use aeon_play::drum_panel::{Drum, MAX_LEVEL, volume_columns};
 use aeon_play::instruments::{Kind, limit};
 use aeon_play::kits::Kit;
@@ -134,6 +134,7 @@ fn drum_panel(drums: &[Drum]) -> Panel {
             .is_empty()
             .then_some("Add drum notes to set their volumes."),
         programs: false,
+        lanes: None,
     }
 }
 
@@ -153,6 +154,25 @@ fn text_width(window: &Window, text: SharedString, size: f32, weight: FontWeight
         .text_system()
         .shape_line(text, px(size), &[run], None);
     f32::from(line.width)
+}
+
+/// The lanes of the controls of an instrument that took over, with their names. Nothing where no
+/// control has anything to do with a lane.
+fn taken_over(session: &Session, track: usize, kind: &Kind) -> Option<Vec<(String, String)>> {
+    let channel = Channel::Track(track);
+    let owner = session.lane_owner(channel)?;
+    let mut any = false;
+    let mut taken = Vec::new();
+    for control in kind.automated {
+        let lane = kind.lane(control);
+        let follows = session.follows(channel, &lane);
+        any |= follows != Follows::Nothing;
+        if session.is_bypassed(channel, &lane) && !owner.points(&lane).is_empty() {
+            let name = owner.plain_name(&lane);
+            taken.push((lane, name));
+        }
+    }
+    any.then_some(taken)
 }
 
 /// The tracks that nothing is heard of
@@ -202,14 +222,18 @@ impl Rack {
         }
     }
 
-    fn shape(&self, project: &Project, track: &Track) -> Shape {
+    fn shape(&self, session: &Session, project: &Project, index: usize) -> Shape {
+        let track = &project.tracks[index];
         let key = (project.project_id.clone(), track.id.clone());
         match kind_of(track) {
             _ if self.folded.contains(&key) => Shape::Folded,
             Some(kind) if !is_hiisi(kind) && self.listed.as_ref() == Some(&track.id) => {
                 Shape::Programs(kind)
             }
-            Some(kind) => Shape::Panel(layout::panel(kind)),
+            Some(kind) => Shape::Panel(Panel {
+                lanes: taken_over(session, index, kind).map(|taken| taken.len()),
+                ..layout::panel(kind)
+            }),
             None => match drums_of(project, track) {
                 Some(drums) => Shape::Panel(drum_panel(&drums)),
                 None if available(look_of(track)) => Shape::Plain(0.0),
@@ -218,13 +242,17 @@ impl Rack {
         }
     }
 
-    fn arranged(&self, project: &Project, window: &Window) -> Layout {
+    fn arranged(&self, session: &Session, project: &Project, window: &Window) -> Layout {
         let shapes: Vec<_> = project
             .tracks
             .iter()
-            .map(|track| {
+            .enumerate()
+            .map(|(index, track)| {
                 let name = text_width(window, title(track).into(), 12.0, FontWeight::BOLD);
-                (self.shape(project, track), TITLE + name.min(NAME_ROOM))
+                (
+                    self.shape(session, project, index),
+                    TITLE + name.min(NAME_ROOM),
+                )
             })
             .collect();
         arrange(&shapes, self.width, &|label| {
@@ -237,8 +265,11 @@ impl Rack {
 
     /// The height that the rack takes at a width
     pub fn height(&self, window: &Window, cx: &App) -> f32 {
-        let song = self.session.read(cx).song();
-        song.map_or(0.0, |song| self.arranged(&song.project, window).height)
+        let session = self.session.read(cx);
+        let song = session.song();
+        song.map_or(0.0, |song| {
+            self.arranged(session, &song.project, window).height
+        })
     }
 
     fn act(&self, cx: &mut App, act: impl FnOnce(&mut Session)) {
@@ -646,24 +677,44 @@ impl Rack {
     ) -> impl IntoElement + use<> {
         let control = cell.control;
         let param = &kind.params[control];
-        let value = values[control];
-        let lane = kind.automated.contains(&param.id)
-            && track
-                .automation
-                .get(&kind.lane(param.id))
-                .is_some_and(|points| !points.is_empty());
-        let follows = if lane {
-            Follows::Lane
-        } else {
-            Follows::Nothing
+        let channel = Channel::Track(index);
+        let lane = kind.automated.contains(&param.id);
+        let lane = lane.then(|| kind.lane(param.id));
+        let (mut value, mut follows) = (values[control], Follows::Nothing);
+        if let Some(lane) = &lane {
+            let session = self.session.read(cx);
+            follows = session.follows(channel, lane);
+            // A value that stands still is not rounded on its way through a position.
+            if let Some(owner) = session.lane_owner(channel) {
+                let shown = session.shown(channel, lane);
+                if shown != owner.base(lane) {
+                    value = owner.value(lane, shown);
+                }
+            }
+        }
+        // Through the lane of the control, if it has one
+        let turn = move |session: &mut Session, value: f64| match &lane {
+            Some(lane) => {
+                let position = if is_hiisi(kind) {
+                    value
+                } else {
+                    knob_position(param, value)
+                };
+                session.turn_lane(channel, lane, position, |session| {
+                    session.turn(index, control, value);
+                });
+            }
+            None => session.turn(index, control, value),
         };
+        let turn = Rc::new(turn);
         let width = f32::from(cell.place.size.width);
         let id = control_id(index, control);
         let session = self.session.clone();
         // A press is a whole turn.
+        let pick = turn.clone();
         let choose = move |at: usize, _: &mut Window, cx: &mut App| {
             session.update(cx, |session, cx| {
-                session.turn(index, control, param.min + at as f64);
+                pick(session, param.min + at as f64);
                 session.settle();
                 cx.notify();
             });
@@ -696,17 +747,14 @@ impl Rack {
                 let knob = Value {
                     id,
                     name: format!("{} {} of {}", param.group, param.label, track.name),
-                    text: if lane {
-                        format!("{text}, automated")
-                    } else {
-                        text
-                    },
+                    text,
                     value: position(value),
                     min: if own { -1.0 } else { 0.0 },
                     step: 0.01,
                     initial,
                     pull: kind.is_drawbar(param).then_some(DRAWBAR),
                     disabled: track.locked,
+                    follows,
                     change: Rc::new(move |position, _, cx| {
                         let value = if own {
                             position
@@ -717,7 +765,7 @@ impl Rack {
                             knob_value(param, position)
                         };
                         session.update(cx, |session, cx| {
-                            session.turn(index, control, value);
+                            turn(session, value);
                             cx.notify();
                         });
                         let _ = this.update(cx, |this, cx| this.show_value(index, control, cx));
@@ -730,7 +778,7 @@ impl Rack {
                     4 | 6 | 7 => 0x4b5560,
                     _ => paint.dial.cap,
                 });
-                rotary(&knob, cap, follows, &self.drags, paint)
+                rotary(&knob, cap, &self.drags, paint)
             }
             2 => option(
                 follows,
@@ -826,6 +874,7 @@ impl Rack {
             initial,
             pull: None,
             disabled: track.locked,
+            follows: Follows::Nothing,
             change: Rc::new(move |place, _, cx| {
                 let amount = knob.map_or(place * MAX_LEVEL, |knob| knob.amount(place));
                 session.update(cx, |session, cx| {
@@ -837,8 +886,55 @@ impl Rack {
             done: Rc::new(move |cx| settle(&settled, cx)),
         };
         let cap = marks::cap(look_of(track).skin, place);
-        let drawn = rotary(&turned, cap, Follows::Nothing, &self.drags, paint);
+        let drawn = rotary(&turned, cap, &self.drags, paint);
         stand(cell, drawn, label, shown, paint)
+    }
+
+    /// Buttons that return controls to their lanes, and what turning one does
+    fn returns(
+        &self,
+        index: usize,
+        source: &Source,
+        paint: &Paint,
+        cx: &App,
+    ) -> impl IntoElement + use<> {
+        let taken = match source {
+            Source::Kind(kind, _) => taken_over(self.session.read(cx), index, kind),
+            Source::Drums(_) => None,
+        };
+        let buttons = taken.into_iter().flatten().enumerate();
+        let buttons = buttons.map(|(place, (lane, name))| {
+            let words = format!("Back to {name} automation");
+            let session = self.session.clone();
+            press(
+                ("return", index * CONTROLS + place),
+                words.clone(),
+                false,
+                paint,
+            )
+            .w_full()
+            .px(px(6.0))
+            .text_size(px(12.0))
+            .on_click(move |_, _, cx| {
+                session.update(cx, |session, cx| {
+                    session.bypass(Channel::Track(index), &lane, false);
+                    cx.notify();
+                });
+            })
+            .child(words)
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(layout::RETURN_GAP))
+            .children(buttons)
+            .child(
+                div()
+                    .text_size(px(12.0))
+                    .line_height(px(17.0))
+                    .text_color(rgb(paint.quiet))
+                    .child(layout::TAKE_OVER),
+            )
     }
 
     fn section(
@@ -854,6 +950,11 @@ impl Rack {
             .left(section.place.origin.x + px(GAP))
             .top(section.place.origin.y + px(GAP))
             .w(section.place.size.width);
+        if section.lanes {
+            return frame
+                .child(self.returns(index, source, paint, cx))
+                .into_any_element();
+        }
         if section.cells.is_empty() {
             return frame
                 .text_size(px(12.0))
@@ -1289,7 +1390,7 @@ impl Render for Rack {
         let Some(project) = song else {
             return div().into_any_element();
         };
-        let layout = self.arranged(&project, window);
+        let layout = self.arranged(self.session.read(cx), &project, window);
         let places: Rc<[_]> = layout.modules.iter().map(|module| module.place).collect();
         let quiet = unheard(&project);
         // The part of the page that can be seen, from the top of the rack

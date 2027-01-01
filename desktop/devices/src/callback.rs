@@ -116,10 +116,13 @@ impl Callback {
             }
             self.shared.raise_master(self.player.master_peak());
         }
+        // The player stands at the end of the buffer.
+        let delay = delay + frames as f64 / self.rate;
+        let (cycle, tick) = self.player.heard_in_pass(delay);
         self.shared.write_heard(Heard {
             at: self.shared.now(),
-            // The player stands at the end of the buffer.
-            tick: self.player.heard(delay + frames as f64 / self.rate),
+            cycle,
+            tick,
             seconds_per_tick: self.player.seconds_per_tick(),
             playing: self.player.playing(),
             paused: self.player.paused(),
