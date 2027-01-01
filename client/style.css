@@ -7,21 +7,7 @@
  * plays, amber loops, red records and violet selects.
  */
 :root {
-  --ink: #141414;
-  --quiet: #55554f;
-  --page: #cfcfca;
-  --surface: #f3f3ef;
-  --field: #fff;
-  --inset: #e9e9e4;
-  --ruler: #dfdfd9;
   --edge: #141414;
-  --line: #b2b2ab;
-  --grid: #cdcdc6;
-  --control: #6e6e69;
-  --lavender: #c5b7ed;
-  --teal: #74cdb9;
-  --focus: #5335ad;
-  --link: #45308b;
   --green: #3fdc6d;
   --amber: #ffb238;
   --red: #c8201a;

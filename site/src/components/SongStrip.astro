@@ -1,0 +1,60 @@
+---
+// A whole song across the page, as in the strip below the tracks of the studio. It is decoration.
+import Lane from './Lane.astro';
+
+const sections = ['Intro', 'Verse', 'Chorus', 'Breakdown', 'Chorus', 'Outro'];
+---
+
+<div class="song" aria-hidden="true">
+  <div class="song-tracks">
+    <div class="song-sections">
+      {sections.map((name) => (
+        <div>
+          <span>{name}</span>
+        </div>
+      ))}
+    </div>
+    <Lane
+      part="drums"
+      bars={24}
+      clips={[
+        [0, 4],
+        [4, 4],
+        [8, 4],
+        [16, 4],
+        [20, 4],
+      ]}
+    />
+    <Lane
+      part="bass"
+      bars={24}
+      clips={[
+        [2, 2],
+        [4, 4],
+        [8, 4],
+        [16, 4],
+      ]}
+    />
+    <Lane
+      part="chords"
+      bars={24}
+      clips={[
+        [4, 4],
+        [8, 4],
+        [12, 4],
+        [16, 4],
+        [20, 2],
+      ]}
+    />
+    <Lane
+      part="lead"
+      bars={24}
+      clips={[
+        [8, 4],
+        [14, 2],
+        [16, 4],
+      ]}
+    />
+    <div class="playhead"></div>
+  </div>
+</div>

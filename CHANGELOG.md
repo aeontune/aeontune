@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.111 – 2027-01-01
+
+### Changed
+
+- **The content site has the colors and the look of the studio** ([#265](https://github.com/aeontune/aeontune/issues/265)). The site and the app have the same background and share their neutral colors in `client/theme.css`.
+- The front page opens with a studio window with a display and tracks. Arrange, Edit and Export have pictures, and a strip of clips shows a whole song. Its playhead runs once, and not at all with reduced motion.
+- Buttons and picture frames of the site are square as in the app, and so are the sign-in and sign-out buttons in the header of the app. The studio photo moved from the front page to About.
+
 ## 0.1.110 – 2027-01-01
 
 ### Changed

@@ -1,7 +1,8 @@
 ---
 import { getEntry, render } from 'astro:content';
-import arrangement from '../assets/arrangement.webp';
-import photo from '../assets/studio-photo.webp';
+import Lane from '../components/Lane.astro';
+import SongStrip from '../components/SongStrip.astro';
+import Window from '../components/Window.astro';
 import Layout from '../layouts/Layout.astro';
 import { base } from '../site';
 
@@ -9,49 +10,71 @@ const home = await getEntry('home', 'home');
 if (!home) throw new Error('Missing site/src/content/home.md');
 const { title, searchTitle, description, heading, lead, action, features } = home.data;
 const { Content } = await render(home);
+
+const display = [
+  ['Bar', '1.1'],
+  ['BPM', '124'],
+  ['Key', 'F min'],
+  ['Bars', '32'],
+];
+// Clips on tracks, notes in the piano roll, and notes on their way into a file. In the order of
+// the features in home.md.
+const pictures = [
+  '<path class="drums" d="M0 1h31v5h-31zM32 1h32v5h-32z"/><path class="bass" d="M8 7.5h23v5h-23zM32 7.5h16v5h-16z"/><path class="lead" d="M32 14h32v5h-32z"/>',
+  '<path class="grid" d="M0 4h64v4h-64zM0 12h64v4h-64z"/><path class="lead" d="M2 12h10v4h-10zM14 8h6v4h-6zM22 4h12v4h-12zM36 8h6v4h-6zM44 0h8v4h-8zM54 4h8v4h-8z"/>',
+  '<path class="chords" d="M0 2h22v4h-22zM4 8h18v4h-18zM0 14h22v4h-22z"/><path class="ink" d="M26 9h7v-3l5 4-5 4v-3h-7z"/><path class="file" d="M43.5 .5h12l5 5v14h-17z"/><path class="ink" d="M47 13h2v3h-2zM51 10h2v3h-2zM55 7h2v3h-2z"/>',
+];
 ---
 
 <Layout {title} {searchTitle} {description}>
-  <section class="hero">
-    <div class="hero-text">
+  <Window title="AeonTune" class="hero">
+    <div>
       <h1>{heading}</h1>
       <p>{lead}</p>
       <a class="site-button" href={`${base}app/`}>
         {action}
       </a>
     </div>
-    <figure>
-      <div class="hero-frame">
-        <div class="hero-shot">
-          <img
-            src={photo.src}
-            alt="DJ controller with lavender and teal pads beside a laptop running AeonTune."
-            width={photo.width}
-            height={photo.height}
-            fetchpriority="high"
-          />
-          <img
-            class="hero-screen"
-            src={arrangement.src}
-            alt=""
-            width={arrangement.width}
-            height={arrangement.height}
-          />
-        </div>
-      </div>
-      <figcaption>
-        <a href={arrangement.src}>View the AeonTune arrangement</a>
-      </figcaption>
-    </figure>
-  </section>
+    <div class="hero-tracks" aria-hidden="true">
+      <dl class="display">
+        {display.map(([name, value]) => (
+          <div>
+            <dt>{name}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <Lane
+        part="drums"
+        bars={4}
+        clips={[
+          [0, 2],
+          [2, 2],
+        ]}
+      />
+      <Lane part="bass" bars={4} clips={[[0, 4]]} />
+      <Lane
+        part="chords"
+        bars={4}
+        clips={[
+          [0, 2],
+          [2, 2],
+        ]}
+      />
+      <Lane part="lead" bars={4} clips={[[1, 3]]} />
+    </div>
+  </Window>
   <section class="features">
-    {features.map((feature) => (
-      <div>
-        <h2>{feature.title}</h2>
+    {features.map((feature, index) => (
+      <Window title={feature.title} heading>
+        <svg class="feature-picture" viewBox="0 0 64 20" aria-hidden="true">
+          <Fragment set:html={pictures[index] ?? ''} />
+        </svg>
         <p>{feature.text}</p>
-      </div>
+      </Window>
     ))}
   </section>
+  <SongStrip />
   <div class="prose">
     <Content />
   </div>
