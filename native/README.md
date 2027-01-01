@@ -12,8 +12,12 @@ The sound of the instruments, shared by the studio and, later, by plugins for a 
 | `crates/ilmarinen` | The signal model of Ilmarinen. `src/spec.rs` is generated. |
 | `crates/c64` | The signal model of Ahjo Kantele. `src/spec.rs` is generated. |
 | `crates/hiisi` | The signal model of Hiisi, with the notice of Open303. `src/spec.rs` is generated. |
+| `crates/drums` | The contract `DrumKit` of the drum machines, and the controls of recorded drums |
+| `crates/kaleva` | The drum machine Kaleva. `src/spec.rs` is generated. Its host gives it the recordings. |
 | `crates/testing` | Tests that every instrument has to pass |
 | `crates/web` | Functions for JavaScript around any instrument |
+| `crates/web-drums` | Functions for JavaScript around any drum machine |
+| `wasm/kaleva` | Kaleva as WebAssembly |
 | `wasm/hiisi` | Hiisi as WebAssembly |
 | `wasm/c64` | Ahjo Kantele as WebAssembly |
 | `wasm/ilmarinen` | Ilmarinen as WebAssembly |

@@ -5,10 +5,12 @@ import { WAVE_TABLES } from '../client/engines/c64/tables.js';
 import { HIISI_PARAMS, HIISI_PROGRAMS } from '../client/engines/hiisi/params.js';
 import { ILMARINEN_PARAMS } from '../client/engines/ilmarinen/params.js';
 import { ILMARINEN_PROGRAMS } from '../client/engines/ilmarinen/programs.js';
+import { KALEVA_SOUNDS } from '../client/engines/kaleva/sounds.js';
 import { KULLERVO_PARAMS } from '../client/engines/kullervo/params.js';
 import { KULLERVO_PROGRAMS } from '../client/engines/kullervo/programs.js';
 import { LOUHI_PARAMS } from '../client/engines/louhi/params.js';
 import { LOUHI_PROGRAMS } from '../client/engines/louhi/programs.js';
+import { RECORDINGS } from '../client/drum-synth/recorded.js';
 import { TB303_MAX_CUTOFF, TB303_MIN_CUTOFF } from '../shared/tb303-settings.js';
 import { portable } from '../client/engines/portable.js';
 import { MOTIONS } from '../client/engines/ukko/motion.js';
@@ -110,6 +112,36 @@ const hiisiSpec = () =>
     '',
   ].join('\n');
 
+/** The sounds of Kaleva, and what was measured of its recordings */
+function kalevaSpec() {
+  const source = (id: string) => {
+    const track = RECORDINGS['tr-909'][id];
+    if (id === 'CH' || id === 'OH') return 'Source::Hat';
+    if (!track) return 'Source::Plain';
+    return (
+      `Source::Tonal(Recording { span: ${float(track.span)}, noisy: ${!!track.noisy}, ` +
+      `phase: [${track.phase.map(float).join(', ')}] })`
+    );
+  };
+  return [
+    ...HEADER,
+    'use aeon_drums::{Recording, Sound, Source};',
+    '',
+    'pub const SOUNDS: &[Sound] = &[',
+    ...KALEVA_SOUNDS.map(
+      ({ id, name, pitches, level }) =>
+        `    Sound { id: ${text(id)}, name: ${text(name)}, ` +
+        `pitches: ${list(pitches.map(String))}, level: ${float(level)} },`,
+    ),
+    '];',
+    '',
+    `pub(crate) static RECORDINGS: &[Source] = &[`,
+    ...KALEVA_SOUNDS.map(({ id }) => `    ${source(id)},`),
+    '];',
+    '',
+  ].join('\n');
+}
+
 function ukkoSpec() {
   return [
     ...HEADER,
@@ -152,6 +184,7 @@ export const INSTRUMENTS: readonly (ReturnType<typeof files> & { spec: () => str
   { ...files('c64'), spec: c64Spec },
   { ...files('hiisi'), spec: hiisiSpec },
   { ...files('ilmarinen'), spec: plainSpec(ILMARINEN_PARAMS, ILMARINEN_PROGRAMS) },
+  { ...files('kaleva'), spec: kalevaSpec },
   { ...files('kullervo'), spec: plainSpec(KULLERVO_PARAMS, KULLERVO_PROGRAMS) },
   { ...files('louhi'), spec: plainSpec(LOUHI_PARAMS, LOUHI_PROGRAMS) },
   { ...files('otava'), spec: plainSpec(OTAVA_PARAMS, OTAVA_PROGRAMS) },

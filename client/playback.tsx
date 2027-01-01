@@ -47,7 +47,7 @@ import { editorId } from './editor-controls.js';
 import type { EditProject } from './editor-controls.js';
 import { engineLoops, loopRecordings } from './sampler/loops.js';
 import { SamplerPanel } from './sampler/sampler-panel.js';
-import { decodeKit, drumSound, KITS, shapeSample, trackKit } from './drum-kit.js';
+import { decodeKit, drumSound, hasTwoVersions, KITS, shapeSample, trackKit } from './drum-kit.js';
 import type { Kit, Samples } from './drum-kit.js';
 import { defaultPreset, synthVoice } from './instruments.js';
 import { loadHiisi, HiisiVoice } from './hiisi-node.js';
@@ -1492,7 +1492,10 @@ export function Playback({
         </dl>
         <SyncMenu />
         {channels.some(
-          ({ engine, preset }) => engine?.engine.webAssembly || (!engine && preset === 'acid'),
+          ({ engine, preset, kit, drumShapes }) =>
+            engine?.engine.webAssembly ||
+            (!engine && preset === 'acid') ||
+            hasTwoVersions(kit, drumShapes),
         ) && <EngineSwitch />}
         {title}
         {tools}

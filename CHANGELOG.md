@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.117 – 2027-01-01
+
+### Changed
+
+- The controls of the sounds of **Kaleva** run as WebAssembly from Rust ([#228](https://github.com/aeontune/aeontune/issues/228)). Of 550 shaped sounds 525 have the same samples as before, and the others differ by less than −150 dBFS. A turned kick or snare takes 50 to 60 % of the time to compute in Node. The recordings are as before. **Engine** in the transport bar shows once a control of Kaleva is turned.
+- Drum machines in Rust have a contract of their own, which plugins for a DAW will share.
+
 ## 0.1.116 – 2027-01-01
 
 ### Changed
