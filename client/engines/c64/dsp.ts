@@ -202,7 +202,6 @@ export class C64 {
     this.quietSamples = Math.round(QUIET_SECONDS * rate);
     this.gainSlew = 1 - Math.exp(-1 / (GAIN_SECONDS * rate));
     this.set(values);
-    this.gain = this.gainTarget();
   }
 
   /** Turn the controls. The chip hears them on the next frame, as it would from a program. */
@@ -212,6 +211,8 @@ export class C64 {
       if (id in C64_INITIAL && Number.isFinite(value)) this.values[id] = value;
     }
     this.chip.setModel(Math.round(this.values.model) === 1 ? MOS8580 : MOS6581);
+    // Nothing sounds, so the level can jump to where it was turned.
+    if (this.asleep) this.gain = this.gainTarget();
     if (this.layout() === before) return;
     // Another way of sharing the three voices: let what sounds fade and start from clean parts.
     for (const part of this.parts) {
@@ -221,6 +222,10 @@ export class C64 {
     }
     if (!this.asleep) for (let voice = 0; voice < 3; voice++) this.mute(voice);
     this.pending = [];
+  }
+
+  turn(id: string, value: number) {
+    this.set({ [id]: value });
   }
 
   /** Add notes. A note that already sounds only takes its new end. */

@@ -15,6 +15,7 @@ const ukko: InstrumentEngine = {
   params: UKKO_PARAMS,
   programs: UKKO_PROGRAMS,
   automated: UKKO_AUTOMATED,
+  webAssembly: true,
   load: loadUkko,
   create: (context, values, bpm) => UkkoVoice.create(context, values, bpm),
   arpeggio: ukkoArpeggio,

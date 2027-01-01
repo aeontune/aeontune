@@ -1,0 +1,6 @@
+# The WASM in the repository is built with exactly this version. A new one means a new build.
+[toolchain]
+channel = "1.98.1"
+profile = "minimal"
+components = ["rustfmt", "clippy"]
+targets = ["wasm32-unknown-unknown"]

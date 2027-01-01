@@ -522,7 +522,7 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
 /*
  * MIDI sync: a button in the look of the display that tells where the tempo comes from, and a
  * panel with the clock source and the outputs that get the clock. `client/midi-io/sync-menu.tsx`
- * places the panel.
+ * places the panel. The choice of the engine has the same look.
  */
 .transport .transport-sync {
   display: grid;

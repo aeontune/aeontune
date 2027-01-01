@@ -318,9 +318,13 @@ with every program forced to Poly:
 The audio thread of a browser is slower than Node on the same machine, and this was not measured
 there.
 
+The numbers above are those of the signal model in TypeScript. The studio bundles the one in Rust ([`native/crates/ukko`](../../../native/crates/ukko), [ADR 0035](../../../docs/adr/0035-rust-instrument-cores.md)) as WebAssembly, which took 42 % of the time for the phrase of `parity.test.ts` with all programs, in Node on the same machine.
+
 ## Tests
 
-`npx vitest run client/engines/ukko` renders `dsp.ts` offline and measures the result:
+`npx vitest run client/engines/ukko` renders `dsp.ts` offline and measures the result. `wasm.test.ts`
+runs the same tests with the signal model in Rust, and `parity.test.ts` compares the two for every
+program. A change of the sound has to be made in both.
 
 - pitch of every octave and tuning control, at 44.1 and 48 kHz
 - band-limiting of every table at high notes, and smooth position morphing

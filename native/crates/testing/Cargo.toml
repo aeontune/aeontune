@@ -1,0 +1,13 @@
+[package]
+name = "aeon-testing"
+description = "Tests that every instrument of AeonTune has to pass"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aeon-dsp.workspace = true
+
+[lints]
+workspace = true

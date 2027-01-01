@@ -14,6 +14,8 @@ Preserve copyright and notices. Maintain a dependency and asset inventory. Check
 
 External code contributions are not accepted or merged until an approved contributor license agreement (CLA) or another written rights arrangement covers the necessary use, modification, distribution and commercial sublicensing rights. A DCO or ordinary AGPL contribution alone does not grant all those rights. Do not invent a CLA or represent one as executed. See CONTRIBUTING.md.
 
+The Rust code in `native/` links one third-party crate into the WebAssembly of the app: `libm` 0.2.16 (MIT, [license and notices](../native/libm-LICENSE.txt), linked from the Licenses page), beside the standard library of Rust (MIT or Apache-2.0). Both allow AGPL and commercial distribution with their notices.
+
 ## Music and assets
 
 The project intends that users may use, modify, release and monetize their generated MIDI and audio without AeonTune-imposed royalties or a requirement to license their music under AGPL merely because they used the software. AGPL section 0 governs output: a work is covered only if its content constitutes a covered work. This is not a guarantee of copyright ownership, originality or clearance. Third-party material, model/provider terms and asset-specific licenses may apply.

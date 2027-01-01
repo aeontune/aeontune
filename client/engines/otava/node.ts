@@ -1,6 +1,6 @@
 import workletUrl from './worklet.ts?worker&url';
-import type { OtavaMessage, OtavaOptions } from './worklet.js';
 import type { EngineNote, EngineValues, EngineVoice } from '../engine.js';
+import type { InstrumentMessage, InstrumentOptions } from '../instrument-worklet.js';
 import { synced } from '../../worklet-sync.js';
 
 const ready = new WeakSet<BaseAudioContext>();
@@ -31,7 +31,11 @@ export class OtavaVoice implements EngineVoice {
   }
 
   private constructor(context: BaseAudioContext, values: EngineValues, bpm: number) {
-    const processorOptions: OtavaOptions = { values: { ...values }, bpm };
+    const processorOptions: InstrumentOptions = {
+      values: { ...values },
+      bpm,
+      model: 'ts',
+    };
     this.node = new AudioWorkletNode(context, 'otava', {
       numberOfInputs: 0,
       numberOfOutputs: 1,
@@ -40,7 +44,7 @@ export class OtavaVoice implements EngineVoice {
     });
   }
 
-  private send(message: OtavaMessage) {
+  private send(message: InstrumentMessage) {
     this.node.port.postMessage(message);
   }
   set(values: EngineValues) {

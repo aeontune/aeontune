@@ -130,6 +130,30 @@ describe('Ilmarinen signal model', () => {
     expect(peak(left.subarray(Math.round(3.9 * RATE)))).toBe(0);
   });
 
+  it('plays on after a cut in the last moment before it rests', () => {
+    const block = 32;
+    const play = (cutAt: number) => {
+      let rests = 0;
+      const { left } = render({}, [note(0, 0.1, 45)], 3, {
+        block,
+        before: (guitar, seconds) => {
+          if (guitar.finished && seconds > 0.1) rests ||= seconds;
+          if (Math.abs(seconds - cutAt) < block / RATE / 2) {
+            guitar.silence();
+            guitar.add([note(2.5, 2.8, 45)]);
+          }
+        },
+      });
+      return { left, rests };
+    };
+    const { rests } = play(-1);
+    expect(rests).toBeGreaterThan(0.1);
+    for (const blocks of [2, 4]) {
+      const { left } = play(rests - (blocks * block) / RATE);
+      expect(level(left, 2.5, 2.8)).toBeGreaterThan(-60);
+    }
+  });
+
   it('cuts the sound on silence and forgets waiting notes on clear', () => {
     let done = false;
     const { left, synth } = render({ sustain: 1 }, [note(0.05, 3), note(2, 2.5)], 3, {

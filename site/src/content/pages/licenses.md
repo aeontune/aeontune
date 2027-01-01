@@ -7,6 +7,8 @@ description: The licenses of the AeonTune code, fonts and samples.
 
 AeonTune is free software under the [GNU Affero General Public License, version 3 only](https://github.com/aeontune/aeontune/blob/main/LICENSE). The **Source code** link at the bottom of each page opens the code this version of the site and studio was built from. A separate commercial license may be negotiated with the rights holder.
 
+The instruments in Rust use the mathematical functions of [libm](https://github.com/rust-lang/compiler-builtins) under the MIT license. [License](https://github.com/aeontune/aeontune/blob/main/native/libm-LICENSE.txt)
+
 ## Fonts
 
 Space Grotesk and IBM Plex Sans are used under the SIL Open Font License 1.1.

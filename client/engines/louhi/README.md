@@ -62,3 +62,7 @@ or lower, and a chord of four notes at −3.4 dBFS or lower.
 With 16 held notes the programs take 17 to 21 ms for a second of sound on the Mac that they were made
 on, and Metal strike 25 ms. The slowest program of the General MIDI set takes 20 ms. With every
 drawbar out, a percussion that does not end, drive and the rotary it is 34 ms.
+
+## In Rust
+
+The studio bundles the signal model in Rust ([`native/crates/louhi`](../../../native/crates/louhi), [ADR 0035](../../../docs/adr/0035-rust-instrument-cores.md)) as WebAssembly. Every program gives the same samples as the one in TypeScript, for the phrase of `parity.test.ts` at two pitches and two rates, and takes 38 % of its time in Node. The numbers above are those of TypeScript.

@@ -21,3 +21,4 @@ assets/private/
 *.midi
 reference-midi/
 work/
+native/target/

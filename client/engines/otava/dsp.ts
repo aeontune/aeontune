@@ -528,6 +528,10 @@ export class Otava {
     this.envelopes();
   }
 
+  turn(id: string, value: number) {
+    this.set({ [id]: value });
+  }
+
   /** Add notes. A note that already sounds only takes its new end. */
   add(notes: readonly OtavaNote[]) {
     next: for (const note of notes) {

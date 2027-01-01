@@ -1,6 +1,6 @@
 {
   "name": "aeontune",
-  "version": "0.1.109",
+  "version": "0.1.110",
   "private": true,
   "type": "module",
   "engines": {
@@ -12,6 +12,7 @@
     "dev:site": "ASTRO_DEV_BACKGROUND=0 astro dev --root site",
     "dev:client": "vite",
     "dev:server": "AI_MOCK=true tsx watch server/index.ts",
+    "build:native": "tsx tools/build-native.ts",
     "build": "npm run build:frontend && npm run build:server",
     "build:frontend": "npm run build:site && npm run build:client",
     "build:site": "astro build --root site",

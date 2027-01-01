@@ -1,0 +1,3 @@
+# Built from native/ by npm run build:native
+client/engines/*/*-wasm.ts linguist-generated -diff
+native/crates/*/src/spec.rs linguist-generated

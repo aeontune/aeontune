@@ -6,6 +6,7 @@ Instructions for coding agents working on AeonTune. Read README.md and docs/PLAN
 - Keep the single npm project and client/server/shared/site split unless an ADR justifies changing it. `site/` is the Astro content site at the root and `client/` is the app at `/app/`; keep page copy in Markdown under `site/src/content/`, and update the privacy page when data handling changes. Shared musical logic must run in both browser and Node without Node-only dependencies.
 - AI proposes musical edits; deterministic, validated transactions apply them. Never silently change locked tracks, notes or unrelated sections. User-entered notes are first-class data.
 - Write and change `.aeon` files with the [.aeon file skill](.agents/skills/aeontune-aeon-files/SKILL.md). A new or changed instrument has to reach it: run `npm run aeon -- --instruments`, and add a new instrument to that skill and to the song conversion skill.
+- Ukko has a signal model in Rust (`native/`, played as WebAssembly) and one in TypeScript, which must sound the same. Follow the [engine sync skill](.agents/skills/aeontune-engine-sync/SKILL.md) before changing either.
 - Use integer musical ticks and seeded randomness; audio timing is based on the AudioContext clock, never UI timers.
 - No MIDI import in the planned scope. Preserve MIDI export interoperability.
 - No provider keys, tokens, private project data or unlicensed samples in source, frontend builds or logs.

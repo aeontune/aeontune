@@ -20,6 +20,7 @@ const c64: InstrumentEngine = {
   order: 35,
   params: C64_PARAMS,
   programs: C64_PROGRAMS,
+  webAssembly: true,
   load: loadC64,
   create: (context, values, bpm) => C64Voice.create(context, values, bpm),
   monophonic: c64Monophonic,

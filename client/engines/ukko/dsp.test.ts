@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { HalfBand, POLYPHONY, Ukko } from './dsp.js';
+import { HalfBand, POLYPHONY } from './dsp.js';
 import { INITIAL_VALUES, lfoHz, SYNC_NAMES, UKKO_PARAMS } from './params.js';
 import {
+  createUkko,
   decibels,
   hertz,
   maxStep,
@@ -562,7 +563,7 @@ describe('Ukko voices', () => {
   });
 
   it('is finished only when the notes, the release and the reverb have ended', () => {
-    const synth = new Ukko(RATE, 120);
+    const synth = createUkko(RATE, 120);
     synth.set({ ...INITIAL_VALUES, ...SINE, spaceMix: 0.5, spaceSize: 0.3 });
     expect(synth.finished).toBe(true);
     synth.add([note(0.1, 0.3)]);
@@ -588,7 +589,7 @@ describe('Ukko voices', () => {
   });
 
   it('takes notes in any order and starts a late one at once', () => {
-    const synth = new Ukko(RATE, 120);
+    const synth = createUkko(RATE, 120);
     synth.set({ ...INITIAL_VALUES, ...SINE, mode: 2 });
     synth.add([note(0.3, 0.5, 69), note(0.1, 0.2, 57), note(-1, 0.05, 81)]);
     const left = new Float32Array(RATE);
@@ -643,7 +644,7 @@ describe('Ukko controls', () => {
   });
 
   it('keeps values inside their ranges and ignores unknown ones', () => {
-    const synth = new Ukko(RATE, 120);
+    const synth = createUkko(RATE, 120);
     synth.set({ volume: 999, cutoff: -5, aTable: 99, nothing: 1, reso: Number.NaN });
     synth.add([note(0, 0.2)]);
     const left = new Float32Array(RATE / 2);

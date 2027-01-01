@@ -68,7 +68,7 @@ GitHub Pages sends no response headers of ours. So each built page carries its p
 | Directive | Allows |
 | --- | --- |
 | `default-src` | Nothing. Frames, objects, workers, manifests and, in the app, media elements are refused. |
-| `script-src` | Files of the site and, on content pages with analytics, `https://cloud.umami.is`. No inline script and no `eval`. The audio worklets are files of the site. |
+| `script-src` | Files of the site and, on content pages with analytics, `https://cloud.umami.is`. No inline script and no `eval`. The audio worklets are files of the site. The app also has `wasm-unsafe-eval`, which allows the WebAssembly of the instruments in `native/` and not `eval` of JavaScript ([ADR 0035](adr/0035-rust-instrument-cores.md)). CI builds that WebAssembly from its source and refuses a file that differs. |
 | `style-src` | Style sheets of the site. Style attributes in markup are refused. React sets styles through the style object of an element, which the policy leaves alone. |
 | `media-src` | On content pages only: the samples of the Instruments page, from the site itself. The app has none. |
 | `connect-src` | The site, the API of the build, `data:` and, on content pages with analytics, `https://gateway.umami.is`. The bundle holds the drum samples as data URLs, and the studio reads them with `fetch`. |
@@ -98,7 +98,7 @@ A review of the code of version 0.1.76 for the release gate below. "Open" needs 
 | CSRF | Sign-out and the administrator and AI routes need the exact frontend Origin, and a request without one is refused. Hosts below `aeontune.com` are one site, so `SameSite=Lax` alone does not stop a preview page. The Origin check does. | Passed |
 | CORS | Origins come from a fixed list. Only the frontend origin gets credentials. Answers vary by Origin. | Passed |
 | Redirects | Sign-in goes to `accounts.google.com` only and returns to the fixed frontend origin and the reviewed path only. No address from a request is followed. | Passed |
-| Session and browser storage | The session is an opaque `__Host-` cookie that scripts cannot read. `localStorage` holds a sign-in marker, the layout of the workspace and the names of MIDI ports. Projects are stored by account. The sound of audio tracks is not, as [Foundation](FOUNDATION.md) says, and it stays on the device after sign-out. | Passed, with the known limit |
+| Session and browser storage | The session is an opaque `__Host-` cookie that scripts cannot read. `localStorage` holds a sign-in marker, the layout of the workspace, the choice of the sound engine and the names of MIDI ports. Projects are stored by account. The sound of audio tracks is not, as [Foundation](FOUNDATION.md) says, and it stays on the device after sign-out. | Passed, with the known limit |
 | Secrets | The built files hold the address of the API and, on content pages, the Umami website ID, which are public. A search found no credentials. | Passed |
 | Dependencies | All packages in the lockfile come from the npm registry with an integrity hash, and CI installs with `npm ci`. `npm audit` reported one moderate issue in `minimatch`, which only the linter uses. It is updated, and the audit is clean. | Passed |
 | Build pipeline | The workflows use GitHub's own actions only, by version tag and not by commit hash. | Open, low |

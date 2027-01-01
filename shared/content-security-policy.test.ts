@@ -23,6 +23,13 @@ describe('content security policy', () => {
     expect(contentSecurityPolicy({ analytics: false })).not.toContain('umami');
   });
 
+  it('allows WebAssembly only where a page asks for it', () => {
+    expect(contentSecurityPolicy({ analytics: false, wasm: true })).toContain(
+      "script-src 'self' 'wasm-unsafe-eval';",
+    );
+    expect(contentSecurityPolicy({ analytics: true })).not.toContain('wasm');
+  });
+
   it('names the origin of the API without its path', () => {
     expect(
       resourceDirectives({ apiUrl: 'http://localhost:4201/api/', analytics: false }),
@@ -39,8 +46,9 @@ describe('content security policy', () => {
     { apiUrl: 'https://api.aeontune.com', analytics: true },
     { apiUrl: 'https://api-test.aeontune.com', analytics: false },
     { analytics: false },
+    { analytics: false, wasm: true },
   ])('never allows inline code, eval, wildcards or plain HTTP sources for %o', (settings) => {
-    const policy = contentSecurityPolicy(settings);
+    const policy = contentSecurityPolicy(settings).replace("'wasm-unsafe-eval'", '');
     expect(policy).not.toMatch(/unsafe-|\*|\bhttp:|\bblob:/);
     expect(policy.startsWith("default-src 'none'")).toBe(true);
     // Only fetch may read data URLs. Scripts, styles and images may not.

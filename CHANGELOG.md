@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.110 – 2027-01-01
+
+### Added
+
+- Bundle the Rust/WebAssembly versions of Ahjo Kantele, Ilmarinen, Kullervo, Louhi, Otava and Ukko ([#228](https://github.com/aeontune/aeontune/issues/228)). Studio playback and WAV export use TypeScript by default. CI rebuilds the committed WASM and checks parity.
+
+### Fixed
+
+- Ilmarinen can restart after playback stops during the last few milliseconds of its tail.
+
 ## 0.1.109 – 2027-01-01
 
 ### Fixed

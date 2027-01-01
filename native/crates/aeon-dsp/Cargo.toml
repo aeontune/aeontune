@@ -1,0 +1,13 @@
+[package]
+name = "aeon-dsp"
+description = "What the instruments of AeonTune share: their contract and their arithmetic"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+libm.workspace = true
+
+[lints]
+workspace = true
