@@ -94,7 +94,8 @@ Two bars: a kick on every beat, and one bass note that is played twice.
 | `editor` | Optional: `drums`, `piano`, `mono` or `chords`. `mono` plays one note at a time |
 | `workflow` | Optional: `timeline` (as without it) or `pattern` |
 | `color` | Optional, 0 to 11 |
-| `gain`, `pan` | 0 to 1, and -1 (left) to 1 |
+| `gain`, `pan` | 0 to 1, and -1 (left) to 1. A `gain` of 1 is 0 dB and the top of the fader |
+| `trimDb` | Optional, -24 to 24 dB in front of the effects, on top of `gain` and the `volume` lane. For a sound that is too quiet at a `gain` of 1, such as a drum kit. The effects of the track and the compressors that listen to it hear it |
 | `muted`, `solo`, `locked` | `true` or `false` |
 | `drumLevels` | Optional gain of single drums by pitch, 0 to 2: `{ "42": 0.6 }` |
 | `drumShapes` | Optional controls of the kick (`36`) and the snare (`38`) of a drum machine, below |
@@ -141,7 +142,7 @@ Each has an `id`, a `type`, `bypass` and `mix` from 0 to 100 %. Every value is a
 | `compressor` | `thresholdDb` -60 to 0, `ratio` 1 to 20, `attackMs` 1 to 200, `releaseMs` 10 to 1000, `makeupDb` 0 to 24, and optional `sidechainTrackId`, another track or a group that it listens to. Use a `mix` of 100 |
 | `vocal` | `root` 0 (C) to 11 (B), `scale` (`chromatic`, `major`, `minor`, `harmonicMinor`, `majorPentatonic`, `minorPentatonic`), `tune` 0 to 100, `speedMs` 0 to 400 in steps of 5, `deEss`, `compress` and `double` 0 to 100. Use a `mix` of 100 |
 
-A dotted eighth is 45000 / BPM milliseconds. For ducking, put a compressor on the pad with the kick track as its sidechain.
+A dotted eighth is 45000 / BPM milliseconds. For ducking, put a compressor on the pad with the kick track as its sidechain. `makeupDb` gives back what the compressor took. For more level use the `trimDb` of the track, not a compressor.
 
 `vocal` treats one voice: a recording, `vipunen` or `ilmatar`, not chords. It pulls the pitch to the scale by `tune` percent within `speedMs`, softens S sounds, evens the level and adds copies at the sides. 0 turns a part off. The presets of the studio are these values for `tune`, `speedMs`, `deEss`, `compress` and `double`: natural lead 60, 120, 50, 45, 0; hard tuned 100, 0, 50, 60, 15; backing vocal 85, 40, 70, 65, 70. Set `root` and `scale` to the key of the song, or `chromatic` when notes outside of it are sung. It comes first in the list, and a compressor with a sidechain goes before it. The studio keeps the other tracks in time with it.
 
@@ -150,7 +151,7 @@ A dotted eighth is 45000 / BPM milliseconds. For ducking, put a compressor on th
 `{ "volume": [{ "tick": 0, "value": 0.2 }, { "tick": 7680, "value": 0.7 }] }`. Ticks count from the start of the song, rise from point to point and are below `durationTicks`. Values run from 0 to 1, in straight lines, unless the lane turns a control of an instrument.
 
 - Every track with notes has `volume`, `pan`, `lowCut`, `cutoff`, `resonance` and `velocity`. An audio track accepts the same lanes, and `velocity` does nothing there. `acid` and `turso` also have `envMod`, `decay` and `accent`.
-- `volume` and `pan` replace the `gain` and `pan` of the track from their first point on. `pan` is 0 at the left, 0.5 in the center and 1 at the right.
+- `volume` and `pan` replace the `gain` and `pan` of the track from their first point on. `trimDb` stays on top, so it turns the whole lane up or down. `pan` is 0 at the left, 0.5 in the center and 1 at the right.
 - `lowCut` replaces the cutoff of the low cut in `tone`, on every track. At 0 it is open and the sound is untouched. The slope is that of `tone`, or 24. A sweep up in a build that falls to 0 on the drop is two points one tick apart.
 - `cutoff` and `resonance` move the filter of the channel, and on `acid` and `turso` the knobs of the instrument.
 - Some controls in a `patch` have a lane of their own. Its name is the instrument and the control, such as `turso.wobbleRate`, and its values are those of the control, not 0 to 1: `{ "turso.wobbleRate": [{ "tick": 0, "value": 2 }, { "tick": 960, "value": 4 }] }`. [instruments.md](instruments.md) lists them under each instrument. A knob moves in straight lines, and a switch takes whole numbers and holds each until the next point. The lane replaces the value of the `patch` from its first point on. Only a track with that instrument plays it.
@@ -174,7 +175,7 @@ A group sends several tracks through one channel: one fader, pan, filter, tone a
 
 - A track joins with `"groupId": "drum-bus"`. It is in one group at most, and a group is in no other group.
 - **The tracks of a group stand next to each other** in `tracks`. A project where another track stands between them is refused.
-- `id`, `name`, `muted`, `solo`, `gain` and `pan` are required. `filter`, `tone`, `effects` and `automation` are optional and as in a track. A `gain` of 1 leaves the level as it is.
+- `id`, `name`, `muted`, `solo`, `gain` and `pan` are required. `trimDb`, `filter`, `tone`, `effects` and `automation` are optional and as in a track. A `gain` of 1 leaves the level as it is.
 - Its lanes are `volume`, `pan`, `lowCut`, `cutoff` and `resonance`, on top of the lanes of its tracks.
 - `muted` silences all its tracks, and `solo` plays them all. A track that plays solo is heard through its group.
 - The `sidechainTrackId` of a compressor can name a group, on any track or group outside it. A compressor on a track of the group, or on the group itself, cannot listen to that group, and neither can groups listen to each other in a circle.

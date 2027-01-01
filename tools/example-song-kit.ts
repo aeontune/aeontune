@@ -185,7 +185,10 @@ type Settings<T> = T extends { type: infer Type }
 export type Effect = Settings<ChannelEffect>;
 
 export interface TrackOptions {
+  /** The fader, from 0 to 1 */
   gain: number;
+  /** Decibels from -24 to 24 in front of the effects, for a sound that is too quiet or too loud */
+  trimDb?: number;
   pan?: number;
   role?: string;
   filter?: TrackFilter;
@@ -205,7 +208,7 @@ export interface TrackOptions {
 
 /** The channel of a group, which its tracks play through */
 export type GroupOptions = Partial<
-  Pick<TrackOptions, 'gain' | 'pan' | 'filter' | 'tone' | 'effects' | 'muted' | 'solo'>
+  Pick<TrackOptions, 'gain' | 'trimDb' | 'pan' | 'filter' | 'tone' | 'effects' | 'muted' | 'solo'>
 >;
 
 /** Where a clip of a recording plays, and how */
@@ -354,6 +357,7 @@ export class Song {
       muted: options.muted ?? false,
       solo: options.solo ?? false,
       gain: options.gain,
+      ...(options.trimDb !== undefined && { trimDb: options.trimDb }),
       pan: options.pan ?? 0,
       locked: false,
       ...(options.filter && { filter: options.filter }),
@@ -385,6 +389,7 @@ export class Song {
       muted: options.muted ?? false,
       solo: options.solo ?? false,
       gain: options.gain,
+      ...(options.trimDb !== undefined && { trimDb: options.trimDb }),
       pan: options.pan ?? 0,
       locked: false,
       ...(options.filter && { filter: options.filter }),
@@ -400,13 +405,15 @@ export class Song {
   group(id: string, name: string, trackIds: readonly string[], options: GroupOptions = {}) {
     for (const trackId of trackIds)
       if (this.find(trackId).groupId) throw new Error(`${trackId} is in a group already`);
-    const { gain = 1, pan = 0, muted = false, solo = false, filter, tone, effects } = options;
+    const { gain = 1, pan = 0, muted = false, solo = false } = options;
+    const { trimDb, filter, tone, effects } = options;
     this.groups.push({
       id,
       name,
       muted,
       solo,
       gain,
+      ...(trimDb !== undefined && { trimDb }),
       pan,
       ...(filter && { filter }),
       ...(tone && { tone }),

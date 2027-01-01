@@ -30,7 +30,7 @@ import type { ClipTiming } from './audio-track/clip-player.js';
 /** A TB-303 step is accented or not. The Accent switch of a note compiles to at least 115. */
 export const ACCENT_VELOCITY = 110;
 
-export type Channel = Pick<ProjectTrack, 'muted' | 'solo' | 'gain' | 'pan' | 'groupId'> &
+export type Channel = Pick<ProjectTrack, 'muted' | 'solo' | 'gain' | 'trimDb' | 'pan' | 'groupId'> &
   Instrument &
   Pick<ProjectTrack, 'filter' | 'automation' | 'tone' | 'effects' | 'drumLevels' | 'drumShapes'> & {
     kit?: Kit;
@@ -352,9 +352,9 @@ export class Transport {
 
   /**
    * What the sidechain of a compressor hears of a track or a group: what plays into its channel,
-   * behind the filter, the low cut and the equalizer, before its inserts and its fader. So a muted
-   * or a turned down kick still ducks, and as no insert is heard here, two tracks that listen to
-   * each other make no loop. A project has no loop through its groups.
+   * behind the filter, the low cut, the equalizer and the trim, before its inserts and its fader.
+   * So a muted or a turned down kick still ducks, and as no insert is heard here, two tracks that
+   * listen to each other make no loop. A project has no loop through its groups.
    */
   private readonly sidechainOf = (id: string): AudioNode | undefined =>
     (this.groups.get(id) ?? this.buses[this.song.tracks.findIndex((track) => track.id === id)])

@@ -76,7 +76,7 @@ import {
   laneValues,
   trackLanes,
 } from './lane-values.js';
-import { Fader, formatPan, PanKnob } from './mix-controls.js';
+import { Fader, formatPan, PanKnob, TrimKnob } from './mix-controls.js';
 import { InstrumentRack } from './rack/instrument-rack.js';
 import { knobPosition, knobValue, turnedPatch } from './rack/patch.js';
 import { midiSound, useMidiTracks } from './midi-io/track.js';
@@ -109,13 +109,14 @@ export interface PlaybackControls {
 
 /** How a track of a project sounds before the mixer changes it */
 export function initialChannel(track: ProjectTrack): Channel {
-  const { muted, solo, gain, pan, presetId } = track;
+  const { muted, solo, gain, trimDb, pan, presetId } = track;
   const engine = track.channel === 9 ? undefined : engineOf(presetId);
   return {
     ...(engine && { engine: { engine, values: engineValues(engine, track.patch) } }),
     muted,
     solo,
     gain,
+    trimDb,
     pan,
     preset: defaultPreset(presetId),
     kit: track.channel === 9 ? trackKit(track) : undefined,
@@ -205,6 +206,12 @@ function Mixer({
       <div key={owner.id} className="mixer-strip" role="group" aria-label={owner.name} {...look}>
         {heading}
         <div className="mixer-pan">
+          <TrimKnob
+            value={channel.trimDb ?? 0}
+            disabled={locked}
+            change={(trimDb) => change(owner, { trimDb })}
+            commit={(trimDb) => commit(owner, { trimDb })}
+          />
           <PanKnob
             value={channel.pan}
             disabled={locked}
@@ -1056,8 +1063,12 @@ export function Playback({
 
   /** Save a mixer change and drop its preview so that Undo and Redo control the channel. */
   function commit(owner: ChannelOwner, mix: Partial<TrackMix>) {
-    if (isTrack(owner)) edit({ type: 'set-track-mix', trackId: owner.id, mix });
-    else edit({ type: 'set-group', groupId: owner.id, changes: mix });
+    // The mixer saves a trim alone. One that came back to where it was is no step for Undo.
+    const same = mix.trimDb !== undefined && mix.trimDb === (owner.trimDb ?? 0);
+    if (!same) {
+      if (isTrack(owner)) edit({ type: 'set-track-mix', trackId: owner.id, mix });
+      else edit({ type: 'set-group', groupId: owner.id, changes: mix });
+    }
     drop(owner, Object.keys(mix) as (keyof TrackMix)[]);
   }
 

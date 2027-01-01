@@ -1616,7 +1616,10 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The trim and the pan side by side, also on the narrowest channel */
 .mixer-pan {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   height: 98px;
   overflow: hidden;
 }

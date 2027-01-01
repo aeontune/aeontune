@@ -5,12 +5,40 @@ import type { Lanes } from './automation-lanes.js';
 import { CommitSlider } from './commit-slider.js';
 import { Knob, useFollowed } from './knob.js';
 import { formatDecibels } from './level-meter.js';
+import { trimKnob } from './tone-values.js';
 
 /** What a control needs to show, bypass or record its lane, as `Lanes.knob` gives it */
 type Automated = ReturnType<Lanes['knob']>;
 
 export const formatPan = (pan: number) =>
   pan === 0 ? 'Center' : (pan < 0 ? 'L' : 'R') + Math.round(Math.abs(pan) * 100);
+
+/** The level of a channel in front of its effects and its fader, in decibels. It has no lane. */
+export function TrimKnob({
+  value,
+  disabled,
+  change,
+  commit,
+}: {
+  value: number;
+  disabled?: boolean;
+  change: (trimDb: number) => void;
+  commit: (trimDb: number) => void;
+}) {
+  return (
+    <Knob
+      label={trimKnob.label}
+      min={trimKnob.min}
+      step={trimKnob.step}
+      value={trimKnob.turn(value)}
+      initial={0}
+      disabled={disabled}
+      format={(turned) => trimKnob.format(turned)}
+      change={(turned) => change(trimKnob.read(turned))}
+      commit={(turned) => commit(trimKnob.read(turned))}
+    />
+  );
+}
 
 /** A pan from -1 to 1. Its lane goes from 0 to 1. */
 export function PanKnob({

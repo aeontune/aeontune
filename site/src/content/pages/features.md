@@ -78,7 +78,7 @@ SRT subtitle files can be imported and exported, with an offset for recordings t
 
 ## Mix and automate
 
-Every channel has volume, pan, mute, solo and a level meter. Add a low-pass or high-pass filter, correct the sound with a low cut and a four-band equalizer, set its stereo width, and chain delay, overdrive, reverb, compressor and a vocal processor in the order you like. A compressor can listen to another track, so a pad ducks under the kick. The vocal processor corrects the pitch of one voice to a key and scale, from gentle to hard, softens S sounds, evens the level and adds doubles at the sides.
+Every channel has volume, pan, mute, solo and a level meter, and a trim that raises a quiet sound by up to 24 dB. Add a low-pass or high-pass filter, correct the sound with a low cut and a four-band equalizer, set its stereo width, and chain delay, overdrive, reverb, compressor and a vocal processor in the order you like. A compressor can listen to another track, so a pad ducks under the kick. The vocal processor corrects the pitch of one voice to a key and scale, from gentle to hard, softens S sounds, evens the level and adds doubles at the sides.
 
 Let several tracks play through one **group**, such as the layers of a kick or a bass. The group has a channel of its own with the same controls and effects, so one compressor, one fader or one filter sweep shapes all of them.
 

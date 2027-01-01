@@ -7,6 +7,7 @@ import {
   TONE_LIMITS,
 } from '../shared/channel-tone.js';
 import type { ChannelTone, EqBandName } from '../shared/channel-tone.js';
+import { MAX_TRIM_DB } from '../shared/project.js';
 
 const hertz = (hz: number) =>
   hz < 1000 ? `${Math.round(hz)} Hz` : `${(hz / 1000).toFixed(hz < 10_000 ? 2 : 1)} kHz`;
@@ -51,22 +52,25 @@ const percent = (label: string, max: number): ToneKnob => ({
   format: (turned) => `${Math.round(turned * max)}%`,
 });
 
-/** Half decibels, with 0 in the middle */
-const gain: ToneKnob = {
-  label: 'Gain',
+/** Half decibels up to a limit on both sides, with 0 in the middle */
+const halfDecibels = (label: string, max: number): ToneKnob => ({
+  label,
   min: -1,
-  step: 0.5 / TONE_LIMITS.gainDb.max,
-  turn: (value) => value / TONE_LIMITS.gainDb.max,
-  read: (turned) => Math.round(turned * TONE_LIMITS.gainDb.max * 2) / 2 || 0,
+  step: 0.5 / max,
+  turn: (value) => value / max,
+  read: (turned) => Math.round(turned * max * 2) / 2 || 0,
   format(turned) {
     const value = this.read(turned);
-    return `${value > 0 ? '+' : ''}${value.toFixed(1)} dB`;
+    return `${value > 0 ? '+' : ''}${value.toFixed(1).replace('-', '−')} dB`;
   },
-};
+});
+
+/** The trim of a channel, which the mixer shows beside its pan */
+export const trimKnob = halfDecibels('Trim', MAX_TRIM_DB);
 
 export const toneKnobs = {
   hz: octaves('Frequency', TONE_LIMITS.hz, 3, hertz),
-  gainDb: gain,
+  gainDb: halfDecibels('Gain', TONE_LIMITS.gainDb.max),
   q: octaves('Q', TONE_LIMITS.q, 2, (q) => q.toFixed(q < 1 ? 2 : 1)),
   width: percent('Width', TONE_LIMITS.width.max),
   spread: percent('Spread', TONE_LIMITS.spread.max),

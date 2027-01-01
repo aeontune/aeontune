@@ -1,4 +1,5 @@
 import { laneOfPan } from '../shared/automation.js';
+import { dbToGain } from '../shared/clip-level.js';
 import type { AutomationPoint, ProjectTrack } from '../shared/project.js';
 import type { ClipTiming } from './audio-track/clip-player.js';
 import { ChannelAlign } from './channel-align.js';
@@ -12,7 +13,7 @@ import type { SumInput } from './ordered-sum.js';
 /** What a channel strip needs to know. Nothing here says what plays into it. */
 export type StripSettings = Pick<
   ProjectTrack,
-  'gain' | 'pan' | 'filter' | 'automation' | 'tone' | 'effects'
+  'gain' | 'trimDb' | 'pan' | 'filter' | 'automation' | 'tone' | 'effects'
 >;
 
 /** The part of the audio clock that lanes are written for */
@@ -28,21 +29,23 @@ export interface StripState {
 }
 
 const levelOf = ({ gain }: StripSettings, { silent }: StripState) => (silent ? 0 : gain);
+const trimOf = ({ trimDb = 0 }: StripSettings) => dbToGain(trimDb);
 const volumePoints = ({ automation }: StripSettings, { silent }: StripState) =>
   silent ? NO_POINTS : (automation?.volume ?? NO_POINTS);
 const panPoints = ({ automation }: StripSettings) => automation?.pan ?? NO_POINTS;
 
 /**
- * The chain of a channel: filter, low cut, equalizer, inserts, width, fader and pan, with their
- * settings and lanes. It takes whatever is connected to `input` and does not know its source, so
- * it serves the instrument of a track and a group, which takes the outputs of other strips.
+ * The chain of a channel: filter, low cut, equalizer, trim, inserts, width, fader and pan, with
+ * their settings and lanes. It takes whatever is connected to `input` and does not know its
+ * source, so it serves the instrument of a track and a group, which takes the outputs of other
+ * strips.
  */
 export class ChannelStrip {
   readonly input: GainNode;
   /** Where the sounds of single notes and clips play in: at the input, or behind the filter */
   readonly sounds: SumInput;
   readonly filteredSounds: SumInput;
-  /** Behind the equalizer: what the inserts and the sidechains of other channels hear */
+  /** Behind the equalizer, with the trim as its gain. Inserts and sidechains hear this. */
   readonly toned: GainNode;
   /** The end of the strip, behind the fader and the pan */
   readonly output: StereoPannerNode;
@@ -75,6 +78,7 @@ export class ChannelStrip {
     this.output = context.createStereoPanner();
     // A new strip starts at its settings and does not fade to them from unity.
     this.level.gain.value = levelOf(settings, state);
+    this.toned.gain.value = trimOf(settings);
     this.output.pan.value = settings.pan;
     this.input.connect(this.dry).connect(this.postFilter);
     this.level.connect(this.output);
@@ -140,6 +144,9 @@ export class ChannelStrip {
     if (!automated(this.volumeLane, volumePoints(settings, state), level))
       this.level.gain.setTargetAtTime(level, now, FADER_SMOOTHING);
     this.tone.update(settings.tone, settings.automation?.lowCut ?? NO_POINTS, now);
+    // Left alone without a change, so that a channel without a trim keeps its samples.
+    if (old && trimOf(settings) !== trimOf(old))
+      this.toned.gain.setTargetAtTime(trimOf(settings), now, FADER_SMOOTHING);
     // A new strip writes the lane with its first notes.
     if (old) this.tone.schedule(passes, now, horizon);
     // After the inserts, because the pan also moves what they correct by it.

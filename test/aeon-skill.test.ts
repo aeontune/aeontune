@@ -123,6 +123,14 @@ describe('song kit', () => {
     expect(() => made.group('more', 'More', ['kick'])).toThrow('in a group already');
     expect(() => made.automate('drums', 'velocity', [1, 0])).toThrow('no lane velocity');
 
+    const loud = build();
+    loud.track('quiet', 'Quiet', { kit: 'cr-78' }, { gain: 1, trimDb: 14.5 });
+    loud.group('drums', 'Drums', ['kick', 'hats'], { trimDb: -3 });
+    const trimmed = loud.project();
+    expect(trimmed.tracks.at(-1)).toMatchObject({ gain: 1, trimDb: 14.5 });
+    expect(describeProject(trimmed).at(-2)).toMatch(/Quiet .*, trim \+14\.5 dB$/);
+    expect(describeProject(trimmed).at(-1)).toBe('  Group Drums: kick, hats, trim -3 dB');
+
     const empty = build();
     empty.group('nobody', 'Nobody', []);
     expect(warnings(empty.project())).toContain('nobody: the group has no tracks');
