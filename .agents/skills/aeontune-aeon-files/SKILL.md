@@ -126,6 +126,7 @@ export default song.project();
 | `kullervo` | Analog pads, strings, brass, sweeps, keys, arpeggios | Give slow pads and swells notes of a bar or more. Arp programs as in Otava |
 | `ilmarinen` | Machine guitar: riffs, power chords, leads, chord walls | Below |
 | `turso` | Rhythm bass: rolling, offbeat, plucked, funk, distorted and deep lines | Below |
+| `louhi` | Organ with drawbars: house and techno organ bass, stabs, chords, full organ, arpeggios | Below |
 | `c64` | Sound of the SID chip: leads, basses, fast chords, effects | The Arp programs named `…-chord`, `chord-arp` and `arp-pluck` play a held chord at frame speed, and the shimmers and bubbles make their chord from one note. The chip has little sense of velocity. Drums programs are single sounds on a melodic track |
 | `general-midi` | Piano, acoustic guitar, winds, solo strings, and tracks for MIDI export | Programs are `gm-001-…` to `gm-128-…`. They only approximate the instruments |
 | `vipunen` | A machine voice that speaks and sings | [Voice instruments](#vipunen-and-ilmatar) |
@@ -169,6 +170,19 @@ One track is a whole bass: sub, body and attack are layers of the instrument, so
 - **Lanes** `cutoff`, `resonance`, `envMod`, `decay` and `accent` turn its own knobs, with the values of the panel from 0 to 1. Use a `cutoff` lane for a filter that opens over the bars, or points with `'hold'` for a filter with a place on every note. The filter of the channel has the lanes `channel.cutoff` and `channel.resonance` here, for a sweep over a section.
 - **A wobble that changes between notes** is one track with the lanes `turso.wobble` (depth, 0 to 1) and `turso.wobbleRate` (a switch: put a point on the tick of each note that changes it). `turso.sub` lets the sub swell or leave.
 - The sub does not follow the velocity. `subOctave` 2 keeps it in one low octave under a line that jumps.
+
+### Louhi
+
+One track is one manual of an organ. Its notes sound at the pitch that is written, and the 16′ drawbar adds the octave below.
+
+- **Bass programs are mono.** Write one note at a time, best between E1 and E3. A note that starts before the one before it ends slides to it without a new percussion, by the time of `slide`. Leave a gap, however short, where each note should strike.
+- **House, Organ and Techno programs play chords** of up to 16 notes. The stabs are short by themselves, so a sixteenth and a longer note sound nearly alike.
+- **Drawbars** are `bar16`, `bar513`, `bar8`, `bar4`, `bar223`, `bar2`, `bar135`, `bar113` and `bar1`, from 0 to 1. One step of eight is 0.125 and 3 dB.
+- **Percussion** is a layer of its own: `percussion` is its level, `harmonic` the drawbar whose tone it strikes, `strike` goes from a pure tone to all overtones, and `percussionDecay` is its fall. `percussionMode` 1 strikes only the first of connected notes.
+- **Velocity** moves the percussion, the strike, the filter and the level by the four `velocity…` controls. Most Organ programs follow none of it, as an old organ.
+- **Arpeggios** are `glass-sixteenths` and `filtered-run`: write held chords. `arpMode` 0 turns the arpeggiator off, and `arpMode`, `arpRate`, `arpOctaves` and `arpGate` put one on any poly program.
+- **Movement** is a chorus or a rotary speaker (`movement` 1 or 2) with a slow and a fast `speed`. The lows stay in the middle.
+- **Lanes**: `louhi.bar16`, `louhi.bar513` and `louhi.bar8`, `louhi.percussion`, `louhi.percussionDecay`, `louhi.strike`, `louhi.cutoff`, and `louhi.speed` (a switch: 0 slow, 1 fast, and the speaker takes its time to follow). The bare `cutoff` lane is the filter of the channel.
 
 ### Vipunen and Ilmatar
 

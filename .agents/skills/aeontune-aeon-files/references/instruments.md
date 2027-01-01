@@ -271,6 +271,59 @@ Controls:
 
 Lanes with the values of these controls: `turso.sub`, `turso.wobble`, `turso.wobbleRate`.
 
+### `louhi` (Louhi)
+
+Programs:
+
+- Bass: `struck-pipes`, `round-floor`, `wooden-barge`, `hollow-growl`, `hollow-log`, `offbeat-pier`, `sliding-ice`, `deep-tick`
+- House: `offbeat-stab`, `short-chord`, `garage-door`, `midnight-stab`, `slow-lantern`
+- Organ: `all-pipes-open`, `soft-candle`, `blue-smoke`, `sunday-morning`, `burning-hull`, `kitchen-organ`
+- Techno: `glass-sixteenths`, `rusted-engine`, `dry-pulse`, `filtered-run`, `dark-drone`, `metal-strike`
+
+Controls:
+
+- `bar16`: 0 to 1 (0.0 to 8.0)
+- `bar513`: 0 to 1 (0.0 to 8.0)
+- `bar8`: 0 to 1 (0.0 to 8.0)
+- `bar4`: 0 to 1 (0.0 to 8.0)
+- `bar223`: 0 to 1 (0.0 to 8.0)
+- `bar2`: 0 to 1 (0.0 to 8.0)
+- `bar135`: 0 to 1 (0.0 to 8.0)
+- `bar113`: 0 to 1 (0.0 to 8.0)
+- `bar1`: 0 to 1 (0.0 to 8.0)
+- `percussion`: 0 to 1 (0% to 100%)
+- `harmonic`: 0 8′, 1 5⅓′, 2 4′, 3 2⅔′
+- `strike`: 0 to 1 (0% to 100%)
+- `percussionDecay`: 0 to 1 (30 ms to 3.0 s)
+- `percussionMode`: 0 Every, 1 First
+- `click`: 0 to 1 (0% to 100%)
+- `clickTone`: 0 to 1 (500 Hz to 8.0 kHz)
+- `attack`: 0 to 1 (1.0 ms to 500 ms)
+- `fade`: 0 to 1 (50 ms to 4.0 s)
+- `hold`: 0 to 1 (0% to 100%)
+- `release`: 0 to 1 (6.0 ms to 1.2 s)
+- `drive`: 0 to 1 (0.0 dB to 36.0 dB)
+- `cutoff`: 0 to 1 (80 Hz to 20.0 kHz)
+- `resonance`: 0 to 1 (0% to 100%)
+- `envMod`: 0 to 1 (0.0 oct to 6.0 oct)
+- `envDecay`: 0 to 1 (30 ms to 1.8 s)
+- `movement`: 0 Off, 1 Chorus, 2 Rotary
+- `depth`: 0 to 1 (0% to 100%)
+- `speed`: 0 Slow, 1 Fast
+- `mode`: 0 Poly, 1 Mono
+- `slide`: 0 to 1 (10 ms to 400 ms)
+- `velocityPercussion`: 0 to 1 (0% to 100%)
+- `velocityStrike`: 0 to 1 (0% to 100%)
+- `velocityFilter`: 0 to 1 (0% to 100%)
+- `velocityLevel`: 0 to 1 (0% to 100%)
+- `arpMode`: 0 Off, 1 Up, 2 Down, 3 Up-down, 4 Random
+- `arpRate`: 0 1/4, 1 1/8, 2 1/8T, 3 1/16, 4 1/16T, 5 1/32
+- `arpOctaves`: 1 1, 2 2, 3 3, 4 4
+- `arpGate`: 5 to 100 (5% to 100%)
+- `volume`: 0 to 1 (0% to 100%)
+
+Lanes with the values of these controls: `louhi.bar16`, `louhi.bar513`, `louhi.bar8`, `louhi.percussion`, `louhi.percussionDecay`, `louhi.strike`, `louhi.cutoff`, `louhi.speed`.
+
 ### `kullervo` (Kullervo)
 
 Programs:

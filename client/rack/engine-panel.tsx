@@ -148,6 +148,7 @@ const EngineKnobs = memo(
                   value={knobPosition(param, values[param.id])}
                   format={(position) => formatValue(param, knobValue(param, position))}
                   brief
+                  drawbar={param.drawbar}
                   initial={knobPosition(param, base[param.id])}
                   disabled={locked}
                   {...turns(param)}

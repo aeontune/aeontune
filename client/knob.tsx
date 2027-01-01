@@ -4,6 +4,8 @@ import { CommitSlider } from './commit-slider.js';
 
 /** Share of the range for each pixel, the same as in the Monolith Player */
 const TURN_PER_PIXEL = 0.007;
+/** How far a drawbar moves from end to end, the same as in the stylesheet */
+const DRAWBAR_PIXELS = 56;
 const DOUBLE_TAP_MS = 350;
 /** A run of key presses ends after this pause. */
 const KEY_RUN_MS = 500;
@@ -18,6 +20,9 @@ export function turnKnob(
   const steps = Math.round((Math.min(1, Math.max(min, value)) - min) / step);
   return Number((min + steps * step).toFixed(4));
 }
+
+/** A drawbar stays under the pointer: the pixels of a knob for a pull of so many pixels down */
+export const pulled = (pixels: number) => pixels / (DRAWBAR_PIXELS * TURN_PER_PIXEL);
 
 /** How automation relates to a knob */
 export type KnobAutomation = 'automated' | 'bypassed' | 'armed';
@@ -56,6 +61,7 @@ export function Knob({
   initial,
   disabled,
   brief,
+  drawbar,
   automation,
   follow,
   moving,
@@ -71,6 +77,8 @@ export function Knob({
   disabled?: boolean;
   /** Show the value only while the knob turns, in place of the label */
   brief?: boolean;
+  /** Drawn as a drawbar, which is pulled down for more */
+  drawbar?: boolean;
   automation?: KnobAutomation;
   /** Reads the automated value, which the knob shows in place of its own */
   follow?: () => number | undefined;
@@ -137,7 +145,9 @@ export function Knob({
   function move(event: PointerEvent<HTMLElement>) {
     const from = drag.current;
     if (!from || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
-    const pixels = event.clientX - from.x + from.y - event.clientY;
+    const pixels = drawbar
+      ? pulled(event.clientY - from.y)
+      : event.clientX - from.x + from.y - event.clientY;
     if (!pixels && !from.moved) return;
     const next = turnKnob({ start: from.start, min, step }, pixels);
     if (next === from.value) return;
@@ -162,7 +172,7 @@ export function Knob({
   }
 
   return (
-    <div className="knob" data-automation={automation}>
+    <div className={drawbar ? 'knob drawbar' : 'knob'} data-automation={automation}>
       <span
         className="knob-dial"
         style={{ '--turn': (shown - min) / (1 - min) } as CSSProperties}

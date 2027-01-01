@@ -73,7 +73,7 @@ categories:
         alt: GM on a pale lilac panel with teal strips and dark knobs for the drum volumes, the kick, the snare and the hi-hats
   - anchor: bass
     title: Bass
-    text: One instrument for acid lines, one for bass lines with a groove and one for everything heavier. The synths below have bass programs too.
+    text: One instrument for acid lines, one for bass lines with a groove and one for everything heavier. The synths below have bass programs too, and Louhi has organ basses.
     instruments:
       - id: acid
         name: TB-303
@@ -149,6 +149,21 @@ categories:
         programs: 84
         tags: [Pad, Brass, Strings, Sweep, Arp, Bass, Lead, Keys]
         alt: Kullervo on a black panel between wooden cheeks, with dark red strips over oscillators, mix, filter, envelopes, LFO, voice, arpeggiator and effects
+      - id: louhi
+        name: Louhi
+        text: An organ for house, techno and everything that an organ plays. Nine drawbars mix the tone, a percussion of its own strikes at the start of a note, and a rotary speaker or a chorus turns above a bass that stays in the middle. It plays chords, bass lines that slide, and arpeggios. Drawbars, percussion, cutoff and the speed of the speaker can be recorded as automation. In the Kalevala, Louhi is the mistress of the North, who hides the sun in a hill.
+        samples:
+          - file: louhi-struck-pipes
+            name: Struck pipes
+          - file: louhi-offbeat-stab
+            name: Offbeat stab
+          - file: louhi-sunday-morning
+            name: Sunday morning
+          - file: louhi-glass-sixteenths
+            name: Glass sixteenths
+        programs: 25
+        tags: [Bass, House, Organ, Techno]
+        alt: Louhi on a dark red panel with golden strips, nine drawbars, and knobs for percussion, key, tone, movement, playing, arpeggiator and output
       - id: c64
         name: C-64
         text: A model of the SID, the sound chip of the Commodore 64, in its 6581 and 8580 versions. Three oscillators, sync, ring modulation and chords that race through their notes give the sound of old games and demos.

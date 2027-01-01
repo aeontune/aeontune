@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Louhi**, an organ with nine drawbars that you pull down, a percussion of its own and a rotary speaker, with 25 programs for organ basses, house stabs, chords and techno arpeggios. Drawbars, percussion, cutoff and the speed of the speaker can be automated ([#218](https://github.com/aeontune/aeontune/issues/218), [ADR 0030](docs/adr/0030-louhi-organ.md)).
 - **Trim** on every track and group in the mixer raises or lowers it by up to 24 dB in front of its effects and its fader, for sounds that are too quiet with the fader at the top, such as drum kits. Compressors that listen to the track hear it too ([#207](https://github.com/aeontune/aeontune/issues/207), [ADR 0031](docs/adr/0031-trim-of-a-channel.md)).
 - **Points that hold.** A point of an automation lane can hold its value until the next one, so a filter can step from note to note with half of the points ([#211](https://github.com/aeontune/aeontune/issues/211), [ADR 0032](docs/adr/0032-held-points-and-lanes-of-the-channel-filter.md)).
 - Lanes for the filter of the channel on Turso and TB-303 tracks, beside the lanes of the filter of the instrument ([#214](https://github.com/aeontune/aeontune/issues/214)).
@@ -16,7 +17,7 @@
 - A song with too many points in a lane is refused with the name of the lane, its track and the limit.
 - `npm run match -- --drum closed` and `open` try the controls of the hats, and compare hats that sound alone from 300 Hz up.
 
-Existing songs sound the same. The schema version stays 2, but an older version of the app drops a trim and the hold of a point, plays the TR-808 for Kohina, and refuses a project with a turned hat. The new sounds are measured, and nobody has judged them by ear yet.
+Existing songs sound the same. The schema version stays 2, but an older version of the app drops a trim and the hold of a point, plays the TR-808 for Kohina, and refuses a project with a turned hat. The owner approved the sound of Louhi with its first eight programs. Its other programs, the hats and Kohina are measured, and nobody has judged them by ear yet.
 
 ## 0.1.106 – 2026-12-31
 

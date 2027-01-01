@@ -301,6 +301,36 @@ export const INSTRUMENT_SAMPLES: readonly InstrumentSample[] = [
     ),
   }),
 
+  program('louhi', 'struck-pipes', {
+    bpm: 124,
+    bars: 2,
+    length: 4,
+    notes: line(
+      2,
+      'A1:1 -:2 A1:1 -:2 A2:1 -:1 G1:1 -:2 A1:1 C2:2 -:1 A1:1 | -:1 A1:1 -:1 A1:1 -:2 E2:1 -:1 D2:1 -:2 C2:1 G1:2 -:1 G1:1',
+    ),
+  }),
+  program('louhi', 'offbeat-stab', {
+    bpm: 124,
+    bars: 2,
+    length: 4,
+    notes: line(
+      2,
+      '-:2 A3+C4+E4+G4:1 -:3 A3+C4+E4+G4:1 -:3 A3+C4+E4+G4:1 -:1 G3+C4+E4:1 -:3 | -:2 F3+A3+C4+E4:1 -:3 F3+A3+C4+E4:1 -:3 G3+B3+D4+F4:1 -:1 G3+B3+D4+F4:2 -:2',
+    ),
+  }),
+  program('louhi', 'sunday-morning', {
+    bpm: 84,
+    key: 'C',
+    bars: 2,
+    notes: line(2, 'C3+G3+C4+E4:8_ F3+A3+C4+F4:8_ | G3+B3+D4+F4:8_ C3+G3+C4+E4:8_'),
+  }),
+  program('louhi', 'glass-sixteenths', {
+    bpm: 132,
+    bars: 4,
+    notes: line(4, 'A3+C4+E4:16_ | F3+A3+C4:16_ | C4+E4+G4:16_ | G3+B3+D4:16_'),
+  }),
+
   program('ukko', 'thunder-wobble', {
     bpm: 140,
     bars: 4,

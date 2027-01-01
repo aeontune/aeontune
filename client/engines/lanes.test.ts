@@ -5,6 +5,7 @@ import { LaneControls, laneParameters, NO_LANE } from './lane-controls.js';
 import { engines } from './registry.js';
 import { renderOffline as ilmarinen } from './ilmarinen/offline.js';
 import { renderOffline as ilmatar } from './ilmatar/offline.js';
+import { renderOffline as louhi } from './louhi/offline.js';
 import { renderOffline as turso } from './turso/offline.js';
 import { note, sound } from './turso/test-helpers.js';
 import { note as ukkoNote, render as ukko } from './ukko/test-helpers.js';
@@ -53,10 +54,11 @@ describe('lanes of an engine', () => {
     expect(engines.some(({ id }) => id === 'channel')).toBe(false);
   });
 
-  it('are on the five instruments that have them so far', () => {
+  it('are on the six instruments that have them so far', () => {
     expect(automated.map(({ id }) => id).sort()).toEqual([
       'ilmarinen',
       'ilmatar',
+      'louhi',
       'turso',
       'ukko',
       'vipunen',
@@ -124,6 +126,7 @@ describe('lanes on the audio thread', () => {
 
   it.each([
     ['turso', () => import('./turso/worklet.js'), 'wobble', 1],
+    ['louhi', () => import('./louhi/worklet.js'), 'bar513', 0.25],
     ['ilmatar', () => import('./ilmatar/worklet.js'), 'bright', 1],
     ['vipunen', () => import('./vipunen/worklet.js'), 'formant', 7],
     ['ilmarinen', () => import('./ilmarinen/worklet.js'), 'tone', 1],
@@ -258,6 +261,7 @@ describe('lanes in the sound', () => {
       const sound = { ...DULL, ...free, [control]: from };
       return ukko(sound, [ukkoNote(0, 2, 33)], 2, { before }).left;
     }
+    if (id === 'louhi') return louhi(initial, [held], 2, { before }).left;
     if (id === 'ilmatar') return ilmatar(initial, [{ ...held, ...word }], 2, { before }).left;
     if (id === 'vipunen') return vipunen(initial, [{ ...held, ...word }], 2, { before }).left;
     return ilmarinen(initial, [held], 2, { before }).left;

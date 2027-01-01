@@ -171,6 +171,8 @@ describe('instrument patches of the rack', () => {
     expect(groupColumns([wave, ...knobs(4)])).toBe(4);
     // Sixty-four controls in one section still stand in two rows.
     expect(groupColumns(knobs(64))).toBe(32);
+    // Drawbars are one row, whatever their number.
+    expect(groupColumns(knobs(9).map((bar) => ({ ...bar, drawbar: true })))).toBe(9);
   });
 
   it('maps a knob between its position and the range of the control', () => {
