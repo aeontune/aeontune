@@ -114,7 +114,7 @@ function onset(samples: Float32Array, from: number, level = 0.01) {
   return Infinity;
 }
 
-describe('C-64 notes', () => {
+describe('Ahjo Kantele notes', () => {
   it('plays a note at its pitch, from its start to its end', () => {
     const { left, right, synth } = render(PLAIN, [note(0.1, 0.6)], 1.2);
     expect(finite(left)).toBe(true);
@@ -198,7 +198,7 @@ describe('C-64 notes', () => {
   });
 });
 
-describe('C-64 hard restart', () => {
+describe('Ahjo Kantele hard restart', () => {
   // The envelope runs out during the first note. Its slow release then leaves the rate counter
   // of the chip anywhere, and the fast attack of the next note has to wait for it.
   const values: C64Values = { ...PLAIN, o1Decay: 0, o1Sustain: 0, o1Release: 14 };
@@ -229,7 +229,7 @@ describe('C-64 hard restart', () => {
   });
 });
 
-describe('C-64 wave tables', () => {
+describe('Ahjo Kantele wave tables', () => {
   it('steps through a table once a frame and stays on its last step', () => {
     const blip = WAVE_TABLES[tableOf('Octave blip')];
     expect(tableStep(blip, 0)).toEqual({ semi: 12 });
@@ -297,7 +297,7 @@ describe('C-64 wave tables', () => {
   });
 });
 
-describe('C-64 voices', () => {
+describe('Ahjo Kantele voices', () => {
   const chord = [note(0.1, 0.9, 60), note(0.1, 0.9, 64), note(0.1, 0.9, 67)];
   /** The note that sounds in each of the first frames after the chord starts */
   const frames = (values: C64Values, count: number, frame = FRAME) => {
@@ -415,7 +415,7 @@ describe('C-64 voices', () => {
   });
 });
 
-describe('C-64 modulation', () => {
+describe('Ahjo Kantele modulation', () => {
   it('sweeps the pulse width', () => {
     const second = (depth: number) => {
       const { left } = render(
@@ -555,7 +555,7 @@ describe('C-64 modulation', () => {
   });
 });
 
-describe('C-64 and time', () => {
+describe('Ahjo Kantele and time', () => {
   it('renders the same sound whatever the size of the blocks', () => {
     const values: C64Values = {
       model: 0,
@@ -632,7 +632,7 @@ describe('C-64 and time', () => {
   });
 });
 
-describe('C-64 cost', () => {
+describe('Ahjo Kantele cost', () => {
   it('renders three oscillators through the filter many times faster than real time', () => {
     const values: C64Values = {
       model: 0,

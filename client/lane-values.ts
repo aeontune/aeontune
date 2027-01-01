@@ -84,8 +84,8 @@ export const laneAt = (
 export const formatPosition = (control: EngineParam, position: number) =>
   formatValue(control, knobValue(control, position));
 
-/** What the lanes of a sound stand under. The TB-303 is no engine and has lanes too. */
-const soundLabel = (track: Sound) => instrumentOf(track)?.label ?? 'TB-303';
+/** What the lanes of a sound stand under. Hiisi is no engine and has lanes too. */
+const soundLabel = (track: Sound) => instrumentOf(track)?.label ?? 'Hiisi';
 
 /**
  * The name of the control of a lane outside its panel, such as Wobble depth. Filter alone is the

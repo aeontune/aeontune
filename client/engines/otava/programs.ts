@@ -79,13 +79,16 @@ const lfo = (wave: number, hz: number, to: Values): Values => ({
   ...to,
 });
 
+/** The IDs of programs whose names have changed. Songs save the ID, so it stays. */
+const SAVED_IDS: Readonly<Record<string, string>> = { 'Northern Lead': 'north-lead' };
+
 const program = (
   category: string,
   name: string,
   level: number,
   ...parts: Values[]
 ): EngineProgram => ({
-  id: name.toLowerCase().replaceAll(' ', '-'),
+  id: SAVED_IDS[name] ?? name.toLowerCase().replaceAll(' ', '-'),
   name,
   category,
   values: Object.assign({ level }, ...parts) as Values,
@@ -312,7 +315,7 @@ export const OTAVA_PROGRAMS: readonly EngineProgram[] = [
 
   program(
     'Lead',
-    'North Lead',
+    'Northern Lead',
     -2,
     superSaw(0.4, 0.7, 0.5),
     { voiceMode: MODE.legato, glide: 0.45, chorus: 0.25 },

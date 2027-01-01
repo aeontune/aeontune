@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DiodeLadder, Tb303 } from './tb303.js';
-import type { Tb303Note } from './tb303.js';
+import { DiodeLadder, Hiisi } from './hiisi.js';
+import type { HiisiNote } from './hiisi.js';
 import type { Tb303Settings } from '../shared/tb303-settings.js';
 
 const RATE = 48_000;
-const note = (start: number, end: number, patch: Partial<Tb303Note> = {}): Tb303Note => ({
+const note = (start: number, end: number, patch: Partial<HiisiNote> = {}): HiisiNote => ({
   start,
   end,
   pitch: 45,
@@ -15,12 +15,12 @@ const note = (start: number, end: number, patch: Partial<Tb303Note> = {}): Tb303
 });
 
 function render(
-  notes: Tb303Note[],
+  notes: HiisiNote[],
   seconds: number,
   knobs: Partial<Tb303Settings> = {},
   rate = RATE,
 ) {
-  const synth = new Tb303(rate);
+  const synth = new Hiisi(rate);
   Object.assign(synth.knobs, knobs);
   synth.add(notes);
   const out = new Float32Array(Math.round(seconds * rate));
@@ -101,7 +101,7 @@ describe('diode ladder', () => {
   });
 });
 
-describe('TB-303 voice', () => {
+describe('Hiisi voice', () => {
   it('plays in tune at different sample rates', () => {
     for (const rate of [44_100, 48_000, 96_000]) {
       const audio = render([note(0, 1)], 1, {}, rate);
@@ -168,7 +168,7 @@ describe('TB-303 voice', () => {
     expect(decibels(peak(audio, 0.225, 0.3) / peak(audio, 0.19, 0.2))).toBeLessThan(-40);
   });
   it('drops notes that have not started and can release the held one', () => {
-    const synth = new Tb303(RATE);
+    const synth = new Hiisi(RATE);
     synth.add([note(0, 5), note(0.1, 0.2)]);
     const out = new Float32Array(4800);
     synth.render(out, 0);

@@ -76,9 +76,10 @@ async function main() {
       sounds.set(await sha256(bytes), bytes);
     }
   }
-  for (const row of describeProject(project)) console.log(row);
+  const studio = await studioSounds();
+  for (const row of describeProject(project, true, studio)) console.log(row);
 
-  const { problems, warnings } = checkSounds(project, await studioSounds());
+  const { problems, warnings } = checkSounds(project, studio);
   const packed = await packProject(project, async ({ sha256: hash }) => sounds.get(hash));
   const errors = [
     ...problems,

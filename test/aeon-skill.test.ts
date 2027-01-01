@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { KITS, kitId, voices } from '../client/drum-kit.js';
+import { KITS, voices } from '../client/drum-kit.js';
 import { engines } from '../client/engines/registry.js';
 import { MIDI_INSTRUMENT_ID } from '../shared/midi-instrument.js';
 import { compileProject, parseProjectJson } from '../shared/project.js';
@@ -22,7 +22,7 @@ describe('skill for .aeon files', () => {
   });
 
   it('says how to use every instrument, and so does the song conversion skill', () => {
-    const ids = [...KITS.map(kitId), ...engines.map(({ id }) => id)];
+    const ids = [...KITS, ...engines.map(({ id }) => id)];
     const writing = skill('aeontune-aeon-files/SKILL.md');
     const conversion = skill('aeontune-song-conversion/SKILL.md');
     for (const id of ids) {
@@ -176,7 +176,7 @@ describe('check of an .aeon file', () => {
 
   it('warns of what is valid and most often a mistake', () => {
     expect(warnings(changed('drums', { presetId: 'tr-606' }))).toEqual([
-      'drums: TR-606 has no sound for 67',
+      'drums: Sampsa (tr-606) has no sound for 67',
     ]);
     expect(warnings(changed('voice', { presetId: 'pluck', patch: undefined }))).toEqual([
       'voice: its instrument does not say the words',

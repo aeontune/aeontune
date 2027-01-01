@@ -1,4 +1,4 @@
-/** Runs the C-64 instrument on the audio thread. Loaded as its own module. */
+/** Runs Ahjo Kantele on the audio thread. Loaded as its own module. */
 import { C64 } from './dsp.js';
 import type { C64Note, C64Values } from './dsp.js';
 import { answerSync } from '../../worklet-sync.js';

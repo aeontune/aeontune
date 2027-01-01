@@ -53,7 +53,7 @@ function describe({ note, hits, tie, slide }: LineStep) {
 }
 
 /**
- * Sixteen steps of a line, and keys for the selected step. A TB-303 has accents and slides. The
+ * Sixteen steps of a line, and keys for the selected step. Hiisi has accents and slides. The
  * other sounds also have ghost notes and notes that repeat within their step.
  */
 export function AcidEditor({

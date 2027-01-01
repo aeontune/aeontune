@@ -42,7 +42,7 @@ const item = (step: number, pitch: number, more: Partial<LineNote> = {}): LineNo
 });
 const write = (...items: LineNote[]) => change([], (line) => line.paste(0, items));
 
-describe('TB-303 steps', () => {
+describe('Hiisi steps', () => {
   it('reads notes, ties, slides and rests', () => {
     const notes = write(
       item(0, 36, { length: 1, slide: true }),

@@ -74,7 +74,7 @@ export const GLYPHS = {
     '.######.',
     '########',
   ],
-  /** A chip with its pins, for the C-64 */
+  /** A chip with its pins, for Ahjo Kantele */
   chip: [
     '..#..#..',
     '.######.',

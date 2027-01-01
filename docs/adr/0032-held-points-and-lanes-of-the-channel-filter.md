@@ -2,6 +2,8 @@
 
 Status: proposed, 2027-01-01 ([#211](https://github.com/aeontune/aeontune/issues/211), [#214](https://github.com/aeontune/aeontune/issues/214)). It adds to [ADR 0021](0021-lanes-of-an-instrument-filter.md) and [ADR 0025](0025-lanes-for-controls-of-an-instrument.md). Verified by measurement, and nobody has judged it by ear yet.
 
+Names have changed since: TB-303 is Hiisi ([ADR 0034](0034-names-apart-from-ids.md)).
+
 Context: a bass that follows a recording has a cutoff of its own on every sixteenth. The points of a lane are joined by straight lines, so a step took two points, one right before the jump and one at it. 4,096 points then end after 128 bars, and the error did not say that the number of points was the reason. Such a bass also needs the filter of its channel for the sections of the song. On Turso and the TB-303 that filter had no lane, because `cutoff` belongs to the instrument there.
 
 What a long lane costs was measured first. One filter frequency with so many events over five minutes, in headless Chromium and in the WebKit of Playwright, which has the engine of Safari:

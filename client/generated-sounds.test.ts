@@ -13,7 +13,7 @@ import { engineValues } from './engines/engine.js';
 import { engineOf } from './engines/registry.js';
 
 const SOUNDS = { bass: BASS_SOUNDS, chords: CHORD_SOUNDS, lead: LEAD_SOUNDS };
-const kitOf = (id: string) => KITS.find((kit) => kit.toLowerCase() === id)!;
+const kitOf = (id: string) => KITS.find((kit) => kit === id)!;
 const plays = (id: string, pitch: number) =>
   voices.some(({ pitches, levels }) => pitches.includes(pitch) && levels[kitOf(id)] !== undefined);
 

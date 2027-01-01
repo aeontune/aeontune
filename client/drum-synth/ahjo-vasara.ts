@@ -1,4 +1,4 @@
-// SID: drums in the style of the 6581 home-computer sound chip. A drum is one
+// Ahjo Vasara (`sid`): drums in the style of the 6581 home-computer sound chip. A drum is one
 // voice whose waveform and pitch a table changes on every 50 Hz frame: a frame
 // of noise for the stick, then pulse or triangle falling fast in pitch. The
 // voice follows the published behaviour of that chip: a 24-bit phase
@@ -287,7 +287,7 @@ export const sidDrums: Readonly<Record<string, SidDrum>> = {
   },
 };
 
-export const sidKit: Readonly<Record<string, Render>> = {
+export const ahjoVasaraKit: Readonly<Record<string, Render>> = {
   ...Object.fromEntries(
     Object.entries(sidDrums).map(([id, drum]) => [
       id,

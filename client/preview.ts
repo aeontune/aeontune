@@ -22,13 +22,13 @@ import { ControlLanes } from './control-lanes.js';
 import { stretches, writeLane } from './lane-schedule.js';
 import { anyOrder, inOrder } from './ordered-sum.js';
 import type { SumInput } from './ordered-sum.js';
-import { Tb303Voice } from './tb303-node.js';
+import { HiisiVoice } from './hiisi-node.js';
 import type { EngineLoops, EngineVoice } from './engines/engine.js';
 import { DEFAULT_TB303, TB303_KNOBS } from '../shared/tb303-settings.js';
 import { AudioClipPlayer } from './audio-track/clip-player.js';
 import type { ClipTiming } from './audio-track/clip-player.js';
 
-/** A TB-303 step is accented or not. The Accent switch of a note compiles to at least 115. */
+/** A step of Hiisi is accented or not. The Accent switch of a note compiles to at least 115. */
 export const ACCENT_VELOCITY = 110;
 
 export type Channel = Pick<ProjectTrack, 'muted' | 'solo' | 'gain' | 'trimDb' | 'pan' | 'groupId'> &
@@ -116,8 +116,8 @@ const laneNames = (lanes: Lanes) => Object.keys(lanes.params) as ControlParamete
 type ChannelBus = {
   /** From the filter to the pan. What plays into it is below. */
   strip: ChannelStrip;
-  /** Plays every note of a TB-303 track as one voice */
-  synth?: { voice: Tb303Voice; lanes: Lanes };
+  /** Plays every note of a Hiisi track as one voice */
+  synth?: { voice: HiisiVoice; lanes: Lanes };
   /** Plays every note of a track whose sound is a synth engine */
   engine?: { id: string; voice: EngineVoice; lanes?: Lanes; controls: ControlLanes };
   /** The last hi-hat of a drum track, which the next one of the track cuts */
@@ -527,7 +527,7 @@ export class Transport {
       bus.synth?.voice.stop();
       bus.synth = undefined;
     } else if (!bus.synth) {
-      const voice = Tb303Voice.create(this.context, settings);
+      const voice = HiisiVoice.create(this.context, settings);
       if (!voice) return;
       voice.node.connect(bus.strip.input);
       bus.synth = {
@@ -836,7 +836,7 @@ export class Transport {
       return;
     }
     if (synth) {
-      // The TB-303 has no velocity, only accents. A recorded velocity lane still scales the level.
+      // Hiisi has no velocity, only accents. A recorded velocity lane still scales the level.
       synth.voice.add({
         start: when,
         end: when + Math.min(remaining, (note.tick + note.duration - tick) * this.secondsPerTick),
@@ -937,7 +937,7 @@ export class Transport {
       const channel = this.mix.channels[index];
       this.scheduleControls(bus, channel, now, horizon);
       const { automation, acid = DEFAULT_TB303 } = channel;
-      // The lanes of a TB-303, and of an engine that lists them, turn the knobs of the sound, and
+      // The lanes of Hiisi, and of an engine that lists them, turn the knobs of the sound, and
       // the channel filter has lanes of its own.
       const own = synth?.lanes ?? engine?.lanes;
       const knobs = synth ? acid : channel.engine?.values;

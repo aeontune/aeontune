@@ -1,4 +1,6 @@
-/** The front panel of the TB-303. Every knob runs from 0 to 1, tuning from -1 to 1. */
+/**
+ * The front panel of Hiisi, which a track saves as `tb303`. The code of these settings keeps the
+ * name of the field (docs/adr/0034-names-apart-from-ids.md). Every knob runs from 0 to 1, tuning from -1 to 1. */
 export interface Tb303Settings {
   readonly wave: 'saw' | 'square';
   readonly tuning: number;

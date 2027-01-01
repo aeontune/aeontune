@@ -359,7 +359,7 @@ class Singer {
     const likely = !flowing ? 0.85 : leap > 2.5 ? 0.6 : seconds > 0.6 ? 0.45 : 0.15;
     this.scoop = seconds > 0.25 && chance() < likely ? 0.7 + 0.9 * chance() : 0;
     this.scoopSeconds = Math.min(0.045 + 0.05 * chance(), seconds * 0.2);
-    // Autotune turns the way down into a visit of a whole note.
+    // Hard tune turns the way down into a visit of a whole note.
     this.turnAt = Infinity;
     if (neighbour && seconds > 0.9 && this.index === 0 && chance() < values.turns) {
       this.turnAt = seconds * (0.45 + 0.25 * chance());
@@ -464,7 +464,7 @@ class Singer {
     const color = clamp(values.color, 0, 1);
     this.mood += (strength + this.accent + 0.22 * this.jaw - this.mood) * quick(0.05);
     const mood = this.mood * color * 1.25;
-    // The way to the note, and the visit to its neighbour. What is free bends, and Autotune turns
+    // The way to the note, and the visit to its neighbour. What is free bends, and Hard tune turns
     // it into steps of whole notes.
     const bend = -this.scoop * color * 1.3 * Math.exp(-Math.max(0, age) / this.scoopSeconds);
     const turning = age > this.turnAt && age < this.turnAt + 0.13 ? this.turnBy : 0;

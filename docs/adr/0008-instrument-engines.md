@@ -2,6 +2,8 @@
 
 Status: accepted for the instrument rack spike, 2026-12-30. Nobody has listened to the sounds yet.
 
+Names have changed since: TB-303 is Hiisi ([ADR 0034](0034-names-apart-from-ids.md)).
+
 Context: playback had six melodic presets that were a few Web Audio nodes each, built per note on the main thread, with no controls of their own. The owner wants instruments of the kind a workstation has: a supersaw polysynth, a wavetable synth, an analog-style polysynth and more drum machines, each with a panel in a rack, many named programs and knobs that can be turned while the song plays. A voice of such a synth is too much arithmetic to build from nodes per note, and a track needs a place in the project for the sound that the user dialled in.
 
 Decision: a melodic instrument is a synth engine behind one contract, `client/engines/engine.ts`.
