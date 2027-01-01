@@ -1,0 +1,13 @@
+[package]
+name = "kaleva"
+description = "Kaleva, the drum machine of AeonTune with recordings of a TR-909"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aeon-drums.workspace = true
+
+[lints]
+workspace = true

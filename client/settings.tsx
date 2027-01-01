@@ -1,3 +1,4 @@
+import { KIT_NAMES, KITS, RUST_KITS } from './drum-kit.js';
 import { engines } from './engines/registry.js';
 import {
   enableWasmInstrument,
@@ -5,6 +6,14 @@ import {
   useInstrumentSettings,
   webAssemblyRuns,
 } from './engines/signal-model.js';
+import { presets } from './instruments.js';
+
+/** What has a version in Rust, by the ID that a track stores. Hiisi and the kits are no engines. */
+export const WASM_INSTRUMENTS: readonly { id: string; label: string }[] = [
+  ...engines.filter(({ webAssembly }) => webAssembly),
+  { id: 'acid', label: presets.acid.label },
+  ...KITS.filter((kit) => RUST_KITS[kit]).map((id) => ({ id, label: KIT_NAMES[id] })),
+];
 
 export function SettingsPanel() {
   const { enabled, excluded } = useInstrumentSettings();
@@ -31,18 +40,16 @@ export function SettingsPanel() {
       </p>
       <fieldset disabled={!supported || !enabled}>
         <legend>Instruments</legend>
-        {engines
-          .filter(({ webAssembly }) => webAssembly)
-          .map(({ id, label }) => (
-            <label className="settings-option" key={id}>
-              <input
-                type="checkbox"
-                checked={!excluded.includes(id)}
-                onChange={(event) => enableWasmInstrument(id, event.target.checked)}
-              />
-              {label}
-            </label>
-          ))}
+        {WASM_INSTRUMENTS.map(({ id, label }) => (
+          <label className="settings-option" key={id}>
+            <input
+              type="checkbox"
+              checked={!excluded.includes(id)}
+              onChange={(event) => enableWasmInstrument(id, event.target.checked)}
+            />
+            {label}
+          </label>
+        ))}
       </fieldset>
     </section>
   );

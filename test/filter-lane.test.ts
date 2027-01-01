@@ -43,12 +43,13 @@ type Line = ReturnType<typeof line>;
 
 function acid(notes: Line, lane: readonly AutomationPoint[], envMod = 0.2) {
   const synth = new Hiisi(RATE);
-  Object.assign(synth.knobs, { wave: 'saw', cutoff: 0.5, resonance: 0.3, envMod });
+  synth.set({ wave: 0, cutoff: 0.5, resonance: 0.3, envMod });
   synth.add(notes.map((note) => ({ accent: false, slide: false, level: 1, ...note })));
   const out = new Float32Array(Math.ceil(DURATION * SECOND * RATE));
   for (let i = 0; i < out.length; i += 128) {
-    synth.knobs.cutoff = automationValue(lane, i / RATE / SECOND, 0.5);
-    synth.render(out.subarray(i, i + 128), i / RATE);
+    synth.turn('cutoff', automationValue(lane, i / RATE / SECOND, 0.5));
+    const block = out.subarray(i, i + 128);
+    synth.render(block, block, i / RATE);
   }
   return out;
 }

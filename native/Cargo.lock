@@ -3,6 +3,13 @@
 version = 4
 
 [[package]]
+name = "aeon-drums"
+version = "0.0.0"
+dependencies = [
+ "aeon-dsp",
+]
+
+[[package]]
 name = "aeon-dsp"
 version = "0.0.0"
 dependencies = [
@@ -24,6 +31,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "aeon-web-drums"
+version = "0.0.0"
+dependencies = [
+ "aeon-drums",
+]
+
+[[package]]
 name = "c64"
 version = "0.0.0"
 dependencies = [
@@ -40,6 +54,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "hiisi"
+version = "0.0.0"
+dependencies = [
+ "aeon-dsp",
+ "aeon-testing",
+]
+
+[[package]]
+name = "hiisi-wasm"
+version = "0.0.0"
+dependencies = [
+ "aeon-web",
+ "hiisi",
+]
+
+[[package]]
 name = "ilmarinen"
 version = "0.0.0"
 dependencies = [
@@ -53,6 +83,21 @@ version = "0.0.0"
 dependencies = [
  "aeon-web",
  "ilmarinen",
+]
+
+[[package]]
+name = "kaleva"
+version = "0.0.0"
+dependencies = [
+ "aeon-drums",
+]
+
+[[package]]
+name = "kaleva-wasm"
+version = "0.0.0"
+dependencies = [
+ "aeon-web-drums",
+ "kaleva",
 ]
 
 [[package]]
