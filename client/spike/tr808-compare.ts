@@ -1,0 +1,225 @@
+// The listening page of the spike for issue 227: each sound of the recorded TR-808 and of its
+// model one after the other, and beats that switch between the two while they play. It is how
+// the owner decides by ear, and it goes away with the decision.
+import { decodeKit, voices } from '../drum-kit.js';
+import type { Kit, Samples } from '../drum-kit.js';
+import { TR808_APART } from '../drum-synth/tr808-values.js';
+import { beatLoop, BEATS } from './tr808-beats.js';
+import './tr808-compare.css';
+
+const RECORDED: Kit = 'TR-808';
+const MODEL: Kit = 'TR-808M';
+const sounds = voices.filter(({ levels }) => levels[MODEL] !== undefined);
+
+interface Ready {
+  context: AudioContext;
+  kits: Record<'recorded' | 'model', Samples>;
+}
+type Side = keyof Ready['kits'];
+
+let ready: Promise<Ready> | undefined;
+/** The audio context starts at the first click, as browsers ask, and the kits load once */
+const load = () =>
+  (ready ??= (async () => {
+    const context = new AudioContext();
+    const [recorded, model] = await Promise.all([
+      decodeKit(RECORDED, context),
+      decodeKit(MODEL, context),
+    ]);
+    return { context, kits: { recorded, model } };
+  })());
+
+function element<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  text = '',
+  className = '',
+): HTMLElementTagNameMap[K] {
+  const made = document.createElement(tag);
+  if (text) made.textContent = text;
+  if (className) made.className = className;
+  return made;
+}
+
+const root = document.querySelector<HTMLElement>('#compare')!;
+const status = element('p', '', 'status');
+status.setAttribute('role', 'status');
+
+/** One sound of one kit at a time of the audio clock, and the seconds that it lasts */
+function strike({ context, kits }: Ready, side: Side, pitch: number, when: number) {
+  const sample = kits[side].get(pitch);
+  if (!sample) return 0;
+  const source = context.createBufferSource();
+  const gain = context.createGain();
+  source.buffer = sample.buffer;
+  gain.gain.value = sample.level;
+  source.connect(gain).connect(context.destination);
+  source.start(when);
+  return sample.buffer.duration;
+}
+
+async function hear(pitch: number, sides: readonly Side[]) {
+  const loaded = await load();
+  await loaded.context.resume();
+  let when = loaded.context.currentTime + 0.03;
+  // In turn, with room between them: the ear compares best what follows at once
+  for (const side of sides) when += Math.max(0.4, strike(loaded, side, pitch, when) + 0.15);
+}
+
+function soundTable() {
+  const table = element('table');
+  const head = table.createTHead().insertRow();
+  for (const [title, className] of [
+    ['Sound', ''],
+    ['Recording', ''],
+    ['Model', ''],
+    ['One after the other', ''],
+    ['Apart', 'number'],
+  ]) {
+    const cell = element('th', title, className);
+    cell.scope = 'col';
+    head.append(cell);
+  }
+  const body = table.createTBody();
+  for (const { id, name, pitches } of sounds) {
+    const row = body.insertRow();
+    const title = element('th', name);
+    title.scope = 'row';
+    row.append(title);
+    for (const [label, sides] of [
+      ['Recording', ['recorded']],
+      ['Model', ['model']],
+      ['Both', ['recorded', 'model', 'recorded', 'model']],
+    ] as const) {
+      const button = element('button', label);
+      button.type = 'button';
+      button.setAttribute('aria-label', `${name}: ${label.toLowerCase()}`);
+      button.addEventListener('click', () => void hear(pitches[0], sides));
+      row.insertCell().append(button);
+    }
+    const apart = row.insertCell();
+    apart.className = 'number';
+    apart.textContent = TR808_APART[id] === undefined ? '' : `${TR808_APART[id].toFixed(1)} dB`;
+  }
+  return table;
+}
+
+interface Playing {
+  stop(): void;
+  hear(side: Side): void;
+}
+let playing: Playing | undefined;
+
+/** Both kits play the same beat in step, and only one of them is heard */
+async function playBeat(index: number, side: Side): Promise<Playing> {
+  const { context, kits } = await load();
+  await context.resume();
+  const loops = {
+    recorded: beatLoop(BEATS[index], kits.recorded, context.sampleRate),
+    model: beatLoop(BEATS[index], kits.model, context.sampleRate),
+  };
+  // One gain for both, so that the louder of the two stays the louder
+  let peak = 0;
+  for (const loop of Object.values(loops))
+    for (const value of loop) peak = Math.max(peak, Math.abs(value));
+  const when = context.currentTime + 0.05;
+  const parts = (Object.keys(loops) as Side[]).map((name) => {
+    const buffer = context.createBuffer(1, loops[name].length, context.sampleRate);
+    buffer.getChannelData(0).set(loops[name]);
+    const source = context.createBufferSource();
+    const gain = context.createGain();
+    source.buffer = buffer;
+    source.loop = true;
+    gain.gain.value = name === side ? 1 : 0;
+    const level = context.createGain();
+    level.gain.value = peak > 0 ? 0.85 / peak : 1;
+    source.connect(gain).connect(level).connect(context.destination);
+    source.start(when);
+    return { name, source, gain };
+  });
+  return {
+    stop: () => parts.forEach(({ source }) => source.stop()),
+    hear: (heard) =>
+      parts.forEach(({ name, gain }) =>
+        gain.gain.setTargetAtTime(name === heard ? 1 : 0, context.currentTime, 0.004),
+      ),
+  };
+}
+
+function beatControls() {
+  const box = element('div');
+  let side: Side = 'recorded';
+  let current = -1;
+  const starts: HTMLButtonElement[] = [];
+  const sides = new Map<Side, HTMLButtonElement>();
+  const show = () => {
+    starts.forEach((button, index) =>
+      button.setAttribute('aria-pressed', String(index === current)),
+    );
+    for (const [name, button] of sides) button.setAttribute('aria-pressed', String(name === side));
+    status.textContent =
+      current < 0 ? '' : `${BEATS[current].name}: the ${side === 'model' ? 'model' : 'recording'}`;
+  };
+  const stop = () => {
+    playing?.stop();
+    playing = undefined;
+    current = -1;
+  };
+  const beats = element('div', '', 'row');
+  BEATS.forEach(({ name }, index) => {
+    const button = element('button', name);
+    button.type = 'button';
+    button.addEventListener('click', () => {
+      const again = current === index;
+      stop();
+      if (!again) {
+        current = index;
+        void playBeat(index, side).then((started) => {
+          // Another beat may have been asked for while this one loaded
+          if (current === index && !playing) playing = started;
+          else started.stop();
+        });
+      }
+      show();
+    });
+    starts.push(button);
+    beats.append(button);
+  });
+  const choice = element('div', '', 'row');
+  for (const [name, label] of [
+    ['recorded', 'Recording'],
+    ['model', 'Model'],
+  ] as const) {
+    const button = element('button', label);
+    button.type = 'button';
+    button.addEventListener('click', () => {
+      side = name;
+      playing?.hear(side);
+      show();
+    });
+    sides.set(name, button);
+    choice.append(button);
+  }
+  box.append(beats, choice, status);
+  show();
+  return box;
+}
+
+root.append(
+  element('h1', 'TR-808: recording and model'),
+  element(
+    'p',
+    'A spike for issue 227. The recording is the file that the TR-808 of the studio plays. The model is made in code, with numbers fitted to that recording. Nobody has listened to the model yet: that is what this page is for.',
+  ),
+  element('h2', 'In a beat'),
+  element(
+    'p',
+    'Start a beat and switch between the two while it plays. A beat that is pressed again stops.',
+  ),
+  beatControls(),
+  element('h2', 'Sound by sound'),
+  element(
+    'p',
+    'Apart is the distance of the measure of npm run match in decibels. Less is closer. It compares spectrum and level over time and hears no pitch.',
+  ),
+  soundTable(),
+);

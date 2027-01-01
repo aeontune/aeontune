@@ -486,8 +486,15 @@ export const SKINS = {
 
 export type SkinName = keyof typeof SKINS;
 
-/** Sounds that wear the skin of another: the SID kit is a C-64 and the GM kit a GM module. */
-const SHARED: Readonly<Record<string, SkinName>> = { sid: 'c64', gm: 'general-midi' };
+/**
+ * Sounds that wear the skin of another: the SID kit is a C-64, the GM kit a GM module and the
+ * model of the TR-808 the machine that it models.
+ */
+const SHARED: Readonly<Record<string, SkinName>> = {
+  sid: 'c64',
+  gm: 'general-midi',
+  'tr-808m': 'tr-808',
+};
 
 /**
  * The skin of an engine, a drum machine or a sound by its ID. A sound without one, such as a

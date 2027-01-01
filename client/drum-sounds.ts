@@ -5,12 +5,14 @@ import type { ProjectTrack } from '../shared/project.js';
 /**
  * The drum machines, in the order of the sound menu. A drum track stores one in
  * lower case. The first two play recordings. The others are synthesised in code
- * when they load, see drum-synth/README.md. GM is no machine: it has a sound
- * for every key of the General MIDI percussion map.
+ * when they load, see drum-synth/README.md. TR-808M is a model of the recorded
+ * TR-808 under a working name. GM is no machine: it has a sound for every key
+ * of the General MIDI percussion map.
  */
 export const KITS = [
   'TR-808',
   'TR-909',
+  'TR-808M',
   'CR-78',
   'TR-606',
   'Chip',
@@ -20,6 +22,11 @@ export const KITS = [
   'GM',
 ] as const;
 export type Kit = (typeof KITS)[number];
+/**
+ * Kits that are in the studio to be listened to and decided about. They have a working name and
+ * are not presented on the site. See issue 227.
+ */
+export const TRIAL_KITS: readonly Kit[] = ['TR-808M'];
 export const kitId = (kit: Kit) => kit.toLowerCase();
 export const isKitId = (presetId: string | null) => KITS.some((kit) => kitId(kit) === presetId);
 
@@ -45,6 +52,7 @@ export const voices: Voice[] = [
     pitches: [36, 35],
     levels: {
       'TR-808': 0.48,
+      'TR-808M': 0.42,
       'TR-909': 1.32,
       'CR-78': 0.44,
       'TR-606': 0.47,
@@ -61,6 +69,7 @@ export const voices: Voice[] = [
     pitches: [38, 40],
     levels: {
       'TR-808': 0.82,
+      'TR-808M': 0.53,
       'TR-909': 0.9,
       'CR-78': 0.5,
       'TR-606': 0.59,
@@ -77,6 +86,7 @@ export const voices: Voice[] = [
     pitches: [39],
     levels: {
       'TR-808': 0.64,
+      'TR-808M': 0.46,
       'TR-909': 0.92,
       Chip: 0.31,
       SID: 0.33,
@@ -91,6 +101,7 @@ export const voices: Voice[] = [
     pitches: [42, 44],
     levels: {
       'TR-808': 0.72,
+      'TR-808M': 0.44,
       'TR-909': 0.92,
       'CR-78': 0.41,
       'TR-606': 0.47,
@@ -107,6 +118,7 @@ export const voices: Voice[] = [
     pitches: [46],
     levels: {
       'TR-808': 0.25,
+      'TR-808M': 0.27,
       'TR-909': 1.14,
       'CR-78': 0.21,
       'TR-606': 0.2,
@@ -123,6 +135,7 @@ export const voices: Voice[] = [
     pitches: [37],
     levels: {
       'TR-808': 0.48,
+      'TR-808M': 0.74,
       'TR-909': 0.55,
       'CR-78': 0.45,
       Chip: 0.36,
@@ -137,6 +150,7 @@ export const voices: Voice[] = [
     pitches: [41, 43],
     levels: {
       'TR-808': 0.43,
+      'TR-808M': 0.36,
       'TR-909': 0.95,
       'TR-606': 0.36,
       Chip: 0.34,
@@ -149,7 +163,15 @@ export const voices: Voice[] = [
     id: 'MT',
     name: 'Mid tom',
     pitches: [45, 47],
-    levels: { 'TR-808': 0.46, 'TR-909': 0.94, Chip: 0.35, SID: 0.33, Hex: 0.36, GM: 0.36 },
+    levels: {
+      'TR-808': 0.46,
+      'TR-808M': 0.37,
+      'TR-909': 0.94,
+      Chip: 0.35,
+      SID: 0.33,
+      Hex: 0.36,
+      GM: 0.36,
+    },
   },
   {
     id: 'HT',
@@ -157,6 +179,7 @@ export const voices: Voice[] = [
     pitches: [48, 50],
     levels: {
       'TR-808': 0.44,
+      'TR-808M': 0.38,
       'TR-909': 0.92,
       'TR-606': 0.37,
       Chip: 0.32,
@@ -171,6 +194,7 @@ export const voices: Voice[] = [
     pitches: [49, 57],
     levels: {
       'TR-808': 0.34,
+      'TR-808M': 0.47,
       'TR-909': 1.62,
       'CR-78': 0.24,
       'TR-606': 0.32,
@@ -191,7 +215,7 @@ export const voices: Voice[] = [
     id: 'CB',
     name: 'Cowbell',
     pitches: [56],
-    levels: { 'TR-808': 0.38, 'CR-78': 0.21, Chip: 0.23, SID: 0.21, GM: 0.21 },
+    levels: { 'TR-808': 0.38, 'TR-808M': 0.29, 'CR-78': 0.21, Chip: 0.23, SID: 0.21, GM: 0.21 },
   },
   { id: 'HB', name: 'High bongo', pitches: [60], levels: { 'CR-78': 0.39, GM: 0.39 } },
   { id: 'LB', name: 'Low bongo', pitches: [61], levels: { 'CR-78': 0.37, GM: 0.37 } },
@@ -201,27 +225,32 @@ export const voices: Voice[] = [
     name: 'High conga',
     names: { GM: 'Mute high conga' },
     pitches: [62],
-    levels: { 'TR-808': 0.41, GM: 0.44 },
+    levels: { 'TR-808': 0.41, 'TR-808M': 0.33, GM: 0.44 },
   },
   {
     id: 'MC',
     name: 'Mid conga',
     names: { GM: 'Open high conga' },
     pitches: [63],
-    levels: { 'TR-808': 0.5, GM: 0.27 },
+    levels: { 'TR-808': 0.5, 'TR-808M': 0.26, GM: 0.27 },
   },
   {
     id: 'LC',
     name: 'Low conga',
     pitches: [64],
-    levels: { 'TR-808': 0.36, 'CR-78': 0.33, GM: 0.33 },
+    levels: { 'TR-808': 0.36, 'TR-808M': 0.28, 'CR-78': 0.33, GM: 0.33 },
   },
-  { id: 'MA', name: 'Maracas', pitches: [70], levels: { 'TR-808': 0.37, 'CR-78': 0.3, GM: 0.3 } },
+  {
+    id: 'MA',
+    name: 'Maracas',
+    pitches: [70],
+    levels: { 'TR-808': 0.37, 'TR-808M': 0.34, 'CR-78': 0.3, GM: 0.3 },
+  },
   {
     id: 'CL',
     name: 'Claves',
     pitches: [75],
-    levels: { 'TR-808': 0.44, 'CR-78': 0.34, Chip: 0.14, GM: 0.34 },
+    levels: { 'TR-808': 0.44, 'TR-808M': 0.33, 'CR-78': 0.34, Chip: 0.14, GM: 0.34 },
   },
   { id: 'TB', name: 'Tambourine', pitches: [54], levels: { 'CR-78': 0.26, GM: 0.26 } },
   {

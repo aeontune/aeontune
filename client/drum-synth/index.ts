@@ -9,10 +9,12 @@ import { sidKit } from './sid.js';
 import { colored, isPlain, strikeOf } from './shape.js';
 import { kohinaKit } from './kohina.js';
 import { tr606 } from './tr606.js';
+import { tr808 } from './tr808.js';
 import type { DrumShape } from '../../shared/drum-shapes.js';
 
 /** The sounds of each synthesised kit by the voice id of the drum table */
 export const SYNTH_KITS: Readonly<Record<string, Readonly<Record<string, Render>>>> = {
+  'TR-808M': tr808,
   'CR-78': cr78,
   'TR-606': tr606,
   Chip: chipKit,

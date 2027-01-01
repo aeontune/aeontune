@@ -1,9 +1,10 @@
 # Synthesised drum machines
 
-Seven drum kits that AeonTune makes from code. They ship no recordings: every sound is rendered into a buffer when the kit loads, from oscillators, filters and seeded noise. The two sampled kits (TR-808, TR-909) are in [`client/samples/`](../samples/README.md). Of this code only [their controls](#controls-of-the-kick-the-snare-and-the-hi-hats) touch them.
+Eight drum kits that AeonTune makes from code. They ship no recordings: every sound is rendered into a buffer when the kit loads, from oscillators, filters and seeded noise. One of them, TR-808M, is on trial: a model of the recorded TR-808 under a working name ([#227](https://github.com/aeontune/aeontune/issues/227)). The two sampled kits (TR-808, TR-909) are in [`client/samples/`](../samples/README.md). Of this code only [their controls](#controls-of-the-kick-the-snare-and-the-hi-hats) touch them.
 
 | Kit | Stored sound (`presetId`) | Character |
 | --- | --- | --- |
+| TR-808M | `tr-808m` | On trial: the TR-808 as a model of its circuits, fitted to the recordings of the owner's machine |
 | CR-78 | `cr-78` | Preset rhythm box of 1978: soft tuned drums, noise hats, Latin percussion, metallic beat |
 | TR-606 | `tr-606` | Thin and tight analogue kit, hats and cymbal from six square oscillators |
 | Chip | `chip` | 8-bit console sound chip: triangle, pulse and shift-register noise in 60 Hz frames |
@@ -86,7 +87,39 @@ The GM kit has all 38 rows, which cover the 47 keys from 35 to 81. Keys that sha
 
 ## The kits
 
-"Modelled" below means that the code follows documented behaviour of the hardware. "Estimate" means a value chosen from descriptions of the sound and not measured from a machine or a schematic. No audio of any machine was analysed or copied.
+"Modelled" below means that the code follows documented behaviour of the hardware. "Estimate" means a value chosen from descriptions of the sound and not measured from a machine or a schematic. No audio of any machine was analysed or copied, with one exception: the numbers of TR-808M were fitted to the recordings in [`client/samples/808`](../samples/README.md), which the owner supplied.
+
+### TR-808M ([`tr808.ts`](tr808.ts))
+
+A trial for [#227](https://github.com/aeontune/aeontune/issues/227): can the recorded TR-808 be made in code? It has the 16 sounds of the recorded kit on the same pitches, and it wears its panel. `TR-808M` is a working name. A song that is saved with it will not open under another name, so it is for listening and not for songs that have to keep. The recorded TR-808 is not changed.
+
+- **Modelled in spirit:** the structure of each circuit.
+  - Kick, toms and congas are one ringing circuit: a sine that dies away and whose pitch comes down as it starts, in a fast and a slow step. It starts near the top of its wave, as a band-pass answers a pulse. The kick is pushed a little into a ceiling, which gives it overtones while it is loud. The trigger pulse is heard as a click behind a low-pass, and the toms have a little low noise.
+  - The snare is two ringing circuits and noise behind a high-pass with its own decay.
+  - Rim and claves are short ringing circuits pushed into a ceiling that is not the same on both sides, as a diode makes it, behind a high-pass and a gate.
+  - The clap is noise through a band under two levels: a ramp that starts again for each of three quick claps and falls slower after the last, and a room.
+  - Hats, cymbal and cowbell come from six pulse oscillators that run all the time. The hats take a high band of them, the open one until a gate closes it. The cymbal has a high band with a short stroke and a long ring, and a low band. The cowbell is two of the six through one band, with a level that drops fast and then rings on.
+  - Maracas are high noise that swells for a moment.
+- **Measured from the recordings:** the six oscillators (210.2, 345.4, 486.2, 558.4, 823.7 and 851.9 Hz), read from the harmonics of the cymbal, and the pitches of the tuned drums. The cowbell of the recording has its strongest lines at two of the six. The lowest oscillator was found as its third harmonic and is the least certain.
+- **Fitted:** every other number. `npm run fit` searches them for each sound, some thousands of tries inside ranges, so that the model comes closest to its recording by the measure of `npm run match` and by the level over the whole length. The numbers are in [`tr808-values.ts`](tr808-values.ts), which the tool writes. They are not component values, and a number at the end of its range says that the structure is not yet right there.
+- **Not modelled:** the circuits themselves, part by part. The accent, the knobs of the machine, what differs from hit to hit (the oscillators of the real hats are at another place of their cycle on every hit), and the way the closed and the open hat share one circuit.
+
+How far each sound is from its recording, in decibels of the measure of `npm run match` (less is closer). For scale: the same sound of the TR-808 and the TR-909 recordings is 3 to 14 dB apart.
+
+| Sound | Apart | Sound | Apart |
+| --- | --: | --- | --: |
+| Kick | 1.7 | Mid tom | 0.8 |
+| Snare | 2.0 | High tom | 0.8 |
+| Clap | 0.8 | Cowbell | 2.4 |
+| Closed hi-hat | 1.8 | High conga | 1.3 |
+| Open hi-hat | 1.0 | Mid conga | 1.4 |
+| Cymbal | 1.8 | Low conga | 1.5 |
+| Rim | 2.8 | Maracas | 1.2 |
+| Low tom | 0.6 | Claves | 1.8 |
+
+What the number does not say: it compares 24 bands over the first 0.7 s of one hit. It hears no pitch, no phase and little of the attack. A fit to the recording that it is measured against shows what the structure can reach, not that the drum is good. **Nobody has listened to this kit.** The [listening page](../spike/tr808-compare.ts) at `/app/tr808-compare.html` plays recording and model one after the other and in beats, for the owner to decide by ear.
+
+The controls work as in the other synthesised kits: Tune moves every pitch, the oscillators and the bands of the hats, Length every decay, and Fall the time in which the pitch of the kick comes down. The click and the noise are made again at the new pitch and length, which the [recorded kit](#controls-of-the-kick-the-snare-and-the-hi-hats) cannot do.
 
 ### CR-78 ([`cr78.ts`](cr78.ts))
 
@@ -165,6 +198,7 @@ Playback loads every kit before it starts, so this is paid once per page load an
 - the band-limited square and the downsampler suppress aliases;
 - the GM kit has a row for every key from 35 to 81, its borrowed sounds equal those of the kit they come from, and of each pair the long sound is longer than the short one (triangles, whistles, güiros, cuícas, congas);
 - the controls ([`shape.test.ts`](shape.test.ts)): a shape that changes nothing gives the same samples, the pitch and the length follow, the click stays under Body, a tuned recording keeps the level of its stroke, and the ends of the ranges are finite and end in silence. The hats of every kit get longer, shorter, higher, lower, brighter and darker, a recorded hat at 400 % repeats itself no more than the limit that the test states, and the hats of Kohina reach down to 300 Hz and end at once;
+- the model of the TR-808 ([`test/tr808-model.test.ts`](../../test/tr808-model.test.ts)): every sound is as close to its recording as the table above says and as loud at its level, the tuned drums ring at the pitch of their recordings, the cowbell has the lines of two of the six oscillators, and Tune and Length are followed;
 - the kit table: stored ids, `trackKit`, `drumRows`, distinct pitches, a renderer and a balanced level for every row, unchanged TR-808 and TR-909 rows, and `decodeKit` building buffers at the rate of the context.
 
 What they cannot tell: whether a sound is pleasant, whether it resembles the machine it is named after, and whether the kits sit well in a mix.

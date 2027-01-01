@@ -11,8 +11,9 @@ const sounds = Object.entries(SYNTH_KITS).flatMap(([kit, kitSounds]) =>
 );
 
 describe('synthesised drum machines', () => {
-  it('offers the seven kits with the sounds that the step editor starts with', () => {
+  it('offers the eight kits with the sounds that the step editor starts with', () => {
     expect(Object.keys(SYNTH_KITS)).toEqual([
+      'TR-808M',
       'CR-78',
       'TR-606',
       'Chip',
@@ -63,7 +64,10 @@ describe('synthesised drum machines', () => {
       }
       // Loud enough to hear, and below full scale before the kit level
       expect(peak).toBeCloseTo(PEAK, 5);
-      expect(rms(samples)).toBeGreaterThan(0.03);
+      // The model of the TR-808 has the lengths of its recordings: its cymbal rings for 2.3 s,
+      // which is longer and so quieter on average than a cymbal of the other kits.
+      const recorded = kit === 'TR-808M' && id === 'CY';
+      expect(rms(samples)).toBeGreaterThan(recorded ? 0.02 : 0.03);
       // No offset that would thump when the sound starts or stops
       expect(Math.abs(sum / samples.length)).toBeLessThan(0.002);
       // Starts from silence and ends in it
@@ -74,7 +78,7 @@ describe('synthesised drum machines', () => {
       // Hats stay short enough to choke each other, and nothing rings past a cymbal
       const time = samples.length / sampleRate;
       expect(time).toBeGreaterThan(0.04);
-      expect(time).toBeLessThanOrEqual(id === 'CH' || id === 'OH' ? 0.5 : 1.5);
+      expect(time).toBeLessThanOrEqual(recorded ? 2.5 : id === 'CH' || id === 'OH' ? 0.5 : 1.5);
     });
   });
 
@@ -167,7 +171,8 @@ describe('synthesised drum machines', () => {
     expect(centroid(renderDrum(kit, 'BD', RATE), RATE)).toBeLessThan(600);
     expect(soundingTime(closed, RATE)).toBeLessThan(0.08);
     expect(soundingTime(open, RATE)).toBeGreaterThan(3 * soundingTime(closed, RATE));
-    expect(open.length).toBeGreaterThan(3 * closed.length);
+    // The hats of the model of the TR-808 are as long as their recordings, which are 0.17 and 0.43 s.
+    expect(open.length).toBeGreaterThan((kit === 'TR-808M' ? 2 : 3) * closed.length);
     expect(soundingTime(renderDrum(kit, 'CY', RATE), RATE)).toBeGreaterThan(
       2 * soundingTime(open, RATE),
     );

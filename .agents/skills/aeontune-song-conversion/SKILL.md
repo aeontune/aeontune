@@ -135,7 +135,7 @@ npm run transcribe -- chords "<folder>/Synth.wav" "<folder>/Bass.wav" --structur
 
 | Part | Try first |
 | --- | --- |
-| Electronic drums | Kits `tr-909`, `tr-808`, `cr-78`, `tr-606`. `chip`, `sid` and `hex` for character, `kohina` for hats of full noise that are cut |
+| Electronic drums | Kits `tr-909`, `tr-808`, `cr-78`, `tr-606`. `chip`, `sid` and `hex` for character, `kohina` for hats of full noise that are cut. Not `tr-808m`: it is a trial of a modelled TR-808 under a working name |
 | Acoustic drums and percussion | Kit `gm` |
 | Acid bass | `acid`, the TB-303 |
 | Rhythmic bass with accents, ghost notes, slides or a moving filter | `turso`, on one track, instead of a track for each setting of the filter |

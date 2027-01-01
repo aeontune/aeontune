@@ -55,6 +55,8 @@ describe('skins of the rack', () => {
     for (const kit of KITS) expect(skinOf(kitId(kit)), kit).toBeDefined();
     expect(skinOf('sid')).toBe('c64');
     expect(skinOf('gm')).toBe('general-midi');
+    // The model of the TR-808 is a trial of that machine and looks like it
+    expect(skinOf('tr-808m')).toBe('tr-808');
   });
 
   it('leaves the other sounds in the plain look of the studio', () => {

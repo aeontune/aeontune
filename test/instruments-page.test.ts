@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { KITS, kitId } from '../client/drum-kit.js';
+import { KITS, kitId, TRIAL_KITS } from '../client/drum-kit.js';
 import { engines } from '../client/engines/registry.js';
 import { presets } from '../client/instruments.js';
 import { AUDIO_PRESET_ID } from '../shared/project.js';
@@ -24,7 +24,8 @@ const entries = page
 describe('instruments page of the site', () => {
   it('presents every instrument of the studio once, by its name', () => {
     const studio = [
-      ...KITS.map((kit) => [kitId(kit), kit]),
+      // A kit on trial has a working name, and the site presents it once it has its own.
+      ...KITS.filter((kit) => !TRIAL_KITS.includes(kit)).map((kit) => [kitId(kit), kit]),
       ...engines.map(({ id, label }) => [id, label]),
       ...Object.entries(presets).map(([id, { label }]) => [id, label]),
       [AUDIO_PRESET_ID, 'Audio'],

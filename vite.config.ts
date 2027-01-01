@@ -48,7 +48,11 @@ export default defineConfig(({ mode }) => {
     ],
     // The app is one part of the site. The content site in site/ is built into dist first.
     base: (env.BASE_HREF || '/') + 'app/',
-    build: { outDir: 'dist/app' },
+    build: {
+      outDir: 'dist/app',
+      // The second page is the listening page of the spike for issue 227.
+      rollupOptions: { input: ['index.html', 'tr808-compare.html'] },
+    },
     server: {
       host: '0.0.0.0',
       port: 4200,
