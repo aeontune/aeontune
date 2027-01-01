@@ -1,5 +1,5 @@
-// The header of the content site, and the footer of the site and the app. The content site renders
-// them to static HTML, so keep them free of hooks and browser globals.
+// Shared site and app navigation. The content site renders it to static HTML,
+// so keep these components free of hooks and browser globals.
 import lockup from './brand/aeontune.svg?url&no-inline';
 
 const navigation = [

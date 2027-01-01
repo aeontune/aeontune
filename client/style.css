@@ -369,19 +369,14 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
 
 .profile-control,
 .studio-tools,
-.workspace-subpage-controls,
-.studio-empty-heading {
+.workspace-subpage-controls {
   display: flex;
   align-items: center;
   gap: var(--gap);
 }
-.workspace-subpage-controls,
-.studio-empty-heading {
+.workspace-subpage-controls {
   justify-content: space-between;
   margin-bottom: 12px;
-}
-.studio-empty-heading h2 {
-  margin: 0;
 }
 .profile-control [role='status']:empty {
   display: none;
@@ -3552,10 +3547,6 @@ a {
 .project-dialog .project-file-actions {
   flex-wrap: wrap;
   align-items: center;
-}
-.studio-empty {
-  max-width: 440px;
-  margin: clamp(24px, 10vh, 96px) auto;
 }
 @media (max-width: 540px) {
   .project-dialog {

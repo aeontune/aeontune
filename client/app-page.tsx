@@ -2,7 +2,7 @@ import { useId, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { Icon } from './icons.js';
 import { siteBase } from './site-base.js';
-import { SiteFooter } from './site-chrome.js';
+import { SiteFooter, SiteHeader } from './site-chrome.js';
 
 interface AppSession {
   email: string;
@@ -48,10 +48,11 @@ export function ProfileMenu({ email, accountLinks, signingOut, notice, signOut }
   );
 }
 
-/** Common page wrapper with the site footer. */
+/** Common page wrapper with the content site navigation and footer. */
 export function AppPage({ children }: { children: ReactNode }) {
   return (
     <>
+      <SiteHeader base={siteBase} current="app/" />
       {children}
       <SiteFooter
         base={siteBase}

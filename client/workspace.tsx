@@ -10,11 +10,11 @@ import { Studio } from './studio.js';
 type WorkspacePage = 'projects' | 'studio' | 'account' | 'settings' | 'administration';
 
 function currentPage(): WorkspacePage {
-  if (window.location.hash === '#projects') return 'projects';
+  if (window.location.hash === '#studio') return 'studio';
   if (window.location.hash === '#settings') return 'settings';
   if (window.location.hash === '#account') return 'account';
   if (window.location.hash === '#administration') return 'administration';
-  return 'studio';
+  return 'projects';
 }
 
 export function Workspace({
