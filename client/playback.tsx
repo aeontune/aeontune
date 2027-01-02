@@ -84,8 +84,13 @@ import {
 import { Fader, formatPan, PanKnob, TrimKnob } from './mix-controls.js';
 import { InstrumentRack } from './rack/instrument-rack.js';
 import { knobPosition, knobValue, turnedPatch } from './rack/patch.js';
-import { midiSound, useMidiTracks } from './midi-io/track.js';
-import { midiClock, transportSync } from './midi-io/studio.js';
+import { midiSound, useMidi, useMidiTracks } from './midi-io/track.js';
+import { midiClock, midiHub, transportSync } from './midi-io/studio.js';
+import { MidiRecording } from './midi-io/recording.js';
+import type { CapturePlace, MidiPass } from './midi-io/recording.js';
+import { buildMidiRecordingPass } from './midi-io/record-pass.js';
+import type { MidiRecordingMode } from './midi-io/record-pass.js';
+import { isMidiTrack } from '../shared/midi-instrument.js';
 import { SyncMenu, SyncedTempo } from './midi-io/sync-menu.js';
 import { FilterControls } from './filter-controls.js';
 import { EffectControls } from './effect-controls.js';
@@ -361,6 +366,8 @@ function Mixer({
 
 /** A knob that is held while its track records */
 interface Gesture {
+  parameter: LaneName;
+  ownerId: string;
   samples: (LoopPlace & { value: number })[];
   range: { start: number; end: number };
   /** Set when playback stops before the knob is released */
@@ -488,6 +495,9 @@ export interface TimelineAudio {
   rack: ReactNode;
   /** The recordings of the audio tracks, their import and their recording */
   audioTracks: AudioTracks;
+  recordingTrack?: string;
+  activateTrack: (track: ChannelOwner) => void;
+  noteControls: (track: ProjectTrack) => ReactNode;
   armed: (ownerId: string) => boolean;
   toggleRecord: (owner: ChannelOwner) => void;
   automation: (owner: ChannelOwner) => ReactNode;
@@ -534,6 +544,19 @@ export function Playback({
   children: (audio: TimelineAudio) => ReactNode;
 }) {
   const { tracks, groups: projectGroups = NO_GROUPS } = project;
+  const midi = useMidi();
+  const [keyboard, setKeyboard] = useState('');
+  const input = keyboard ? midi.inputs.find(({ id }) => id === keyboard) : midi.inputs[0];
+  const [recordingTrack, setRecordingTrack] = useState<string>();
+  const activeTrackRef = useRef<string>(undefined);
+  const [midiRecording, setMidiRecording] = useState<string>();
+  const midiCapture = useRef<MidiRecording>(undefined);
+  const [midiMode, setMidiMode] = useState<MidiRecordingMode>('overdub');
+  const [currentMidiMode, setCurrentMidiMode] = useState<MidiRecordingMode>('overdub');
+  const current = useRef({ project, edit, midiMode });
+  current.current = { project, edit, midiMode };
+  const midiStarting = useRef<object>(undefined);
+  const midiInput = useRef<(data: ArrayLike<number>, at?: number) => void>(() => undefined);
   useMidiTracks(project.projectId, tracks);
   // The pattern that plays alone in place of the song
   const [preview, setPreview] = useState<PatternPlace>();
@@ -544,6 +567,7 @@ export function Playback({
   const song = patternOnly ?? arrangement;
   const context = useRef<AudioContext | null>(null);
   const transport = useRef<Transport | null>(null);
+  const transportPreview = useRef(false);
   const generation = useRef(0);
   const [mode, setMode] = useState<'stopped' | 'playing' | 'paused'>('stopped');
   const [loop, setLoop] = useState(false);
@@ -555,6 +579,8 @@ export function Playback({
   const cursorTick = useRef(0);
   const auditionContext = useRef<AudioContext | null>(null);
   const auditionSources = useRef(new Set<{ stop: () => void }>());
+  const keyboardSources = useRef(new Set<{ stop: () => void }>());
+  const keyboardGeneration = useRef(0);
   const [error, setError] = useState('');
   const [overrides, setOverrides] = useState(new Map<string, Partial<Channel>>());
   const [parameters, setParameters] = useState(new Map<string, LaneName>());
@@ -577,8 +603,12 @@ export function Playback({
   const audioTracks = useAudioTracks(project, edit, {
     clock: audio,
     rate: () => context.current?.sampleRate,
-    tickAt: (time) => transport.current?.tickAt(time),
-    play: () => play(false),
+    capturePlace: (time) =>
+      !transportPreview.current && context.current?.state === 'running'
+        ? transport.current?.capturePlace(time)
+        : undefined,
+    play: () => play(loop, undefined, undefined, { startingWav: true }),
+    isActive: (id) => activeTrackRef.current === id,
     // A new clip lands on the bar where the song stands.
     place: () => Math.floor(beat.get() / bar) * bar,
   });
@@ -663,6 +693,9 @@ export function Playback({
       return;
     }
     try {
+      const capturePlace = transport.current.capturePlace();
+      if (capturePlace.start !== start || capturePlace.end !== end || capturePlace.loop !== loop)
+        endCapture();
       transport.current.changeLoopRange(start, end, loop);
       setRange({ start, end });
     } catch {
@@ -686,10 +719,15 @@ export function Playback({
   }, [arrangement.duration]);
 
   /** Stop, and show the play marker at a tick: where it stood before the song played */
-  function stop(tick = cursorTick.current) {
+  function stop(
+    tick = cursorTick.current,
+    starting: { startingWav?: boolean; startingMidi?: object } = {},
+  ) {
     generation.current++;
     // A take ends with the song and becomes a clip.
-    audioTracks.transportStopped();
+    finishMidi();
+    midiStarting.current = starting.startingMidi;
+    audioTracks.finish(starting.startingWav);
     if (transport.current) {
       const end = transport.current.place();
       for (const gesture of gestures.current.values()) gesture.end ??= end;
@@ -698,6 +736,7 @@ export function Playback({
     transport.current = null;
     for (const source of auditionSources.current) source.stop();
     auditionSources.current.clear();
+    keyboardSources.current.clear();
     setLoading(false);
     setMode('stopped');
     setPreview(undefined);
@@ -728,7 +767,12 @@ export function Playback({
    * Play the song, its loop or one pattern. `begin` is the place of the MIDI device that asked for
    * it, in clocks from the beginning of its song, where one did.
    */
-  async function play(repeat: boolean, pattern?: PatternPlace, begin?: number) {
+  async function play(
+    repeat: boolean,
+    pattern?: PatternPlace,
+    begin?: number,
+    starting: { startingWav?: boolean; startingMidi?: object } = {},
+  ) {
     if (loading) return;
     const played = pattern ? patternSong(project, pattern.trackId, pattern.patternId) : arrangement;
     if (!played) return;
@@ -736,7 +780,7 @@ export function Playback({
     // The song plays from its marker. A loop that the marker is outside of plays from its start.
     const marker = cursorTick.current;
     const first = !pattern && marker > start && marker < end ? marker : start;
-    stop(first);
+    stop(first, starting);
     setPreview(pattern);
     setLoop(repeat);
     setRange({ start, end });
@@ -766,12 +810,14 @@ export function Playback({
           setMode(clock.state === 'running' ? 'playing' : 'paused');
         }
       };
+      transportPreview.current = !!pattern;
       const player = new Transport(
         clock,
         played,
         { start, end, loop: repeat },
         { ...mix, kits: loaded },
         (tick) => {
+          if (!pattern) advanceCapture();
           beat.set(Math.floor(tick / song.ppq) * song.ppq);
           if (!pattern) playhead(Math.floor(tick / bar) + 1);
         },
@@ -781,7 +827,13 @@ export function Playback({
         },
         first,
         undefined,
-        transportSync(clock, begin),
+        {
+          ...transportSync(clock, begin),
+          beforeAlign: () => {
+            if (midiCapture.current) finishMidi();
+            audioTracks.finish(true);
+          },
+        },
       );
       transport.current = player;
       player.start();
@@ -804,6 +856,7 @@ export function Playback({
       return;
     }
     try {
+      endCapture();
       if (next < range.start || next >= range.end) {
         // The marker left the loop, so the song plays on from there.
         const whole = { start: 0, end: arrangement.duration };
@@ -823,6 +876,7 @@ export function Playback({
     const request = generation.current;
     try {
       const pause = mode === 'playing';
+      if (pause) endCapture();
       await (pause ? clock.suspend() : clock.resume());
       if (request === generation.current) setMode(pause ? 'paused' : 'playing');
     } catch {
@@ -946,15 +1000,233 @@ export function Playback({
     };
   }, []);
 
+  function commitMidi({ trackId, startTick, endTick, notes, mode }: MidiPass) {
+    const { project, edit } = current.current;
+    const track = project.tracks.find(({ id }) => id === trackId);
+    if (!track || track.locked || track.kind === 'audio') return;
+    const updated = edit(buildMidiRecordingPass(project, trackId, startTick, endTick, notes, mode));
+    if (updated) current.current.project = updated;
+  }
+
+  function midiPlace(at?: number) {
+    const clock = context.current;
+    const player = transport.current;
+    if (!player || !clock) return;
+    const latest = player.capturePlace();
+    if (!latest.loop && latest.tick === latest.end) return latest;
+    return player.capturePlace(heardTime(clock, performance.now(), at));
+  }
+
+  function startMidi(trackId: string, place = midiPlace()) {
+    if (!place) return;
+    midiCapture.current = new MidiRecording(trackId, place, current.current.midiMode, commitMidi);
+    setCurrentMidiMode(current.current.midiMode);
+    setMidiRecording(trackId);
+  }
+
+  function finishMidi(place = midiPlace()) {
+    const capture = midiCapture.current;
+    midiCapture.current = undefined;
+    midiStarting.current = undefined;
+    setMidiRecording(undefined);
+    if (capture && place) capture.finish(place, current.current.midiMode);
+  }
+
+  function endCapture() {
+    finishMidi();
+    audioTracks.finish();
+  }
+
+  function advanceCapture() {
+    const place = midiPlace();
+    if (place && midiCapture.current?.advance(place, current.current.midiMode))
+      setCurrentMidiMode(current.current.midiMode);
+    audioTracks.advance();
+  }
+
+  async function toggleMidi(track: ProjectTrack) {
+    if (midiCapture.current || midiStarting.current) {
+      finishMidi();
+      return;
+    }
+    if (activeTrackRef.current !== track.id || track.locked) return;
+    const request = {};
+    midiStarting.current = request;
+    await midiHub().request();
+    if (midiStarting.current !== request || activeTrackRef.current !== track.id) return;
+    const state = midiHub().snapshot();
+    const connected = keyboard ? state.inputs.find(({ id }) => id === keyboard) : state.inputs[0];
+    if (!connected) {
+      midiStarting.current = undefined;
+      setError(
+        state.status === 'ready'
+          ? state.inputs.length
+            ? 'Choose a connected MIDI keyboard to record notes.'
+            : 'Connect a MIDI keyboard to record notes.'
+          : 'MIDI is unavailable. Check your browser settings and allow access to MIDI devices.',
+      );
+      return;
+    }
+    setKeyboard(connected.id);
+    const ready =
+      transport.current && context.current?.state === 'running' && !transportPreview.current;
+    if (!ready) await play(loop, undefined, undefined, { startingMidi: request });
+    if (midiStarting.current !== request || activeTrackRef.current !== track.id) return;
+    midiStarting.current = undefined;
+    if (
+      midiHub()
+        .snapshot()
+        .inputs.some(({ id }) => id === connected.id)
+    ) {
+      setError('');
+      startMidi(track.id);
+    }
+  }
+
+  midiInput.current = (data, at) => {
+    const track = current.current.project.tracks.find(({ id }) => id === activeTrackRef.current);
+    if (!track || track.kind === 'audio') return;
+    const clock = context.current;
+    if (clock?.state === 'running' && midiCapture.current?.trackId === track.id) {
+      const place = midiPlace(at);
+      if (place) {
+        if (midiCapture.current.advance(place, current.current.midiMode))
+          setCurrentMidiMode(current.current.midiMode);
+        midiCapture.current.receive(data, place);
+      }
+    }
+    if ((data[0] & 0xf0) === 0x90 && data[2] > 0 && !isMidiTrack(track))
+      void audition(track, data[1], FIRST_LOOP, data[2], true);
+  };
+
+  const midiInputId = input?.id;
+  const keyboardActive =
+    recordingTrack !== undefined &&
+    tracks.some(({ id, kind }) => id === recordingTrack && kind !== 'audio');
+  useEffect(() => {
+    if (!midiInputId || !keyboardActive) return;
+    return midiHub().listenKeyboard(
+      midiInputId,
+      (data, at) => midiInput.current(data, at),
+      () => {
+        silenceKeyboard();
+        if (!midiCapture.current) return;
+        finishMidi();
+        setError('The MIDI keyboard disconnected. Choose an input and start recording again.');
+      },
+    );
+  }, [midiInputId, keyboardActive]);
+
+  useEffect(() => {
+    if (!recordingTrack) return;
+    const owner = [...tracks, ...projectGroups].find(({ id }) => id === recordingTrack);
+    if (!owner || isLocked(owner)) activate();
+  }, [tracks, projectGroups, recordingTrack]);
+
+  function silenceKeyboard() {
+    keyboardGeneration.current++;
+    for (const source of keyboardSources.current) {
+      source.stop();
+      auditionSources.current.delete(source);
+    }
+    keyboardSources.current.clear();
+  }
+
+  function activate(track?: ChannelOwner) {
+    const old = activeTrackRef.current;
+    silenceKeyboard();
+    const next = track?.id === old || (track && isLocked(track)) ? undefined : track?.id;
+    const handoff: CapturePlace | undefined = midiCapture.current && midiPlace();
+    finishMidi(handoff);
+    audioTracks.finish();
+    const owner = [...tracks, ...projectGroups].find(({ id }) => id === old);
+    if (owner) disarm(owner);
+    activeTrackRef.current = next;
+    setRecordingTrack(next);
+    if (next && track && isTrack(track) && track.kind !== 'audio') {
+      if (handoff) startMidi(next, handoff);
+      else void midiHub().resume();
+    }
+  }
+
+  function noteControls(track: ProjectTrack) {
+    if (track.kind === 'audio' || recordingTrack !== track.id) return null;
+    return (
+      <Fragment>
+        {(midi.inputs.length > 1 || (midi.inputs.length > 0 && !input)) && (
+          <Dropdown
+            label="MIDI keyboard"
+            value={input?.id ?? ''}
+            placeholder="Choose MIDI input"
+            options={midi.inputs.map(({ id, name }) => ({ value: id, label: name }))}
+            onChange={(id) => {
+              finishMidi();
+              silenceKeyboard();
+              setKeyboard(id);
+            }}
+          />
+        )}
+        <Dropdown<MidiRecordingMode>
+          label="MIDI loop recording mode"
+          title={midiRecording ? 'Applies from the next pass' : 'MIDI loop recording mode'}
+          value={midiMode}
+          options={[
+            {
+              value: 'overdub',
+              label:
+                midiRecording && currentMidiMode !== midiMode && midiMode === 'overdub'
+                  ? 'Overdub next pass'
+                  : 'Overdub',
+            },
+            {
+              value: 'replace',
+              label:
+                midiRecording && currentMidiMode !== midiMode && midiMode === 'replace'
+                  ? 'Replace next pass'
+                  : 'Replace',
+            },
+          ]}
+          onChange={setMidiMode}
+        />
+        <button
+          type="button"
+          aria-pressed={midiRecording === track.id}
+          onClick={() => void toggleMidi(track)}
+        >
+          <span className="record-dot" aria-hidden="true" />
+          Note Rec
+        </button>
+      </Fragment>
+    );
+  }
+
   /** Hear a note of a track, for a sampler a slice of one of its loops */
-  async function audition(track: ProjectTrack, pitch: number, loop = FIRST_LOOP) {
+  async function audition(
+    track: ProjectTrack,
+    pitch: number,
+    loop = FIRST_LOOP,
+    velocity = 96,
+    keyboard = false,
+  ) {
     playAsMedia();
     auditionContext.current ??= new AudioContext();
     const clock = auditionContext.current;
     const request = generation.current;
+    const keyboardRequest = keyboardGeneration.current;
+    const valid = () =>
+      request === generation.current &&
+      (!keyboard || keyboardRequest === keyboardGeneration.current);
+    const addSource = (source: { stop: () => void }) => {
+      auditionSources.current.add(source);
+      if (keyboard) keyboardSources.current.add(source);
+    };
+    const removeSource = (source: { stop: () => void }) => {
+      auditionSources.current.delete(source);
+      keyboardSources.current.delete(source);
+    };
     try {
       await clock.resume();
-      if (request !== generation.current || clock.state !== 'running') return;
+      if (!valid() || clock.state !== 'running') return;
       const channel = channels[tracks.findIndex((item) => item.id === track.id)];
       if (!channel || master === 0 || auditionSources.current.size >= 24) return;
       if (channel.kit) {
@@ -962,18 +1234,18 @@ export function Playback({
         if (!banks.has(channel.kit))
           setBanks((previous) => new Map(previous).set(channel.kit!, samples));
         const plain = samples.get(pitch);
-        if (request !== generation.current || !plain) return;
+        if (!valid() || !plain) return;
         const shape = channel.drumShapes?.[drumSound(pitch)];
         const sample = shapeSample(clock, channel.kit, pitch, plain, shape);
         const source = clock.createBufferSource();
         const level = clock.createGain();
         source.buffer = sample.buffer;
-        const volume = channel.drumLevels?.[drumSound(pitch)] ?? 1;
+        const volume = (channel.drumLevels?.[drumSound(pitch)] ?? 1) * (velocity / 96);
         level.gain.value = sample.level * volume * master * 0.75;
         source.connect(level).connect(clock.destination);
-        auditionSources.current.add(source);
+        addSource(source);
         source.onended = () => {
-          auditionSources.current.delete(source);
+          removeSource(source);
           level.disconnect();
         };
         source.start();
@@ -981,14 +1253,14 @@ export function Playback({
       }
       if (channel.engine) await channel.engine.engine.load(clock).catch(() => undefined);
       else if (channel.preset === 'acid') await loadHiisi(clock);
-      if (request !== generation.current) return;
+      if (!valid()) return;
       const when = clock.currentTime;
       const sound = channel.engine?.engine.create(clock, channel.engine.values, song.bpm);
       if (sound) {
         const level = clock.createGain();
         level.gain.value = master * 0.6;
         sound.node.connect(level).connect(clock.destination);
-        auditionSources.current.add(sound);
+        addSource(sound);
         const sample = channel.loops?.get(loop);
         sound.sample?.(sample && new Map([[loop, sample]]));
         // A slice is heard whole, a note of a synth for a moment.
@@ -998,11 +1270,11 @@ export function Playback({
           start: when,
           end: when + seconds,
           pitch,
-          velocity: 96 / 127,
+          velocity: velocity / 127,
           ...(loop && { loop }),
         });
         sound.finish(() => {
-          auditionSources.current.delete(sound);
+          removeSource(sound);
           level.disconnect();
         });
         return;
@@ -1015,10 +1287,10 @@ export function Playback({
         const level = clock.createGain();
         level.gain.value = master * 0.6;
         hiisi.node.connect(level).connect(clock.destination);
-        auditionSources.current.add(hiisi);
+        addSource(hiisi);
         hiisi.add({ start: when, end: when + 0.28, pitch, accent: false, slide: false, level: 1 });
         hiisi.finish(() => {
-          auditionSources.current.delete(hiisi);
+          removeSource(hiisi);
           level.disconnect();
         });
         return;
@@ -1026,7 +1298,7 @@ export function Playback({
       const voice = synthVoice(
         clock,
         channel,
-        { pitch, velocity: 96, tick: 0, duration: 1 },
+        { pitch, velocity, tick: 0, duration: 1 },
         when,
         0.28,
       );
@@ -1035,9 +1307,9 @@ export function Playback({
       envelope.gain.linearRampToValueAtTime(voice.level * master * 0.6, when + 0.008);
       envelope.gain.exponentialRampToValueAtTime(0.0001, when + 0.28);
       voice.output.connect(envelope).connect(clock.destination);
-      auditionSources.current.add(voice.source);
+      addSource(voice.source);
       voice.source.onended = () => {
-        auditionSources.current.delete(voice.source);
+        removeSource(voice.source);
         voice.output.disconnect();
         envelope.disconnect();
       };
@@ -1157,7 +1429,11 @@ export function Playback({
     points: readonly AutomationPoint[] | undefined,
     filter?: TrackFilter,
   ) {
-    const automation = { ...owner.automation, [parameter]: points };
+    const latest = [
+      ...current.current.project.tracks,
+      ...(current.current.project.groups ?? []),
+    ].find(({ id }) => id === owner.id);
+    const automation = { ...(latest ?? owner).automation, [parameter]: points };
     if (isTrack(owner))
       edit({ type: 'set-track-automation', trackId: owner.id, automation, filter });
     else
@@ -1190,8 +1466,9 @@ export function Playback({
     const key = laneKey(track, parameter);
     let gesture = gestures.current.get(key);
     const player = transport.current;
+    if (activeTrackRef.current !== track.id) return false;
     if (!gesture && armed.has(track.id) && playing && player) {
-      gesture = { samples: [], range };
+      gesture = { samples: [], range, parameter, ownerId: track.id };
       gestures.current.set(key, gesture);
       // The row of the track shows what is recorded, also from the mixer or an instrument.
       setParameters((previous) => new Map(previous).set(track.id, parameter));
@@ -1206,6 +1483,13 @@ export function Playback({
       setTouched((previous) => new Map(previous).set(key, heard));
     }
     return true;
+  }
+
+  function disarm(owner: ChannelOwner) {
+    for (const gesture of gestures.current.values()) {
+      if (gesture.ownerId === owner.id) record(owner, gesture.parameter);
+    }
+    setArmed((previous) => toggled(previous, owner.id, false));
   }
 
   /** Write a recorded gesture to the lane as one edit. */
@@ -1527,6 +1811,9 @@ export function Playback({
         cursor,
         seek,
         audioTracks,
+        recordingTrack,
+        activateTrack: activate,
+        noteControls,
         rack: (
           <InstrumentRack
             project={project}
@@ -1534,7 +1821,9 @@ export function Playback({
             groups={groups}
             lanes={lanes}
             edit={edit}
-            audioPanel={(track) => <AudioPanel track={track} audio={audioTracks} />}
+            audioPanel={(track) => (
+              <AudioPanel track={track} audio={audioTracks} active={recordingTrack === track.id} />
+            )}
             samplerPanel={(track, { loops }) => (
               <SamplerPanel
                 track={track}
@@ -1583,8 +1872,11 @@ export function Playback({
           />
         ),
         armed: (trackId) => armed.has(trackId),
-        toggleRecord: (track) =>
-          setArmed((previous) => toggled(previous, track.id, !previous.has(track.id))),
+        toggleRecord: (track) => {
+          if (armed.has(track.id)) disarm(track);
+          else if (activeTrackRef.current === track.id)
+            setArmed((previous) => toggled(previous, track.id, true));
+        },
         automation,
         lane: (track) => {
           const parameter = shownParameter(track, parameters.get(track.id));

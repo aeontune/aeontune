@@ -1,3 +1,5 @@
+import { writeMidiRecordingPass } from './midi-recording.js';
+import type { MidiRecordingPass } from './midi-recording.js';
 import {
   loopPatterns,
   patternBank,
@@ -89,6 +91,7 @@ export type NoteTarget =
   { clipId: string; patternId?: undefined } | { patternId: string; clipId?: undefined };
 
 export type ProjectChange =
+  | ({ type: 'record-midi-pass' } & MidiRecordingPass)
   | { type: 'add-track'; track: ProjectTrack }
   /**
    * Give a track a new place, counted from 0, in the order that every view shows. The tracks of a
@@ -132,7 +135,8 @@ export type ProjectChange =
    */
   | { type: 'set-track-sound'; trackId: string; presetId: string; kind?: TrackKind }
   /** With a recording, add it to the project in the same step */
-  | { type: 'add-audio-clip'; clip: AudioClip; audio?: AudioAsset }
+  | { type: 'add-audio-clip'; clip: AudioClip; audio?: AudioAsset; selectTake?: boolean }
+  | { type: 'set-audio-takes'; trackId: string; takeGroupId: string; enabledClipIds: string[] }
   | { type: 'update-audio-clip'; clipId: string; placement: AudioClipPlacement }
   | { type: 'delete-audio-clip'; clipId: string }
   /** Change the gain or the fades of a clip. What is not named stays. */
@@ -452,12 +456,33 @@ function editAudioClips(
   edit: Extract<
     ProjectChange,
     {
-      type: 'add-audio-clip' | 'update-audio-clip' | 'delete-audio-clip' | 'set-audio-clip-level';
+      type:
+        | 'add-audio-clip'
+        | 'set-audio-takes'
+        | 'update-audio-clip'
+        | 'delete-audio-clip'
+        | 'set-audio-clip-level';
     }
   >,
 ): Pick<Project, 'audio' | 'audioClips'> {
   const audio = project.audio ?? [];
   const clips = project.audioClips ?? [];
+  if (edit.type === 'set-audio-takes') {
+    requireEditableTrack(project, edit.trackId);
+    const group = clips.filter(
+      (clip) => clip.trackId === edit.trackId && clip.takeGroupId === edit.takeGroupId,
+    );
+    const enabled = new Set(edit.enabledClipIds);
+    const members = new Set(group.map(({ id }) => id));
+    if (!group.length || [...enabled].some((id) => !members.has(id)))
+      throw new Error('Unknown audio take');
+    return {
+      audio,
+      audioClips: clips.map((clip) =>
+        members.has(clip.id) ? { ...clip, takeEnabled: enabled.has(clip.id) } : clip,
+      ),
+    };
+  }
   if (edit.type === 'add-audio-clip') {
     requireEditableTrack(project, edit.clip.trackId);
     const known = audio.some(({ id }) => id === edit.clip.audioId);
@@ -465,7 +490,17 @@ function editAudioClips(
       throw new Error('The new clip must play the new recording');
     return {
       audio: edit.audio && !known ? [...audio, edit.audio] : audio,
-      audioClips: [...clips, edit.clip],
+      audioClips: [
+        ...clips.map((clip) =>
+          edit.selectTake &&
+          edit.clip.takeGroupId &&
+          clip.trackId === edit.clip.trackId &&
+          clip.takeGroupId === edit.clip.takeGroupId
+            ? { ...clip, takeEnabled: false }
+            : clip,
+        ),
+        edit.selectTake ? { ...edit.clip, takeEnabled: true } : edit.clip,
+      ],
     };
   }
   const clip = clips.find(({ id }) => id === edit.clipId);
@@ -1152,6 +1187,16 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
         ),
       });
     }
+    case 'record-midi-pass': {
+      const used = collectIds(source);
+      const ids = {
+        pattern: idAllocator(`pattern-${revisionId}`, used),
+        clip: idAllocator(`clip-${revisionId}`, used),
+        note: idAllocator(`note-${revisionId}`, used),
+      };
+      const recorded = writeMidiRecordingPass(source, edit, (kind) => ids[kind]());
+      return recorded ? validateProject({ ...revised, ...recorded }) : project;
+    }
     case 'replace-range': {
       const used = collectIds(source);
       const ids = {
@@ -1191,6 +1236,7 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
     case 'delete-clip':
       return validateProject({ ...revised, clips: editPlacement(source, edit) });
     case 'add-audio-clip':
+    case 'set-audio-takes':
     case 'update-audio-clip':
     case 'delete-audio-clip':
     case 'set-audio-clip-level':
@@ -1339,8 +1385,10 @@ export function createProjectHistory(project: Project): ProjectHistory {
 }
 
 export function commitProjectEdit(history: ProjectHistory, edit: ProjectEdit): ProjectHistory {
+  const current = applyProjectEdit(history.current, edit);
+  if (current === history.current) return history;
   return {
-    current: applyProjectEdit(history.current, edit),
+    current,
     past: [...history.past, history.current],
     future: [],
   };

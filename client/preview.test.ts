@@ -1314,6 +1314,59 @@ describe('Web Audio playback', () => {
     loop.player.stop();
   });
 
+  it.each([97, 117, 143.5])('captures exact cycle boundaries at %s BPM', (bpm) => {
+    const { clock, song, mix } = fixture();
+    const start = 205;
+    const end = 913;
+    const entry = 417;
+    const secondsPerTick = 60 / bpm / song.ppq;
+    const begin = clock.currentTime + TRANSPORT_LEAD;
+    const anchor = begin - (entry - start) * secondsPerTick;
+    const player = new Transport(
+      clock as unknown as AudioContext,
+      { ...song, bpm },
+      { start, end, loop: true },
+      mix,
+      vi.fn(),
+      vi.fn(),
+      entry,
+    );
+    expect(player.capturePlace()).toMatchObject({ tick: entry, cycle: 0 });
+    for (const cycle of [1, 2, 19]) {
+      const boundary = anchor + cycle * ((end - start) * secondsPerTick);
+      expect(player.capturePlace(boundary - secondsPerTick / 4)).toMatchObject({
+        cycle: cycle - 1,
+        tick: end - 1,
+      });
+      expect(player.capturePlace(boundary)).toEqual({
+        start,
+        end,
+        loop: true,
+        cycle,
+        tick: start,
+        boundary,
+        period: (end - start) * secondsPerTick,
+      });
+    }
+    player.stop();
+  });
+
+  it('captures the exclusive end tick when recording without a loop', () => {
+    const { clock, song, mix } = fixture();
+    const player = new Transport(
+      clock as unknown as AudioContext,
+      song,
+      { start: 120, end: 480, loop: false },
+      mix,
+      vi.fn(),
+      vi.fn(),
+      240,
+    );
+    expect(player.capturePlace()).toMatchObject({ cycle: 0, tick: 240 });
+    expect(player.capturePlace(clock.currentTime + 1)).toMatchObject({ cycle: 0, tick: 480 });
+    player.stop();
+  });
+
   it('uses the audio clock across loops, chokes the open hat of a track and scales velocity', () => {
     const { player, clock, song, mix, starts, stops, peaks } = fixture();
     // Both hats on the first track

@@ -22,9 +22,23 @@ export function AudioEditor({
   edit: EditProject;
 }) {
   const assets = new Map((project.audio ?? []).map((asset) => [asset.id, asset]));
-  const clips = (project.audioClips ?? [])
-    .filter(({ trackId }) => trackId === track.id)
-    .sort((a, b) => a.startTick - b.startTick);
+  const clips = (project.audioClips ?? []).filter(({ trackId }) => trackId === track.id);
+  const takeGroups = new Map<string, typeof clips>();
+  for (const clip of clips) {
+    if (!clip.takeGroupId) continue;
+    const takes = takeGroups.get(clip.takeGroupId) ?? [];
+    takes.push(clip);
+    takeGroups.set(clip.takeGroupId, takes);
+  }
+  const shownGroups = new Set<string>();
+  const ordered = [...clips]
+    .sort((a, b) => a.startTick - b.startTick)
+    .flatMap((clip) => {
+      if (!clip.takeGroupId) return [clip];
+      if (shownGroups.has(clip.takeGroupId)) return [];
+      shownGroups.add(clip.takeGroupId);
+      return takeGroups.get(clip.takeGroupId) ?? [];
+    });
   const problem = audio.problem(track.id);
   // The module of the track says the same, but it can be out of view when files are dropped.
   const status = (problem || audio.busy === track.id) && (
@@ -47,13 +61,52 @@ export function AudioEditor({
     <>
       {status}
       <ul className="audio-clip-list" aria-label={`Clips of ${track.name}`}>
-        {clips.map((clip) => {
+        {ordered.map((clip) => {
           const asset = assets.get(clip.audioId)!;
           const state = audio.state(asset.id);
           const copy = duplicateAudioClip(project, clip);
+          const groupId = clip.takeGroupId;
+          const takes = groupId ? takeGroups.get(groupId) : undefined;
+          const number = takes ? takes.indexOf(clip) + 1 : undefined;
+          const select = (enabledClipIds: string[]) =>
+            groupId &&
+            edit({
+              type: 'set-audio-takes',
+              trackId: track.id,
+              takeGroupId: groupId,
+              enabledClipIds,
+            });
           return (
             <li key={clip.id} data-state={state}>
-              <strong>{asset.name}</strong>
+              <strong>
+                {number === undefined ? asset.name : `Take ${number} of ${takes?.length}`}
+              </strong>
+              {takes && (
+                <span className="button-group">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={clip.takeEnabled !== false}
+                      disabled={track.locked}
+                      onChange={(event) =>
+                        select(
+                          takes
+                            .filter((take) =>
+                              take === clip
+                                ? event.currentTarget.checked
+                                : take.takeEnabled !== false,
+                            )
+                            .map(({ id }) => id),
+                        )
+                      }
+                    />
+                    Play take {number}
+                  </label>
+                  <button type="button" disabled={track.locked} onClick={() => select([clip.id])}>
+                    Audition take {number}
+                  </button>
+                </span>
+              )}
               <span>
                 Bar {barPosition(clip.startTick, project.ppq)} · {clipSeconds(project, asset, clip)}
                 {state === 'missing' && ' · Its sound is not in this browser, so it is silent here'}

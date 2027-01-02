@@ -330,17 +330,14 @@ function Timeline({
       <div className="track-actions">
         <button
           type="button"
-          className="icon-button"
-          aria-label={`Arm automation recording for ${track.name}`}
-          title="Arm recording"
-          aria-pressed={audio.armed(track.id) && !locked}
+          aria-label={`Activate ${track.name} for recording`}
+          title="Make this the active recording track"
+          aria-pressed={audio.recordingTrack === track.id}
+          className="track-activation"
           disabled={locked}
-          onClick={() => {
-            openAutomation(track.id);
-            audio.toggleRecord(track);
-          }}
+          onClick={() => audio.activateTrack(track)}
         >
-          <span className="record-dot" aria-hidden="true" />
+          Active
         </button>
         <button
           type="button"
@@ -370,6 +367,55 @@ function Timeline({
       </div>
     );
   }
+
+  function recordingControls(track: ChannelOwner) {
+    if (audio.recordingTrack !== track.id || isLocked(track)) return null;
+    const wav = audio.audioTracks.recording === track.id;
+    return (
+      <div className="track-record-options">
+        {isTrack(track) &&
+          (track.kind === 'audio' ? (
+            <Fragment>
+              <Dropdown
+                label="WAV loop recording mode"
+                value={audio.audioTracks.mode}
+                options={[
+                  { value: 'new-take', label: 'New take' },
+                  { value: 'layer', label: 'Layer' },
+                ]}
+                onChange={audio.audioTracks.setMode}
+                disabled={wav}
+              />
+              <button
+                type="button"
+                aria-pressed={wav}
+                disabled={audio.audioTracks.busy === track.id}
+                onClick={() =>
+                  wav ? audio.audioTracks.finish() : void audio.audioTracks.record(track)
+                }
+              >
+                <span className="record-dot" aria-hidden="true" />
+                WAV Rec
+              </button>
+            </Fragment>
+          ) : (
+            audio.noteControls(track)
+          ))}
+        <button
+          type="button"
+          aria-pressed={audio.armed(track.id)}
+          onClick={() => {
+            openAutomation(track.id);
+            audio.toggleRecord(track);
+          }}
+        >
+          <span className="record-dot" aria-hidden="true" />
+          Automation Rec
+        </button>
+      </div>
+    );
+  }
+
   function settingsToggle(track: ChannelOwner, title: string) {
     return (
       <button
@@ -429,6 +475,7 @@ function Timeline({
             </button>
             {settingsToggle(group, 'Group settings')}
             {actions(group)}
+            {recordingControls(group)}
             <div className="track-settings" id={`settings-${group.id}`}>
               <NameField
                 key={group.name}
@@ -952,6 +999,7 @@ function Timeline({
                     </button>
                     {settingsToggle(track, 'Track settings')}
                     {actions(track)}
+                    {recordingControls(track)}
                     <div className="track-settings" id={`settings-${track.id}`}>
                       <TrackSound track={track} edit={edit} empty={emptyTrack(project, track)} />
                       <NameField

@@ -109,6 +109,11 @@ export class MidiHub {
   private readonly thru = new Map<string, Thru>();
   /** The connected input that gives the clock */
   private clocked?: string;
+  private keyboard?: {
+    inputId: string;
+    receive: (data: ArrayLike<number>, at?: number) => void;
+    disconnected: () => void;
+  };
   /**
    * Hears the clock, start, continue, stop and song position of the chosen input, each with the
    * `performance.now()` time at which it arrived where the browser tells it.
@@ -133,6 +138,22 @@ export class MidiHub {
   };
 
   snapshot = () => this.state;
+
+  /** Listen to the studio keyboard alongside any port used for thru or sync. */
+  listenKeyboard(
+    inputId: string,
+    receive: (data: ArrayLike<number>, at?: number) => void,
+    disconnected: () => void,
+  ) {
+    const keyboard = { inputId, receive, disconnected };
+    this.keyboard = keyboard;
+    this.listen();
+    return () => {
+      if (this.keyboard !== keyboard) return;
+      this.keyboard = undefined;
+      this.listen();
+    };
+  }
 
   /** Ask the browser for access. Call it from a click, since the browser may show a question. */
   request() {
@@ -288,6 +309,10 @@ export class MidiHub {
     const clock = findPort(inputs, this.state.sync.source);
     this.clocked = clock?.id;
     if (clock) wanted.set(clock.id, clock.port);
+    const keyboard = inputs.find(({ id }) => id === this.keyboard?.inputId);
+    if (keyboard) wanted.set(keyboard.id, keyboard.port);
+    else if (this.keyboard && this.listening.has(this.keyboard.inputId))
+      this.keyboard.disconnected();
     for (const { trackId } of this.routes) {
       const found = findPort(inputs, this.portsOf(trackId).input);
       if (found) {
@@ -328,6 +353,7 @@ export class MidiHub {
     }
     // Only the messages of a channel pass through: notes, controllers, pressure and pitch bend.
     if (status < 0x80 || data.length < 2) return;
+    if (from === this.keyboard?.inputId) this.keyboard.receive(data, at);
     const kind = status & 0xf0;
     const strike = kind === 0x90 && (data[2] ?? 0) > 0;
     const lift = kind === 0x80 || (kind === 0x90 && !strike);

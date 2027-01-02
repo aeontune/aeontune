@@ -72,6 +72,10 @@ Alongside song conversion, the [vocal writing skill](../.agents/skills/aeontune-
 
 A [skill for .aeon files](../.agents/skills/aeontune-aeon-files/SKILL.md) lets coding agents write songs for the studio. `npm run aeon` checks the sounds and packs the file, and a test keeps the skill's list of instruments up to date.
 
+## Recording workflow
+
+[Active track recording](https://github.com/aeontune/aeontune/issues/267) covers live MIDI handoff, loop overdub and replacement, and selectable audio takes on one channel ([ADR 0035](adr/0035-recording-and-takes.md)). Verify timing with a physical MIDI keyboard, sustain pedal and microphone before release. General track grouping and editing a composite performance from portions of takes remain separate work.
+
 ## Visual identity
 
 Apply the selected Vector direction across the public site and studio ([#64](https://github.com/aeontune/aeontune/issues/64)). Show a light product photograph with an AeonTune arrangement on the public homepage ([#65](https://github.com/aeontune/aeontune/issues/65)), using the approved Steps mark and wordmark ([#66](https://github.com/aeontune/aeontune/issues/66)).

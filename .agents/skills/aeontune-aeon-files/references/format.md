@@ -216,6 +216,8 @@ The bytes of a recording are a file in `audio/` of the archive. Its name there i
 
 An entry of `audioClips` has `id`, `trackId` (a track of `kind: "audio"`), `audioId`, `startTick`, `durationTicks` and `offsetFrames`, the frame where the clip starts in the recording. Optional are `gainDb` from -48 to 12, and `fadeInTicks` and `fadeOutTicks`, together at most the length of the clip. A recording is never stretched: it lasts `seconds × bpm / 60 × ppq` ticks.
 
+Recorded takes on the same track can share a `takeGroupId`. Each take is an ordinary audio clip. A take with `takeEnabled: false` is omitted from playback and mix export, but its clip and recording stay in the project archive. If `takeEnabled` is omitted, the take plays.
+
 An **audio track** has `kind` and `presetId` `"audio"`, a channel that is not 9, and no `editor`, no `workflow: "pattern"`, no patterns and no clips.
 
 The **`sampler`** of a `sampo` track has `audioId`, `start` and `frames` (the part of the recording), `lengthTicks` at **15,360 ticks per quarter note**, up to 64 beats, `source` (`file`, `transients`, `1/4`, `1/8` or `1/16`), `sensitivity` from 0 to 1 (0.7 is common) and 1 to 92 `slices`. A slice has `start` and `frames` in the recording, `tick` in the loop at the same 15,360, and optionally `pitch` (±24), `level` (0 to 2) and `pan`. An optional `name` is what the studio calls the loop. A pattern with a note for each slice, from pitch 36 up, plays the loop. In the repository `evenSlices` and `loopPattern` of `shared/sampler.ts` write both.

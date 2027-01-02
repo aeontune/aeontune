@@ -296,3 +296,30 @@ describe('input of a MIDI track', () => {
     expect(() => hub.releaseAll()).not.toThrow();
   });
 });
+
+describe('studio recording keyboard', () => {
+  it('delivers the chosen keyboard events and signals disconnection without changing ports', async () => {
+    const { hub, keys, access } = await studio();
+    const other = new FakeInput('in-2', 'Other keys');
+    access.plug(other);
+    await hub.request();
+    const messages = vi.fn();
+    const disconnected = vi.fn();
+    const detach = hub.listenKeyboard(
+      keys.id,
+      (data, at) => messages([...Array.from(data)], at),
+      disconnected,
+    );
+    other.play(NOTE_ON, 48, 90);
+    keys.stamped(1000, NOTE_ON, 60, 100);
+    expect(messages.mock.calls).toEqual([[[NOTE_ON, 60, 100], 1000]]);
+    access.unplug(keys);
+    expect(disconnected).toHaveBeenCalledOnce();
+    other.play(NOTE_OFF, 60, 0);
+    expect(messages).toHaveBeenCalledOnce();
+    detach();
+    access.plug(keys);
+    keys.play(NOTE_ON, 67, 100);
+    expect(messages).toHaveBeenCalledOnce();
+  });
+});

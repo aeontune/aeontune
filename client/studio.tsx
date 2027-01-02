@@ -299,7 +299,8 @@ export function Studio({
       return;
     }
     try {
-      const next = commit(history);
+      const next = commit(latestHistory.current);
+      latestHistory.current = next;
       setHistory(next);
       setDirty(true);
       setFileStatus('');
