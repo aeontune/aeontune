@@ -4,7 +4,7 @@
 
 ### Added
 
-- Set a delay for each MIDI device in the **Sync** menu, from -100 to 100 ms, to line external gear up with the sound of the browser ([#271](https://github.com/aeontune/aeontune/issues/271)). The delay of an output moves its notes and its clock together, and the input that gives the clock has a delay of its own. It can be changed while the song plays and is remembered in this browser. It has not been tested with hardware yet.
+- Line external MIDI gear up with the sound of the browser, from -100 to 100 ms ([#271](https://github.com/aeontune/aeontune/issues/271)). The **Sync** menu has a delay for the clock of each output and one for the input that gives the clock. The **MIDI** module of a track has a delay for its notes, so that instruments on different channels of one port can each be set. The delays can be changed while the song plays and are remembered in this browser. They have not been tested with hardware yet.
 
 ## 0.1.114 – 2027-01-02
 

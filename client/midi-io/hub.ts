@@ -250,14 +250,25 @@ export class MidiHub {
     this.changeSync(withSyncOutput(this.state.sync, output, on, this.state.outputs));
   }
 
-  /** Time a device later than the sound of the browser, or earlier with less than 0 milliseconds. */
-  chooseDelay(list: DelayList, port: PortInfo, ms: number) {
-    this.changeSync(withDelay(this.state.sync, list, port, ms));
+  /**
+   * Time the clock of a port later than the sound of the browser, or earlier with less than 0
+   * milliseconds. With a channel it is the delay of the notes of that channel.
+   */
+  chooseDelay(list: DelayList, port: PortInfo, ms: number, channel?: number) {
+    this.changeSync(withDelay(this.state.sync, list, port, ms, channel));
   }
 
-  /** The delay of an output in milliseconds, for the notes and the clock that it gets */
-  outputDelay = (out: MidiOut) =>
-    delayOf(this.state.sync, 'outputDelays', info(out as MidiOutputLike), this.state.outputs);
+  /**
+   * The delay of an output in milliseconds: of its clock, or with a channel from 1 to 16 of the
+   * notes of that channel.
+   */
+  outputDelay = (out: MidiOut, channel?: number) => {
+    const { sync, outputs } = this.state;
+    const port = info(out as MidiOutputLike);
+    return channel === undefined
+      ? delayOf(sync, 'clockDelays', port, outputs)
+      : delayOf(sync, 'noteDelays', port, outputs, channel);
+  };
 
   /** How much later than the clock of its source the studio plays, in milliseconds */
   get sourceDelay() {
@@ -266,10 +277,17 @@ export class MidiHub {
     return source ? delayOf(sync, 'inputDelays', source, inputs) : 0;
   }
 
-  /** Milliseconds by which the earliest connected output is ahead of the sound of the browser */
+  /**
+   * Milliseconds by which the earliest gear is ahead of the sound of the browser, among the outputs
+   * that get the clock and the tracks of the open project
+   */
   get earliest() {
-    const { sync, outputs } = this.state;
-    return Math.max(0, ...outputs.map((port) => -delayOf(sync, 'outputDelays', port, outputs)));
+    const delays = this.syncOutputs().map((out) => this.outputDelay(out));
+    for (const { trackId, channel } of this.routes) {
+      const out = this.outputOf(trackId);
+      if (out) delays.push(this.outputDelay(out, channel));
+    }
+    return Math.max(0, ...delays.map((delay) => -delay));
   }
 
   private changeSync(sync: SyncChoice) {

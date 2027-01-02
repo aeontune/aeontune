@@ -56,6 +56,21 @@ describe('voice of a MIDI track', () => {
     expect(out.log().slice(4)).toEqual(['on 62 100 ch1 @6240', 'off 62 ch1 @6340']);
   });
 
+  it('has a delay of its own beside another channel of the same output', () => {
+    const { clock, out, host, run, note } = setup({ channel: 2, slot: 0 });
+    host.delay = (_, channel) => (channel === 2 ? -20 : 30);
+    const other = new MidiVoice(clock, { channel: 10, slot: 0 }, host);
+    note(0.5, 0.6);
+    other.add({ start: 0.5, end: 0.6, pitch: 36, velocity: 100 / 127 });
+    run(1);
+    expect(out.log().sort()).toEqual([
+      'off 36 ch10 @5630',
+      'off 60 ch2 @5580',
+      'on 36 100 ch10 @5530',
+      'on 60 100 ch2 @5480',
+    ]);
+  });
+
   it('reaches as far ahead as playback does while the page is hidden', () => {
     const { out, host, note } = setup();
     host.isHidden = true;

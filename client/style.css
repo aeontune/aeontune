@@ -5045,6 +5045,13 @@ a {
 .midi-port > span {
   max-width: none;
 }
+.midi-delay input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px;
+  text-align: center;
+}
 .midi-panic button {
   width: 100%;
   min-height: 44px;

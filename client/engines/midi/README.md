@@ -66,9 +66,10 @@ notes get, 24 to a quarter note on the grid of the song. An output starts on a s
 at the beginning of the song, the song position and Continue elsewhere. A seek, a pause and a stop
 send Stop at once. A loop runs on without a new position.
 
-Delay: each output has a delay from -100 to 100 ms in the sync menu, which is added to the stamps of
-its notes and its clock. An output that plays earlier gets its messages as much earlier, and the
-first sound after a start or a jump waits for it. Keys that play through are not delayed.
+Delay: the clock of each output has a delay from -100 to 100 ms in the sync menu, and the notes of
+each port and channel have one in the module of the track. Neither moves the other. Gear that plays
+earlier gets its messages as much earlier, and the first sound after a start or a jump waits for it.
+Keys that play through are not delayed.
 
 Following: `ClockIn` measures the tempo over the last 48 pulses of the input and counts the place of
 the device from Start, Continue, Stop and the song position. `ClockFollower` looks at it ten times a

@@ -5,6 +5,7 @@ import { RackGroup, RackOption } from '../rack/rack-group.js';
 import type { MidiState } from './hub.js';
 import { findPort } from './ports.js';
 import type { PortInfo } from './ports.js';
+import { DelayInput } from './delay-input.js';
 import { midiHub } from './studio.js';
 import { useMidi } from './track.js';
 import { Dropdown } from '../dropdown.js';
@@ -97,7 +98,7 @@ function PortSelect({
 /**
  * The panel of a MIDI track: the output and the channel that its notes go to, the input that
  * plays through to them, and the state of the connection. The channel is saved with the project.
- * The ports belong to this computer and stay in this browser, so a locked track can change them.
+ * The ports and the note delay belong to this computer and stay in this browser, so a locked track can change them.
  */
 export function MidiPanel({
   track,
@@ -140,6 +141,16 @@ export function MidiPanel({
             Panic
           </button>
           <span aria-hidden="true">Notes off</span>
+        </div>
+        <div className="rack-option midi-delay">
+          <DelayInput
+            list="noteDelays"
+            port={findPort(state.outputs, ports.output)}
+            channel={channel}
+            label={`Note delay of ${track.name} in milliseconds`}
+            title="Delay of the notes on this port and channel. The clock has its own in the Sync menu. Less than 0 is earlier."
+          />
+          <span aria-hidden="true">Delay ms</span>
         </div>
       </RackGroup>
       <RackGroup label="Input" columns={3}>

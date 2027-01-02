@@ -11,8 +11,11 @@ export interface MidiOut {
 export interface VoiceHost {
   /** The output that the track of a slot sends to now, if it has one that is connected */
   output(slot: number): MidiOut | undefined;
-  /** Milliseconds that an output is timed later than the sound of the browser, or earlier below 0 */
-  delay?(out: MidiOut): number;
+  /**
+   * Milliseconds that the notes of a channel from 1 to 16 of an output are timed later than the
+   * sound of the browser, or earlier below 0
+   */
+  delay?(out: MidiOut, channel: number): number;
   /** `performance.now()` */
   now(): number;
   /** Whether the page is hidden, where timers run about once a second */
@@ -110,8 +113,8 @@ export class MidiVoice implements EngineVoice, Flushable {
   /** Seconds before its time at which a note is sent, after which it cannot be taken back */
   get committed() {
     const out = this.host.output(this.slot);
-    // An output that plays earlier gets its notes as much earlier.
-    const early = out ? Math.max(0, -this.delayOf(out)) / 1000 : 0;
+    // Gear that plays earlier gets its notes as much earlier.
+    const early = out ? Math.max(0, -this.delayOf(out, this.channel)) / 1000 : 0;
     return (this.host.hidden() ? HIDDEN_AHEAD : SEND_AHEAD) + early;
   }
 
@@ -185,15 +188,20 @@ export class MidiVoice implements EngineVoice, Flushable {
     due.sort((a, b) => a.time - b.time || Number(a.on) - Number(b.on));
     for (const { time, note, on } of due) {
       if (on) this.noteOn(note, stamp(time), currentTime);
-      else this.noteOff(note, stamp(time) + (note.sent ? this.delayOf(note.sent.out) : 0));
+      else
+        this.noteOff(
+          note,
+          stamp(time) + (note.sent ? this.delayOf(note.sent.out, note.sent.channel) : 0),
+        );
     }
     // A finished note is remembered until its start has passed, so it is not played twice.
     this.notes = this.notes.filter((note) => !note.done || note.start > currentTime);
     this.settle();
   }
 
-  private delayOf(out: MidiOut) {
-    return this.host.delay?.(out) ?? 0;
+  /** `channel` from 0 to 15 */
+  private delayOf(out: MidiOut, channel: number) {
+    return this.host.delay?.(out, channel + 1) ?? 0;
   }
 
   private running() {
@@ -219,12 +227,12 @@ export class MidiVoice implements EngineVoice, Flushable {
       const { sent } = other;
       if (other.done || other.pitch !== note.pitch || !sent) continue;
       if (sent.out === out && sent.channel === channel)
-        this.noteOff(other, stamp + this.delayOf(out));
+        this.noteOff(other, stamp + this.delayOf(out, channel));
     }
     const at = this.send(
       out,
       [0x90 | channel, note.pitch, Math.max(1, byte(note.velocity * 127))],
-      stamp + this.delayOf(out),
+      stamp + this.delayOf(out, channel),
       note.pitch,
     );
     note.sent = { out, channel, at };

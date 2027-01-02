@@ -1,12 +1,11 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { placeList } from '../dropdown.js';
+import { DelayInput } from './delay-input.js';
 import type { MidiState } from './hub.js';
 import { findPort } from './ports.js';
 import type { PortInfo } from './ports.js';
 import { midiClock, midiHub } from './studio.js';
 import type { ClockReading } from './sync-in.js';
-import { delayOf, MAX_DELAY } from './sync-settings.js';
-import type { DelayList } from './sync-settings.js';
 import { useMidi, useMidiClock } from './track.js';
 
 const names = (ports: readonly PortInfo[]) => ports.map(({ name }) => name).join(', ');
@@ -72,33 +71,22 @@ export function SyncedTempo({ bpm }: { bpm: number }) {
   return <>{following && clock.bpm !== undefined ? clock.bpm.toFixed(1) : bpm}</>;
 }
 
-/** The delay of a device in milliseconds. It is heard at once, so it can be set by ear. */
-function DelayField({ list, port }: { list: DelayList; port: PortInfo }) {
-  const { sync, inputs, outputs } = useMidi();
-  const ms = delayOf(sync, list, port, list === 'outputDelays' ? outputs : inputs);
-  // What is being typed, such as a lone minus sign, until the field is left
-  const [draft, setDraft] = useState<string>();
+/** The delay of a port beside its name */
+function PortDelayField({ list, port }: { list: 'clockDelays' | 'inputDelays'; port: PortInfo }) {
+  const sends = list === 'clockDelays';
   return (
     <span className="sync-delay">
-      <input
-        type="number"
-        min={-MAX_DELAY}
-        max={MAX_DELAY}
-        step={1}
-        value={draft ?? ms}
-        onChange={({ target }) => {
-          setDraft(target.value);
-          if (target.value !== '') midiHub().chooseDelay(list, port, target.valueAsNumber);
-        }}
-        onBlur={() => setDraft(undefined)}
-        aria-label={
-          list === 'outputDelays'
-            ? `Delay of ${port.name} in milliseconds`
+      <DelayInput
+        list={list}
+        port={port}
+        label={
+          sends
+            ? `Clock delay of ${port.name} in milliseconds`
             : `Delay after the clock of ${port.name} in milliseconds`
         }
         title={
-          list === 'outputDelays'
-            ? 'Delay of its notes and clock. Less than 0 is earlier.'
+          sends
+            ? 'Delay of the clock that it gets. Less than 0 is earlier.'
             : 'How much later than its clock the studio plays. Less than 0 is earlier.'
         }
       />
@@ -231,7 +219,9 @@ export function SyncMenu() {
                   {port.name} {away && <small>Not connected</small>}
                 </span>
               </label>
-              {(heard ?? source)?.id === port.id && <DelayField list="inputDelays" port={port} />}
+              {(heard ?? source)?.id === port.id && (
+                <PortDelayField list="inputDelays" port={port} />
+              )}
             </div>
           ))}
         </fieldset>
@@ -251,7 +241,7 @@ export function SyncMenu() {
                   {port.name} {away && <small>Not connected</small>}
                 </span>
               </label>
-              <DelayField list="outputDelays" port={port} />
+              <PortDelayField list="clockDelays" port={port} />
             </div>
           ))}
           {!targets.length && <p>{ready ? 'No MIDI outputs are connected.' : 'No outputs yet.'}</p>}
@@ -265,8 +255,8 @@ export function SyncMenu() {
           </button>
         )}
         <p>
-          The delay of an output moves its notes and its clock. Set less than 0 where the device is
-          heard late.
+          The delay of an output moves only its clock. Set less than 0 where the device runs late.
+          The notes of a track have a delay of their own in its MIDI module.
         </p>
         <p>
           Start, stop and the place of the song go with the clock. Audio clips and sounds with a

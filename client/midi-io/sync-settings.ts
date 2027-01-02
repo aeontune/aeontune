@@ -1,29 +1,36 @@
 import { findPort } from './ports.js';
 import type { PortInfo } from './ports.js';
 
+/** How much later than the sound of the browser a device is timed. Below 0 it is earlier. */
+export interface PortDelay extends PortInfo {
+  /** From 1 to 16, for the delay of the notes of one channel */
+  readonly channel?: number;
+  readonly ms: number;
+}
+
 /**
  * Where the tempo of the studio comes from and which devices get its MIDI clock. Like the ports of
  * a track this is a matter of one computer, so it stays in the local storage of the browser: it is
  * never part of a project and is never sent to the server. Only the ID and the name that the
  * browser gives a port are kept, and the delay that the user sets for it.
  */
-/** How much later than the sound of the browser a device is timed. Below 0 it is earlier. */
-export interface PortDelay extends PortInfo {
-  readonly ms: number;
-}
-
 export interface SyncChoice {
   /** The input whose clock the studio follows. Null means that the studio keeps its own tempo. */
   readonly source: PortInfo | null;
   /** The outputs that get clock, start, stop and the song position */
   readonly outputs: readonly PortInfo[];
-  /** The delays of outputs, for the notes that they get and for the clock */
-  readonly outputDelays?: readonly PortDelay[];
+  /** The delays of the clock that outputs get. They do not move notes. */
+  readonly clockDelays?: readonly PortDelay[];
+  /**
+   * The delays of the notes of one channel of an output. Several instruments can share a port,
+   * which has only one clock, so these are apart from the delay of the clock.
+   */
+  readonly noteDelays?: readonly PortDelay[];
   /** The delays of inputs: how much later than their clock the studio plays */
   readonly inputDelays?: readonly PortDelay[];
 }
 /** The lists of delays. A device can have the same name as an input and as an output. */
-export type DelayList = 'outputDelays' | 'inputDelays';
+export type DelayList = 'clockDelays' | 'noteDelays' | 'inputDelays';
 
 /** The largest delay in milliseconds, in both directions */
 export const MAX_DELAY = 100;
@@ -31,6 +38,8 @@ export const MAX_DELAY = 100;
 export const SYNC_KEY = 'aeontune.midi-sync.v1';
 /** Outputs that the browser remembers. More than a studio has ports for. */
 export const MAX_SYNC_OUTPUTS = 32;
+/** Delays of one list that the browser remembers. The oldest are forgotten beyond it. */
+export const MAX_DELAYS = 128;
 const MAX_TEXT = 200;
 
 export const NO_SYNC: SyncChoice = { source: null, outputs: [] };
@@ -48,13 +57,15 @@ function port(value: unknown): PortInfo | undefined {
 export const limitDelay = (ms: number) =>
   Math.max(-MAX_DELAY, Math.min(MAX_DELAY, Math.round(ms) || 0));
 
-function delays(value: unknown): PortDelay[] {
-  return (Array.isArray(value) ? value : []).slice(-MAX_SYNC_OUTPUTS).flatMap((entry) => {
+function delays(value: unknown, channels = false): PortDelay[] {
+  return (Array.isArray(value) ? value : []).slice(-MAX_DELAYS).flatMap((entry) => {
     const known = port(entry);
-    const ms: unknown = known && (entry as Record<string, unknown>).ms;
-    return known && typeof ms === 'number' && Number.isFinite(ms)
-      ? [{ ...known, ms: limitDelay(ms) }]
-      : [];
+    if (!known) return [];
+    const { ms, channel } = entry as Record<string, unknown>;
+    if (typeof ms !== 'number' || !Number.isFinite(ms)) return [];
+    if (!channels) return [{ ...known, ms: limitDelay(ms) }];
+    const valid = Number.isInteger(channel) && Number(channel) >= 1 && Number(channel) <= 16;
+    return valid ? [{ ...known, channel: Number(channel), ms: limitDelay(ms) }] : [];
   });
 }
 
@@ -68,8 +79,9 @@ export function delayOf(
   list: DelayList,
   of: PortInfo,
   connected: readonly PortInfo[] = [],
+  channel?: number,
 ) {
-  const known = choice[list] ?? [];
+  const known = (choice[list] ?? []).filter((delay) => delay.channel === channel);
   const free = known.filter(({ id }) => id === of.id || !connected.some((port) => port.id === id));
   return findPort(free, of)?.ms ?? 0;
 }
@@ -80,11 +92,15 @@ export function withDelay(
   list: DelayList,
   { id, name }: PortInfo,
   ms: number,
+  channel?: number,
 ): SyncChoice {
-  const others = (choice[list] ?? []).filter((known) => known.id !== id);
+  const others = (choice[list] ?? []).filter(
+    (known) => known.id !== id || known.channel !== channel,
+  );
+  const delay = { id, name, ...(channel !== undefined && { channel }), ms: limitDelay(ms) };
   return {
     ...choice,
-    [list]: [...others, { id, name, ms: limitDelay(ms) }].slice(-MAX_SYNC_OUTPUTS),
+    [list]: [...others, delay].slice(-MAX_DELAYS),
   };
 }
 
@@ -99,12 +115,14 @@ export function parseSync(json: string | null): SyncChoice {
       const known = port(entry);
       if (known && !kept.some(({ id }) => id === known.id)) kept.push(known);
     }
-    const outputDelays = delays((value as Record<string, unknown>).outputDelays);
+    const clockDelays = delays((value as Record<string, unknown>).clockDelays);
+    const noteDelays = delays((value as Record<string, unknown>).noteDelays, true);
     const inputDelays = delays((value as Record<string, unknown>).inputDelays);
     return {
       source: port(source) ?? null,
       outputs: kept.slice(0, MAX_SYNC_OUTPUTS),
-      ...(outputDelays.length && { outputDelays }),
+      ...(clockDelays.length && { clockDelays }),
+      ...(noteDelays.length && { noteDelays }),
       ...(inputDelays.length && { inputDelays }),
     };
   } catch {

@@ -100,20 +100,50 @@ describe('the MIDI sync that the browser remembers', () => {
 describe('the delay of a device', () => {
   it('is kept with the sync choice, limited, and found by the name of a device with a new ID', () => {
     const storage = new FakeStorage();
-    let choice = withDelay(NO_SYNC, 'outputDelays', drums, -30);
-    choice = withDelay(choice, 'outputDelays', drums, -250.4);
+    let choice = withDelay(NO_SYNC, 'clockDelays', drums, -30);
+    choice = withDelay(choice, 'clockDelays', drums, -250.4);
     choice = withDelay(choice, 'inputDelays', box, 12);
     saveSync(storage, choice);
     expect(loadSync(storage)).toEqual({
       ...NO_SYNC,
-      outputDelays: [{ ...drums, ms: -100 }],
+      clockDelays: [{ ...drums, ms: -100 }],
       inputDelays: [{ ...box, ms: 12 }],
     });
-    expect(delayOf(choice, 'outputDelays', { id: 'out-9', name: drums.name })).toBe(-100);
-    expect(delayOf(choice, 'outputDelays', synth)).toBe(0);
+    expect(delayOf(choice, 'clockDelays', { id: 'out-9', name: drums.name })).toBe(-100);
+    expect(delayOf(choice, 'clockDelays', synth)).toBe(0);
     // An input does not take the delay of an output with its name.
     expect(delayOf(choice, 'inputDelays', drums)).toBe(0);
-    const damaged = { outputDelays: [{ ...drums, ms: 'x' }, { ms: 4 }, 3], inputDelays: {} };
+    const damaged = { clockDelays: [{ ...drums, ms: 'x' }, { ms: 4 }, 3], inputDelays: {} };
+    expect(parseSync(JSON.stringify(damaged))).toEqual(NO_SYNC);
+  });
+
+  it('is one for the clock of a port and another for the notes of each channel', async () => {
+    const out = new FakeOutput(drums.id, drums.name);
+    const browser = fakeBrowser(new FakeAccess([out]), { permission: 'granted' });
+    const hub = new MidiHub(browser.environment);
+    await hub.request();
+    hub.open('song', [
+      { trackId: 'bass', channel: 2 },
+      { trackId: 'kit', channel: 10 },
+    ]);
+    hub.choose('bass', { output: drums });
+    hub.choose('kit', { output: drums });
+    hub.chooseDelay('clockDelays', drums, -10);
+    hub.chooseDelay('noteDelays', drums, -25, 2);
+    hub.chooseDelay('noteDelays', drums, 40, 10);
+    const delays = (from: MidiHub) => [undefined, 2, 10, 3].map((at) => from.outputDelay(out, at));
+    expect(delays(hub)).toEqual([-10, -25, 40, 0]);
+    expect(hub.earliest).toBe(25);
+    hub.open('song', [{ trackId: 'kit', channel: 10 }]);
+    expect(hub.earliest).toBe(0);
+    // They are remembered, and a channel that does not exist is not.
+    expect(delays(new MidiHub(browser.environment))).toEqual([-10, -25, 40, 0]);
+    const damaged = {
+      noteDelays: [
+        { ...drums, ms: 5 },
+        { ...drums, ms: 5, channel: 17 },
+      ],
+    };
     expect(parseSync(JSON.stringify(damaged))).toEqual(NO_SYNC);
   });
 
@@ -123,10 +153,10 @@ describe('the delay of a device', () => {
     const access = new FakeAccess([one, two]);
     const hub = new MidiHub(fakeBrowser(access, { permission: 'granted' }).environment);
     await hub.request();
-    hub.chooseDelay('outputDelays', { id: 'out-1', name: 'USB MIDI' }, -30);
-    expect([one, two].map(hub.outputDelay)).toEqual([-30, 0]);
-    hub.chooseDelay('outputDelays', { id: 'out-2', name: 'USB MIDI' }, 15);
-    expect([one, two].map(hub.outputDelay)).toEqual([-30, 15]);
+    hub.chooseDelay('clockDelays', { id: 'out-1', name: 'USB MIDI' }, -30);
+    expect([one, two].map((out) => hub.outputDelay(out))).toEqual([-30, 0]);
+    hub.chooseDelay('clockDelays', { id: 'out-2', name: 'USB MIDI' }, 15);
+    expect([one, two].map((out) => hub.outputDelay(out))).toEqual([-30, 15]);
   });
 
   it('belongs to the connected device in the hub, also after it got a new ID', async () => {
@@ -137,11 +167,14 @@ describe('the delay of a device', () => {
     hub.chooseSyncSource(box);
     hub.chooseDelay('inputDelays', box, 5);
     hub.chooseDelay('inputDelays', { id: 'in-9', name: box.name }, 20);
-    hub.chooseDelay('outputDelays', drums, -40);
+    hub.chooseDelay('clockDelays', drums, -40);
+    // A device that the song does not use holds nothing back.
+    expect(hub.earliest).toBe(0);
+    hub.chooseSyncOutput(drums, true);
     expect(hub.sourceDelay).toBe(20);
     expect(hub.outputDelay(machine)).toBe(-40);
     expect(hub.earliest).toBe(40);
-    hub.chooseDelay('outputDelays', { id: 'out-9', name: drums.name }, 40);
+    hub.chooseDelay('clockDelays', { id: 'out-9', name: drums.name }, 40);
     expect(hub.earliest).toBe(0);
   });
 });

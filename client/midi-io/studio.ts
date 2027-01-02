@@ -56,7 +56,7 @@ const pump = new VoicePump();
 /** What the voice of a MIDI track gets from the browser */
 export const voiceHost: VoiceHost = {
   output: (slot) => midiHub().output(slot),
-  delay: (out) => midiHub().outputDelay(out),
+  delay: (out, channel) => midiHub().outputDelay(out, channel),
   now: () => performance.now(),
   hidden: () => typeof document !== 'undefined' && document.hidden,
   watch: (voice) => pump.watch(voice),
@@ -65,7 +65,7 @@ export const voiceHost: VoiceHost = {
 
 const syncHost: SyncHost = {
   outputs: () => midiHub().syncOutputs(),
-  delay: voiceHost.delay,
+  delay: (out) => midiHub().outputDelay(out),
   now: voiceHost.now,
   hidden: voiceHost.hidden,
   watch: voiceHost.watch,
