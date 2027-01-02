@@ -17,7 +17,7 @@ import { PEAK } from './drum-synth/dsp.js';
 import { clearRenders, isSynthKit, renderDrum, SYNTH_KITS } from './drum-synth/index.js';
 import { rms } from './drum-synth/spectrum.js';
 
-const SAMPLED: readonly Kit[] = ['tr-808', 'tr-909'];
+const SAMPLED: readonly Kit[] = ['tr-909'];
 const synthesised = KITS.filter((kit) => !SAMPLED.includes(kit));
 const kitVoices = (kit: Kit) => voices.filter(({ levels }) => levels[kit] !== undefined);
 
@@ -37,11 +37,10 @@ function fakeContext(sampleRate: number) {
 }
 
 describe('drum machines', () => {
-  it('lists the sampled kits first and stores each kit as a lower-case sound', () => {
+  it('lists the kits in a fixed order and stores each kit as a lower-case sound', () => {
     expect(KITS).toEqual([
       'tr-808',
       'tr-909',
-      'tuoni-model',
       'cr-78',
       'tr-606',
       'chip',
@@ -68,26 +67,26 @@ describe('drum machines', () => {
     for (const kit of SAMPLED) expect(isSynthKit(kit)).toBe(false);
   });
 
-  it('keeps Tuoni and Kaleva as they were', () => {
+  it('keeps the sounds and the levels of Tuoni and Kaleva', () => {
     const table = (kit: Kit) =>
       kitVoices(kit).map(({ id, name, pitches, levels }) => [id, name, pitches, levels[kit]]);
     expect(table('tr-808')).toEqual([
-      ['BD', 'Kick', [36, 35], 0.48],
-      ['SD', 'Snare', [38, 40], 0.82],
-      ['CP', 'Clap', [39], 0.64],
-      ['CH', 'Closed hi-hat', [42, 44], 0.72],
-      ['OH', 'Open hi-hat', [46], 0.25],
-      ['RS', 'Rim', [37], 0.48],
-      ['LT', 'Low tom', [41, 43], 0.43],
-      ['MT', 'Mid tom', [45, 47], 0.46],
-      ['HT', 'High tom', [48, 50], 0.44],
-      ['CY', 'Crash', [49, 57], 0.34],
-      ['CB', 'Cowbell', [56], 0.38],
-      ['HC', 'High conga', [62], 0.41],
-      ['MC', 'Mid conga', [63], 0.5],
-      ['LC', 'Low conga', [64], 0.36],
-      ['MA', 'Maracas', [70], 0.37],
-      ['CL', 'Claves', [75], 0.44],
+      ['BD', 'Kick', [36, 35], 0.43],
+      ['SD', 'Snare', [38, 40], 0.58],
+      ['CP', 'Clap', [39], 0.46],
+      ['CH', 'Closed hi-hat', [42, 44], 0.42],
+      ['OH', 'Open hi-hat', [46], 0.26],
+      ['RS', 'Rim', [37], 0.43],
+      ['LT', 'Low tom', [41, 43], 0.36],
+      ['MT', 'Mid tom', [45, 47], 0.44],
+      ['HT', 'High tom', [48, 50], 0.36],
+      ['CY', 'Crash', [49, 57], 0.38],
+      ['CB', 'Cowbell', [56], 0.3],
+      ['HC', 'High conga', [62], 0.33],
+      ['MC', 'Mid conga', [63], 0.28],
+      ['LC', 'Low conga', [64], 0.28],
+      ['MA', 'Maracas', [70], 0.34],
+      ['CL', 'Claves', [75], 0.31],
     ]);
     expect(table('tr-909')).toEqual([
       ['BD', 'Kick', [36, 35], 1.32],
@@ -258,9 +257,9 @@ describe('drum machines', () => {
       setImmediate(answer);
     };
     setImmediate(answer);
-    const samples = await decodeKit('tuoni-model', context);
+    const samples = await decodeKit('tr-808', context);
     loading = false;
-    expect(samples.size).toBe(kitVoices('tuoni-model').flatMap(({ pitches }) => pitches).length);
+    expect(samples.size).toBe(kitVoices('tr-808').flatMap(({ pitches }) => pitches).length);
     expect(answered).toBeGreaterThan(1);
   });
 

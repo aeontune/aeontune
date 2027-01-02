@@ -5,15 +5,13 @@ import type { ProjectTrack } from '../shared/project.js';
 /**
  * The drum machines by ID, in the order of the sound menu. A drum track stores the ID as its
  * `presetId`, so an ID never changes, and what people read is in `KIT_NAMES`
- * (docs/adr/0034-names-apart-from-ids.md). The first two play recordings. The others are
- * synthesised in code when they load, see drum-synth/README.md. `tuoni-model` is a model of the
- * machine that Tuoni has recordings of. GM is no machine: it has a sound for every key of the
- * General MIDI percussion map.
+ * (docs/adr/0034-names-apart-from-ids.md). Kaleva plays recordings. The others are synthesised in
+ * code when they load, see drum-synth/README.md. GM is no machine: it has a sound for every key of
+ * the General MIDI percussion map.
  */
 export const KITS = [
   'tr-808',
   'tr-909',
-  'tuoni-model',
   'cr-78',
   'tr-606',
   'chip',
@@ -26,7 +24,6 @@ export type Kit = (typeof KITS)[number];
 export const KIT_NAMES: Readonly<Record<Kit, string>> = {
   'tr-808': 'Tuoni',
   'tr-909': 'Kaleva',
-  'tuoni-model': 'Tuoni model',
   'cr-78': 'Mielikki',
   'tr-606': 'Sampsa',
   chip: 'Chip',
@@ -39,7 +36,7 @@ export const KIT_NAMES: Readonly<Record<Kit, string>> = {
  * Kits that are in the studio to be listened to and decided about. They are not presented on the
  * site or offered for songs, and their ID may still go. See issue 227.
  */
-export const TRIAL_KITS: readonly Kit[] = ['tuoni-model'];
+export const TRIAL_KITS: readonly Kit[] = [];
 export const isKitId = (presetId: string | null): presetId is Kit =>
   (KITS as readonly (string | null)[]).includes(presetId);
 
@@ -64,8 +61,7 @@ export const voices: Voice[] = [
     name: 'Kick',
     pitches: [36, 35],
     levels: {
-      'tr-808': 0.48,
-      'tuoni-model': 0.43,
+      'tr-808': 0.43,
       'tr-909': 1.32,
       'cr-78': 0.44,
       'tr-606': 0.47,
@@ -81,8 +77,7 @@ export const voices: Voice[] = [
     name: 'Snare',
     pitches: [38, 40],
     levels: {
-      'tr-808': 0.82,
-      'tuoni-model': 0.58,
+      'tr-808': 0.58,
       'tr-909': 0.9,
       'cr-78': 0.5,
       'tr-606': 0.59,
@@ -98,8 +93,7 @@ export const voices: Voice[] = [
     name: 'Clap',
     pitches: [39],
     levels: {
-      'tr-808': 0.64,
-      'tuoni-model': 0.46,
+      'tr-808': 0.46,
       'tr-909': 0.92,
       chip: 0.31,
       sid: 0.33,
@@ -113,8 +107,7 @@ export const voices: Voice[] = [
     name: 'Closed hi-hat',
     pitches: [42, 44],
     levels: {
-      'tr-808': 0.72,
-      'tuoni-model': 0.42,
+      'tr-808': 0.42,
       'tr-909': 0.92,
       'cr-78': 0.41,
       'tr-606': 0.47,
@@ -130,8 +123,7 @@ export const voices: Voice[] = [
     name: 'Open hi-hat',
     pitches: [46],
     levels: {
-      'tr-808': 0.25,
-      'tuoni-model': 0.26,
+      'tr-808': 0.26,
       'tr-909': 1.14,
       'cr-78': 0.21,
       'tr-606': 0.2,
@@ -147,8 +139,7 @@ export const voices: Voice[] = [
     name: 'Rim',
     pitches: [37],
     levels: {
-      'tr-808': 0.48,
-      'tuoni-model': 0.43,
+      'tr-808': 0.43,
       'tr-909': 0.55,
       'cr-78': 0.45,
       chip: 0.36,
@@ -162,8 +153,7 @@ export const voices: Voice[] = [
     name: 'Low tom',
     pitches: [41, 43],
     levels: {
-      'tr-808': 0.43,
-      'tuoni-model': 0.36,
+      'tr-808': 0.36,
       'tr-909': 0.95,
       'tr-606': 0.36,
       chip: 0.34,
@@ -177,8 +167,7 @@ export const voices: Voice[] = [
     name: 'Mid tom',
     pitches: [45, 47],
     levels: {
-      'tr-808': 0.46,
-      'tuoni-model': 0.44,
+      'tr-808': 0.44,
       'tr-909': 0.94,
       chip: 0.35,
       sid: 0.33,
@@ -191,8 +180,7 @@ export const voices: Voice[] = [
     name: 'High tom',
     pitches: [48, 50],
     levels: {
-      'tr-808': 0.44,
-      'tuoni-model': 0.36,
+      'tr-808': 0.36,
       'tr-909': 0.92,
       'tr-606': 0.37,
       chip: 0.32,
@@ -206,8 +194,7 @@ export const voices: Voice[] = [
     name: 'Crash',
     pitches: [49, 57],
     levels: {
-      'tr-808': 0.34,
-      'tuoni-model': 0.38,
+      'tr-808': 0.38,
       'tr-909': 1.62,
       'cr-78': 0.24,
       'tr-606': 0.32,
@@ -228,7 +215,7 @@ export const voices: Voice[] = [
     id: 'CB',
     name: 'Cowbell',
     pitches: [56],
-    levels: { 'tr-808': 0.38, 'tuoni-model': 0.3, 'cr-78': 0.21, chip: 0.23, sid: 0.21, gm: 0.21 },
+    levels: { 'tr-808': 0.3, 'cr-78': 0.21, chip: 0.23, sid: 0.21, gm: 0.21 },
   },
   { id: 'HB', name: 'High bongo', pitches: [60], levels: { 'cr-78': 0.39, gm: 0.39 } },
   { id: 'LB', name: 'Low bongo', pitches: [61], levels: { 'cr-78': 0.37, gm: 0.37 } },
@@ -238,32 +225,32 @@ export const voices: Voice[] = [
     name: 'High conga',
     names: { gm: 'Mute high conga' },
     pitches: [62],
-    levels: { 'tr-808': 0.41, 'tuoni-model': 0.33, gm: 0.44 },
+    levels: { 'tr-808': 0.33, gm: 0.44 },
   },
   {
     id: 'MC',
     name: 'Mid conga',
     names: { gm: 'Open high conga' },
     pitches: [63],
-    levels: { 'tr-808': 0.5, 'tuoni-model': 0.28, gm: 0.27 },
+    levels: { 'tr-808': 0.28, gm: 0.27 },
   },
   {
     id: 'LC',
     name: 'Low conga',
     pitches: [64],
-    levels: { 'tr-808': 0.36, 'tuoni-model': 0.28, 'cr-78': 0.33, gm: 0.33 },
+    levels: { 'tr-808': 0.28, 'cr-78': 0.33, gm: 0.33 },
   },
   {
     id: 'MA',
     name: 'Maracas',
     pitches: [70],
-    levels: { 'tr-808': 0.37, 'tuoni-model': 0.34, 'cr-78': 0.3, gm: 0.3 },
+    levels: { 'tr-808': 0.34, 'cr-78': 0.3, gm: 0.3 },
   },
   {
     id: 'CL',
     name: 'Claves',
     pitches: [75],
-    levels: { 'tr-808': 0.44, 'tuoni-model': 0.31, 'cr-78': 0.34, chip: 0.14, gm: 0.34 },
+    levels: { 'tr-808': 0.31, 'cr-78': 0.34, chip: 0.14, gm: 0.34 },
   },
   { id: 'TB', name: 'Tambourine', pitches: [54], levels: { 'cr-78': 0.26, gm: 0.26 } },
   {
@@ -346,7 +333,10 @@ export const drumSound = (pitch: number) =>
 export const drumControls = (kit: Kit, pitch: number): readonly DrumControl[] =>
   (SHAPED_DRUMS[drumSound(pitch)] ?? []).filter((name) => name !== 'fall' || kit !== 'cr-78');
 
-/** The drum machine of a drum track. Tracks from before each had its own use Tuoni. */
+/**
+ * The drum machine of a drum track. Tracks from before each had its own use Tuoni, and so do those
+ * with `tuoni-model`, the ID that the model of Tuoni had while it was on trial (issue 227).
+ */
 export const trackKit = ({ presetId }: Pick<ProjectTrack, 'presetId'>): Kit =>
   isKitId(presetId) ? presetId : 'tr-808';
 

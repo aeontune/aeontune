@@ -33,10 +33,7 @@ describe('compact drum kits', () => {
     expect(trackKit({ presetId: 'tr-909' })).toBe('tr-909');
   });
 
-  it.each([
-    ['tr-808', 16],
-    ['tr-909', 11],
-  ] as const)('maps %s drum notes to distinct PCM samples', (kit, count) => {
+  it.each([['tr-909', 11]] as const)('maps %s drum notes to distinct PCM samples', (kit, count) => {
     const pitches = new Set<number>();
     const kitVoices = voices.filter((voice) => voice.levels[kit] !== undefined);
     expect(kitVoices).toHaveLength(count);

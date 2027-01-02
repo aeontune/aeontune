@@ -117,7 +117,7 @@ Two bars: a kick on every beat, and one bass note that is played twice.
 | `fall` | Kick only: a factor on how long the pitch takes to fall, 0.25 to 4. Nothing on `cr-78`, whose kick has one pitch | 1 |
 | `tone` | Hi-hats only: decibels of the top above 8 kHz against the rest, -12 to 12. The level stays | 0 |
 
-One track with these is enough for a kick. The click of `tr-808` and `tr-909` is not tuned with the tone. A long kick sounds on under the next one, so leave the bass room. A hat that is too dark needs `tone`, because the equalizer of the track colors the whole drum machine. A long open hat still ends at the next hat of its track. Beyond a `length` of 1 the hats of `tr-808` and `tr-909` are made of pieces of the recording, so listen to them alone. `kohina` has hats of noise from 300 Hz up that are cut at the end.
+One track with these is enough for a kick. The click of `tr-909` is not tuned with the tone. A long kick sounds on under the next one, so leave the bass room. A hat that is too dark needs `tone`, because the equalizer of the track colors the whole drum machine. A long open hat still ends at the next hat of its track. Beyond a `length` of 1 the hats of `tr-909` are made of pieces of the recording, so listen to them alone. `kohina` has hats of noise from 300 Hz up that are cut at the end.
 
 ### Tone
 

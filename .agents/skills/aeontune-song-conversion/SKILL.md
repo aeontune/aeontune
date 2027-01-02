@@ -135,7 +135,7 @@ npm run transcribe -- chords "<folder>/Synth.wav" "<folder>/Bass.wav" --structur
 
 | Part | Try first |
 | --- | --- |
-| Electronic drums | Kits `tr-909` (Kaleva), `tr-808` (Tuoni), `cr-78` (Mielikki), `tr-606` (Sampsa). `chip`, `sid` (Ahjo Vasara) and `hex` for character, `kohina` for hats of full noise that are cut. Not `tuoni-model`: it is a trial of Tuoni made in code, and may still go |
+| Electronic drums | Kits `tr-909` (Kaleva), `tr-808` (Tuoni), `cr-78` (Mielikki), `tr-606` (Sampsa). `chip`, `sid` (Ahjo Vasara) and `hex` for character, `kohina` for hats of full noise that are cut. |
 | Acoustic drums and percussion | Kit `gm` |
 | Acid bass | `acid` (Hiisi) |
 | Rhythmic bass with accents, ghost notes, slides or a moving filter | `turso`, on one track, instead of a track for each setting of the filter |

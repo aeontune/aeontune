@@ -490,8 +490,6 @@ export type SkinName = keyof typeof SKINS;
 const SHARED: Readonly<Record<string, SkinName>> = {
   sid: 'c64',
   gm: 'general-midi',
-  // The model of Tuoni is a trial of that kit and looks like it
-  'tuoni-model': 'tr-808',
 };
 
 /**

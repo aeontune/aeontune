@@ -260,23 +260,6 @@ export function strikeAgain(apart: Parts, { pitch, length, fall }: Strike) {
  * `client/samples` once, by a fit that made the tone explain as much of each as it can.
  */
 export const RECORDINGS: Readonly<Record<string, Readonly<Record<string, Recording>>>> = {
-  'tr-808': {
-    BD: {
-      span: 1.4,
-      phase: [
-        -3.608, -3.056, 3.392, 5.107, 8.462, 13.241, 21.241, 33.948, 54.582, 89.325, 148.99,
-        249.412, 426.095, 700.544,
-      ],
-    },
-    SD: {
-      span: 0.16,
-      noisy: true,
-      phase: [
-        1.87, 1.95, 4.875, 7.726, 10.47, 15.311, 21.798, 31.085, 43.909, 62.175, 87.223, 123.924,
-        173.105, 243.8,
-      ],
-    },
-  },
   'tr-909': {
     BD: {
       span: 0.22,

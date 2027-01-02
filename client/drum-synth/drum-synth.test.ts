@@ -13,7 +13,7 @@ const sounds = Object.entries(SYNTH_KITS).flatMap(([kit, kitSounds]) =>
 describe('synthesised drum machines', () => {
   it('offers the eight kits with the sounds that the step editor starts with', () => {
     expect(Object.keys(SYNTH_KITS)).toEqual([
-      'tuoni-model',
+      'tr-808',
       'cr-78',
       'tr-606',
       'chip',
@@ -46,9 +46,9 @@ describe('synthesised drum machines', () => {
     expect(Object.keys(SYNTH_KITS['tr-606']).sort()).toEqual(
       ['BD', 'SD', 'LT', 'HT', 'CH', 'OH', 'CY'].sort(),
     );
-    expect(isSynthKit('tr-808')).toBe(false);
+    expect(isSynthKit('tr-909')).toBe(false);
     expect(isSynthKit('toString')).toBe(false);
-    expect(() => renderDrum('tr-808', 'BD', RATE)).toThrow(RangeError);
+    expect(() => renderDrum('tr-909', 'BD', RATE)).toThrow(RangeError);
     expect(() => renderDrum('chip', 'GU', RATE)).toThrow(RangeError);
   });
 
@@ -64,9 +64,9 @@ describe('synthesised drum machines', () => {
       }
       // Loud enough to hear, and below full scale before the kit level
       expect(peak).toBeCloseTo(PEAK, 5);
-      // The model of Tuoni has the lengths of its recordings: its cymbal rings for 2.3 s, which
+      // Tuoni has the lengths of its machine: its cymbal rings for 2.3 s, which
       // is longer and so quieter on average than a cymbal of the other kits.
-      const recorded = kit === 'tuoni-model' && id === 'CY';
+      const recorded = kit === 'tr-808' && id === 'CY';
       expect(rms(samples)).toBeGreaterThan(recorded ? 0.02 : 0.03);
       // No offset that would thump when the sound starts or stops
       expect(Math.abs(sum / samples.length)).toBeLessThan(0.002);
@@ -171,8 +171,8 @@ describe('synthesised drum machines', () => {
     expect(centroid(renderDrum(kit, 'BD', RATE), RATE)).toBeLessThan(600);
     expect(soundingTime(closed, RATE)).toBeLessThan(0.08);
     expect(soundingTime(open, RATE)).toBeGreaterThan(3 * soundingTime(closed, RATE));
-    // The hats of the model of Tuoni are as long as their recordings, which are 0.17 and 0.43 s.
-    expect(open.length).toBeGreaterThan((kit === 'tuoni-model' ? 2 : 3) * closed.length);
+    // The hats of Tuoni are as long as those of its machine, which are 0.17 and 0.43 s.
+    expect(open.length).toBeGreaterThan((kit === 'tr-808' ? 2 : 3) * closed.length);
     expect(soundingTime(renderDrum(kit, 'CY', RATE), RATE)).toBeGreaterThan(
       2 * soundingTime(open, RATE),
     );
