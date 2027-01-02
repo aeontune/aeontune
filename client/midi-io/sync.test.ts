@@ -117,6 +117,18 @@ describe('the delay of a device', () => {
     expect(parseSync(JSON.stringify(damaged))).toEqual(NO_SYNC);
   });
 
+  it('is not shared by two connected ports of the same name', async () => {
+    const one = new FakeOutput('out-1', 'USB MIDI');
+    const two = new FakeOutput('out-2', 'USB MIDI');
+    const access = new FakeAccess([one, two]);
+    const hub = new MidiHub(fakeBrowser(access, { permission: 'granted' }).environment);
+    await hub.request();
+    hub.chooseDelay('outputDelays', { id: 'out-1', name: 'USB MIDI' }, -30);
+    expect([one, two].map(hub.outputDelay)).toEqual([-30, 0]);
+    hub.chooseDelay('outputDelays', { id: 'out-2', name: 'USB MIDI' }, 15);
+    expect([one, two].map(hub.outputDelay)).toEqual([-30, 15]);
+  });
+
   it('belongs to the connected device in the hub, also after it got a new ID', async () => {
     const machine = new FakeOutput('out-9', drums.name);
     const access = new FakeAccess([machine, new FakeInput('in-9', box.name)]);

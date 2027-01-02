@@ -74,7 +74,8 @@ export function SyncedTempo({ bpm }: { bpm: number }) {
 
 /** The delay of a device in milliseconds. It is heard at once, so it can be set by ear. */
 function DelayField({ list, port }: { list: DelayList; port: PortInfo }) {
-  const ms = delayOf(useMidi().sync, list, port);
+  const { sync, inputs, outputs } = useMidi();
+  const ms = delayOf(sync, list, port, list === 'outputDelays' ? outputs : inputs);
   // What is being typed, such as a lone minus sign, until the field is left
   const [draft, setDraft] = useState<string>();
   return (

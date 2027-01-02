@@ -257,19 +257,19 @@ export class MidiHub {
 
   /** The delay of an output in milliseconds, for the notes and the clock that it gets */
   outputDelay = (out: MidiOut) =>
-    delayOf(this.state.sync, 'outputDelays', info(out as MidiOutputLike));
+    delayOf(this.state.sync, 'outputDelays', info(out as MidiOutputLike), this.state.outputs);
 
   /** How much later than the clock of its source the studio plays, in milliseconds */
   get sourceDelay() {
     const { sync, inputs } = this.state;
     const source = findPort(inputs, sync.source) ?? sync.source;
-    return source ? delayOf(sync, 'inputDelays', source) : 0;
+    return source ? delayOf(sync, 'inputDelays', source, inputs) : 0;
   }
 
   /** Milliseconds by which the earliest connected output is ahead of the sound of the browser */
   get earliest() {
     const { sync, outputs } = this.state;
-    return Math.max(0, ...outputs.map((port) => -delayOf(sync, 'outputDelays', port)));
+    return Math.max(0, ...outputs.map((port) => -delayOf(sync, 'outputDelays', port, outputs)));
   }
 
   private changeSync(sync: SyncChoice) {

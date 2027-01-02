@@ -58,9 +58,21 @@ function delays(value: unknown): PortDelay[] {
   });
 }
 
-/** The delay of a port in milliseconds: that of its ID, or else of its name */
-export const delayOf = (choice: SyncChoice, list: DelayList, of: PortInfo) =>
-  findPort(choice[list] ?? [], of)?.ms ?? 0;
+/**
+ * The delay of a port in milliseconds: that of its ID, or else of its name, since a device can get
+ * a new ID when it is plugged in again. A delay that belongs to another connected port of the same
+ * name is not taken, so that two alike devices keep delays of their own.
+ */
+export function delayOf(
+  choice: SyncChoice,
+  list: DelayList,
+  of: PortInfo,
+  connected: readonly PortInfo[] = [],
+) {
+  const known = choice[list] ?? [];
+  const free = known.filter(({ id }) => id === of.id || !connected.some((port) => port.id === id));
+  return findPort(free, of)?.ms ?? 0;
+}
 
 /** The choice with the delay of a port changed. The port becomes the newest. */
 export function withDelay(
