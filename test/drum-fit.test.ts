@@ -146,7 +146,8 @@ describe('fit of a drum to a recording', () => {
     expect(found.numbers.t60).toBeGreaterThan(0.45);
     expect(found.numbers.t60).toBeLessThan(0.55);
     expect(found.apart.total).toBeLessThan(0.5);
-  });
+    // The search takes about 4 seconds, and a slow machine needs more than the usual 5.
+  }, 30_000);
 
   it('gives the same numbers for the same seed, and is never worse than where it starts', () => {
     const wanted = wantedOf(tone(200, 0.5), RATE);
