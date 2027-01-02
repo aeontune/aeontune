@@ -1,10 +1,10 @@
 # Synthesised drum machines
 
-Eight drum kits that AeonTune makes from code. They ship no recordings: every sound is rendered into a buffer when the kit loads, from oscillators, filters and seeded noise. One of them, Tuoni model, is on trial: the sounds of the recorded kit Tuoni made in code ([#227](https://github.com/aeontune/aeontune/issues/227)). The two sampled kits (Tuoni, Kaleva) are in [`client/samples/`](../samples/README.md). Of this code only [their controls](#controls-of-the-kick-the-snare-and-the-hi-hats) touch them.
+Eight drum kits that AeonTune makes from code. They ship no recordings: every sound is rendered into a buffer when the kit loads, from oscillators, filters and seeded noise. The one sampled kit, Kaleva, is in [`client/samples/`](../samples/README.md). Of this code only [its controls](#controls-of-the-kick-the-snare-and-the-hi-hats) touch it.
 
 | Kit | Stored sound (`presetId`) | Character |
 | --- | --- | --- |
-| Tuoni model | `tuoni-model` | On trial: Tuoni as a model of the circuits of its machine, fitted to the recordings that Tuoni plays |
+| Tuoni | `tr-808` | Model of the circuits of a TR-808, fitted to what was measured from recordings of one |
 | Mielikki | `cr-78` | Preset rhythm box of the late 1970s: soft tuned drums, noise hats, Latin percussion, metallic beat |
 | Sampsa | `tr-606` | Thin and tight analogue kit, hats and cymbal from six square oscillators |
 | Chip | `chip` | 8-bit console sound chip: triangle, pulse and shift-register noise in 60 Hz frames |
@@ -13,7 +13,7 @@ Eight drum kits that AeonTune makes from code. They ship no recordings: every so
 | Kohina | `kohina` | Hi-hats of noise with a body, cut instead of fading, with short drums of other kits |
 | GM | `gm` | No machine: a sound for every key of the General MIDI percussion map (35 to 81) |
 
-**No sound here has been verified by ear.** The author of this code cannot listen. Everything below was checked by measurement only (see [What the tests measure](#what-the-tests-measure)). Expect to adjust levels, decays and tunings after listening.
+**Only Tuoni has been listened to by the owner.** The author of this code cannot listen. Everything else below was checked by measurement only (see [What the tests measure](#what-the-tests-measure)). Expect to adjust levels, decays and tunings after listening.
 
 ## How it fits into the studio
 
@@ -28,13 +28,13 @@ Eight drum kits that AeonTune makes from code. They ship no recordings: every so
 A kick has Tune, Length, Body and Fall, a snare has Tune and Length ([ADR 0023](../../docs/adr/0023-kick-and-snare-controls.md)), and the closed and the open hi-hat have Tune, Length and Tone ([ADR 0033](../../docs/adr/0033-hi-hat-controls-and-noise-hats.md)). `renderDrum` takes them as a fourth argument, a `DrumShape` in semitones, factors and decibels, and `shape.ts` turns it into a `Strike` of factors for the renderers. A shape that changes nothing gives the cached sound itself.
 
 - **Synthesised kits:** the renderer multiplies its pitches, decay times and the time of its pitch envelope. Chip and Ahjo Vasara still work in whole video frames, so their Length moves in steps of 1/60 and 1/50 s. The kick of Mielikki has one pitch and no Fall. The noise of the chip has only pitches that are an octave apart, so Tune of its hats changes the clock of the whole chip.
-- **Tuoni and Kaleva:** [`recorded.ts`](recorded.ts) takes the recording apart into a tone and a rest. The tone is the fundamental, its overtones up to the fourth and a slow offset, each with a level that moves over time, along a phase that was read from the file once and is in the code. The rest is what is left: the click and the noise. The tone is played again with another pitch, length and fall, and the rest is added as recorded. Tone and rest add up to the recording again.
+- **Kaleva:** [`recorded.ts`](recorded.ts) takes the recording apart into a tone and a rest. The tone is the fundamental, its overtones up to the fourth and a slow offset, each with a level that moves over time, along a phase that was read from the file once and is in the code. The rest is what is left: the click and the noise. The tone is played again with another pitch, length and fall, and the rest is added as recorded. Tone and rest add up to the recording again.
 - **The noise of a recorded snare** is stretched with overlapping grains of 24 ms from scattered places. The first 12 ms stay whole.
 - **Body** is a gain on everything behind the click, of any kit. It rises from 4 to 24 ms after the start.
 - **Recorded hats:** [`recorded-hat.ts`](recorded-hat.ts) divides the recording by its level over time, up to where it is 60 dB down. That leaves a texture at an even level. Tune reads the texture faster or slower, and Length stretches the level. While the texture lasts it stays one piece. A longer hat goes on as overlapping pieces of 24 ms from places up to 40 ms away, half of them upside down. The first 12 ms stay whole.
 - **Tone** is a high shelf at 8 kHz on the finished hat of any kit. The hat keeps its energy.
 
-Limits: the click and the noise of a recording are not tuned. After the first 10 ms the rest of the kicks is about 37 dB (Kaleva) and 41 dB (Tuoni) below the sound, and that much stays at its old pitch. A stretched snare or recorded hat is a texture made of its own noise and not a longer recording. For a hat the likeness of 30 ms to what follows within 100 ms was measured, where a loop gives 1: the recordings have 0.20 to 0.47, and at 400 % the highest is 0.57 (Tuoni, open). That is why Length has its whole range there. The open hat then lasts 1.5 s (Tuoni) and 2.4 s (Kaleva). A hit does not cut the last one, so long kicks overlap. The owner approved the prototype, and then the snare of Kaleva with a correction: its stroke had grown by up to 7 dB when it was tuned.
+Limits: the click and the noise of a recording are not tuned. After the first 10 ms the rest of the kicks is about 37 dB below the sound, and that much stays at its old pitch. A stretched snare or recorded hat is a texture made of its own noise and not a longer recording. For a hat the likeness of 30 ms to what follows within 100 ms was measured, where a loop gives 1: the recordings had 0.20 to 0.47, and at 400 % the highest was 0.57. That is why Length has its whole range there. The open hat then lasts 2.4 s. A hit does not cut the last one, so long kicks overlap. The owner approved the prototype, and then the snare of Kaleva with a correction: its stroke had grown by up to 7 dB when it was tuned.
 
 ## Pitch map
 
@@ -87,11 +87,11 @@ The GM kit has all 38 rows, which cover the 47 keys from 35 to 81. Keys that sha
 
 ## The kits
 
-"Modelled" below means that the code follows documented behaviour of the hardware. "Estimate" means a value chosen from descriptions of the sound and not measured from a machine or a schematic. No audio of any machine was analysed or copied, with one exception: the numbers of Tuoni model were fitted to the recordings in [`client/samples/808`](../samples/README.md), which the owner supplied.
+"Modelled" below means that the code follows documented behaviour of the hardware. "Estimate" means a value chosen from descriptions of the sound and not measured from a machine or a schematic. No audio of any machine was analysed or copied, with one exception: the numbers of Tuoni were fitted to what was measured from recordings that the owner supplied.
 
-### Tuoni model ([`tuoni-model.ts`](tuoni-model.ts))
+### Tuoni ([`tuoni.ts`](tuoni.ts))
 
-A trial for [#227](https://github.com/aeontune/aeontune/issues/227): can the kit Tuoni, which plays recordings of a TR-808, be made in code? It has the 16 sounds of Tuoni on the same pitches, and it wears its panel. It is a kit on trial: it may still go, and a song that is saved with it would then not find its kit. So it is for listening, and not for songs that have to keep. Tuoni itself is not changed.
+Tuoni played recordings of a TR-808 up to version 0.1.116. Now it is this model, with the same 16 sounds on the same pitches and at the same loudness ([#227](https://github.com/aeontune/aeontune/issues/227), [ADR 0038](../../docs/adr/0038-tuoni-is-a-model.md)). The recordings are no longer in the repository. What was measured from them is in [`tools/tuoni-measurements.json`](../../tools/tuoni-measurements.json): levels, pitches and lengths, and no sound.
 
 - **Modelled in spirit:** the structure of each circuit of the machine.
   - Kick, toms and congas are one ringing circuit: a sine that dies away and whose pitch comes down as it starts, in a fast and a slow step. It starts near the top of its wave, as a band-pass answers a pulse. The tone is pushed into a ceiling that it leans against on one side. The push falls with the level, so the overtones die before the tone, and the lean gives even overtones, as the recorded kick has them. The trigger pulse is heard as a click behind a low-pass.
@@ -102,10 +102,10 @@ A trial for [#227](https://github.com/aeontune/aeontune/issues/227): can the kit
   - Hats, cymbal and cowbell come from six pulse oscillators that run all the time, rendered at four times the sample rate. The hats take a high band of them, the open one until a gate closes it. The cymbal takes its high band twice, as the machine does: for a long ring, and behind a higher high-pass for a stroke that is soon over, so its top dies before its middle. Its low band has a level of its own. The cowbell is two of the six through a narrow band around the higher one, with a level that drops fast and then rings on, and a little of the pulses past the band behind a low-pass.
   - Maracas are high noise that swells for a moment.
 - **Measured from the recordings:** the six oscillators (210.2, 345.4, 486.2, 558.4, 823.7 and 851.9 Hz), read from the harmonics of the cymbal. The ring of the recorded cowbell has exactly the harmonics of two of the six, at 558.3 and 823.6 Hz. The lowest oscillator was found as its third harmonic and is the least certain. The pitch that each tuned drum ends at is read from its recording between 0.15 and 0.3 s, and the search may move it by a third of a percent only. The two tones of the snare are read in the same way, at 172.1 and 339 Hz.
-- **Fitted:** every other number. `npm run fit` searches them for each sound, some thousands of tries inside ranges, so that the model comes closest to its recording by six measures at once: that of `npm run match`, the level over the whole length, what the sound has above 1, 2.5, 5, 9 and 14 kHz over three seconds, what it has in the four octaves from 60 Hz to 1 kHz over the same time, how it rings at the tones that a drum is known to have (the two of the snare), and how high it peaks above its loudest 50 ms. The numbers are in [`tuoni-model-values.ts`](tuoni-model-values.ts), which the tool writes. They are not component values, and a number at the end of its range says that the structure is not yet right there. A pitch is at the end of its range because it is held there.
+- **Fitted:** every other number. `npm run fit` searches them for each sound, some thousands of tries inside ranges, so that the model comes closest to its recording by six measures at once: that of `npm run match`, the level over the whole length, what the sound has above 1, 2.5, 5, 9 and 14 kHz over three seconds, what it has in the four octaves from 60 Hz to 1 kHz over the same time, how it rings at the tones that a drum is known to have (the two of the snare), and how high it peaks above its loudest 50 ms. The numbers are in [`tuoni-values.ts`](tuoni-values.ts), which the tool writes. They are not component values, and a number at the end of its range says that the structure is not yet right there. A pitch is at the end of its range because it is held there.
 - **Not modelled:** the circuits themselves, part by part. The accent, the knobs of the machine, what differs from hit to hit (the oscillators of the real hats are at another place of their cycle on every hit), and the way the closed and the open hat share one circuit.
 
-How far each sound is from its recording, in decibels (less is closer). **Apart** is the measure of `npm run match`. For scale: the same sound of the Tuoni and the Kaleva recordings is 3 to 14 dB apart. **Top** is the difference in what the two have above 1 to 14 kHz over time.
+How far each sound is from its recording, in decibels (less is closer). **Apart** is the measure of `npm run match`. For scale: the same sound of the recorded TR-808 and of Kaleva is 3 to 14 dB apart. **Top** is the difference in what the two have above 1 to 14 kHz over time.
 
 | Sound | Apart | Top | Sound | Apart | Top |
 | --- | --: | --: | --- | --: | --: |
@@ -141,7 +141,7 @@ The fit had traded these against each other, because the level of the whole soun
 
 The search for the snare found more in the body of three other sounds, which nobody has named by ear: the low tom lacks 11 to 17 dB of what its recording has from 500 Hz to 1 kHz for 150 ms, some 45 dB down, and the cymbal and the claves have a little below 1 kHz at their start that their recordings lack.
 
-**Nobody has listened to the third fit.** The [listening page](../spike/tuoni-compare.ts) at `/app/tuoni-compare/` plays recording and model one after the other and in beats, for the owner to decide by ear.
+**The decision.** The owner chose the model, in its third fit, as the only Tuoni on 2027-01-02 ([ADR 0038](../../docs/adr/0038-tuoni-is-a-model.md)).
 
 The controls work as in the other synthesised kits: Tune moves every pitch, the oscillators and the bands of the hats, Length every decay, and Fall the time in which the pitch of the kick comes down. The click and the noise are made again at the new pitch and length, which the [recorded kit](#controls-of-the-kick-the-snare-and-the-hi-hats) cannot do.
 
@@ -199,7 +199,7 @@ A compatibility kit, not a model of anything: a drum part that was written for a
 
 ## Levels
 
-Each level in the voice table was computed, not chosen by ear: it brings the loudest 50 ms of the sound (RMS) to about that of the same kind of sound in Tuoni and Kaleva kits at their levels (kick 0.19, snare 0.10, toms 0.13, hats 0.05, cymbal 0.06, percussion 0.05 to 0.12). Equal RMS is not equal loudness, in particular for the bright chip sounds, so these are a starting point.
+Each level in the voice table was computed, not chosen by ear: it brings the loudest 50 ms of the sound (RMS) to about that of the same kind of sound in the recorded TR-808 and in Kaleva at their levels (kick 0.19, snare 0.10, toms 0.13, hats 0.05, cymbal 0.06, percussion 0.05 to 0.12). Equal RMS is not equal loudness, in particular for the bright chip sounds, so these are a starting point.
 
 ## Render time
 
@@ -209,9 +209,9 @@ In the browser pane of the desktop app on the same machine, `decodeKit` for the 
 
 Playback loads every kit before it starts, so this is paid once per page load and sample rate on the main thread; after that `renderDrum` returns the cached samples. `decodeKit` lets the page answer between the sounds once 4 ms of rendering have passed, so the page stands still for the longest sound of a kit and not for the whole kit. A slower machine will take longer; that was not measured.
 
-### Tuoni model against its recording
+### Tuoni against its recording
 
-Measured before the decision of issue 227, because the recording goes once the model replaces it. In the browser pane of the desktop app (Chrome 156) on an Apple M5 Max, a production build from a local server, at 48 kHz, three page loads. The **Measure** button of the [listening page](../spike/tuoni-compare.ts) takes the same numbers in any browser.
+Measured on 2027-01-01, before the model replaced the recording. In the browser pane of the desktop app (Chrome 156) on an Apple M5 Max, a production build from a local server, at 48 kHz, three page loads.
 
 | | Recording | Model |
 | --- | --- | --- |
@@ -248,7 +248,7 @@ Not measured: a phone or a slow machine, Safari and Firefox, and a slow connecti
 - the band-limited square and the downsampler suppress aliases;
 - the GM kit has a row for every key from 35 to 81, its borrowed sounds equal those of the kit they come from, and of each pair the long sound is longer than the short one (triangles, whistles, güiros, cuícas, congas);
 - the controls ([`shape.test.ts`](shape.test.ts)): a shape that changes nothing gives the same samples, the pitch and the length follow, the click stays under Body, a tuned recording keeps the level of its stroke, and the ends of the ranges are finite and end in silence. The hats of every kit get longer, shorter, higher, lower, brighter and darker, a recorded hat at 400 % repeats itself no more than the limit that the test states, and the hats of Kohina reach down to 300 Hz and end at once;
-- the model of Tuoni ([`test/tuoni-model.test.ts`](../../test/tuoni-model.test.ts)): every sound is as close to its recording as the table above says, in the measure of the match and at the top over time, as loud at its level and with a peak as high, the tuned drums and the snare ring within a fifth of a semitone of their recordings, each of the two tones of the snare rings as long as in the recording, no tuned drum has a hiss behind it that its recording lacks, the overtones of the kick die before its tone, the top of the cymbal dies before its middle, the cowbell has the lines of two of the six oscillators, and Tune and Length are followed;
-- the kit table: stored ids, `trackKit`, `drumRows`, distinct pitches, a renderer and a balanced level for every row, unchanged Tuoni and Kaleva rows, and `decodeKit` building buffers at the rate of the context.
+- Tuoni ([`test/tuoni.test.ts`](../../test/tuoni.test.ts)), against the measurements of its recordings: every sound is as close to its recording as the table above says, in the measure of the match and at the top over time, as loud at its level and with a peak as high, the tuned drums and the snare ring within a fifth of a semitone of their recordings, each of the two tones of the snare rings as long as in the recording, no tuned drum has a hiss behind it that its recording lacks, the overtones of the kick die before its tone, the top of the cymbal dies before its middle, the cowbell has the lines of two of the six oscillators, and Tune and Length are followed;
+- the kit table: stored ids, `trackKit`, `drumRows`, distinct pitches, a renderer and a balanced level for every row, fixed rows for Tuoni and Kaleva, and `decodeKit` building buffers at the rate of the context.
 
 What they cannot tell: whether a sound is pleasant, whether it resembles the machine it is named after, and whether the kits sit well in a mix.

@@ -247,7 +247,6 @@ const BADGES: Readonly<Record<string, GlyphName>> = {
   acid: 'squiggle',
   'tr-808': 'drum',
   'tr-909': 'drum',
-  'tuoni-model': 'drum',
   'tr-606': 'drum',
   'cr-78': 'metronome',
   chip: 'square',

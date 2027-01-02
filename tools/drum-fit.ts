@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { Biquad, seeded } from '../client/drum-synth/dsp.js';
 import { rms } from '../client/drum-synth/spectrum.js';
 import { likeness, noteShape } from './sound-match.js';
@@ -186,6 +187,36 @@ export const wantedOf = (
   ringing: toneCurve(samples, rate, tones),
   peak: peakHeight(samples, rate),
 });
+
+/** What was measured from the recording of a drum. Nothing of its sound is in it. */
+export interface Measured {
+  wanted: Wanted;
+  /** Until the recording has fallen for good by 60 dB, with a little room behind it */
+  seconds: number;
+  /** Its loudest 50 ms at the level that it had in the kit */
+  loudness: number;
+  /** Its strongest line from 30 Hz to 4 kHz */
+  pitch: number;
+}
+
+type Stored = Omit<Measured, 'wanted'> & Omit<Wanted, 'shape'> & { bands: number[][] };
+
+/** The measurements of a machine by the ID of the sound, from `<machine>-measurements.json` */
+export function measurements(machine: string): Readonly<Record<string, Measured>> {
+  const file = new URL(`./${machine}-measurements.json`, import.meta.url);
+  const stored = JSON.parse(readFileSync(file, 'utf8')) as Record<string, Stored>;
+  return Object.fromEntries(
+    Object.entries(stored).map(([id, { seconds, loudness, pitch, bands, ...wanted }]) => [
+      id,
+      {
+        seconds,
+        loudness,
+        pitch,
+        wanted: { ...wanted, shape: { bands: bands.map((row) => Float64Array.from(row)) } },
+      },
+    ]),
+  );
+}
 
 export interface Apart extends Likeness {
   /** Decibels between the levels over time */

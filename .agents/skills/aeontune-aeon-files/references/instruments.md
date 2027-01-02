@@ -18,12 +18,6 @@ Controls: 36 `tune`, `length`, `body`, `fall`; 38 `tune`, `length`; 42 `tune`, `
 
 Controls: 36 `tune`, `length`, `body`, `fall`; 38 `tune`, `length`; 42 `tune`, `length`, `tone`; 46 `tune`, `length`, `tone`.
 
-### `tuoni-model` (Tuoni model)
-
-36/35 Kick, 38/40 Snare, 39 Clap, 42/44 Closed hi-hat, 46 Open hi-hat, 37 Rim, 41/43 Low tom, 45/47 Mid tom, 48/50 High tom, 49/57 Crash, 56 Cowbell, 62 High conga, 63 Mid conga, 64 Low conga, 70 Maracas, 75 Claves.
-
-Controls: 36 `tune`, `length`, `body`, `fall`; 38 `tune`, `length`; 42 `tune`, `length`, `tone`; 46 `tune`, `length`, `tone`.
-
 ### `cr-78` (Mielikki)
 
 36/35 Kick, 38/40 Snare, 42/44 Closed hi-hat, 46 Open hi-hat, 37 Rim, 49/57 Crash, 56 Cowbell, 60 High bongo, 61 Low bongo, 64 Low conga, 70 Maracas, 75 Claves, 54 Tambourine, 73 Güiro, 81 Metallic beat.

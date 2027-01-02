@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.117 – 2027-01-02
+
+### Changed
+
+- **Tuoni is made in code** ([#227](https://github.com/aeontune/aeontune/issues/227), [ADR 0038](docs/adr/0038-tuoni-is-a-model.md)). The model that was on trial as Tuoni model is now the only Tuoni. Songs with Tuoni play it from now on, so their drums sound a little different at the same loudness. Songs that were saved with Tuoni model play Tuoni. Tuoni loads without a download, and its click and noise follow the controls.
+
+### Removed
+
+- The recordings of Tuoni, the kit Tuoni model and the listening page at `/app/tuoni-compare/`.
+
 ## 0.1.116 – 2027-01-02
 
 ### Added

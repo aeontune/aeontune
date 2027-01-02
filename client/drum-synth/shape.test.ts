@@ -160,9 +160,7 @@ describe.each(KITS)('hi-hats of the %s', (kit) => {
 });
 
 describe('recorded hi-hats', () => {
-  const hats = (['tr-808', 'tr-909'] as const).flatMap((kit) =>
-    HATS.map((id) => [kit, id] as const),
-  );
+  const hats = (['tr-909'] as const).flatMap((kit) => HATS.map((id) => [kit, id] as const));
 
   /** How alike a stretch of 30 ms is to any one that follows it within 100 ms, at the most */
   const repeats = (samples: Float32Array, from: number) => {

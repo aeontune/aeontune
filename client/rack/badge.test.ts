@@ -22,12 +22,7 @@ describe('pixel badges of the rack', () => {
     expect(badgeOf('vipunen')).toBe('bubble');
     expect(badgeOf('ilmatar')).toBe('bird');
     expect(badgeOf('acid')).toBe('squiggle');
-    expect(['tr-808', 'tr-909', 'tuoni-model', 'tr-606'].map(badgeOf)).toEqual([
-      'drum',
-      'drum',
-      'drum',
-      'drum',
-    ]);
+    expect(['tr-808', 'tr-909', 'tr-606'].map(badgeOf)).toEqual(['drum', 'drum', 'drum']);
     expect(['cr-78', 'chip', 'sid', 'hex', 'kohina'].map(badgeOf)).toEqual([
       'metronome',
       'square',

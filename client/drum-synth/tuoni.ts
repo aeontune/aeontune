@@ -1,7 +1,6 @@
-// Tuoni as a model. The kit Tuoni plays recordings of a TR-808, and this makes the same
-// sounds in code: every sound follows the structure of its circuit, and the
-// numbers were fitted to the recordings of the owner's machine in
-// client/samples/808 by `npm run fit`. Nothing of a recording is played. The
+// Tuoni, a model of the TR-808: every sound follows the structure of its
+// circuit, and the numbers were fitted by `npm run fit` to what was measured
+// from recordings of the owner's machine. Nothing of a recording is played. The
 // tuned drums are a ringing circuit whose pitch falls as it starts, the snare
 // adds noise, and the hats, the cymbal and the cowbell are pulse oscillators
 // through band-pass filters, as in the machine.
@@ -9,7 +8,7 @@ import { Biquad, decay, downsample, finish, seconds, whiteNoise } from './dsp.js
 import type { Render } from './dsp.js';
 import { PLAIN } from './shape.js';
 import type { Strike } from './shape.js';
-import { TUONI_VALUES } from './tuoni-model-values.js';
+import { TUONI_VALUES } from './tuoni-values.js';
 
 /** The numbers of one sound, by name. `npm run fit` finds them. */
 export type Values = Readonly<Record<string, number>>;
@@ -432,6 +431,6 @@ export const TUONI_VOICES: Readonly<Record<string, Voice>> = {
   CL: stick,
 };
 
-export const tuoniModel: Readonly<Record<string, Render>> = Object.fromEntries(
+export const tuoni: Readonly<Record<string, Render>> = Object.fromEntries(
   Object.entries(TUONI_VOICES).map(([id, voice]) => [id, voice(TUONI_VALUES[id])]),
 );
