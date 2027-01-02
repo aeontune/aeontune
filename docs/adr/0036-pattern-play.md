@@ -1,6 +1,6 @@
 # ADR 0036: Patterns that are launched live
 
-Proposed 2027-01-02 in [#269](https://github.com/aeontune/aeontune/issues/269).
+Accepted 2027-01-02 in [#269](https://github.com/aeontune/aeontune/issues/269).
 
 ## Timing
 
