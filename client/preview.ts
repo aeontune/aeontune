@@ -89,6 +89,8 @@ export interface TransportSync {
   /** Called on every round of the transport, before it queues notes. It may steer the transport. */
   pump?(transport: Transport): void;
   stopped(): void;
+  /** Finish captures before an external clock relocates the transport. */
+  beforeAlign?(): void;
 }
 
 /** Seconds from a jump to the first sound of the new place */
@@ -618,6 +620,7 @@ export class Transport {
     // The jump is heard a moment from now, and the place has moved on by then.
     const place = elapsed + (now + JUMP_LEAD - at) / this.secondsPerTick;
     if (!Number.isFinite(place)) return;
+    this.sync?.beforeAlign?.();
     if (!loop && place >= span) {
       this.stop();
       this.finished();
@@ -1026,6 +1029,25 @@ export class Transport {
     return cycle > this.lastCycle
       ? { cycle: this.lastCycle, tick: this.range.end - 1 }
       : { cycle, tick: this.position() };
+  }
+
+  /** Position for capture, including the exclusive end tick and exact audio-clock loop boundary. */
+  capturePlace(time = this.context.currentTime) {
+    const { start, end, loop } = this.range;
+    const at = Math.max(time, this.entry.time);
+    let cycle = Math.max(0, Math.min(this.lastCycle, Math.floor((at - this.anchor) / this.length)));
+    // Compare with the same boundary time used by the scheduler. Dividing the elapsed time
+    // can round down to the prior cycle when the clock is exactly on that boundary.
+    const boundaryOf = (index: number) => this.anchor + index * this.length;
+    if (cycle < this.lastCycle && at >= boundaryOf(cycle + 1)) cycle++;
+    else if (cycle > 0 && at < boundaryOf(cycle)) cycle--;
+    const boundary = boundaryOf(cycle);
+    const latest = cycle < this.lastCycle ? end - 1 : end;
+    const tick = Math.max(
+      start,
+      Math.min(latest, start + Math.floor((at - boundary) / this.secondsPerTick + 1e-8)),
+    );
+    return { cycle, tick, start, end, loop, boundary, period: this.length };
   }
 
   // Timers refill a short queue. Every onset and loop is anchored to the audio clock.

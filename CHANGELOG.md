@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.113 – 2027-01-02
+
+### Added
+
+- Switch the active track while recording a MIDI keyboard without stopping the transport. Choose Overdub to build a phrase or Replace to rewrite the part of the loop you play through ([#267](https://github.com/aeontune/aeontune/issues/267)).
+- Record audio loops as separate takes or layers. Audition one take or combine several on the same track. The song keeps the selection for playback and mix export.
+
 ## 0.1.112 – 2027-01-01
 
 ### Added

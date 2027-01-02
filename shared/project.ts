@@ -268,6 +268,10 @@ export interface AudioClip {
   readonly audioId: string;
   readonly startTick: number;
   readonly durationTicks: number;
+  /** Track-local group for recordings made over the same range. */
+  readonly takeGroupId?: string;
+  /** Whether this take plays. Omitted means enabled. */
+  readonly takeEnabled?: boolean;
   /** Frames of the recording that the clip leaves out at its start */
   readonly offsetFrames: number;
   /** Decibels that the clip is louder or softer than its recording. 0 is left out. */
@@ -1037,6 +1041,10 @@ export function validateProject(value: unknown): Project {
             audioId,
             ...place,
             offsetFrames: int(clip.offsetFrames, 0, asset.frames - 1, 'audio clip offset'),
+            ...(clip.takeGroupId === undefined ? {} : { takeGroupId: id(clip.takeGroupId) }),
+            ...(clip.takeEnabled === undefined
+              ? {}
+              : { takeEnabled: boolean(clip.takeEnabled, 'audio take playback') }),
             ...validateClipLevel(clip, place.durationTicks),
           };
         });
@@ -1168,7 +1176,7 @@ export function compileProject(project: Project): CompiledArrangement {
   }
   const recordings = new Map((source.audio ?? []).map((asset) => [asset.id, asset]));
   for (const clip of source.audioClips ?? []) {
-    if (clip.startTick >= end) continue;
+    if (clip.takeEnabled === false || clip.startTick >= end) continue;
     const asset = recordings.get(clip.audioId)!;
     trackIndex.get(clip.trackId)!.audio!.push({
       id: clip.id,

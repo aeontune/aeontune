@@ -75,8 +75,10 @@ export interface Capture {
   readonly started: Promise<number>;
   /** Seconds recorded so far */
   seconds: () => number;
+  /** Read an interval, with the end frame excluded, and release its completed blocks. */
+  slice: (from: number, to: number) => Recorded;
   /** End the recording and close the input */
-  stop: () => Promise<Recorded>;
+  stop: () => Promise<void>;
 }
 
 const loaded = new WeakMap<BaseAudioContext, Promise<void>>();
@@ -105,6 +107,7 @@ export async function startCapture(context: AudioContext, stream: MediaStream): 
 
   const blocks: Float32Array[][] = [];
   let frames = 0;
+  let discarded = 0;
   let begin: (time: number) => void = () => undefined;
   let end: () => void = () => undefined;
   const started = new Promise<number>((resolve) => {
@@ -118,13 +121,42 @@ export async function startCapture(context: AudioContext, stream: MediaStream): 
       end();
       return;
     }
-    if (!blocks.length) begin(data.frame / context.sampleRate);
+    if (!frames) begin(data.frame / context.sampleRate);
     blocks.push(data.channels);
     frames += data.channels[0].length;
   };
 
+  function slice(from: number, to: number): Recorded {
+    const end = Math.min(to, frames);
+    const channels = Array.from(
+      { length: blocks[0]?.length ?? 0 },
+      () => new Float32Array(Math.max(0, end - from)),
+    );
+    let offset = discarded;
+    let consumed = 0;
+    for (const block of blocks) {
+      if (offset >= end) break;
+      const next = offset + block[0].length;
+      if (next > from) {
+        const first = Math.max(0, from - offset);
+        const last = Math.min(end - offset, block[0].length);
+        channels.forEach((channel, index) =>
+          channel.set((block[index] ?? block[0]).subarray(first, last), offset + first - from),
+        );
+      }
+      offset = next;
+      if (next <= end) {
+        consumed++;
+        discarded = next;
+      }
+    }
+    blocks.splice(0, consumed);
+    return { channels, sampleRate: context.sampleRate };
+  }
+
   return {
     started,
+    slice,
     seconds: () => frames / context.sampleRate,
     async stop() {
       node.port.postMessage('stop');
@@ -135,14 +167,6 @@ export async function startCapture(context: AudioContext, stream: MediaStream): 
       node.disconnect();
       silent.disconnect();
       for (const track of stream.getTracks()) track.stop();
-      const count = blocks[0]?.length ?? 0;
-      const channels = Array.from({ length: count }, () => new Float32Array(frames));
-      let offset = 0;
-      for (const block of blocks) {
-        channels.forEach((channel, index) => channel.set(block[index] ?? block[0], offset));
-        offset += block[0].length;
-      }
-      return { channels, sampleRate: context.sampleRate };
     },
   };
 }

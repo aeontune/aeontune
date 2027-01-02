@@ -30,10 +30,28 @@ import {
   roundTripLatency,
   startCapture,
 } from './recorder.js';
-import type { Capture, InputDevice } from './recorder.js';
+import type { Capture, InputDevice, Recorded } from './recorder.js';
 import { browserSounds } from './store.js';
 import type { AudioStore } from './store.js';
 import { encodeWav } from './wav.js';
+import { takeFrameRange } from './take-range.js';
+import type { CapturePlace } from '../midi-io/recording.js';
+
+export type WavMode = 'new-take' | 'layer';
+
+interface WavSession {
+  trackId: string;
+  projectId: string;
+  capture: Capture;
+  clock: AudioContext;
+  firstTime?: number;
+  firstPlace?: CapturePlace;
+  latency: number;
+  mode: WavMode;
+  pass: number;
+  saved: Promise<void>;
+  limit: number;
+}
 
 /** What the audio tracks need from playback */
 export interface AudioTrackControls {
@@ -42,7 +60,8 @@ export interface AudioTrackControls {
   /** The sample rate of the clock, or undefined before a clock exists */
   rate: () => number | undefined;
   /** The tick that plays at a time of the clock, or undefined while nothing plays */
-  tickAt: (time: number) => number | undefined;
+  capturePlace: (time?: number) => CapturePlace | undefined;
+  isActive: (id: string) => boolean;
   /** Start the song where it would start, and resolve when it plays or could not */
   play: () => Promise<void>;
   /** Where a new clip lands while nothing says otherwise: a tick */
@@ -89,7 +108,10 @@ export interface AudioTracks {
   /** Start recording on a track, which starts the song if it does not play */
   record: (track: ProjectTrack) => Promise<void>;
   /** End the recording and add it as a clip */
-  finish: () => void;
+  finish: (startingWav?: boolean) => void;
+  advance: () => void;
+  mode: WavMode;
+  setMode: (mode: WavMode) => void;
   /** The song stopped, so a recording ends with it. */
   transportStopped: () => void;
 }
@@ -140,16 +162,12 @@ export function useAudioTracks(
   const [devices, setDevices] = useState<readonly InputDevice[]>([]);
   const [device, setDevice] = useState(chosenDevice);
   const [recording, setRecording] = useState<string>();
-  const session = useRef<{
-    trackId: string;
-    capture: Capture;
-    startTick?: number;
-    latency: number;
-    limit: number;
-  }>(undefined);
+  const [mode, setMode] = useState<WavMode>('new-take');
+  const session = useRef<WavSession>(undefined);
+  const saving = useRef(false);
   const loading = useRef(new Set<string>());
-  // Between the press on Record and the answer of the browser about the input
-  const starting = useRef(false);
+  // The token is invalidated even if the microphone permission prompt is still open.
+  const starting = useRef<symbol>(undefined);
 
   const fail = useCallback((trackId: string, message: string) => {
     setProblems((previous) => new Map(previous).set(trackId, message));
@@ -456,84 +474,206 @@ export function useAudioTracks(
     [fail, keep],
   );
 
-  const finish = useCallback(() => {
-    const active = session.current;
-    if (!active) return;
-    session.current = undefined;
-    window.clearTimeout(active.limit);
-    setRecording(undefined);
-    setBusy(active.trackId);
-    void (async () => {
-      try {
-        const { channels, sampleRate } = await active.capture.stop();
-        const frames = channels[0]?.length ?? 0;
-        const offset = Math.round(active.latency * sampleRate);
-        if (active.startTick === undefined || frames - offset < sampleRate * 0.05)
-          throw new Error('Nothing was recorded.');
-        const { project, controls } = current.current;
-        const taken = new Set((project.audio ?? []).map(({ name }) => name));
-        let number = 1;
-        while (taken.has(`Recording ${number}`)) number++;
-        const buffer = controls.clock().createBuffer(channels.length, frames, sampleRate);
-        channels.forEach((channel, index) => buffer.copyToChannel(channel, index));
-        const bytes = encodeWav(channels, sampleRate);
-        const asset = audioAsset(
-          editorId('audio'),
-          `Recording ${number}`,
-          await soundFile(bytes, 'wav'),
-          buffer,
-          channels,
-        );
-        await add(active.trackId, asset, buffer, bytes, active.startTick, offset);
-      } catch (error) {
-        fail(
-          active.trackId,
-          error instanceof Error ? error.message : 'The recording could not be kept.',
-        );
-      } finally {
-        setBusy(undefined);
+  const saveTake = useCallback(
+    async (active: WavSession, tick: number, maxTicks: number, group: string, take: Recorded) => {
+      const here = () => mounted.current && current.current.project.projectId === active.projectId;
+      if (!here()) return;
+      const { channels, sampleRate } = take;
+      const frames = channels[0]?.length ?? 0;
+      if (frames === 0 || maxTicks <= 0) return;
+      const usedNames = new Set((current.current.project.audio ?? []).map(({ name }) => name));
+      let number = 1;
+      while (usedNames.has(`Take ${number}`)) number++;
+      const buffer = active.clock.createBuffer(channels.length, frames, sampleRate);
+      channels.forEach((channel, index) => buffer.copyToChannel(channel, index));
+      const bytes = encodeWav(channels, sampleRate);
+      const asset = audioAsset(
+        editorId('audio'),
+        `Take ${number}`,
+        await soundFile(bytes, 'wav'),
+        buffer,
+        channels,
+      );
+      const soundSizes = new Map(
+        [...(current.current.project.audio ?? []), asset].map(({ file, channels, frames }) => [
+          file.sha256,
+          { file, decoded: decodedBytes(channels, frames) },
+        ]),
+      );
+      const full = roomProblem([...soundSizes.values()]);
+      if (full) throw new Error(full);
+      const clip = wholeAudioClip(current.current.project, asset, {
+        id: editorId('audio-clip'),
+        trackId: active.trackId,
+        startTick: tick,
+      });
+      await keep(asset, buffer, bytes);
+      if (!here()) return;
+      if (
+        !current.current.edit({
+          type: 'add-audio-clip',
+          audio: asset,
+          clip: {
+            ...clip,
+            durationTicks: Math.min(clip.durationTicks, maxTicks),
+            takeGroupId: group,
+          },
+          selectTake: active.mode === 'new-take',
+        })
+      )
+        throw new Error('The take could not be added to this track.');
+    },
+    [keep],
+  );
+
+  const flush = useCallback(
+    (active: WavSession, cutoff?: number) => {
+      const { firstTime, firstPlace, capture, clock, latency } = active;
+      if (firstTime === undefined || !firstPlace) return;
+      const available = Math.round(capture.seconds() * clock.sampleRate);
+      const endFrame =
+        cutoff === undefined
+          ? available
+          : Math.min(available, Math.round((cutoff - firstTime) * clock.sampleRate));
+      const group = firstPlace.loop
+        ? `wav-${firstPlace.start}-${firstPlace.end}`
+        : `wav-${firstPlace.tick}-${firstPlace.end}`;
+      while (true) {
+        const { pass } = active;
+        const { from, limit } = takeFrameRange({
+          firstTime,
+          firstBoundary: firstPlace.boundary,
+          period: firstPlace.period,
+          pass,
+          latency,
+          sampleRate: clock.sampleRate,
+        });
+        if (from >= endFrame || (cutoff === undefined && (!firstPlace.loop || limit > endFrame)))
+          break;
+        const to = Math.min(endFrame, limit);
+        if (to <= from) break;
+        active.pass++;
+        const tick = pass === 0 ? firstPlace.tick : firstPlace.start;
+        const take = capture.slice(from, to);
+        active.saved = active.saved
+          .then(() => saveTake(active, tick, firstPlace.end - tick, group, take))
+          .catch((error: unknown) =>
+            fail(
+              active.trackId,
+              error instanceof Error ? error.message : 'The take could not be kept.',
+            ),
+          );
+        if (!firstPlace.loop || to === endFrame) break;
       }
-    })();
-  }, [add, fail]);
+    },
+    [saveTake, fail],
+  );
+
+  const advance = useCallback(() => {
+    const active = session.current;
+    if (active) flush(active);
+  }, [flush]);
+
+  const finish = useCallback(
+    (startingWav = false) => {
+      if (!startingWav) starting.current = undefined;
+      const active = session.current;
+      if (!active) return;
+      session.current = undefined;
+      const cutoff = active.clock.currentTime;
+      window.clearTimeout(active.limit);
+      setRecording(undefined);
+      saving.current = true;
+      setBusy(active.trackId);
+      void (async () => {
+        try {
+          await active.capture.stop();
+          flush(active, cutoff);
+          await active.saved;
+        } catch (error) {
+          fail(
+            active.trackId,
+            error instanceof Error ? error.message : 'The recording could not be kept.',
+          );
+        } finally {
+          saving.current = false;
+          setBusy(undefined);
+        }
+      })();
+    },
+    [flush, fail],
+  );
 
   const record = useCallback(
     async (track: ProjectTrack) => {
-      if (session.current || starting.current || track.locked) return;
-      starting.current = true;
+      if (session.current || starting.current || saving.current || track.locked) return;
+      const { projectId } = current.current.project;
+      const token = Symbol();
+      starting.current = token;
+      const valid = () =>
+        starting.current === token &&
+        mounted.current &&
+        current.current.project.projectId === projectId &&
+        current.current.controls.isActive(track.id);
       fail(track.id, '');
       let stream: MediaStream | undefined;
       try {
         stream = await openInput(chosenDevice);
+        if (!valid()) return;
         refreshDevices();
         const { controls } = current.current;
         const clock = controls.clock();
         await clock.resume();
-        if (controls.tickAt(clock.currentTime) === undefined) await controls.play();
-        if (current.current.controls.tickAt(clock.currentTime) === undefined)
+        if (!valid()) return;
+        if (!controls.capturePlace()) await controls.play();
+        if (!valid()) return;
+        if (!controls.capturePlace())
           throw new Error('Playback did not start, so nothing was recorded.');
         const capture = await startCapture(clock, stream);
+        const timing = controls.capturePlace();
+        if (!valid() || !timing) {
+          await capture.stop();
+          return;
+        }
         const [input] = stream.getAudioTracks();
-        const active = {
+        const active: WavSession = {
           trackId: track.id,
+          projectId,
           capture,
-          startTick: undefined as number | undefined,
+          clock,
           latency: roundTripLatency(clock, input?.getSettings?.() ?? {}),
+          mode,
+          pass: 0,
+          saved: Promise.resolve(),
           limit: window.setTimeout(() => finish(), takeSeconds(clock.sampleRate) * 1000),
         };
         session.current = active;
+        stream = undefined; // The capture now owns the input.
         setRecording(track.id);
         void capture.started.then((time) => {
-          // The clip lands on the tick that played when the first sample arrived.
-          active.startTick = current.current.controls.tickAt(time);
+          active.firstTime = time;
+          // The transport can be replaced before the worklet sends its first block.
+          const span = timing.end - timing.start;
+          const relativeCycle = timing.loop
+            ? Math.max(-timing.cycle, Math.floor((time - timing.boundary) / timing.period))
+            : 0;
+          const boundary = timing.boundary + relativeCycle * timing.period;
+          const tick = timing.start + Math.floor(((time - boundary) / timing.period) * span);
+          active.firstPlace = {
+            ...timing,
+            boundary,
+            cycle: timing.cycle + relativeCycle,
+            tick: Math.max(timing.start, Math.min(timing.end - 1, tick)),
+          };
         });
       } catch (error) {
-        for (const item of stream?.getTracks() ?? []) item.stop();
-        fail(track.id, inputProblem(error));
+        if (valid()) fail(track.id, inputProblem(error));
       } finally {
-        starting.current = false;
+        for (const item of stream?.getTracks() ?? []) item.stop();
+        if (starting.current === token) starting.current = undefined;
       }
     },
-    [fail, finish, refreshDevices],
+    [fail, finish, mode, refreshDevices],
   );
 
   // Leaving the studio closes the input without keeping the take.
@@ -597,6 +737,9 @@ export function useAudioTracks(
       recorded: () => session.current?.capture.seconds() ?? 0,
       record,
       finish,
+      advance,
+      mode,
+      setMode,
       transportStopped: finish,
     }),
     [
@@ -613,6 +756,8 @@ export function useAudioTracks(
       recording,
       record,
       finish,
+      advance,
+      mode,
     ],
   );
 }

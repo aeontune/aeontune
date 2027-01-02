@@ -400,6 +400,8 @@ export function duplicateAudioClip(project: Project, clip: AudioClip) {
     clip: withFittingFades({
       ...clip,
       id: editorId('audio-clip'),
+      takeGroupId: undefined,
+      takeEnabled: undefined,
       startTick,
       durationTicks: Math.min(clip.durationTicks, project.durationTicks - startTick),
     }),

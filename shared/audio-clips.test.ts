@@ -369,3 +369,38 @@ describe('places of audio clips', () => {
     expect(coarsePeaks([], 4)).toEqual([0]);
   });
 });
+
+describe('audio takes', () => {
+  it('selects a new take or layers it while retaining every take on save', () => {
+    const first = change(withClip(), {
+      type: 'add-audio-clip',
+      clip: { ...clipAt(2 * BAR, 'first'), takeGroupId: 'vocal-loop' },
+      selectTake: true,
+    });
+    const second = change(first, {
+      type: 'add-audio-clip',
+      clip: { ...clipAt(2 * BAR, 'second'), takeGroupId: 'vocal-loop' },
+      selectTake: true,
+    });
+    const third = change(second, {
+      type: 'add-audio-clip',
+      clip: { ...clipAt(2 * BAR, 'third'), takeGroupId: 'vocal-loop' },
+    });
+    const playing = (project: Project) =>
+      compileProject(project)
+        .tracks.find(({ id }) => id === 'voice')!
+        .audio!.map(({ id }) => id);
+    expect(playing(second)).toEqual(['clip', 'second']);
+    expect(playing(third)).toEqual(['clip', 'second', 'third']);
+    const edit = { type: 'set-audio-takes', trackId: 'voice', takeGroupId: 'vocal-loop' } as const;
+    const picked = change(third, { ...edit, enabledClipIds: ['first', 'third'] });
+    const saved = parseProjectJson(serializeProject(picked));
+    expect(saved).toEqual(picked);
+    expect(saved.audioClips).toHaveLength(4);
+    expect(playing(saved)).toEqual(['clip', 'first', 'third']);
+    expect(playing(change(saved, { ...edit, enabledClipIds: [] }))).toEqual(['clip']);
+    expect(() => change(saved, { ...edit, enabledClipIds: ['clip'] })).toThrow(
+      'Unknown audio take',
+    );
+  });
+});

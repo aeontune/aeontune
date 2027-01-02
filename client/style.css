@@ -5955,3 +5955,39 @@ a {
     }
   }
 }
+
+.track-activation[aria-pressed='true'] {
+  outline: 1px solid var(--focus);
+  outline-offset: -2px;
+}
+.track-actions .track-activation[aria-pressed='true'] {
+  border-color: var(--focus);
+  background: var(--surface);
+  color: var(--ink);
+}
+.track-record-options {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-block: 4px;
+}
+.track-record-options button {
+  min-height: 28px;
+  padding-inline: 5px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.track-record-options button[aria-pressed='true'] {
+  border-color: var(--red);
+  background: var(--red);
+  color: white;
+}
+.track-record-options .record-dot {
+  margin-inline-end: 4px;
+}
+@media (max-width: 700px) {
+  .track-heading:not([data-open]) .track-actions {
+    display: flex;
+  }
+}
