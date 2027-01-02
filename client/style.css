@@ -849,6 +849,56 @@ button[aria-expanded='true']:not(.workspace-panel button, .track-settings-toggle
 .pattern-bar small {
   color: var(--quiet);
 }
+.pattern-rec {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.pattern-rec .dropdown {
+  width: auto;
+}
+.pattern-rec > [aria-pressed='true'] .record-dot {
+  background: var(--red);
+}
+.pattern-backing {
+  position: relative;
+}
+.pattern-backing summary {
+  padding: 6px 10px;
+  border: 1px solid var(--control);
+  background: var(--field);
+  font-size: 14px;
+  cursor: pointer;
+}
+.pattern-backing[open] {
+  flex-basis: 100%;
+}
+.pattern-backing[open] summary {
+  width: max-content;
+}
+.pattern-backing > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 4px 12px;
+  padding-top: 6px;
+}
+.pattern-backing > div > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+.pattern-backing span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pattern-backing .dropdown {
+  width: 100%;
+  min-width: 0;
+}
 .preview-button {
   margin-right: 4px;
 }

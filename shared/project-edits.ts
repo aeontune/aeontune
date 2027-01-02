@@ -1,5 +1,5 @@
-import { writeMidiRecordingPass } from './midi-recording.js';
-import type { MidiRecordingPass } from './midi-recording.js';
+import { writeMidiRecordingPass, writePatternPass } from './midi-recording.js';
+import type { MidiRecordingPass, PatternRecordingPass } from './midi-recording.js';
 import {
   loopPatterns,
   patternBank,
@@ -92,6 +92,8 @@ export type NoteTarget =
 
 export type ProjectChange =
   | ({ type: 'record-midi-pass' } & MidiRecordingPass)
+  /** Write a pass over a looping pattern, which changes everywhere it plays */
+  | ({ type: 'record-pattern-pass' } & PatternRecordingPass)
   | { type: 'add-track'; track: ProjectTrack }
   /**
    * Give a track a new place, counted from 0, in the order that every view shows. The tracks of a
@@ -1196,6 +1198,24 @@ export function applyProjectEdit(project: Project, edit: ProjectEdit): Project {
       };
       const recorded = writeMidiRecordingPass(source, edit, (kind) => ids[kind]());
       return recorded ? validateProject({ ...revised, ...recorded }) : project;
+    }
+    case 'record-pattern-pass': {
+      const pattern = source.patterns.find(({ id }) => id === edit.patternId);
+      if (!pattern) throw new Error('Unknown pattern');
+      requireEditableTrack(source, edit.trackId);
+      const playing = patternTracks(source, pattern);
+      if (!playing.has(edit.trackId)) throw new Error('The pattern belongs to another track');
+      for (const track of playing) requireEditableTrack(source, track);
+      const notes = writePatternPass(
+        pattern,
+        edit,
+        idAllocator(`note-${revisionId}`, collectIds(source)),
+      );
+      if (!notes) return project;
+      return validateProject({
+        ...revised,
+        patterns: source.patterns.map((item) => (item === pattern ? { ...item, notes } : item)),
+      });
     }
     case 'replace-range': {
       const used = collectIds(source);

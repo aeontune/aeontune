@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.116 – 2027-01-02
+
+### Added
+
+- **Pattern Rec** in the note editor records a MIDI keyboard into the open pattern while it loops ([#273](https://github.com/aeontune/aeontune/issues/273), [ADR 0037](docs/adr/0037-pattern-rec.md)). Overdub adds to the pattern and Replace erases what is not played, also in a pass without a key. Each pass that changed something is one Undo step. Patterns of other tracks can play along, and a count-in and a click are optional. It has not been tested with a physical keyboard yet.
+
 ## 0.1.115 – 2027-01-02
 
 ### Added

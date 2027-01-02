@@ -5,7 +5,7 @@ import type { EngineNote, EngineVoice, InstrumentEngine } from './engines/engine
 import { FakeOutput } from './midi-io/fakes.js';
 import { MidiVoice, SEND_AHEAD } from './midi-io/voice.js';
 import { LIVE_RANGE, Transport, TRANSPORT_LEAD } from './preview.js';
-import type { Channel } from './preview.js';
+import type { Channel, LivePatterns } from './preview.js';
 
 const PPQ = 480;
 const BAR = PPQ * 4;
@@ -78,10 +78,19 @@ function setup(ids: string[], create?: (voice: FakeVoice) => EngineVoice) {
     connect: (to: unknown) => to,
     disconnect() {},
   });
+  const clicks: number[] = [];
   const clock = {
     currentTime: 10,
     sampleRate: 48_000,
     createGain: node,
+    createOscillator: () => {
+      let from = 0;
+      return {
+        ...node(),
+        start: (at: number) => clicks.push((from = at)),
+        stop: (at?: number) => at ?? clicks.splice(clicks.indexOf(from), 1),
+      };
+    },
     createDelay: node,
     createBiquadFilter: node,
     createStereoPanner: node,
@@ -143,7 +152,10 @@ function setup(ids: string[], create?: (voice: FakeVoice) => EngineVoice) {
     channels: ids.map(() => ({ ...channel, ...changes })),
   });
   const finished = vi.fn();
-  const start = (sync?: ConstructorParameters<typeof Transport>[8]) => {
+  const start = (
+    sync?: ConstructorParameters<typeof Transport>[8],
+    more?: Partial<LivePatterns>,
+  ) => {
     const player = new Transport(
       clock as unknown as BaseAudioContext,
       song,
@@ -154,7 +166,7 @@ function setup(ids: string[], create?: (voice: FakeVoice) => EngineVoice) {
       0,
       undefined,
       sync,
-      { play, pattern },
+      { play, pattern, ...more },
     );
     player.start();
     return player;
@@ -163,10 +175,13 @@ function setup(ids: string[], create?: (voice: FakeVoice) => EngineVoice) {
   return {
     clock,
     play,
+    pattern,
     start,
     mix,
     voices,
     finished,
+    /** The beats of the transport that clicked, counted from 0 */
+    clicked: () => clicks.map((at) => Number((((at - zero) / SECONDS) * 4).toFixed(6))),
     /** Go on to a bar of the transport, counted from 1, at 120 BPM */
     until(bar: number) {
       const end = zero + (bar - 1) * SECONDS;
@@ -194,6 +209,51 @@ afterEach(() => {
 });
 
 describe('a transport that plays launched patterns', () => {
+  it('plays a count-in, then a pattern over backing of other lengths, and each keeps its place', () => {
+    const { play, start, voices, until, firsts, clicked } = setup(['rec', 'a', 'b', 'c']);
+    for (const [id, slot] of Object.entries({ rec: 'four', a: 'one', b: 'three', c: 'five' }))
+      play.launch(id, slot, BAR);
+    const player = start(undefined, { click: (tick) => tick < BAR });
+    until(6);
+    player.launch('b', 'two');
+    until(14);
+    expect(clicked()).toEqual([0, 1, 2, 3]);
+    // Bar 1 is the count-in, so the pattern comes around at bars 6 and 10.
+    expect(firsts(voices[0], 14)).toEqual(['44@2', '44@6', '44@10']);
+    expect(firsts(voices[1], 5)).toEqual(['41@2', '41@3', '41@4']);
+    expect(firsts(voices[2], 14)).toEqual(['43@2', '43@5', '42@8', '42@10', '42@12']);
+    expect(firsts(voices[3], 14)).toEqual(['45@2', '45@7', '45@12']);
+    player.stop();
+  });
+
+  it('starts a cycle with what the pass before it left', () => {
+    const { play, start, until, firsts, voices, pattern } = setup(['rec']);
+    play.launch('rec', 'one', 0);
+    const asked: number[] = [];
+    const player = start(undefined, {
+      upcoming: (trackId, _, tick) => {
+        asked.push(tick / BAR);
+        return tick === BAR ? pattern(trackId, 'two') : undefined;
+      },
+    });
+    until(2.5);
+    expect(firsts(voices[0], 2.5)).toEqual(['41@1', '42@2']);
+    expect(asked).toEqual([0, 1]);
+    player.stop();
+  });
+
+  it('clicks once on each beat, also after the project changed', () => {
+    const { play, start, until, clicked, mix } = setup(['rec']);
+    play.launch('rec', 'one', 0);
+    const player = start(undefined, { click: () => true });
+    until(1.3);
+    player.update(mix({ preset: 'pad' as never }));
+    until(3);
+    const beats = clicked().filter((beat) => beat < 8);
+    expect(beats).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    player.stop();
+  });
+
   it('starts all staged patterns on the first beat and repeats each by itself', () => {
     const { play, start, voices, until, firsts, finished } = setup(['a', 'b', 'c']);
     play.launch('a', 'three', 0);
