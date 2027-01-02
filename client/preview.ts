@@ -91,6 +91,8 @@ export interface TransportSync {
   /** Called on every round of the transport, before it queues notes. It may steer the transport. */
   pump?(transport: Transport): void;
   stopped(): void;
+  /** Seconds that the first sound waits for, so that gear that plays earlier gets it in time */
+  lead?(): number;
   /** Finish captures before an external clock relocates the transport. */
   beforeAlign?(): void;
 }
@@ -290,11 +292,16 @@ export class Transport {
       for (const pitch of Object.keys(channel.drumShapes ?? {}))
         this.drumSample(channel, Number(pitch));
     const first = Math.max(range.start, Math.min(range.end - 1, at));
-    const begin = context.currentTime + TRANSPORT_LEAD;
+    const begin = context.currentTime + TRANSPORT_LEAD + (sync?.lead?.() ?? 0);
     this.anchor = begin - (first - range.start) * this.secondsPerTick;
     this.entry = { tick: first, time: begin };
     // Notes before the first tick stay silent.
     if (first > range.start) this.from = begin - this.secondsPerTick / 2;
+  }
+
+  /** Seconds from a jump to the first sound of the new place, with what early gear needs */
+  private get jumpLead() {
+    return JUMP_LEAD + (this.sync?.lead?.() ?? 0);
   }
 
   private sum(node: AudioNode): SumInput {
@@ -593,7 +600,7 @@ export class Transport {
     // The passes of the range count from the new place.
     if (this.lastCycle !== Infinity) this.lastCycle = 0;
     // Notes before the tick stay silent, as when playback starts there.
-    this.jump(next, now, now + JUMP_LEAD - this.secondsPerTick / 2);
+    this.jump(next, now, now + this.jumpLead - this.secondsPerTick / 2);
   }
 
   /**
@@ -642,7 +649,7 @@ export class Transport {
     const span = end - start;
     const now = this.context.currentTime;
     // The jump is heard a moment from now, and the place has moved on by then.
-    const place = elapsed + (now + JUMP_LEAD - at) / this.secondsPerTick;
+    const place = elapsed + (now + this.jumpLead - at) / this.secondsPerTick;
     if (!Number.isFinite(place)) return;
     this.sync?.beforeAlign?.();
     if (!loop && place >= span) {
@@ -668,11 +675,11 @@ export class Transport {
 
   /** Move the playhead and fade what the place before it had scheduled. */
   private jump(next: number, now: number, from = now) {
-    this.anchor = now + JUMP_LEAD - (next - this.range.start) * this.secondsPerTick;
+    this.anchor = now + this.jumpLead - (next - this.range.start) * this.secondsPerTick;
     // A place before the range, which `align` can ask for, waits on the first tick.
     this.entry = {
       tick: Math.max(this.range.start, Math.floor(next)),
-      time: Math.max(now + JUMP_LEAD, this.anchor),
+      time: Math.max(now + this.jumpLead, this.anchor),
     };
     this.cursor = 0;
     this.cycle = 0;
@@ -680,9 +687,9 @@ export class Transport {
     this.restartLive(Math.ceil(next));
     this.buses.forEach((_, track) => this.cut(track, now));
     this.resetFilters(now);
-    for (const { strip } of this.buses) strip.jump(now, now + JUMP_LEAD, this.entry.time);
+    for (const { strip } of this.buses) strip.jump(now, now + this.jumpLead, this.entry.time);
     for (const { strip, late } of this.groups.values())
-      strip.jump(now, now + JUMP_LEAD + late, this.entry.time + late);
+      strip.jump(now, now + this.jumpLead + late, this.entry.time + late);
     this.audioClips.reset(now);
     this.sync?.located(this.timeline(), 'jump');
     this.pump();

@@ -5,6 +5,8 @@ import { findPort } from './ports.js';
 import type { PortInfo } from './ports.js';
 import { midiClock, midiHub } from './studio.js';
 import type { ClockReading } from './sync-in.js';
+import { delayOf, MAX_DELAY } from './sync-settings.js';
+import type { DelayList } from './sync-settings.js';
 import { useMidi, useMidiClock } from './track.js';
 
 const names = (ports: readonly PortInfo[]) => ports.map(({ name }) => name).join(', ');
@@ -68,6 +70,40 @@ export function SyncedTempo({ bpm }: { bpm: number }) {
     return () => clearInterval(timer);
   }, [following]);
   return <>{following && clock.bpm !== undefined ? clock.bpm.toFixed(1) : bpm}</>;
+}
+
+/** The delay of a device in milliseconds. It is heard at once, so it can be set by ear. */
+function DelayField({ list, port }: { list: DelayList; port: PortInfo }) {
+  const ms = delayOf(useMidi().sync, list, port);
+  // What is being typed, such as a lone minus sign, until the field is left
+  const [draft, setDraft] = useState<string>();
+  return (
+    <span className="sync-delay">
+      <input
+        type="number"
+        min={-MAX_DELAY}
+        max={MAX_DELAY}
+        step={1}
+        value={draft ?? ms}
+        onChange={({ target }) => {
+          setDraft(target.value);
+          if (target.value !== '') midiHub().chooseDelay(list, port, target.valueAsNumber);
+        }}
+        onBlur={() => setDraft(undefined)}
+        aria-label={
+          list === 'outputDelays'
+            ? `Delay of ${port.name} in milliseconds`
+            : `Delay after the clock of ${port.name} in milliseconds`
+        }
+        title={
+          list === 'outputDelays'
+            ? 'Delay of its notes and clock. Less than 0 is earlier.'
+            : 'How much later than its clock the studio plays. Less than 0 is earlier.'
+        }
+      />
+      ms
+    </span>
+  );
 }
 
 /**
@@ -182,34 +218,40 @@ export function SyncMenu() {
             </span>
           </label>
           {sources.map(({ port, away }) => (
-            <label key={port.id}>
-              <input
-                type="radio"
-                name={`${id}-source`}
-                checked={(heard ?? source)?.id === port.id}
-                onChange={() => hub.chooseSyncSource({ id: port.id, name: port.name })}
-              />
-              <span>
-                {port.name} {away && <small>Not connected</small>}
-              </span>
-            </label>
+            <div key={port.id} className="sync-row">
+              <label>
+                <input
+                  type="radio"
+                  name={`${id}-source`}
+                  checked={(heard ?? source)?.id === port.id}
+                  onChange={() => hub.chooseSyncSource({ id: port.id, name: port.name })}
+                />
+                <span>
+                  {port.name} {away && <small>Not connected</small>}
+                </span>
+              </label>
+              {(heard ?? source)?.id === port.id && <DelayField list="inputDelays" port={port} />}
+            </div>
           ))}
         </fieldset>
         <fieldset>
           <legend>Send clock to</legend>
           {targets.map(({ port, away, on }) => (
-            <label key={port.id}>
-              <input
-                type="checkbox"
-                checked={on}
-                onChange={(event) =>
-                  hub.chooseSyncOutput({ id: port.id, name: port.name }, event.target.checked)
-                }
-              />
-              <span>
-                {port.name} {away && <small>Not connected</small>}
-              </span>
-            </label>
+            <div key={port.id} className="sync-row">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={on}
+                  onChange={(event) =>
+                    hub.chooseSyncOutput({ id: port.id, name: port.name }, event.target.checked)
+                  }
+                />
+                <span>
+                  {port.name} {away && <small>Not connected</small>}
+                </span>
+              </label>
+              <DelayField list="outputDelays" port={port} />
+            </div>
           ))}
           {!targets.length && <p>{ready ? 'No MIDI outputs are connected.' : 'No outputs yet.'}</p>}
         </fieldset>
@@ -221,6 +263,10 @@ export function SyncMenu() {
             {state.status === 'idle' ? 'Connect MIDI devices' : 'Try again'}
           </button>
         )}
+        <p>
+          The delay of an output moves its notes and its clock. Set less than 0 where the device is
+          heard late.
+        </p>
         <p>
           Start, stop and the place of the song go with the clock. Audio clips and sounds with a
           tempo of their own keep the tempo of the project. Device names stay in this browser.

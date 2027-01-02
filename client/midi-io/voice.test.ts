@@ -32,6 +32,30 @@ describe('voice of a MIDI track', () => {
     expect(watched.size).toBe(0);
   });
 
+  it('moves note on and note off by the delay of the output', () => {
+    const { out, host, run, note, voice } = setup();
+    let delay = -60;
+    host.delay = () => delay;
+    expect(voice.committed).toBeCloseTo(SEND_AHEAD + 0.06, 9);
+    note(0.5, 0.6);
+    note(0.6, 0.8);
+    run(0.5 - SEND_AHEAD - 0.085);
+    expect(out.sent).toEqual([]);
+    run(0.5 - SEND_AHEAD - 0.035);
+    // It is handed over before the earlier time at which it sounds.
+    expect(out.log()).toEqual(['on 60 100 ch1 @5440']);
+    run(1);
+    expect(out.log().slice(1)).toEqual([
+      'off 60 ch1 @5540',
+      'on 60 100 ch1 @5540',
+      'off 60 ch1 @5740',
+    ]);
+    delay = 40;
+    note(1.2, 1.3, 62);
+    run(1.5);
+    expect(out.log().slice(4)).toEqual(['on 62 100 ch1 @6240', 'off 62 ch1 @6340']);
+  });
+
   it('reaches as far ahead as playback does while the page is hidden', () => {
     const { out, host, note } = setup();
     host.isHidden = true;

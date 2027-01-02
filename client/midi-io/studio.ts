@@ -56,6 +56,7 @@ const pump = new VoicePump();
 /** What the voice of a MIDI track gets from the browser */
 export const voiceHost: VoiceHost = {
   output: (slot) => midiHub().output(slot),
+  delay: (out) => midiHub().outputDelay(out),
   now: () => performance.now(),
   hidden: () => typeof document !== 'undefined' && document.hidden,
   watch: (voice) => pump.watch(voice),
@@ -64,6 +65,7 @@ export const voiceHost: VoiceHost = {
 
 const syncHost: SyncHost = {
   outputs: () => midiHub().syncOutputs(),
+  delay: voiceHost.delay,
   now: voiceHost.now,
   hidden: voiceHost.hidden,
   watch: voiceHost.watch,
@@ -81,7 +83,11 @@ export function transportSync(context: PausableClock, begin?: number): Transport
   const follower = new ClockFollower(
     context,
     clock,
-    { now: voiceHost.now, following: () => !!midiHub().snapshot().sync.source },
+    {
+      now: voiceHost.now,
+      following: () => !!midiHub().snapshot().sync.source,
+      delay: () => midiHub().sourceDelay,
+    },
     begin,
   );
   return {
@@ -91,5 +97,6 @@ export function transportSync(context: PausableClock, begin?: number): Transport
     },
     pump: (transport) => follower.pump(transport),
     stopped: () => out.stopped(),
+    lead: () => midiHub().earliest / 1000,
   };
 }

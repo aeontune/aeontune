@@ -198,6 +198,8 @@ export interface FollowHost {
   now(): number;
   /** Whether an input gives the clock. Without one the transport keeps the tempo of the project. */
   following(): boolean;
+  /** Milliseconds that the studio plays later than the clock, or earlier below 0 */
+  delay?(): number;
 }
 
 /**
@@ -249,10 +251,11 @@ export class ClockFollower implements TransportSync {
     }
     const now = this.host.now();
     if (now - this.steered < STEER_EVERY) return;
-    const pulses = this.clock.positionAt(now);
+    const place = this.clock.positionAt(now);
     const { bpm } = this.clock;
     // Without a clock the song plays on in the tempo that it has.
-    if (pulses === undefined || bpm === undefined) return;
+    if (place === undefined || bpm === undefined) return;
+    const pulses = place - ((this.host.delay?.() ?? 0) * bpm * PULSES_PER_BEAT) / 60_000;
     this.steered = now;
     const { ppq } = timeline;
     const ticksPerPulse = ppq / PULSES_PER_BEAT;

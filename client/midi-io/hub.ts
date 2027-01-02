@@ -1,7 +1,7 @@
 import { findPort, loadPorts, rememberPorts, savePorts, trackPorts } from './ports.js';
 import type { PortInfo, PortMemory, TrackPorts } from './ports.js';
-import { loadSync, saveSync, withSyncOutput } from './sync-settings.js';
-import type { SyncChoice } from './sync-settings.js';
+import { delayOf, loadSync, saveSync, withDelay, withSyncOutput } from './sync-settings.js';
+import type { DelayList, SyncChoice } from './sync-settings.js';
 import type { MidiOut } from './voice.js';
 
 /**
@@ -248,6 +248,28 @@ export class MidiHub {
   /** Send the clock of the studio to an output, or stop sending it there. */
   chooseSyncOutput(output: PortInfo, on: boolean) {
     this.changeSync(withSyncOutput(this.state.sync, output, on, this.state.outputs));
+  }
+
+  /** Time a device later than the sound of the browser, or earlier with less than 0 milliseconds. */
+  chooseDelay(list: DelayList, port: PortInfo, ms: number) {
+    this.changeSync(withDelay(this.state.sync, list, port, ms));
+  }
+
+  /** The delay of an output in milliseconds, for the notes and the clock that it gets */
+  outputDelay = (out: MidiOut) =>
+    delayOf(this.state.sync, 'outputDelays', info(out as MidiOutputLike));
+
+  /** How much later than the clock of its source the studio plays, in milliseconds */
+  get sourceDelay() {
+    const { sync, inputs } = this.state;
+    const source = findPort(inputs, sync.source) ?? sync.source;
+    return source ? delayOf(sync, 'inputDelays', source) : 0;
+  }
+
+  /** Milliseconds by which the earliest connected output is ahead of the sound of the browser */
+  get earliest() {
+    const { sync, outputs } = this.state;
+    return Math.max(0, ...outputs.map((port) => -delayOf(sync, 'outputDelays', port)));
   }
 
   private changeSync(sync: SyncChoice) {
