@@ -1,10 +1,6 @@
-import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { drumControls, KIT_NAMES, TRIAL_KITS, voices } from '../client/drum-sounds.js';
+import { drumControls, KIT_NAMES, voices } from '../client/drum-sounds.js';
 import type { Kit } from '../client/drum-sounds.js';
 import { renderDrum } from '../client/drum-synth/index.js';
-import { reshape } from '../client/drum-synth/recorded.js';
 import type { EngineNote } from '../client/engines/engine.js';
 import { Hiisi } from '../client/hiisi.js';
 import type { DrumControl, DrumShape } from '../shared/drum-shapes.js';
@@ -100,7 +96,6 @@ if (drum) {
     `${hits.length} hits${most ? ` with up to ${most} other drums at the same time` : ' alone'}, ` +
       `${Math.round(length * 1000)} ms of each`,
   );
-  const folder = join(dirname(fileURLToPath(import.meta.url)), '../client/samples');
   const pitch = own[0].pitch;
   const like = new Set(
     pitch >= 41 && pitch <= 50 && ![42, 44, 46, 49].includes(pitch)
@@ -113,16 +108,8 @@ if (drum) {
   for (const voice of voices) {
     if (!voice.pitches.some((item) => like.has(item))) continue;
     for (const [kit, level] of Object.entries(voice.levels)) {
-      // A kit on trial is not for songs, so it is not offered for one.
-      if (level === undefined || TRIAL_KITS.includes(kit as Kit)) continue;
-      const file = join(folder, kit.slice(3), `${voice.id}.wav`);
-      const recording = existsSync(file) && readSound(file, CATALOG_RATE, 1).channels[0];
-      const play: Play = (turned) =>
-        recording
-          ? turned
-            ? reshape(kit, voice.id, recording, CATALOG_RATE, turned)
-            : recording
-          : renderDrum(kit, voice.id, CATALOG_RATE, turned);
+      if (level === undefined) continue;
+      const play: Play = (turned) => renderDrum(kit, voice.id, CATALOG_RATE, turned);
       const name = `${nameWithId(KIT_NAMES[kit as Kit], kit)} ${voice.name}`;
       add(name, noteShape(play(), CATALOG_RATE, [0], shape), wanted);
       const controls = drumControls(kit as Kit, voice.pitches[0]);

@@ -8,14 +8,9 @@ import { Biquad, decay, downsample, finish, seconds, whiteNoise } from './dsp.js
 import type { Render } from './dsp.js';
 import { PLAIN } from './shape.js';
 import type { Strike } from './shape.js';
+import { buffer, clap, click } from './circuits.js';
+import type { Voice } from './circuits.js';
 import { TUONI_VALUES } from './tuoni-values.js';
-
-/** The numbers of one sound, by name. `npm run fit` finds them. */
-export type Values = Readonly<Record<string, number>>;
-type Voice = (values: Values) => Render;
-
-/** Natural logarithm of 1000: a level falls by 60 dB in `t60` seconds */
-const LN60 = 6.908;
 
 /**
  * The six oscillators of the machine that was recorded, in Hz. They run all the time, and the
@@ -122,20 +117,6 @@ function ring(
   }
 }
 
-/** What the trigger pulse leaves in the output beside the ringing: a short pulse behind a low-pass */
-function click(
-  samples: Float32Array,
-  sampleRate: number,
-  gain: number,
-  width: number,
-  cut: number,
-) {
-  const filter = Biquad.lowpass(sampleRate, Math.min(cut, sampleRate * 0.45));
-  const end = Math.max(1, seconds(sampleRate, width));
-  for (let i = 0; i < Math.min(samples.length, end + seconds(sampleRate, 0.01)); i++)
-    samples[i] += gain * filter.process(i < end ? 1 : 0);
-}
-
 /** Noise between two filters that dies away, added to the samples */
 function hiss(
   samples: Float32Array,
@@ -185,9 +166,6 @@ function rumble(
     level *= fade;
   }
 }
-
-const buffer = (sampleRate: number, time: number, length: number) =>
-  new Float32Array(seconds(sampleRate, time * length));
 
 /** Kick, toms and congas: one ringing circuit, the click of its trigger, and for the toms low noise */
 const drum =
@@ -275,33 +253,6 @@ const stick: Voice =
       shut *= opening;
     }
     return finish(samples, sampleRate, 0.002);
-  };
-
-/**
- * Noise through a band with two levels over time, as in the circuit: a falling ramp that starts
- * again for each of the quick claps, of which the last one falls slower, and a room behind them.
- * The room is darker than the claps.
- */
-const clap: Voice =
-  (v) =>
-  (sampleRate, { length } = PLAIN) => {
-    const samples = buffer(sampleRate, v.time, length);
-    const noise = whiteNoise(8082);
-    const band = Biquad.bandpass(sampleRate, v.band, v.q);
-    const bottom = Biquad.highpass(sampleRate, v.thin);
-    const dim = Biquad.lowpass(sampleRate, Math.min(v.dim, sampleRate * 0.45));
-    const last = (Math.round(v.bursts) - 1) * v.gap;
-    for (let i = 0; i < samples.length; i++) {
-      const t = i / sampleRate;
-      const ramp =
-        t < last
-          ? Math.exp((-LN60 * (t % v.gap)) / v.sharp)
-          : Math.exp((-LN60 * (t - last)) / (v.last * length));
-      const room = v.tail * Math.exp((-LN60 * t) / (v.room * length));
-      const value = bottom.process(band.process(noise()));
-      samples[i] = value * ramp + dim.process(value) * room;
-    }
-    return finish(samples, sampleRate);
   };
 
 /** Maracas: high noise that swells for a moment and stops */
@@ -415,7 +366,7 @@ const cowbell: Voice =
 export const TUONI_VOICES: Readonly<Record<string, Voice>> = {
   BD: drum(8085),
   SD: snare,
-  CP: clap,
+  CP: clap(8082),
   CH: metal(8086),
   OH: metal(8087),
   CY: metal(8088),

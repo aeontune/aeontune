@@ -5,8 +5,8 @@ import type { ProjectTrack } from '../shared/project.js';
 /**
  * The drum machines by ID, in the order of the sound menu. A drum track stores the ID as its
  * `presetId`, so an ID never changes, and what people read is in `KIT_NAMES`
- * (docs/adr/0034-names-apart-from-ids.md). Kaleva plays recordings. The others are synthesised in
- * code when they load, see drum-synth/README.md. GM is no machine: it has a sound for every key of
+ * (docs/adr/0034-names-apart-from-ids.md). All are made in code when they
+ * load, see drum-synth/README.md. GM is no machine: it has a sound for every key of
  * the General MIDI percussion map.
  */
 export const KITS = [
@@ -32,11 +32,6 @@ export const KIT_NAMES: Readonly<Record<Kit, string>> = {
   kohina: 'Kohina',
   gm: 'GM',
 };
-/**
- * Kits that are in the studio to be listened to and decided about. They are not presented on the
- * site or offered for songs, and their ID may still go. See issue 227.
- */
-export const TRIAL_KITS: readonly Kit[] = [];
 export const isKitId = (presetId: string | null): presetId is Kit =>
   (KITS as readonly (string | null)[]).includes(presetId);
 
@@ -62,7 +57,7 @@ export const voices: Voice[] = [
     pitches: [36, 35],
     levels: {
       'tr-808': 0.43,
-      'tr-909': 1.32,
+      'tr-909': 0.45,
       'cr-78': 0.44,
       'tr-606': 0.47,
       chip: 0.6,
@@ -78,7 +73,7 @@ export const voices: Voice[] = [
     pitches: [38, 40],
     levels: {
       'tr-808': 0.58,
-      'tr-909': 0.9,
+      'tr-909': 0.44,
       'cr-78': 0.5,
       'tr-606': 0.59,
       chip: 0.29,
@@ -94,7 +89,7 @@ export const voices: Voice[] = [
     pitches: [39],
     levels: {
       'tr-808': 0.46,
-      'tr-909': 0.92,
+      'tr-909': 0.6,
       chip: 0.31,
       sid: 0.33,
       hex: 0.48,
@@ -108,7 +103,7 @@ export const voices: Voice[] = [
     pitches: [42, 44],
     levels: {
       'tr-808': 0.42,
-      'tr-909': 0.92,
+      'tr-909': 0.29,
       'cr-78': 0.41,
       'tr-606': 0.47,
       chip: 0.25,
@@ -124,7 +119,7 @@ export const voices: Voice[] = [
     pitches: [46],
     levels: {
       'tr-808': 0.26,
-      'tr-909': 1.14,
+      'tr-909': 0.18,
       'cr-78': 0.21,
       'tr-606': 0.2,
       chip: 0.15,
@@ -140,7 +135,7 @@ export const voices: Voice[] = [
     pitches: [37],
     levels: {
       'tr-808': 0.43,
-      'tr-909': 0.55,
+      'tr-909': 0.26,
       'cr-78': 0.45,
       chip: 0.36,
       sid: 0.25,
@@ -154,7 +149,7 @@ export const voices: Voice[] = [
     pitches: [41, 43],
     levels: {
       'tr-808': 0.36,
-      'tr-909': 0.95,
+      'tr-909': 0.28,
       'tr-606': 0.36,
       chip: 0.34,
       sid: 0.35,
@@ -168,7 +163,7 @@ export const voices: Voice[] = [
     pitches: [45, 47],
     levels: {
       'tr-808': 0.44,
-      'tr-909': 0.94,
+      'tr-909': 0.32,
       chip: 0.35,
       sid: 0.33,
       hex: 0.36,
@@ -181,7 +176,7 @@ export const voices: Voice[] = [
     pitches: [48, 50],
     levels: {
       'tr-808': 0.36,
-      'tr-909': 0.92,
+      'tr-909': 0.32,
       'tr-606': 0.37,
       chip: 0.32,
       sid: 0.3,
@@ -195,7 +190,7 @@ export const voices: Voice[] = [
     pitches: [49, 57],
     levels: {
       'tr-808': 0.38,
-      'tr-909': 1.62,
+      'tr-909': 0.24,
       'cr-78': 0.24,
       'tr-606': 0.32,
       chip: 0.14,
@@ -209,7 +204,7 @@ export const voices: Voice[] = [
     id: 'RD',
     name: 'Ride',
     pitches: [51, 53, 59],
-    levels: { 'tr-909': 2.2, chip: 0.17, gm: 0.2 },
+    levels: { 'tr-909': 0.18, chip: 0.17, gm: 0.2 },
   },
   {
     id: 'CB',

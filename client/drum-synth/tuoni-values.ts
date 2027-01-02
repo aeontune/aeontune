@@ -1,5 +1,5 @@
 // The numbers of the model of the TR-808 in tuoni.ts, fitted to the measurements of a machine
-// in tools/tuoni-measurements.json. Written by `npm run fit -- --all --write`: change the model or the
+// in tools/tuoni-measurements.json. Written by `npm run fit -- tuoni --all --write`: change the model or the
 // ranges of the search there and run it again, and do not edit the numbers by hand.
 export const TUONI_VALUES: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   BD: {

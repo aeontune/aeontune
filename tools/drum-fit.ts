@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { Biquad, seeded } from '../client/drum-synth/dsp.js';
-import { rms } from '../client/drum-synth/spectrum.js';
+import { dominant, rms } from '../client/drum-synth/spectrum.js';
 import { likeness, noteShape } from './sound-match.js';
 import type { Likeness, NoteShape } from './sound-match.js';
 
@@ -197,6 +197,28 @@ export interface Measured {
   loudness: number;
   /** Its strongest line from 30 Hz to 4 kHz */
   pitch: number;
+}
+
+/** Seconds of the steps in which the end of a recording is looked for */
+const STEP = 0.01;
+
+/** Measures a recording of a drum that is played at a level */
+export function measure(
+  samples: Float32Array,
+  rate: number,
+  level: number,
+  tones: readonly number[] = [],
+): Measured {
+  const size = Math.round(STEP * rate);
+  const floor = loudest(samples, rate) * 10 ** (SILENCE / 20);
+  let end = samples.length;
+  while (end > size && rms(samples, end - size, end) < floor) end -= size;
+  return {
+    wanted: wantedOf(samples, rate, tones),
+    seconds: rounded(Math.min(samples.length / rate, end / rate + 0.03)),
+    loudness: rounded(level * loudest(samples, rate)),
+    pitch: rounded(dominant(samples, rate, 30, 4000)),
+  };
 }
 
 type Stored = Omit<Measured, 'wanted'> & Omit<Wanted, 'shape'> & { bands: number[][] };

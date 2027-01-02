@@ -1,172 +1,104 @@
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { format, resolveConfig } from 'prettier';
+import { Biquad } from '../client/drum-synth/dsp.js';
+import type { Render } from '../client/drum-synth/dsp.js';
+import { KALEVA_VOICES } from '../client/drum-synth/kaleva.js';
+import { KALEVA_VALUES } from '../client/drum-synth/kaleva-values.js';
 import { TUONI_VOICES } from '../client/drum-synth/tuoni.js';
 import { TUONI_VALUES } from '../client/drum-synth/tuoni-values.js';
-import { apart, loudest, measurements, search } from './drum-fit.js';
-import type { Numbers, Range } from './drum-fit.js';
+import { RECORDED_LEVELS } from '../client/spike/kaleva-levels.js';
+import { decodeWav } from './audio-file.js';
 import { fail } from './cli.js';
+import { apart, loudest, measure, measurements, search } from './drum-fit.js';
+import type { Measured, Numbers } from './drum-fit.js';
+import {
+  KALEVA_BOTTOM,
+  KALEVA_FIXED,
+  KALEVA_RANGES,
+  KALEVA_TONES,
+  TUONI_FIXED,
+  TUONI_RANGES,
+} from './fit-ranges.js';
+import type { Ranges } from './fit-ranges.js';
 
 /*
- * Fits Tuoni, the model of the TR-808, to what was measured from recordings of the machine: for
- * each sound it searches the numbers of the model that bring it closest, by the measures of
- * drum-fit.ts. It starts from the numbers that are in client/drum-synth/tuoni-values.ts, so a
- * second run can only come closer.
+ * Fits the models of the two big drum machines to recordings of them: for each sound it searches
+ * the numbers of the model that bring it closest, by the measures of drum-fit.ts, inside the
+ * ranges of fit-ranges.ts. It starts from the numbers that are there, so a second run can only
+ * come closer.
  *
- * The measurements are in tuoni-measurements.json: levels in decibels, pitches and lengths, and no
- * sound. The recordings that they were read from are in the repository up to version 0.1.116.
+ * Tuoni is fitted to tuoni-measurements.json: levels in decibels, pitches and lengths, and no
+ * sound. The recordings that they were read from are in the repository up to version 0.1.116. Kaleva
+ * is fitted to the recordings that it played up to version 0.1.117, for as long as they are here.
  *
- *   npm run fit                          how far each sound is from its recording now
- *   npm run fit -- BD SD --tries 4000    search for the kick and the snare, and show the result
- *   npm run fit -- --all --write         search for every sound and write the numbers
- *   npm run fit -- CB --fresh --write    search again from nothing, and keep the result if it is closer
- *   npm run fit -- --levels              the levels for the table of sounds in drum-sounds.ts
+ *   npm run fit -- tuoni                          how far each sound is from its recording now
+ *   npm run fit -- kaleva BD SD --tries 4000      search for the kick and the snare, and show the result
+ *   npm run fit -- kaleva --all --write           search for every sound and write the numbers
+ *   npm run fit -- kaleva CP --fresh --write      search again from nothing, and keep the result if it is closer
+ *   npm run fit -- kaleva --levels                the levels for the table of sounds in drum-sounds.ts
  *
  * Nobody listens here. A smaller number is a closer spectrum and level, not a better drum.
  */
 
-const VALUES_FILE = resolve(import.meta.dirname, '../client/drum-synth/tuoni-values.ts');
-const MEASURED = measurements('tuoni');
+interface Machine {
+  voices: Readonly<Record<string, (numbers: Numbers) => Render>>;
+  values: Readonly<Record<string, Readonly<Numbers>>>;
+  ranges: Readonly<Record<string, Ranges>>;
+  fixed: Readonly<Record<string, Numbers>>;
+  measured: () => Readonly<Record<string, Measured>>;
+  /** The file of the model, without `.ts` */
+  model: string;
+  source: string;
+}
 
-type Ranges = Readonly<Record<string, Range>>;
+/** The recordings of Kaleva are still there, and what is wanted is measured from them */
+function recordings() {
+  const folder = resolve(import.meta.dirname, '../client/samples/909');
+  return Object.fromEntries(
+    Object.keys(KALEVA_RANGES).map((id) => {
+      const { rate, channels } = decodeWav(readFileSync(resolve(folder, `${id}.wav`)));
+      const bottom = KALEVA_BOTTOM[id] && Biquad.highpass(rate, KALEVA_BOTTOM[id]);
+      const samples = bottom ? channels[0].map((value) => bottom.process(value)) : channels[0];
+      return [id, measure(samples, rate, RECORDED_LEVELS[id], KALEVA_TONES[id])];
+    }),
+  );
+}
 
-/**
- * One ringing circuit with a click. The search hears no pitch, so the pitch that the tone ends at
- * is read from the recording, between 0.15 and 0.3 s, and stays within a third of a percent.
- */
-const drum = (pitch: number): Ranges => ({
-  to: [pitch * 0.997, pitch * 1.003],
-  rise: [0.01, 4],
-  bend: [0.001, 0.05],
-  drift: [0.001, 0.6],
-  slow: [0.02, 0.4],
-  t60: [0.05, 3],
-  drive: [0.01, 4],
-  lean: [0.001, 1.5],
-  start: [0.01, 0.5],
-  click: [0.0005, 1],
-  width: [0.0002, 0.003],
-  cut: [300, 16_000],
-});
-/** A tom has low noise beside its ringing circuit. The kick and the congas have none. */
-const tom = (pitch: number): Ranges => ({
-  ...drum(pitch),
-  noise: [0.001, 8],
-  dark: [120, 3000],
-  air: [0.01, 0.8],
-});
-
-const metal: Ranges = {
-  duty: [0.3, 0.5],
-  band: [5000, 11_000],
-  q: [0.5, 6],
-  thin: [1000, 10_000],
-  t60: [0.03, 4],
-  hold: [0.01, 3],
-  shut: [0.005, 1],
-  attack: [0.0002, 0.01],
-};
-
-/** What the search may turn, for each sound */
-const RANGES: Readonly<Record<string, Ranges>> = {
-  BD: drum(49.6),
-  SD: {
-    // The two tones of the snare, read from the recording: the lower from 30 ms on, and the
-    // upper in its first 60 ms, after which it is gone
-    low: [172.1 * 0.997, 172.1 * 1.003],
-    high: [339 * 0.995, 339 * 1.005],
-    start: [0.01, 0.5],
-    rise: [0.005, 1.5],
-    lift: [0.005, 1.5],
-    bend: [0.001, 0.03],
-    t1: [0.03, 0.6],
-    t2: [0.02, 0.4],
-    upper: [0.01, 4],
-    noise: [0.02, 30],
-    snappy: [500, 4000],
-    top: [2000, 20_000],
-    air: [0.03, 1.5],
-    click: [0.0005, 1],
+const MACHINES: Readonly<Record<string, Machine>> = {
+  tuoni: {
+    voices: TUONI_VOICES,
+    values: TUONI_VALUES,
+    ranges: TUONI_RANGES,
+    fixed: TUONI_FIXED,
+    measured: () => measurements('tuoni'),
+    model: 'tuoni',
+    source: 'tools/tuoni-measurements.json',
   },
-  CP: {
-    band: [700, 2000],
-    q: [0.5, 6],
-    thin: [200, 1500],
-    gap: [0.006, 0.016],
-    sharp: [0.004, 0.05],
-    last: [0.02, 0.4],
-    tail: [0.003, 1],
-    room: [0.1, 2],
-    dim: [500, 16_000],
-  },
-  CH: metal,
-  OH: metal,
-  CY: {
-    ...metal,
-    q: [0.3, 6],
-    t60: [0.03, 6],
-    quick: [0.02, 2],
-    ring: [0.02, 0.98],
-    edge: [3000, 16_000],
-    roof: [8000, 40_000],
-    under: [2000, 5000],
-    wide: [0.3, 12],
-    brief: [0.02, 6],
-    below: [0.003, 10],
-  },
-  RS: {
-    high: [1660, 1760],
-    low: [440, 475],
-    start: [0.01, 0.5],
-    t1: [0.004, 0.2],
-    t2: [0.004, 0.2],
-    lower: [0.01, 3],
-    click: [0.0005, 1],
-    thin: [100, 3000],
-    gate: [0.005, 0.1],
-    attack: [0.0001, 0.004],
-    drive: [0.05, 8],
-    lean: [0.001, 2],
-  },
-  LT: tom(88.3),
-  MT: tom(134.9),
-  HT: tom(186.7),
-  CB: {
-    duty: [0.3, 0.5],
-    band: [650, 1200],
-    q: [1, 14],
-    thin: [100, 800],
-    past: [0.002, 1],
-    dull: [1000, 18_000],
-    brief: [0.005, 0.15],
-    t60: [0.1, 1.5],
-    long: [0.02, 2],
-  },
-  HC: drum(412.3),
-  MC: drum(280.9),
-  LC: drum(200.4),
-  MA: { thin: [2000, 12_000], top: [8000, 20_000], t60: [0.005, 0.2], attack: [0.001, 0.03] },
-  CL: {
-    // The tone of the claves, read from the recording
-    high: [2415, 2429],
-    low: [400, 2400],
-    start: [0.01, 0.5],
-    t1: [0.01, 0.3],
-    t2: [0.004, 0.2],
-    lower: [0.0005, 0.5],
-    click: [0.0005, 1],
-    thin: [100, 2000],
-    gate: [0.02, 0.4],
-    attack: [0.0001, 0.004],
-    drive: [0.05, 8],
-    lean: [0.001, 2],
+  kaleva: {
+    voices: KALEVA_VOICES,
+    values: KALEVA_VALUES,
+    ranges: KALEVA_RANGES,
+    fixed: KALEVA_FIXED,
+    measured: recordings,
+    model: 'kaleva',
+    source: 'client/samples/909',
   },
 };
 
-/** Numbers that are not searched for */
-const FIXED: Readonly<Record<string, Numbers>> = { CP: { bursts: 3 } };
-
-const args = process.argv.slice(2);
+const [machine = '', ...args] = process.argv.slice(2);
+if (!MACHINES[machine]) fail('Usage: npm run fit -- tuoni|kaleva [sounds] [options]');
+const {
+  model,
+  source,
+  ranges: RANGES,
+  fixed: FIXED,
+  voices: VOICES,
+  values: VALUES,
+} = MACHINES[machine];
+const MEASURED = MACHINES[machine].measured();
+const VALUES_FILE = resolve(import.meta.dirname, `../client/drum-synth/${model}-values.ts`);
+const NAME = machine.toUpperCase();
 const flag = (name: string) => args.includes(name);
 const option = (name: string) => (flag(name) ? args[args.indexOf(name) + 1] : undefined);
 const tries = Number(option('--tries') ?? 3000);
@@ -174,7 +106,7 @@ const named = args.filter((arg, i) => !arg.startsWith('--') && args[i - 1] !== '
 const unknown = named.filter((id) => !RANGES[id]);
 if (unknown.length || !Number.isInteger(tries) || tries < 1)
   fail(
-    `Usage: npm run fit -- [${Object.keys(RANGES).join(' ')}] [--all] [--fresh] [--tries 3000] [--write]`,
+    `Usage: npm run fit -- ${machine} [${Object.keys(RANGES).join(' ')}] [--all] [--fresh] [--tries 3000] [--write]`,
   );
 const searched = new Set(flag('--all') ? Object.keys(RANGES) : named);
 
@@ -188,8 +120,8 @@ for (const id of Object.keys(RANGES)) {
   const { wanted, seconds } = MEASURED[id];
   const { rate } = wanted;
   const fixed = { ...FIXED[id], time: seconds };
-  const render = (numbers: Numbers) => TUONI_VOICES[id]({ ...numbers, ...fixed })(rate);
-  const known = TUONI_VALUES[id] as Numbers | undefined;
+  const render = (numbers: Numbers) => VOICES[id]({ ...numbers, ...fixed })(rate);
+  const known = VALUES[id] as Numbers | undefined;
   // Numbers from before a range was changed are a place to start from and nothing to keep
   const complete =
     known &&
@@ -203,7 +135,7 @@ for (const id of Object.keys(RANGES)) {
   if (searched.has(id) || !kept) {
     const found = search(RANGES[id], render, wanted, {
       tries,
-      seed: 808 + id.charCodeAt(0) * 31 + id.charCodeAt(1),
+      seed: (machine === 'tuoni' ? 808 : 909) + id.charCodeAt(0) * 31 + id.charCodeAt(1),
       // A fresh search leaves the numbers that are there, which may sit in a hollow of their own
       start: flag('--fresh') ? undefined : known,
     });
@@ -239,22 +171,22 @@ if (flag('--levels')) {
   console.log('\nLevels for the table of sounds:');
   for (const id of Object.keys(RANGES)) {
     const { wanted, loudness } = MEASURED[id];
-    const model = TUONI_VOICES[id](values[id])(wanted.rate);
-    console.log(`  ${id}: ${(loudness / loudest(model, wanted.rate)).toFixed(2)}`);
+    const sound = VOICES[id](values[id])(wanted.rate);
+    console.log(`  ${id}: ${(loudness / loudest(sound, wanted.rate)).toFixed(2)}`);
   }
 }
 
 if (flag('--write')) {
   const text = [
-    '// The numbers of the model of the TR-808 in tuoni.ts, fitted to the measurements of a machine',
-    '// in tools/tuoni-measurements.json. Written by `npm run fit -- --all --write`: change the model or the',
-    '// ranges of the search there and run it again, and do not edit the numbers by hand.',
-    'export const TUONI_VALUES: Readonly<Record<string, Readonly<Record<string, number>>>> = ',
+    `// The numbers of the model in ${model}.ts, fitted to what was measured from a machine`,
+    `// (${source}). Written by \`npm run fit -- ${machine} --all --write\`: change the model`,
+    '// or the ranges of the search and run it again, and do not edit the numbers by hand.',
+    `export const ${NAME}_VALUES: Readonly<Record<string, Readonly<Record<string, number>>>> = `,
     JSON.stringify(values),
     ';',
     '',
     '/** Decibels that each sound is from its recording by the measure of `npm run match`: less is closer */',
-    'export const TUONI_APART: Readonly<Record<string, number>> = ',
+    `export const ${NAME}_APART: Readonly<Record<string, number>> = `,
     JSON.stringify(distances),
     ';',
     '',
@@ -262,7 +194,7 @@ if (flag('--write')) {
     ' * Decibels between each sound and its recording in what they have above 1 to 14 kHz over time,',
     ' * which is where an ear finds a hiss that the measure above is deaf to: less is closer',
     ' */',
-    'export const TUONI_TOP: Readonly<Record<string, number>> = ',
+    `export const ${NAME}_TOP: Readonly<Record<string, number>> = `,
     JSON.stringify(tops),
     ';',
   ].join('\n');

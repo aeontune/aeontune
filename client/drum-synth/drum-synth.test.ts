@@ -11,9 +11,10 @@ const sounds = Object.entries(SYNTH_KITS).flatMap(([kit, kitSounds]) =>
 );
 
 describe('synthesised drum machines', () => {
-  it('offers the eight kits with the sounds that the step editor starts with', () => {
+  it('offers the nine kits with the sounds that the step editor starts with', () => {
     expect(Object.keys(SYNTH_KITS)).toEqual([
       'tr-808',
+      'tr-909',
       'cr-78',
       'tr-606',
       'chip',
@@ -46,9 +47,9 @@ describe('synthesised drum machines', () => {
     expect(Object.keys(SYNTH_KITS['tr-606']).sort()).toEqual(
       ['BD', 'SD', 'LT', 'HT', 'CH', 'OH', 'CY'].sort(),
     );
-    expect(isSynthKit('tr-909')).toBe(false);
+    expect(isSynthKit('tr-707')).toBe(false);
     expect(isSynthKit('toString')).toBe(false);
-    expect(() => renderDrum('tr-909', 'BD', RATE)).toThrow(RangeError);
+    expect(() => renderDrum('tr-707', 'BD', RATE)).toThrow(RangeError);
     expect(() => renderDrum('chip', 'GU', RATE)).toThrow(RangeError);
   });
 
@@ -78,7 +79,9 @@ describe('synthesised drum machines', () => {
       // Hats stay short enough to choke each other, and nothing rings past a cymbal
       const time = samples.length / sampleRate;
       expect(time).toBeGreaterThan(0.04);
-      expect(time).toBeLessThanOrEqual(recorded ? 2.5 : id === 'CH' || id === 'OH' ? 0.5 : 1.5);
+      // The open hat of Kaleva is as long as that of its machine, 0.59 s
+      const hat = kit === 'tr-909' ? 0.6 : 0.5;
+      expect(time).toBeLessThanOrEqual(recorded ? 2.5 : id === 'CH' || id === 'OH' ? hat : 1.5);
     });
   });
 
@@ -169,12 +172,17 @@ describe('synthesised drum machines', () => {
       expect(centroid(hat, RATE)).toBeGreaterThan(2 * centroid(renderDrum(kit, 'SD', RATE), RATE));
     }
     expect(centroid(renderDrum(kit, 'BD', RATE), RATE)).toBeLessThan(600);
-    expect(soundingTime(closed, RATE)).toBeLessThan(0.08);
+    // The closed hat of Kaleva takes as long as that of its machine
+    expect(soundingTime(closed, RATE)).toBeLessThan(kit === 'tr-909' ? 0.14 : 0.08);
     expect(soundingTime(open, RATE)).toBeGreaterThan(3 * soundingTime(closed, RATE));
-    // The hats of Tuoni are as long as those of its machine, which are 0.17 and 0.43 s.
-    expect(open.length).toBeGreaterThan((kit === 'tr-808' ? 2 : 3) * closed.length);
+    // The hats of Tuoni and Kaleva are as long as those of their machines: 0.17 and 0.43 s, and
+    // 0.24 and 0.59 s.
+    expect(open.length).toBeGreaterThan(
+      (kit === 'tr-808' || kit === 'tr-909' ? 2 : 3) * closed.length,
+    );
     expect(soundingTime(renderDrum(kit, 'CY', RATE), RATE)).toBeGreaterThan(
-      2 * soundingTime(open, RATE),
+      // The crash of Kaleva is cut after 0.95 s, as that of its machine
+      (kit === 'tr-909' ? 1.8 : 2) * soundingTime(open, RATE),
     );
   });
 

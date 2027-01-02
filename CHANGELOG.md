@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.118 – 2027-01-02
+
+### Changed
+
+- **Kaleva is made in code** ([#227](https://github.com/aeontune/aeontune/issues/227), [ADR 0039](docs/adr/0039-kaleva-is-a-model.md)). Kick, snare, clap, rim and toms model the circuits of the machine, and the hats, the crash and the ride are metal of our own. Songs with Kaleva play it from now on, so their drums sound different at the same loudness. No drum machine downloads recordings any more.
+- `npm run fit` takes the name of the machine first: `npm run fit -- tuoni` or `npm run fit -- kaleva`.
+
+### Added
+
+- A page at `/app/kaleva-compare/` that plays the old and the new Kaleva, sound by sound and in beats, and measures the speed of both. It goes away after the comparison.
+
 ## 0.1.117 – 2027-01-02
 
 ### Changed

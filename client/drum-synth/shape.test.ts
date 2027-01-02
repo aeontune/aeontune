@@ -1,29 +1,15 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { DrumShape } from '../../shared/drum-shapes.js';
-import { decodeWav } from '../../tools/audio-file.js';
 import { drumControls, KITS } from '../drum-sounds.js';
 import type { Kit } from '../drum-sounds.js';
-import { isSynthKit, renderDrum } from './index.js';
-import { RECORDINGS, reshape } from './recorded.js';
+import { renderDrum } from './index.js';
 import { isPlain, weigh } from './shape.js';
 import { centroid, dominant, rms, soundingTime, spectrum } from './spectrum.js';
 
 const RATE = 44_100;
 type Shaped = 'BD' | 'SD' | 'CH' | 'OH';
 const HATS = ['CH', 'OH'] as const;
-const recordings = new Map(
-  Object.entries(RECORDINGS).flatMap(([kit, sounds]) =>
-    [...Object.keys(sounds), ...HATS].map((id) => {
-      const file = new URL(`../samples/${kit.slice(3)}/${id}.wav`, import.meta.url);
-      return [`${kit}/${id}`, decodeWav(readFileSync(file)).channels[0]] as const;
-    }),
-  ),
-);
-const strike = (kit: Kit, id: Shaped, shape: DrumShape = {}) =>
-  isSynthKit(kit)
-    ? renderDrum(kit, id, RATE, shape)
-    : reshape(kit, id, recordings.get(`${kit}/${id}`)!, RATE, shape);
+const strike = (kit: Kit, id: Shaped, shape: DrumShape = {}) => renderDrum(kit, id, RATE, shape);
 /** Seconds in which the sound falls to a tenth, whatever its peak is */
 const decay = (samples: Float32Array) => soundingTime(samples, RATE, 0.1);
 const between = (samples: Float32Array, from: number, to: number) =>
@@ -37,7 +23,7 @@ const tail = (samples: Float32Array) =>
 describe.each(KITS)('controls of the %s', (kit) => {
   it('leave the sounds as they are until one is turned', () => {
     for (const id of ['BD', 'SD', 'CH', 'OH'] as const) {
-      const plain = isSynthKit(kit) ? renderDrum(kit, id, RATE) : recordings.get(`${kit}/${id}`);
+      const plain = renderDrum(kit, id, RATE);
       // The very same samples, not only equal ones
       expect(strike(kit, id)).toBe(plain);
       expect(strike(kit, id, { tune: 0, length: 1, body: 0, fall: 1, tone: 0 })).toBe(plain);
@@ -159,60 +145,6 @@ describe.each(KITS)('hi-hats of the %s', (kit) => {
   });
 });
 
-describe('recorded hi-hats', () => {
-  const hats = (['tr-909'] as const).flatMap((kit) => HATS.map((id) => [kit, id] as const));
-
-  /** How alike a stretch of 30 ms is to any one that follows it within 100 ms, at the most */
-  const repeats = (samples: Float32Array, from: number) => {
-    const size = Math.round(0.03 * RATE);
-    const start = Math.round(from * RATE);
-    const here = samples.subarray(start, start + size);
-    let most = 0;
-    for (let lag = Math.round(0.006 * RATE); lag < 0.1 * RATE; lag++) {
-      let both = 0;
-      let other = 0;
-      for (let i = 0; i < size; i++) {
-        both += here[i] * samples[start + lag + i];
-        other += samples[start + lag + i] ** 2;
-      }
-      most = Math.max(most, Math.abs(both) / Math.sqrt(other));
-    }
-    return most / Math.sqrt(here.reduce((sum, value) => sum + value * value, 0));
-  };
-
-  it.each(hats)(
-    'of the %s do not repeat themselves when the %s is four times as long',
-    (kit, id) => {
-      for (const tune of [0, 12]) {
-        const long = strike(kit, id, { length: 4, tune });
-        for (const from of [0.02, 0.05, 0.08, 0.12, 0.2])
-          // A loop would be 1. The metal of the recordings themselves reaches 0.47.
-          expect(repeats(long, from), `${tune} at ${from}`).toBeLessThan(0.7);
-      }
-    },
-  );
-
-  it.each(hats)('of the %s keep the stroke of the %s', (kit, id) => {
-    const plain = strike(kit, id);
-    const start = Math.round(0.006 * RATE);
-    for (const length of [0.5, 2, 4]) {
-      const samples = strike(kit, id, { length });
-      let both = 0;
-      for (let i = 0; i < start; i++) both += samples[i] * plain[i];
-      const alike = both / (start * rms(samples, 0, start) * rms(plain, 0, start));
-      expect(alike, `length ${length}`).toBeGreaterThan(0.95);
-    }
-  });
-
-  it('do not change the recording', () => {
-    const plain = recordings.get('tr-909/OH')!;
-    const before = plain.slice();
-    strike('tr-909', 'OH', { tune: 3, length: 2, tone: 6 });
-    expect(plain).toEqual(before);
-    expect(() => reshape('tr-909', 'CY', plain, RATE, { length: 2 })).toThrow(RangeError);
-  });
-});
-
 describe('noise hats of the Kohina', () => {
   const level = (samples: Float32Array, from: number, to: number) =>
     20 * Math.log10(between(samples, from, to));
@@ -248,21 +180,6 @@ describe('noise hats of the Kohina', () => {
     expect(body('kohina')).toBeGreaterThan(-4);
     for (const kit of ['cr-78', 'tr-606', 'hex'] as const) expect(body(kit)).toBeLessThan(-20);
   });
-});
-
-describe('stroke of a recorded drum', () => {
-  it.each([...recordings.keys()].filter((name) => !name.endsWith('H')))(
-    'stays as loud when %s is tuned',
-    (name) => {
-      const [kit, id] = name.split('/') as [Kit, 'BD' | 'SD'];
-      const plain = loudest(strike(kit, id));
-      for (const tune of [-9, -7, -5, -3, -1, 1, 3, 5, 7, 9]) {
-        const louder = 20 * Math.log10(loudest(strike(kit, id, { tune })) / plain);
-        expect(louder, `tune ${tune}`).toBeLessThan(1.5);
-        expect(louder, `tune ${tune}`).toBeGreaterThan(-4);
-      }
-    },
-  );
 });
 
 describe('fall of a kick', () => {

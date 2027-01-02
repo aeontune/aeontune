@@ -50,6 +50,9 @@ export default defineConfig(({ mode }) => {
     base: (env.BASE_HREF || '/') + 'app/',
     build: {
       outDir: 'dist/app',
+      // The second page is the listening page of the spike for issue 227. It is an index.html in
+      // a folder of its own, because a preview publishes no other page (tools/assemble-pages.py).
+      rollupOptions: { input: ['index.html', 'kaleva-compare/index.html'] },
     },
     server: {
       host: '0.0.0.0',

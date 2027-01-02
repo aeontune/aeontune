@@ -2,7 +2,7 @@
 
 The AeonTune owner supplied these recordings and authorized their distribution in the public AeonTune repository and website. The samples are separate from the AGPL-3.0-only software license. This notice grants no additional license for standalone sample redistribution. See [Licensing](../../docs/LICENSING.md).
 
-The TR-909 recordings are the kit **Kaleva** (`tr-909`). Tuoni had recordings of a TR-808 here up to version 0.1.116, and is made in code now ([ADR 0038](../../docs/adr/0038-tuoni-is-a-model.md)). The kit contains one one-shot per instrument at its original tuning, in 44.1 kHz mono 16-bit PCM. The WAVs retain the source audio with ancillary metadata removed. Long near-silent tails were shortened with a 10 ms fade at the cut. The [voice map](../drum-kit.ts) contains note assignments and playback levels.
+The studio plays none of these. The TR-909 recordings were the kit **Kaleva** up to version 0.1.117, and are here to be compared with the model that replaced them ([ADR 0039](../../docs/adr/0039-kaleva-is-a-model.md)). They go away when that is over. Tuoni had recordings of a TR-808 here up to version 0.1.116 ([ADR 0038](../../docs/adr/0038-tuoni-is-a-model.md)). The kit contains one one-shot per instrument at its original tuning, in 44.1 kHz mono 16-bit PCM. The WAVs retain the source audio with ancillary metadata removed. Long near-silent tails were shortened with a 10 ms fade at the cut. The [voice map](../drum-sounds.ts) contains the note assignments.
 
 | Voice | TR-909 source |
 | --- | --- |
@@ -18,4 +18,4 @@ The TR-909 recordings are the kit **Kaleva** (`tr-909`). Tuoni had recordings of
 | HT | HiTom909-tune050-decay050 |
 | RD | Ride909-tune050 |
 
-The kick and the snare can be tuned and made longer ([ADR 0023](../../docs/adr/0023-kick-and-snare-controls.md)). The files stay as they are: the browser takes the recording apart when a control is turned. `RECORDINGS` in [`recorded.ts`](../drum-synth/recorded.ts) has the course of the phase of these two files, so a new recording needs a new one. The hi-hats can be tuned, made longer and made brighter too ([ADR 0033](../../docs/adr/0033-hi-hat-controls-and-noise-hats.md)), and [`recorded-hat.ts`](../drum-synth/recorded-hat.ts) reads all that it needs from the recording itself.
+The levels that they had in the studio are in [`kaleva-levels.ts`](../spike/kaleva-levels.ts), and how a recording was tuned and made longer is in [`kaleva-takes.ts`](../spike/kaleva-takes.ts).

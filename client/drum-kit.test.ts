@@ -14,11 +14,9 @@ import {
 import type { Kit } from './drum-kit.js';
 import { randomSteps } from './drum-steps.js';
 import { PEAK } from './drum-synth/dsp.js';
-import { clearRenders, isSynthKit, renderDrum, SYNTH_KITS } from './drum-synth/index.js';
+import { clearRenders, renderDrum, SYNTH_KITS } from './drum-synth/index.js';
 import { rms } from './drum-synth/spectrum.js';
 
-const SAMPLED: readonly Kit[] = ['tr-909'];
-const synthesised = KITS.filter((kit) => !SAMPLED.includes(kit));
 const kitVoices = (kit: Kit) => voices.filter(({ levels }) => levels[kit] !== undefined);
 
 /** Enough of a Web Audio context to build buffers in Node */
@@ -62,9 +60,8 @@ describe('drum machines', () => {
     expect(isKitId(null)).toBe(false);
     expect(trackKit({ presetId: 'unknown' })).toBe('tr-808');
     expect(trackKit({ presetId: null })).toBe('tr-808');
-    // Every kit that has no recordings has a synthesiser, and no other kit does
-    expect(synthesised).toEqual(Object.keys(SYNTH_KITS));
-    for (const kit of SAMPLED) expect(isSynthKit(kit)).toBe(false);
+    // Every kit is made in code
+    expect(KITS).toEqual(Object.keys(SYNTH_KITS));
   });
 
   it('keeps the sounds and the levels of Tuoni and Kaleva', () => {
@@ -89,17 +86,17 @@ describe('drum machines', () => {
       ['CL', 'Claves', [75], 0.31],
     ]);
     expect(table('tr-909')).toEqual([
-      ['BD', 'Kick', [36, 35], 1.32],
-      ['SD', 'Snare', [38, 40], 0.9],
-      ['CP', 'Clap', [39], 0.92],
-      ['CH', 'Closed hi-hat', [42, 44], 0.92],
-      ['OH', 'Open hi-hat', [46], 1.14],
-      ['RS', 'Rim', [37], 0.55],
-      ['LT', 'Low tom', [41, 43], 0.95],
-      ['MT', 'Mid tom', [45, 47], 0.94],
-      ['HT', 'High tom', [48, 50], 0.92],
-      ['CY', 'Crash', [49, 57], 1.62],
-      ['RD', 'Ride', [51, 53, 59], 2.2],
+      ['BD', 'Kick', [36, 35], 0.45],
+      ['SD', 'Snare', [38, 40], 0.44],
+      ['CP', 'Clap', [39], 0.6],
+      ['CH', 'Closed hi-hat', [42, 44], 0.29],
+      ['OH', 'Open hi-hat', [46], 0.18],
+      ['RS', 'Rim', [37], 0.26],
+      ['LT', 'Low tom', [41, 43], 0.28],
+      ['MT', 'Mid tom', [45, 47], 0.32],
+      ['HT', 'High tom', [48, 50], 0.32],
+      ['CY', 'Crash', [49, 57], 0.24],
+      ['RD', 'Ride', [51, 53, 59], 0.18],
     ]);
     expect([...drumRows('tr-808', [{ pitch: 60 }, { pitch: 81 }])].slice(16)).toEqual([
       [60, 'High bongo'],
@@ -125,7 +122,7 @@ describe('drum machines', () => {
     ]);
   });
 
-  it.each(synthesised)('has a sound and a level for every row of %s', (kit) => {
+  it.each(KITS)('has a sound and a level for every row of %s', (kit) => {
     const sounds = kitVoices(kit);
     expect(sounds.map(({ id }) => id).sort()).toEqual(Object.keys(SYNTH_KITS[kit]).sort());
     for (const { id, levels } of sounds) {
@@ -143,7 +140,7 @@ describe('drum machines', () => {
     }
   });
 
-  it.each(synthesised)('shows %s in the step editor with the usual first rows', (kit) => {
+  it.each(KITS)('shows %s in the step editor with the usual first rows', (kit) => {
     const rows = [...drumRows(kit, [])];
     expect(rows).toHaveLength(Object.keys(SYNTH_KITS[kit]).length);
     const names = rows.map(([, name]) => name);
@@ -245,7 +242,7 @@ describe('drum machines', () => {
   });
 
   // A kit that the page renders itself takes tens of milliseconds. In one piece, that is how
-  // long the page stands still, where a recorded kit is decoded beside the page.
+  // long the page stands still, because nothing of it is decoded beside the page.
   it('lets the page answer between the sounds of a kit that it renders', async () => {
     clearRenders();
     const { context } = fakeContext(48000);
@@ -263,7 +260,7 @@ describe('drum machines', () => {
     expect(answered).toBeGreaterThan(1);
   });
 
-  it.each(synthesised)('renders %s into buffers at the rate of the context', async (kit) => {
+  it.each(KITS)('renders %s into buffers at the rate of the context', async (kit) => {
     for (const sampleRate of [44100, 48000]) {
       const { context, created } = fakeContext(sampleRate);
       const samples = await decodeKit(kit, context);
