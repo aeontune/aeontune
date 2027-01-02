@@ -1,7 +1,7 @@
 ---
 title: Privacy
 description: What AeonTune stores about you, where it is kept and how to have it removed.
-updated: 2026-12-30
+updated: 2027-01-02
 ---
 
 AeonTune stores your email address and Google account ID when you sign in. Your music stays in your browser. There are no ads, and your data is not sold.
