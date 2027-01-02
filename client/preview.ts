@@ -8,6 +8,8 @@ import { sungLyrics } from '../shared/lyrics.js';
 import type { SungLyric } from '../shared/lyrics.js';
 import type { CompiledArrangement, ProjectGroup, ProjectTrack } from '../shared/project.js';
 import { silences } from '../shared/track-groups.js';
+import { UNCHANGED } from '../shared/pattern-play.js';
+import type { PatternPlay, Slot } from '../shared/pattern-play.js';
 import { drumSound, isHat, shapeSample } from './drum-kit.js';
 import type { Samples } from './drum-kit.js';
 import { drumVoice, makeNoise, presets, synthVoice } from './instruments.js';
@@ -92,6 +94,19 @@ export interface TransportSync {
   /** Finish captures before an external clock relocates the transport. */
   beforeAlign?(): void;
 }
+
+/** Patterns that are launched while the transport runs, in place of the notes of a song */
+export interface LivePatterns {
+  readonly play: PatternPlay;
+  /** One pattern from tick 0 as its track plays it, or undefined where it is gone */
+  readonly pattern: (trackId: string, patternId: string) => CompiledArrangement | undefined;
+}
+
+/** A range without an end, for patterns that are launched live. It lasts for years. */
+export const LIVE_RANGE: Range = { start: 0, end: 2 ** 40, loop: false };
+
+/** Seconds before its time up to which a launch can still change what plays */
+const LAUNCH_LEAD = 0.02;
 
 /** Seconds from a jump to the first sound of the new place */
 const JUMP_LEAD = 0.025;
@@ -220,6 +235,11 @@ export class Transport {
   private readonly channelSum: SumInput;
   /** Seconds that the inserts of the latest channel need. All channels wait for it. */
   private late = 0;
+  /** The notes of the live patterns by track and pattern, with ticks of the pattern */
+  private readonly liveEvents = new Map<string, Event[]>();
+  /** The tick up to which the live patterns of a track are queued, where it is not `liveFrom` */
+  private readonly liveQueued = new Map<string, number>();
+  private liveFrom = 0;
 
   constructor(
     private readonly context: BaseAudioContext,
@@ -233,6 +253,8 @@ export class Transport {
     /** Set for an offline render, which calls `queue` in place of `start` */
     tap?: Tap,
     private readonly sync?: TransportSync,
+    /** Plays launched patterns in place of the notes of the song. The range is LIVE_RANGE. */
+    private readonly live?: LivePatterns,
   ) {
     if (song.tracks.length > 128 || (range.loop && range.end - range.start < song.ppq / 4)) {
       throw new Error('Unsupported playback range');
@@ -349,6 +371,8 @@ export class Transport {
         this.finished('Too many notes. Select a shorter playback range.');
         return;
       }
+      this.liveEvents.clear();
+      this.live?.play.refresh(new Set(song.tracks.map(({ id }) => id)), this.changeable());
       this.refill(previous);
     }
   }
@@ -653,20 +677,8 @@ export class Transport {
     this.cursor = 0;
     this.cycle = 0;
     this.from = from;
-    for (const bus of this.buses) bus.hat = undefined;
-    for (const [source, voice] of this.sources) {
-      if (voice.when > now || voice.end <= now) source.stop();
-      else {
-        voice.gain.cancelScheduledValues(now);
-        voice.gain.setTargetAtTime(0, now, 0.002);
-        source.stop(Math.min(voice.end, now + 0.012));
-      }
-    }
-    this.sources.clear();
-    for (const { synth, engine } of this.buses) {
-      synth?.voice.silence();
-      engine?.voice.silence();
-    }
+    this.restartLive(Math.ceil(next));
+    this.buses.forEach((_, track) => this.cut(track, now));
     this.resetFilters(now);
     for (const { strip } of this.buses) strip.jump(now, now + JUMP_LEAD, this.entry.time);
     for (const { strip, late } of this.groups.values())
@@ -674,6 +686,92 @@ export class Transport {
     this.audioClips.reset(now);
     this.sync?.located(this.timeline(), 'jump');
     this.pump();
+  }
+
+  /** Fade what a track sounds and drop what it has queued. */
+  private cut(track: number, now: number) {
+    const bus = this.buses[track];
+    bus.hat = undefined;
+    for (const [source, voice] of this.sources) {
+      if (voice.track !== track) continue;
+      if (voice.when > now || voice.end <= now) source.stop();
+      else {
+        voice.gain.cancelScheduledValues(now);
+        voice.gain.setTargetAtTime(0, now, 0.002);
+        source.stop(Math.min(voice.end, now + 0.012));
+      }
+      this.sources.delete(source);
+    }
+    bus.synth?.voice.silence();
+    bus.engine?.voice.silence();
+  }
+
+  /** Choose what a track of the live patterns plays when its cycle ends, or on the next bar. */
+  launch(trackId: string, slot: Slot) {
+    this.relaunch(trackId, (play, from) => play.launch(trackId, slot, from));
+  }
+
+  /** Take back the live pattern that waits on a track. */
+  cancelLaunch(trackId: string) {
+    this.relaunch(trackId, (play, from) => play.cancel(trackId, from));
+  }
+
+  /** End the live pattern of a track now, and what waits on it. The transport goes on. */
+  stopTrack(trackId: string) {
+    const track = this.song.tracks.findIndex(({ id }) => id === trackId);
+    if (!this.live || this.ended || track < 0) return;
+    this.live.play.stop(trackId);
+    this.cut(track, this.context.currentTime);
+  }
+
+  private relaunch(trackId: string, choose: (play: PatternPlay, from: number) => number) {
+    const track = this.song.tracks.findIndex(({ id }) => id === trackId);
+    if (!this.live || this.ended || track < 0) return;
+    const changed = choose(this.live.play, this.changeable(track));
+    if (changed === UNCHANGED) return;
+    const now = this.context.currentTime;
+    // The queue has the start of a cycle that no longer plays, so the track is queued again.
+    if (changed < (this.liveQueued.get(trackId) ?? this.liveFrom)) {
+      this.withdraw(track, now);
+      this.liveQueued.set(trackId, this.tickAfter(now));
+    }
+    this.queue(now + this.ahead());
+  }
+
+  /** The first tick that a launch can still change, on a track or on every one */
+  private changeable(track?: number) {
+    const buses = track === undefined ? this.buses : [this.buses[track]];
+    const lead = Math.max(LAUNCH_LEAD, ...buses.map(({ engine }) => engine?.voice.committed ?? 0));
+    return Math.max(0, Math.ceil(this.elapsed(this.context.currentTime + lead)));
+  }
+
+  /** The first tick after a time. A tick at the time itself has started. */
+  private tickAfter(time: number) {
+    return Math.max(0, Math.floor(this.elapsed(time) + 1e-6) + 1);
+  }
+
+  /** Queue the live patterns anew from a tick. */
+  private restartLive(tick: number) {
+    this.liveFrom = Math.max(0, tick);
+    this.liveQueued.clear();
+  }
+
+  /** Drop the notes of a track that have not started. What sounds runs to its end. */
+  private withdraw(track: number, now: number) {
+    const bus = this.buses[track];
+    bus.hat = undefined;
+    for (const [source, voice] of this.sources) {
+      if (voice.track !== track) continue;
+      if (voice.when > now) {
+        source.stop();
+        this.sources.delete(source);
+      } else if (voice.hat && voice.end > now) bus.hat = source;
+    }
+    bus.synth?.voice.clear();
+    bus.engine?.voice.clear();
+    // A cancelled future hat may have scheduled an early stop on the one that sounds.
+    const current = bus.hat && this.sources.get(bus.hat);
+    if (current) bus.hat?.stop(current.end);
   }
 
   setLoop(enabled: boolean) {
@@ -788,6 +886,7 @@ export class Transport {
     }
     this.cursor = 0;
     this.cycle = this.currentCycle();
+    this.restartLive(this.tickAfter(this.from));
     // Audition a new sound immediately on held notes, keeping arps on the grid.
     if (this.from >= this.anchor && (switched.some(Boolean) || unfolded.some(Boolean))) {
       const tick = this.position();
@@ -1079,6 +1178,10 @@ export class Transport {
     const now = this.context.currentTime;
     this.scheduleChannels(now, horizon);
     this.audioClips.pump(this.passes(), now, horizon);
+    if (this.live) {
+      this.queueLive(this.live, now, horizon);
+      return;
+    }
     // A render goes on behind the last pass for the tails, and nothing starts there.
     if (!this.events.length || this.currentCycle() > this.lastCycle) return;
     if (this.cycle < this.currentCycle()) {
@@ -1099,17 +1202,67 @@ export class Transport {
       if (when >= horizon) return;
       this.cursor++;
       if (when <= this.from) continue;
-      if (when < now - 0.015) {
-        this.catchUp(event, when, now);
-        continue;
-      }
-      if (this.sources.size >= this.maxVoices) {
-        this.stop();
-        this.finished('Too many simultaneous notes. Reduce the number of overlapping clips.');
-        return;
-      }
-      this.schedule(event, when);
+      if (!this.startNote(event, when, now)) return;
     }
+  }
+
+  /** Play a note at its time. Returns whether playback goes on. */
+  private startNote(event: Event, when: number, now: number) {
+    if (when < now - 0.015) {
+      this.catchUp(event, when, now);
+      return true;
+    }
+    if (this.sources.size >= this.maxVoices) {
+      this.stop();
+      this.finished('Too many simultaneous notes. Reduce the number of overlapping clips.');
+      return false;
+    }
+    this.schedule(event, when);
+    return true;
+  }
+
+  /**
+   * Schedule the launched patterns up to the horizon. Each track goes through its ticks once, in
+   * the cycles that it has from its own launch on.
+   */
+  private queueLive({ play }: LivePatterns, now: number, horizon: number) {
+    const to = Math.ceil(this.elapsed(horizon));
+    for (const [track, { id }] of this.song.tracks.entries()) {
+      const queued = this.liveQueued.get(id) ?? this.liveFrom;
+      if (to <= queued) continue;
+      this.liveQueued.set(id, to);
+      for (const { patternId, base, from, to: last } of play.parts(id, queued, to)) {
+        for (const event of this.eventsOf(track, patternId)) {
+          if (event.tick >= last) break;
+          if (event.tick < from) continue;
+          const tick = base + event.tick;
+          const when = this.anchor + tick * this.secondsPerTick;
+          const note = { ...event.note, tick };
+          if (!this.startNote({ ...event, tick, note }, when, now)) return;
+        }
+      }
+    }
+    play.prune(Math.floor(this.elapsed(now)));
+  }
+
+  /** The notes of a live pattern as the sound of its track plays them, which end with its cycle */
+  private eventsOf(track: number, patternId: string) {
+    const { id } = this.song.tracks[track];
+    const key = JSON.stringify([id, patternId]);
+    let events = this.liveEvents.get(key);
+    if (!events) {
+      const song = this.live?.pattern(id, patternId);
+      const end = song?.duration ?? 0;
+      events = song
+        ? playbackEvents(song, { start: 0, end, loop: true }, this.mix.channels).map((event) => ({
+            ...event,
+            track,
+            note: { ...event.note, duration: Math.min(event.note.duration, end - event.tick) },
+          }))
+        : [];
+      this.liveEvents.set(key, events);
+    }
+    return events;
   }
 
   /**

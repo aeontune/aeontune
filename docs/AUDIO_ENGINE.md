@@ -24,6 +24,12 @@ The `volume` and `pan` lanes of a track take the place of its fader and pan ([AD
 
 The trim of a track or a group raises or lowers it by up to 24 dB ([ADR 0031](adr/0031-trim-of-a-channel.md)). It is the gain of the node behind the equalizer, in front of the inserts and of the place where sidechains listen, so it drives the compressors and the overdrive of the channel and the ducking of others. It multiplies with the fader and the volume lane. A change glides like the fader, and a trim of 0 leaves the samples as they are.
 
+### Patterns launched live
+
+[Pattern Play](USER_INTERFACE.md#pattern-play) uses the same transport with a range that has no end ([ADR 0036](adr/0036-pattern-play.md)). `PatternPlay` in `shared/pattern-play.ts` holds what each track plays and what waits, in whole ticks of the transport. It has no clock. The position in a pattern is the tick of the transport since the launch, modulo the length of the pattern, so no common loop is needed and a change of tempo moves nothing. In place of the notes of a song, `Transport` asks it for the parts of the cycles up to the horizon of 180 ms and schedules their notes once. A note ends with its cycle at the latest. A drum hit rings out, as it does over the end of a clip.
+
+A launch counts from 20 ms ahead, since earlier notes may be on their way. When the start of the old pattern is in the queue already, the notes of that track alone are taken back and queued again. Notes for MIDI gear leave 100 ms before their time and cannot be taken back, which `committed` of the voice tells, so a choice that comes later than that waits for the end of the next cycle. The mixer plays the tracks without their lanes.
+
 ### Tone of a channel
 
 Behind its filter a channel has a low cut and an equalizer, and behind its inserts a width ([ADR 0024](adr/0024-tone-of-a-channel.md)). The order is instrument, filter, low cut, equalizer, trim, inserts, width, fader, pan. `client/channel-tone.ts` has the first two, and the width is a stage of `client/channel-effects.ts` that `client/effects/width.ts` computes. `client/channel-strip.ts` puts the whole chain together, from the filter to the pan with its lanes, and does not know what plays into it. What is neutral or bypassed passes the samples on as they are, and nothing is made for a channel that does not use it.

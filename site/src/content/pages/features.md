@@ -30,6 +30,8 @@ Each track works in one of two ways, and one song can mix both.
 
 The strip below the tracks shows the whole song. Drag its window to scroll and its edges to zoom. Each track has a color that its patterns, notes and mixer channel share.
 
+**Pattern Play** plays the patterns live. Choose a pattern for each track, start them together and switch tracks one by one while the music goes on. Mute and mix as you like: the song stays as it was.
+
 Section markers such as Intro, Verse, Chorus and Breakdown name the parts of the song. They are included in the MIDI file.
 
 ## Edit notes by hand

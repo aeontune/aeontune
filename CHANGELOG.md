@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.114 – 2027-01-02
+
+### Added
+
+- **Pattern Play** launches the patterns of a project live ([#269](https://github.com/aeontune/aeontune/issues/269), [ADR 0036](docs/adr/0036-pattern-play.md)). Stage a pattern for each track and start them together, then choose what each track plays next. A choice waits for the end of the pattern that plays, and patterns of any lengths run side by side. **Empty** is a silent loop of one bar.
+- Mute, solo and mix while the patterns play. The changes last until you leave Pattern Play, and the arrangement, the patterns and the mix of the project stay as they were.
+
 ## 0.1.113 – 2027-01-02
 
 ### Added
