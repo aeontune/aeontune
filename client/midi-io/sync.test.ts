@@ -10,12 +10,14 @@ import { syncStatus } from './sync-menu.js';
 import { ClockOut, CLOCK, CONTINUE, SONG_POSITION, START, STOP } from './sync-out.js';
 import type { SyncHost } from './sync-out.js';
 import {
+  delayOf,
   loadSync,
   MAX_SYNC_OUTPUTS,
   NO_SYNC,
   parseSync,
   saveSync,
   SYNC_KEY,
+  withDelay,
   withSyncOutput,
 } from './sync-settings.js';
 import type { Flushable } from './voice.js';
@@ -92,6 +94,88 @@ describe('the MIDI sync that the browser remembers', () => {
     expect(withSyncOutput(choice, synth, false, both).outputs).toEqual([drums, twin]);
     // An output that is not connected is taken away by its own ID.
     expect(withSyncOutput(choice, drums, false, [synth, twin]).outputs).toEqual([synth, twin]);
+  });
+});
+
+describe('the delay of a device', () => {
+  it('is kept with the sync choice, limited, and found by the name of a device with a new ID', () => {
+    const storage = new FakeStorage();
+    let choice = withDelay(NO_SYNC, 'clockDelays', drums, -30);
+    choice = withDelay(choice, 'clockDelays', drums, -250.4);
+    choice = withDelay(choice, 'inputDelays', box, 12);
+    saveSync(storage, choice);
+    expect(loadSync(storage)).toEqual({
+      ...NO_SYNC,
+      clockDelays: [{ ...drums, ms: -100 }],
+      inputDelays: [{ ...box, ms: 12 }],
+    });
+    expect(delayOf(choice, 'clockDelays', { id: 'out-9', name: drums.name })).toBe(-100);
+    expect(delayOf(choice, 'clockDelays', synth)).toBe(0);
+    // An input does not take the delay of an output with its name.
+    expect(delayOf(choice, 'inputDelays', drums)).toBe(0);
+    const damaged = { clockDelays: [{ ...drums, ms: 'x' }, { ms: 4 }, 3], inputDelays: {} };
+    expect(parseSync(JSON.stringify(damaged))).toEqual(NO_SYNC);
+  });
+
+  it('is one for the clock of a port and another for the notes of each channel', async () => {
+    const out = new FakeOutput(drums.id, drums.name);
+    const browser = fakeBrowser(new FakeAccess([out]), { permission: 'granted' });
+    const hub = new MidiHub(browser.environment);
+    await hub.request();
+    hub.open('song', [
+      { trackId: 'bass', channel: 2 },
+      { trackId: 'kit', channel: 10 },
+    ]);
+    hub.choose('bass', { output: drums });
+    hub.choose('kit', { output: drums });
+    hub.chooseDelay('clockDelays', drums, -10);
+    hub.chooseDelay('noteDelays', drums, -25, 2);
+    hub.chooseDelay('noteDelays', drums, 40, 10);
+    const delays = (from: MidiHub) => [undefined, 2, 10, 3].map((at) => from.outputDelay(out, at));
+    expect(delays(hub)).toEqual([-10, -25, 40, 0]);
+    expect(hub.earliest).toBe(25);
+    hub.open('song', [{ trackId: 'kit', channel: 10 }]);
+    expect(hub.earliest).toBe(0);
+    // They are remembered, and a channel that does not exist is not.
+    expect(delays(new MidiHub(browser.environment))).toEqual([-10, -25, 40, 0]);
+    const damaged = {
+      noteDelays: [
+        { ...drums, ms: 5 },
+        { ...drums, ms: 5, channel: 17 },
+      ],
+    };
+    expect(parseSync(JSON.stringify(damaged))).toEqual(NO_SYNC);
+  });
+
+  it('is not shared by two connected ports of the same name', async () => {
+    const one = new FakeOutput('out-1', 'USB MIDI');
+    const two = new FakeOutput('out-2', 'USB MIDI');
+    const access = new FakeAccess([one, two]);
+    const hub = new MidiHub(fakeBrowser(access, { permission: 'granted' }).environment);
+    await hub.request();
+    hub.chooseDelay('clockDelays', { id: 'out-1', name: 'USB MIDI' }, -30);
+    expect([one, two].map((out) => hub.outputDelay(out))).toEqual([-30, 0]);
+    hub.chooseDelay('clockDelays', { id: 'out-2', name: 'USB MIDI' }, 15);
+    expect([one, two].map((out) => hub.outputDelay(out))).toEqual([-30, 15]);
+  });
+
+  it('belongs to the connected device in the hub, also after it got a new ID', async () => {
+    const machine = new FakeOutput('out-9', drums.name);
+    const access = new FakeAccess([machine, new FakeInput('in-9', box.name)]);
+    const hub = new MidiHub(fakeBrowser(access, { permission: 'granted' }).environment);
+    await hub.request();
+    hub.chooseSyncSource(box);
+    hub.chooseDelay('inputDelays', box, 5);
+    hub.chooseDelay('inputDelays', { id: 'in-9', name: box.name }, 20);
+    hub.chooseDelay('clockDelays', drums, -40);
+    // A device that the song does not use holds nothing back.
+    expect(hub.earliest).toBe(0);
+    hub.chooseSyncOutput(drums, true);
+    expect(hub.sourceDelay).toBe(20);
+    expect(hub.outputDelay(machine)).toBe(-40);
+    expect(hub.earliest).toBe(40);
+    hub.chooseDelay('clockDelays', { id: 'out-9', name: drums.name }, 40);
+    expect(hub.earliest).toBe(0);
   });
 });
 
@@ -269,6 +353,47 @@ describe('the MIDI clock that the studio sends', () => {
     const sent = machine.sent.length;
     run(2);
     expect(machine.sent).toHaveLength(sent);
+  });
+
+  it('times each output by its own delay and hands early gear its clock in time', () => {
+    const { clock, host, outputs, play, run } = stage();
+    const early = new FakeOutput(drums.id, drums.name);
+    const late = new FakeOutput(synth.id, synth.name);
+    outputs.push(early, late);
+    let first = -80;
+    host.delay = (out) => (out === early ? first : 30);
+    const handed: number[] = [];
+    const send = early.send.bind(early);
+    early.send = (data, at) => {
+      handed.push(at! - clock.now());
+      send(data, at);
+    };
+    const out = new ClockOut(clock, host);
+    const sync: TransportSync = {
+      located: (timeline, why) => out.located(timeline, why),
+      stopped: () => out.stopped(),
+      lead: () => 0.08,
+    };
+    const player = play(sync);
+    player.start();
+    run(1);
+    // The song starts 130 ms after the click, so that the early gear is not late.
+    expect(transportLog(early)).toEqual(['start @5049']);
+    expect(transportLog(late)).toEqual(['start @5159']);
+    expect(clocks(early)[0]).toBeCloseTo(5050, 6);
+    expect(clocks(late)[0]).toBeCloseTo(5160, 6);
+    expect(Math.min(...handed)).toBeGreaterThan(0);
+    // A delay that changes while the song plays loses no clock and keeps their order.
+    first = -20;
+    run(1.5);
+    first = -90;
+    run(3);
+    const ticks = clocks(early);
+    expect(ticks).toHaveLength(clocks(late).length);
+    for (let at = 1; at < ticks.length; at++)
+      expect(ticks[at]).toBeGreaterThanOrEqual(ticks[at - 1]);
+    expect(clocks(late).at(-1)! - ticks.at(-1)!).toBeCloseTo(120, 6);
+    player.stop();
   });
 
   it('sends nothing without a chosen output', () => {
@@ -574,6 +699,28 @@ describe('a transport that follows the clock of another device', () => {
     // Stop of the device reaches the one who holds the transport.
     input.receive([STOP], clock.now());
     expect(stopped).toHaveBeenCalledTimes(1);
+    player.stop();
+  });
+
+  it('plays as much later than the clock as the delay of the input says', () => {
+    const { clock, play, run, beat } = stage();
+    const input = new ClockIn();
+    const box = device(120, (data, at) => input.receive(data, at));
+    const each = () => box.until(clock.now());
+    box.begin(5100);
+    run(0.3, each);
+    let delay = 60;
+    const host = { now: clock.now, following: () => true, delay: () => delay };
+    const player = play(new ClockFollower(clock, input, host, 0));
+    player.start();
+    // A beat is half a second.
+    const behind = () =>
+      (input.positionAt(clock.now())! / 24 - player.elapsed(clock.currentTime) / beat) * 500;
+    run(4, each);
+    expect(Math.abs(behind() - 60)).toBeLessThan(2);
+    delay = -25;
+    run(8, each);
+    expect(Math.abs(behind() + 25)).toBeLessThan(2);
     player.stop();
   });
 

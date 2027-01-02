@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.115 – 2027-01-02
+
+### Added
+
+- Line external MIDI gear up with the sound of the browser, from -100 to 100 ms ([#271](https://github.com/aeontune/aeontune/issues/271)). The **Sync** menu has a delay for the clock of each output and one for the input that gives the clock. The **MIDI** module of a track has a delay for its notes, so that instruments on different channels of one port can each be set. The delays can be changed while the song plays and are remembered in this browser. They have not been tested with hardware yet.
+
 ## 0.1.114 – 2027-01-02
 
 ### Added

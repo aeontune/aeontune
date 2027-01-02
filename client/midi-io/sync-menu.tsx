@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { placeList } from '../dropdown.js';
+import { DelayInput } from './delay-input.js';
 import type { MidiState } from './hub.js';
 import { findPort } from './ports.js';
 import type { PortInfo } from './ports.js';
@@ -68,6 +69,30 @@ export function SyncedTempo({ bpm }: { bpm: number }) {
     return () => clearInterval(timer);
   }, [following]);
   return <>{following && clock.bpm !== undefined ? clock.bpm.toFixed(1) : bpm}</>;
+}
+
+/** The delay of a port beside its name */
+function PortDelayField({ list, port }: { list: 'clockDelays' | 'inputDelays'; port: PortInfo }) {
+  const sends = list === 'clockDelays';
+  return (
+    <span className="sync-delay">
+      <DelayInput
+        list={list}
+        port={port}
+        label={
+          sends
+            ? `Clock delay of ${port.name} in milliseconds`
+            : `Delay after the clock of ${port.name} in milliseconds`
+        }
+        title={
+          sends
+            ? 'Delay of the clock that it gets. Less than 0 is earlier.'
+            : 'How much later than its clock the studio plays. Less than 0 is earlier.'
+        }
+      />
+      ms
+    </span>
+  );
 }
 
 /**
@@ -182,34 +207,42 @@ export function SyncMenu() {
             </span>
           </label>
           {sources.map(({ port, away }) => (
-            <label key={port.id}>
-              <input
-                type="radio"
-                name={`${id}-source`}
-                checked={(heard ?? source)?.id === port.id}
-                onChange={() => hub.chooseSyncSource({ id: port.id, name: port.name })}
-              />
-              <span>
-                {port.name} {away && <small>Not connected</small>}
-              </span>
-            </label>
+            <div key={port.id} className="sync-row">
+              <label>
+                <input
+                  type="radio"
+                  name={`${id}-source`}
+                  checked={(heard ?? source)?.id === port.id}
+                  onChange={() => hub.chooseSyncSource({ id: port.id, name: port.name })}
+                />
+                <span>
+                  {port.name} {away && <small>Not connected</small>}
+                </span>
+              </label>
+              {(heard ?? source)?.id === port.id && (
+                <PortDelayField list="inputDelays" port={port} />
+              )}
+            </div>
           ))}
         </fieldset>
         <fieldset>
           <legend>Send clock to</legend>
           {targets.map(({ port, away, on }) => (
-            <label key={port.id}>
-              <input
-                type="checkbox"
-                checked={on}
-                onChange={(event) =>
-                  hub.chooseSyncOutput({ id: port.id, name: port.name }, event.target.checked)
-                }
-              />
-              <span>
-                {port.name} {away && <small>Not connected</small>}
-              </span>
-            </label>
+            <div key={port.id} className="sync-row">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={on}
+                  onChange={(event) =>
+                    hub.chooseSyncOutput({ id: port.id, name: port.name }, event.target.checked)
+                  }
+                />
+                <span>
+                  {port.name} {away && <small>Not connected</small>}
+                </span>
+              </label>
+              <PortDelayField list="clockDelays" port={port} />
+            </div>
           ))}
           {!targets.length && <p>{ready ? 'No MIDI outputs are connected.' : 'No outputs yet.'}</p>}
         </fieldset>
@@ -221,6 +254,10 @@ export function SyncMenu() {
             {state.status === 'idle' ? 'Connect MIDI devices' : 'Try again'}
           </button>
         )}
+        <p>
+          The delay of an output moves only its clock. Set less than 0 where the device runs late.
+          The notes of a track have a delay of their own in its MIDI module.
+        </p>
         <p>
           Start, stop and the place of the song go with the clock. Audio clips and sounds with a
           tempo of their own keep the tempo of the project. Device names stay in this browser.

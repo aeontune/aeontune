@@ -29,6 +29,8 @@ const APART = 0.25;
 export interface SyncHost {
   /** The connected outputs that get the clock now */
   outputs(): readonly MidiOut[];
+  /** Milliseconds that an output is timed later than the sound of the browser, or earlier below 0 */
+  delay?(out: MidiOut): number;
   /** `performance.now()` */
   now(): number;
   /** Whether the page is hidden, where timers run about once a second */
@@ -65,6 +67,8 @@ export class ClockOut implements TransportSync, Flushable {
   private readonly playing = new Set<MidiOut>();
   /** The stamp of the last message other than a clock, for each output */
   private readonly told = new Map<MidiOut, number>();
+  /** The stamp of the last clock of each output. A new delay must not turn their order. */
+  private readonly ticked = new Map<MidiOut, number>();
   private disposed = false;
 
   constructor(
@@ -100,8 +104,12 @@ export class ClockOut implements TransportSync, Flushable {
     const { timeline } = this;
     if (this.disposed || !timeline || !this.running()) return;
     const pulse = pulseSeconds(timeline);
-    const horizon = this.context.currentTime + (this.host.hidden() ? HIDDEN_AHEAD : SEND_AHEAD);
     const outputs = this.host.outputs();
+    const delays = new Map(outputs.map((out) => [out, this.host.delay?.(out) ?? 0]));
+    // An output that plays earlier gets its clock as much earlier.
+    const early = Math.max(0, ...[...delays.values()].map((delay) => -delay)) / 1000;
+    const horizon =
+      this.context.currentTime + (this.host.hidden() ? HIDDEN_AHEAD : SEND_AHEAD) + early;
     // Without an output the clocks pass unsent, and the two clocks of the browser are not read.
     if (!outputs.length && !this.playing.size) {
       this.next = Math.max(this.next, Math.floor((horizon - timeline.anchor) / pulse) + 1);
@@ -120,10 +128,15 @@ export class ClockOut implements TransportSync, Flushable {
       const place = this.place(timeline, this.next);
       if (place >= 0 && place % PULSES_PER_SIXTEENTH === 0) {
         for (const out of outputs) {
-          if (!this.playing.has(out)) this.begin(out, place / PULSES_PER_SIXTEENTH, now, at);
+          if (!this.playing.has(out))
+            this.begin(out, place / PULSES_PER_SIXTEENTH, now, at + delays.get(out)!);
         }
       }
-      for (const out of outputs) this.send(out, [CLOCK], at);
+      for (const out of outputs) {
+        const stamp = Math.max(at + delays.get(out)!, this.ticked.get(out) ?? -Infinity);
+        this.ticked.set(out, stamp);
+        this.send(out, [CLOCK], stamp);
+      }
       this.host.sent.until = at;
     }
   }

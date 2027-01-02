@@ -1,7 +1,7 @@
 import { findPort, loadPorts, rememberPorts, savePorts, trackPorts } from './ports.js';
 import type { PortInfo, PortMemory, TrackPorts } from './ports.js';
-import { loadSync, saveSync, withSyncOutput } from './sync-settings.js';
-import type { SyncChoice } from './sync-settings.js';
+import { delayOf, loadSync, saveSync, withDelay, withSyncOutput } from './sync-settings.js';
+import type { DelayList, SyncChoice } from './sync-settings.js';
 import type { MidiOut } from './voice.js';
 
 /**
@@ -248,6 +248,46 @@ export class MidiHub {
   /** Send the clock of the studio to an output, or stop sending it there. */
   chooseSyncOutput(output: PortInfo, on: boolean) {
     this.changeSync(withSyncOutput(this.state.sync, output, on, this.state.outputs));
+  }
+
+  /**
+   * Time the clock of a port later than the sound of the browser, or earlier with less than 0
+   * milliseconds. With a channel it is the delay of the notes of that channel.
+   */
+  chooseDelay(list: DelayList, port: PortInfo, ms: number, channel?: number) {
+    this.changeSync(withDelay(this.state.sync, list, port, ms, channel));
+  }
+
+  /**
+   * The delay of an output in milliseconds: of its clock, or with a channel from 1 to 16 of the
+   * notes of that channel.
+   */
+  outputDelay = (out: MidiOut, channel?: number) => {
+    const { sync, outputs } = this.state;
+    const port = info(out as MidiOutputLike);
+    return channel === undefined
+      ? delayOf(sync, 'clockDelays', port, outputs)
+      : delayOf(sync, 'noteDelays', port, outputs, channel);
+  };
+
+  /** How much later than the clock of its source the studio plays, in milliseconds */
+  get sourceDelay() {
+    const { sync, inputs } = this.state;
+    const source = findPort(inputs, sync.source) ?? sync.source;
+    return source ? delayOf(sync, 'inputDelays', source, inputs) : 0;
+  }
+
+  /**
+   * Milliseconds by which the earliest gear is ahead of the sound of the browser, among the outputs
+   * that get the clock and the tracks of the open project
+   */
+  get earliest() {
+    const delays = this.syncOutputs().map((out) => this.outputDelay(out));
+    for (const { trackId, channel } of this.routes) {
+      const out = this.outputOf(trackId);
+      if (out) delays.push(this.outputDelay(out, channel));
+    }
+    return Math.max(0, ...delays.map((delay) => -delay));
   }
 
   private changeSync(sync: SyncChoice) {
