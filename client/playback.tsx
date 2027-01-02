@@ -11,6 +11,7 @@ import {
 import type { ComponentProps, CSSProperties, ReactNode, Ref } from 'react';
 import type { DrumShapes } from '../shared/drum-shapes.js';
 import type {
+  Pattern,
   CompiledArrangement,
   DrumLevels,
   Project,
@@ -60,7 +61,13 @@ import { DEFAULT_TB303 } from '../shared/tb303-settings.js';
 import type { Tb303Settings } from '../shared/tb303-settings.js';
 import { LIVE_RANGE, Transport } from './preview.js';
 import { PatternPlay } from '../shared/pattern-play.js';
+import { applyProjectEdit } from '../shared/project-edits.js';
+import type { Slot } from '../shared/pattern-play.js';
 import { liveProject } from './pattern-play/live-mix.js';
+import { PatternRecControls } from './pattern-play/pattern-rec.js';
+import type { PatternRecSettings } from './pattern-play/pattern-rec.js';
+import { inCountIn, recordPlace } from './pattern-play/record-place.js';
+import type { RecordTarget } from './pattern-play/record-place.js';
 import { PatternPlayView } from './pattern-play/pattern-play.js';
 import type { LiveActions } from './pattern-play/pattern-play.js';
 import { beatClock } from './beat-clock.js';
@@ -471,6 +478,9 @@ interface PatternPlace {
   patternId: string;
 }
 
+/** Adds a pattern to an empty bar and returns it with the project that has it. */
+type NewPattern = () => { project: Project; patternId: string } | undefined;
+
 export interface TimelineAudio {
   /** Play one pattern alone in a loop, or stop with undefined */
   preview: (pattern: PatternPlace | undefined) => void;
@@ -501,6 +511,13 @@ export interface TimelineAudio {
   mixer: ReactNode;
   /** The launch grid of Pattern Play, which takes the place of the arrangement while it is open */
   patternPlay?: ReactNode;
+  /**
+   * The controls that record into a pattern of a track. An empty bar has no pattern yet, and
+   * `create` adds one and returns its ID.
+   */
+  patternRec: (track: ProjectTrack, pattern: Pattern | undefined, create: NewPattern) => ReactNode;
+  /** The tick that plays of a pattern that is recorded, or undefined where it is not */
+  recordedTick: (patternId: string) => number | undefined;
   /** The instruments of the tracks with their own controls */
   rack: ReactNode;
   /** The recordings of the audio tracks, their import and their recording */
@@ -595,7 +612,19 @@ export function Playback({
     }),
     [arrangement],
   );
-  const song = live ? liveSong : (patternOnly ?? arrangement);
+  // Pattern Rec: the pattern that loops while it is recorded, and what plays along
+  const [target, setTarget] = useState<RecordTarget>();
+  const targetRef = useRef<RecordTarget>(undefined);
+  const [recSettings, setRecSettings] = useState<PatternRecSettings>({
+    countIn: false,
+    click: false,
+  });
+  const clickOn = useRef(false);
+  clickOn.current = recSettings.click;
+  const [backing, setBacking] = useState<ReadonlyMap<string, string>>(new Map());
+  // Both play launched patterns in place of the song.
+  const launched = live || !!target;
+  const song = launched ? liveSong : (patternOnly ?? arrangement);
   const context = useRef<AudioContext | null>(null);
   const transport = useRef<Transport | null>(null);
   const transportPreview = useRef(false);
@@ -689,7 +718,7 @@ export function Playback({
     // even when its track is muted.
     const alone = preview
       ? { muted: false, solo: false, automation: {} }
-      : live
+      : launched
         ? { automation: {} }
         : undefined;
     return {
@@ -699,7 +728,7 @@ export function Playback({
       kits: banks,
       audio: audioTracks.buffers,
     };
-  }, [channels, groups, preview, live, master, banks, audioTracks.buffers]);
+  }, [channels, groups, preview, launched, master, banks, audioTracks.buffers]);
   const mixedProject = useMemo(
     () => (live ? liveProject(project, overrides) : project),
     [live, project, overrides],
@@ -716,7 +745,7 @@ export function Playback({
   }, [mix, song, loading]);
 
   useEffect(() => {
-    if (mode === 'stopped' || loading || live || !transport.current) return;
+    if (mode === 'stopped' || loading || launched || !transport.current) return;
     if (preview && !patternOnly) {
       stop();
       return;
@@ -742,7 +771,7 @@ export function Playback({
     loopBars.end,
     mode,
     loading,
-    live,
+    launched,
     song.duration,
     preview,
     patternOnly,
@@ -769,13 +798,20 @@ export function Playback({
    */
   function stop(
     tick = liveRef.current ? 0 : cursorTick.current,
-    starting: { startingWav?: boolean; startingMidi?: object; staged?: boolean } = {},
+    starting: {
+      startingWav?: boolean;
+      startingMidi?: object;
+      staged?: boolean;
+      target?: RecordTarget;
+    } = {},
   ) {
     generation.current++;
     if (!starting.staged) patternPlay.stopAll();
     // A take ends with the song and becomes a clip.
     finishMidi();
     midiStarting.current = starting.startingMidi;
+    targetRef.current = starting.target;
+    setTarget(starting.target);
     audioTracks.finish(starting.startingWav);
     if (transport.current) {
       const end = transport.current.place();
@@ -820,28 +856,35 @@ export function Playback({
     repeat: boolean,
     pattern?: PatternPlace,
     begin?: number,
-    starting: { startingWav?: boolean; startingMidi?: object } = {},
+    starting: { startingWav?: boolean; startingMidi?: object; target?: RecordTarget } = {},
   ) {
     if (loading) return;
+    const recorded = starting.target;
+    const launched = live || !!recorded;
     if (live) {
       // A device that starts the studio starts its clock, also before a pattern is chosen.
       if (pattern || (!patternPlay.active && begin === undefined)) return;
       repeat = false;
     }
-    const played = live
+    const played = launched
       ? liveSong
       : pattern
         ? patternSong(project, pattern.trackId, pattern.patternId)
         : arrangement;
     if (!played) return;
-    const { start, end } = live ? LIVE_RANGE : playedRange(repeat, !!pattern, played);
+    const { start, end } = launched ? LIVE_RANGE : playedRange(repeat, !!pattern, played);
     // The song plays from its marker. A loop that the marker is outside of plays from its start.
     const marker = cursorTick.current;
-    const first = !live && !pattern && marker > start && marker < end ? marker : start;
+    const first = !launched && !pattern && marker > start && marker < end ? marker : start;
     stop(first, { ...starting, staged: live });
+    if (recorded) {
+      const { trackId, patternId, offset } = recorded;
+      patternPlay.launch(trackId, patternId, offset);
+      for (const [id, slot] of backing) if (id !== trackId) patternPlay.launch(id, slot, offset);
+    }
     setPreview(pattern);
     // The loop of the arrangement stays chosen for the time after the performance.
-    if (!live) setLoop(repeat);
+    if (!launched) setLoop(repeat);
     setRange({ start, end });
     setError('');
     const request = generation.current;
@@ -869,8 +912,8 @@ export function Playback({
           setMode(clock.state === 'running' ? 'playing' : 'paused');
         }
       };
-      // Only the arrangement can be recorded.
-      transportPreview.current = !!pattern || live;
+      // The song records on its own places, and a pattern on those of `midiPlace`.
+      transportPreview.current = !!pattern || launched;
       const player = new Transport(
         clock,
         played,
@@ -878,8 +921,9 @@ export function Playback({
         { ...mix, kits: loaded },
         (tick) => {
           if (!pattern && !live) advanceCapture();
-          beat.set(Math.floor(tick / song.ppq) * song.ppq);
-          if (!pattern && !live) playhead(Math.floor(tick / bar) + 1);
+          const place = Math.max(0, tick - (recorded?.offset ?? 0));
+          beat.set(Math.floor(place / song.ppq) * song.ppq);
+          if (!pattern && !launched) playhead(Math.floor(tick / bar) + 1);
         },
         (message) => {
           stop();
@@ -890,13 +934,26 @@ export function Playback({
         {
           ...transportSync(clock, begin),
           beforeAlign: () => {
-            if (midiCapture.current) finishMidi();
+            if (midiCapture.current) {
+              finishMidi();
+              // The pattern plays on from the new place, and so does its recording.
+              if (recorded)
+                queueMicrotask(() => {
+                  if (targetRef.current === recorded && !midiCapture.current)
+                    startMidi(recorded.trackId);
+                });
+            }
             audioTracks.finish(true);
           },
         },
-        live
+        launched
           ? {
               play: patternPlay,
+              ...(recorded && {
+                click: (tick: number) => tick < recorded.offset || clickOn.current,
+                upcoming: (_trackId: string, patternId: string, tick: number) =>
+                  patternId === recorded.patternId ? nextPass(recorded, tick) : undefined,
+              }),
               pattern: (trackId, patternId) =>
                 patternSong(current.current.project, trackId, patternId),
             }
@@ -956,7 +1013,7 @@ export function Playback({
       : -1;
 
   function seek(tick: number) {
-    if (live) return;
+    if (live || targetRef.current) return;
     const next = Math.max(0, Math.min(arrangement.duration - 1, Math.round(tick)));
     moveCursor(next);
     const player = transport.current;
@@ -985,6 +1042,11 @@ export function Playback({
   async function pauseOrResume() {
     const clock = context.current;
     if (!clock || !transport.current) return;
+    // A pass has no gap, so a pause ends the recording.
+    if (targetRef.current) {
+      stop();
+      return;
+    }
     const request = generation.current;
     try {
       const pause = mode === 'playing';
@@ -1054,7 +1116,7 @@ export function Playback({
   useEffect(() => {
     device.current = {
       begin: (pulses) => {
-        if (loading || !tracks.length) return;
+        if (loading || !tracks.length || targetRef.current) return;
         if (live) {
           void play(false, undefined, pulses);
           return;
@@ -1069,7 +1131,7 @@ export function Playback({
       stop: () => {
         if (mode === 'stopped') return;
         // The marker stays where the device stopped, since it may go on from there.
-        const tick = preview || live ? undefined : transport.current?.position();
+        const tick = preview || launched ? undefined : transport.current?.position();
         if (tick !== undefined) moveCursor(tick);
         stop();
       },
@@ -1116,11 +1178,55 @@ export function Playback({
     };
   }, []);
 
+  const patternPass = (
+    { patternId }: RecordTarget,
+    { trackId, startTick, endTick, notes, mode }: MidiPass,
+  ) =>
+    ({
+      type: 'record-pattern-pass',
+      patternId,
+      trackId,
+      startTick,
+      endTick,
+      notes,
+      mode,
+    }) as const;
+
+  /** The recorded pattern as the pass that still runs will leave it for the pass at a tick */
+  function nextPass(recorded: RecordTarget, tick: number) {
+    const pass = midiCapture.current?.peek();
+    if (!pass || pass.cycle >= (tick - recorded.offset) / recorded.length) return undefined;
+    const { project } = current.current;
+    try {
+      const next = applyProjectEdit(project, {
+        ...patternPass(recorded, pass),
+        expectedRevision: project.revisionId,
+      });
+      return patternSong(next, recorded.trackId, recorded.patternId);
+    } catch {
+      // The pass cannot be written, and its end says why.
+      return undefined;
+    }
+  }
+
   function commitMidi({ trackId, startTick, endTick, notes, mode }: MidiPass) {
     const { project, edit } = current.current;
     const track = project.tracks.find(({ id }) => id === trackId);
     if (!track || track.locked || track.kind === 'audio') return;
-    const updated = edit(buildMidiRecordingPass(project, trackId, startTick, endTick, notes, mode));
+    const recorded = targetRef.current;
+    if (recorded) {
+      const { patternId, length } = recorded;
+      // A pattern that was resized or taken away meanwhile has no place for the pass.
+      if (
+        !project.patterns.some(({ id, lengthTicks }) => id === patternId && lengthTicks === length)
+      )
+        return;
+    }
+    const updated = edit(
+      recorded
+        ? patternPass(recorded, { trackId, startTick, endTick, notes, mode })
+        : buildMidiRecordingPass(project, trackId, startTick, endTick, notes, mode),
+    );
     if (updated) current.current.project = updated;
   }
 
@@ -1130,7 +1236,8 @@ export function Playback({
     if (!player || !clock) return;
     const latest = player.capturePlace();
     if (!latest.loop && latest.tick === latest.end) return latest;
-    return player.capturePlace(heardTime(clock, performance.now(), at));
+    const place = player.capturePlace(heardTime(clock, performance.now(), at));
+    return targetRef.current ? recordPlace(place, targetRef.current) : place;
   }
 
   function startMidi(trackId: string, place = midiPlace()) {
@@ -1160,16 +1267,10 @@ export function Playback({
     audioTracks.advance();
   }
 
-  async function toggleMidi(track: ProjectTrack) {
-    if (midiCapture.current || midiStarting.current) {
-      finishMidi();
-      return;
-    }
-    if (activeTrackRef.current !== track.id || track.locked) return;
-    const request = {};
-    midiStarting.current = request;
+  /** Ask for the MIDI devices and return the ID of the keyboard that is played, or say why not. */
+  async function connectKeyboard(request: object, trackId: string) {
     await midiHub().request();
-    if (midiStarting.current !== request || activeTrackRef.current !== track.id) return;
+    if (midiStarting.current !== request || activeTrackRef.current !== trackId) return;
     const state = midiHub().snapshot();
     const connected = keyboard ? state.inputs.find(({ id }) => id === keyboard) : state.inputs[0];
     if (!connected) {
@@ -1184,6 +1285,32 @@ export function Playback({
       return;
     }
     setKeyboard(connected.id);
+    return connected.id;
+  }
+
+  /** Whether the count-in of a pattern still plays for the one who hears it */
+  function countingIn(at?: number) {
+    const clock = context.current;
+    const recorded = targetRef.current;
+    if (!clock || !transport.current || !recorded) return false;
+    const heard = heardTime(clock, performance.now(), at);
+    return inCountIn(transport.current.tickAt(heard) ?? 0, recorded, project.ppq);
+  }
+
+  async function toggleMidi(track: ProjectTrack) {
+    if (targetRef.current) {
+      stop();
+      return;
+    }
+    if (midiCapture.current || midiStarting.current) {
+      finishMidi();
+      return;
+    }
+    if (activeTrackRef.current !== track.id || track.locked) return;
+    const request = {};
+    midiStarting.current = request;
+    const connected = await connectKeyboard(request, track.id);
+    if (!connected) return;
     const ready =
       transport.current && context.current?.state === 'running' && !transportPreview.current;
     if (!ready) await play(loop, undefined, undefined, { startingMidi: request });
@@ -1192,11 +1319,74 @@ export function Playback({
     if (
       midiHub()
         .snapshot()
-        .inputs.some(({ id }) => id === connected.id)
+        .inputs.some(({ id }) => id === connected)
     ) {
       setError('');
       startMidi(track.id);
     }
+  }
+
+  /** Record the keyboard into a pattern that loops, or end that. */
+  async function togglePatternRec(
+    track: ProjectTrack,
+    pattern: Pattern | undefined,
+    create: NewPattern,
+  ) {
+    if (targetRef.current) {
+      const { trackId } = targetRef.current;
+      stop();
+      if (trackId === track.id) return;
+    }
+    if (loading || track.locked) return;
+    if (activeTrackRef.current !== track.id) activate(track);
+    finishMidi();
+    const request = {};
+    midiStarting.current = request;
+    const connected = await connectKeyboard(request, track.id);
+    if (!connected) return;
+    const added = pattern ? undefined : create();
+    if (added) current.current.project = added.project;
+    const patternId = pattern?.id ?? added?.patternId;
+    // The answer to the browser's question about MIDI may have taken a while.
+    const length = current.current.project.patterns.find(({ id }) => id === patternId)?.lengthTicks;
+    if (!patternId || !length) {
+      midiStarting.current = undefined;
+      return;
+    }
+    const target = {
+      trackId: track.id,
+      patternId,
+      length,
+      offset: recSettings.countIn ? project.ppq * 4 : 0,
+    };
+    await play(false, undefined, undefined, { startingMidi: request, target });
+    if (midiStarting.current !== request || targetRef.current !== target) return;
+    midiStarting.current = undefined;
+    if (
+      midiHub()
+        .snapshot()
+        .inputs.some(({ id }) => id === connected)
+    )
+      startMidi(track.id);
+    else stop();
+  }
+
+  // The passes need the track and the length that they began with.
+  useEffect(() => {
+    if (!target) return;
+    const pattern = project.patterns.find(({ id }) => id === target.patternId);
+    if (pattern?.lengthTicks !== target.length || recordingTrack !== target.trackId) stop();
+  }, [target, project.patterns, recordingTrack]);
+
+  /** Choose what a track plays along with the recording. */
+  function back(trackId: string, slot: Slot) {
+    setBacking((previous) => {
+      const next = new Map(previous);
+      if (slot === null) next.delete(trackId);
+      else next.set(trackId, slot);
+      return next;
+    });
+    if (targetRef.current) transport.current?.launch(trackId, slot);
   }
 
   midiInput.current = (data, at) => {
@@ -1208,7 +1398,8 @@ export function Playback({
       if (place) {
         if (midiCapture.current.advance(place, current.current.midiMode))
           setCurrentMidiMode(current.current.midiMode);
-        midiCapture.current.receive(data, place);
+        const strike = (data[0] & 0xf0) === 0x90 && data[2] > 0;
+        if (!strike || !countingIn(at)) midiCapture.current.receive(data, place);
       }
     }
     if ((data[0] & 0xf0) === 0x90 && data[2] > 0 && !isMidiTrack(track))
@@ -1227,7 +1418,8 @@ export function Playback({
       () => {
         silenceKeyboard();
         if (!midiCapture.current) return;
-        finishMidi();
+        if (targetRef.current) stop();
+        else finishMidi();
         setError('The MIDI keyboard disconnected. Choose an input and start recording again.');
       },
     );
@@ -1250,6 +1442,8 @@ export function Playback({
 
   function activate(track?: ChannelOwner) {
     const old = activeTrackRef.current;
+    // A pattern belongs to its track, so its recording is not handed over.
+    if (targetRef.current) stop();
     silenceKeyboard();
     const next = track?.id === old || (track && isLocked(track)) ? undefined : track?.id;
     const handoff: CapturePlace | undefined = midiCapture.current && midiPlace();
@@ -1265,8 +1459,8 @@ export function Playback({
     }
   }
 
-  function noteControls(track: ProjectTrack) {
-    if (track.kind === 'audio' || recordingTrack !== track.id) return null;
+  /** The keyboard that is played and what a pass does with the notes that are there */
+  function midiControls() {
     return (
       <Fragment>
         {(midi.inputs.length > 1 || (midi.inputs.length > 0 && !input)) && (
@@ -1276,7 +1470,8 @@ export function Playback({
             placeholder="Choose MIDI input"
             options={midi.inputs.map(({ id, name }) => ({ value: id, label: name }))}
             onChange={(id) => {
-              finishMidi();
+              if (targetRef.current) stop();
+              else finishMidi();
               silenceKeyboard();
               setKeyboard(id);
             }}
@@ -1304,6 +1499,15 @@ export function Playback({
           ]}
           onChange={setMidiMode}
         />
+      </Fragment>
+    );
+  }
+
+  function noteControls(track: ProjectTrack) {
+    if (track.kind === 'audio' || recordingTrack !== track.id) return null;
+    return (
+      <Fragment>
+        {midiControls()}
         <button
           type="button"
           aria-pressed={midiRecording === track.id}
@@ -1822,7 +2026,7 @@ export function Playback({
   }
 
   const active = mode !== 'stopped';
-  const looping = mode === 'playing' && loop && !preview && !live;
+  const looping = mode === 'playing' && loop && !preview && !launched;
   const playName = live ? 'Play patterns' : 'Play song';
   // The space bar starts what played last, and in Pattern Play only the patterns.
   const spaceLoops = loop && !live;
@@ -1942,11 +2146,11 @@ export function Playback({
         },
         // The marker shows what leaves the master bus, which is behind the clock by its limiter.
         position: () =>
-          context.current
+          context.current && !target
             ? transport.current?.tickAt(context.current.currentTime - masterDelay(context.current))
             : undefined,
         heard: (at) =>
-          preview || live || !context.current
+          preview || launched || !context.current
             ? undefined
             : transport.current?.tickAt(heardTime(context.current, performance.now(), at)),
         cursor,
@@ -1962,6 +2166,26 @@ export function Playback({
             exit={() => showPatternPlay(false)}
           />
         ),
+        patternRec: (track, pattern, create) => (
+          <PatternRecControls
+            project={project}
+            track={track}
+            recording={target?.trackId === track.id}
+            disabled={loading || track.locked}
+            settings={recSettings}
+            change={setRecSettings}
+            backing={backing}
+            back={back}
+            toggle={() => void togglePatternRec(track, pattern, create)}
+          >
+            {midiControls()}
+          </PatternRecControls>
+        ),
+        recordedTick: (patternId) => {
+          if (target?.patternId !== patternId) return undefined;
+          const tick = liveTick() - target.offset;
+          return tick < 0 ? undefined : tick % target.length;
+        },
         recordingTrack,
         activateTrack: activate,
         noteControls,

@@ -76,7 +76,7 @@ A [skill for .aeon files](../.agents/skills/aeontune-aeon-files/SKILL.md) lets c
 
 [Active track recording](https://github.com/aeontune/aeontune/issues/267) covers live MIDI handoff, loop overdub and replacement, and selectable audio takes on one channel ([ADR 0035](adr/0035-recording-and-takes.md)). Verify timing with a physical MIDI keyboard, sustain pedal and microphone before release. General track grouping and editing a composite performance from portions of takes remain separate work.
 
-[Pattern Play](https://github.com/aeontune/aeontune/issues/269) launches and mixes patterns live from a grid ([ADR 0036](adr/0036-pattern-play.md)). The scheduler, the grid, per-track progress and the temporary mix are in place. Still open: a listening check under load with external MIDI gear, and the same scheduler for the backing of Pattern Rec. MIDI Learn, scenes and recording a performance into the arrangement are later work.
+[Pattern Play](https://github.com/aeontune/aeontune/issues/269) launches and mixes patterns live from a grid ([ADR 0036](adr/0036-pattern-play.md)). The scheduler, the grid, per-track progress and the temporary mix are in place. [Pattern Rec](https://github.com/aeontune/aeontune/issues/273) records a keyboard into a looping pattern over backing from the same scheduler ([ADR 0037](adr/0037-pattern-rec.md)). Still open: a listening check under load with external MIDI gear, and Pattern Rec with a physical keyboard. MIDI Learn, scenes and recording a performance into the arrangement are later work.
 
 ## Visual identity
 

@@ -148,3 +148,59 @@ export function writeMidiRecordingPass(
     ],
   };
 }
+
+/** A pass over a looping pattern, in ticks of the pattern */
+export interface PatternRecordingPass extends MidiRecordingPass {
+  patternId: string;
+}
+
+/**
+ * Write a pass into the pattern itself, so that it changes everywhere it plays. Replace takes away
+ * every note that starts in the pass, also where nothing was played. Locked notes stay as they
+ * are. A pitch sounds once at a time: a new note ends the one before it and ends at the next one.
+ */
+export function writePatternPass(
+  { notes: before, lengthTicks }: Pattern,
+  { startTick, endTick, notes, mode }: Omit<PatternRecordingPass, 'patternId' | 'trackId'>,
+  id: () => string,
+): ProjectNote[] | undefined {
+  if (
+    !Number.isInteger(startTick) ||
+    !Number.isInteger(endTick) ||
+    startTick < 0 ||
+    endTick < startTick ||
+    endTick > lengthTicks
+  )
+    throw new Error('Recording interval is outside the pattern');
+  const inside = ({ startTick: tick }: { startTick: number }) =>
+    tick >= startTick && tick < endTick;
+  let kept =
+    mode === 'replace' ? before.filter((note) => note.locked || !inside(note)) : [...before];
+  let changed = kept.length < before.length;
+  const played = notes
+    .filter((note) => inside(note) && note.durationTicks > 0)
+    .sort((a, b) => a.startTick - b.startTick);
+  for (const { pitch, velocity, startTick: start, durationTicks } of played) {
+    let end = Math.min(start + durationTicks, endTick);
+    const same = kept.filter((note) => note.pitch === pitch);
+    const covers = (note: ProjectNote) =>
+      note.startTick <= start && note.startTick + note.durationTicks > start;
+    if (same.some((note) => note.locked && covers(note))) continue;
+    for (const note of same) if (note.startTick > start) end = Math.min(end, note.startTick);
+    kept = kept.flatMap((note) => {
+      if (note.pitch !== pitch || !covers(note)) return [note];
+      return note.startTick === start ? [] : [{ ...note, durationTicks: start - note.startTick }];
+    });
+    kept.push({
+      id: id(),
+      pitch,
+      velocity,
+      startTick: start,
+      durationTicks: end - start,
+      origin: 'user',
+      locked: false,
+    });
+    changed = true;
+  }
+  return changed ? kept : undefined;
+}

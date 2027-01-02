@@ -32,6 +32,8 @@ The strip below the tracks shows the whole song. Drag its window to scroll and i
 
 **Pattern Play** plays the patterns live. Choose a pattern for each track, start them together and switch tracks one by one while the music goes on. Mute and mix as you like: the song stays as it was.
 
+**Pattern Rec** records a MIDI keyboard into a pattern while it loops. Add to it or replace it on each pass, with patterns of other tracks as backing, and take back a pass with Undo.
+
 Section markers such as Intro, Verse, Chorus and Breakdown name the parts of the song. They are included in the MIDI file.
 
 ## Edit notes by hand

@@ -83,6 +83,25 @@ export class MidiRecording {
     }
   }
 
+  /** What the running pass holds so far, as if it ended with its range and the held keys did too */
+  peek(): MidiPass & { cycle: number } {
+    const { cycle, tick, end } = this.place;
+    const held = [...this.held.values()].map(({ pitch, velocity, startTick }) => ({
+      pitch,
+      velocity,
+      startTick,
+      durationTicks: end - startTick,
+    }));
+    return {
+      cycle,
+      trackId: this.trackId,
+      startTick: tick,
+      endTick: end,
+      mode: this.mode,
+      notes: [...this.notes, ...held],
+    };
+  }
+
   finish(place: CapturePlace, pendingMode: MidiRecordingMode) {
     this.advance(place, pendingMode);
     this.write(place.tick);

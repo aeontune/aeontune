@@ -118,6 +118,18 @@ Open **Effects** on a mixer channel to insert **Delay**, **Overdrive**, **Reverb
 
 Nothing in Pattern Play changes clips, patterns or automation, and exports stay the same. Automation lanes belong to places in the song and do not move here, so each control keeps its own value. Recording, the note editor and the instruments are back with the arrangement.
 
+### Pattern Rec
+
+**Pattern Rec** in the note editor records a MIDI keyboard into the open pattern while it loops ([#273](https://github.com/aeontune/aeontune/issues/273), [ADR 0037](adr/0037-pattern-rec.md)). It makes its track active. The pattern keeps its length, and it changes in every place that plays it. An empty bar gets a new pattern first.
+
+- **Overdub** adds what you play. An empty pass changes nothing, so you can let the pattern go round and come in later.
+- **Replace** erases what you do not play. A pass without a key empties the pattern, also the first one. Locked notes stay. If you stop in the middle of a pass, the rest of the pattern is as it was.
+- A change between the two applies from the next pass. Each pass that changed something is one Undo step.
+- **Count-in** plays one bar of clicks before the first pass. It is off at first. **Click** marks every beat while you record.
+- **Backing** chooses a pattern, or **Empty**, for each other track. Each pattern loops in its own length, and a new choice starts when the one that plays has come to its end. The choices are not saved with the project.
+
+Press **Pattern Rec** again, Stop, Pause or the space bar to end the recording. It also ends when you make another track active, change the length of the pattern or disconnect the keyboard. Automation lanes do not play here.
+
 ### Groups of tracks
 
 Several tracks can play through one channel, such as the layers of a kick or a bass. Open the settings of a track on the timeline with the arrow at the end of its row, and choose **New group** or one of the groups in the menu that shows **No group**. A track is in one group at most. The tracks of a group stand next to each other, so a track that joins moves to the others. Joining, leaving and making a group are one Undo step each.

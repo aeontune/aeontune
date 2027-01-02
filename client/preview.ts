@@ -102,6 +102,17 @@ export interface LivePatterns {
   readonly play: PatternPlay;
   /** One pattern from tick 0 as its track plays it, or undefined where it is gone */
   readonly pattern: (trackId: string, patternId: string) => CompiledArrangement | undefined;
+  /**
+   * A pattern for the cycle that starts at a tick, where it is known to change by then. The
+   * start of a cycle is queued before the pass in front of it ends and is written.
+   */
+  readonly upcoming?: (
+    trackId: string,
+    patternId: string,
+    tick: number,
+  ) => CompiledArrangement | undefined;
+  /** Whether a click sounds on the beat at a tick of the transport */
+  readonly click?: (tick: number) => boolean;
 }
 
 /** A range without an end, for patterns that are launched live. It lasts for years. */
@@ -242,6 +253,9 @@ export class Transport {
   /** The tick up to which the live patterns of a track are queued, where it is not `liveFrom` */
   private readonly liveQueued = new Map<string, number>();
   private liveFrom = 0;
+  /** The tick up to which the clicks are queued, and those that have not ended, by their start */
+  private clicked = 0;
+  private readonly clicks = new Map<OscillatorNode, number>();
 
   constructor(
     private readonly context: BaseAudioContext,
@@ -761,6 +775,12 @@ export class Transport {
   private restartLive(tick: number) {
     this.liveFrom = Math.max(0, tick);
     this.liveQueued.clear();
+    this.clicked = this.liveFrom;
+    for (const [source, when] of this.clicks) {
+      if (when <= this.context.currentTime) continue;
+      source.stop();
+      this.clicks.delete(source);
+    }
   }
 
   /** Drop the notes of a track that have not started. What sounds runs to its end. */
@@ -1232,14 +1252,15 @@ export class Transport {
    * Schedule the launched patterns up to the horizon. Each track goes through its ticks once, in
    * the cycles that it has from its own launch on.
    */
-  private queueLive({ play }: LivePatterns, now: number, horizon: number) {
+  private queueLive({ play, upcoming }: LivePatterns, now: number, horizon: number) {
     const to = Math.ceil(this.elapsed(horizon));
     for (const [track, { id }] of this.song.tracks.entries()) {
       const queued = this.liveQueued.get(id) ?? this.liveFrom;
       if (to <= queued) continue;
       this.liveQueued.set(id, to);
       for (const { patternId, base, from, to: last } of play.parts(id, queued, to)) {
-        for (const event of this.eventsOf(track, patternId)) {
+        const next = from === 0 ? upcoming?.(id, patternId, base) : undefined;
+        for (const event of this.eventsOf(track, patternId, next)) {
           if (event.tick >= last) break;
           if (event.tick < from) continue;
           const tick = base + event.tick;
@@ -1250,15 +1271,41 @@ export class Transport {
       }
     }
     play.prune(Math.floor(this.elapsed(now)));
+    this.queueClicks(to, now);
+  }
+
+  /** Put the clicks up to a tick on the audio clock, higher on the first beat of a bar. */
+  private queueClicks(to: number, now: number) {
+    const click = this.live?.click;
+    const { ppq } = this.song;
+    for (let tick = Math.ceil(this.clicked / ppq) * ppq; click && tick < to; tick += ppq) {
+      if (!click(tick)) continue;
+      // It goes past the channels, so it waits as long as the latest of them.
+      const when = Math.max(now, this.anchor + tick * this.secondsPerTick + this.late);
+      const source = this.context.createOscillator();
+      const level = this.context.createGain();
+      source.frequency.value = tick % (ppq * 4) ? 1000 : 1500;
+      level.gain.setValueAtTime(0.25, when);
+      level.gain.exponentialRampToValueAtTime(0.001, when + 0.04);
+      source.connect(level).connect(this.master);
+      source.onended = () => {
+        this.clicks.delete(source);
+        level.disconnect();
+      };
+      source.start(when);
+      source.stop(when + 0.05);
+      this.clicks.set(source, when);
+    }
+    this.clicked = Math.max(this.clicked, to);
   }
 
   /** The notes of a live pattern as the sound of its track plays them, which end with its cycle */
-  private eventsOf(track: number, patternId: string) {
+  private eventsOf(track: number, patternId: string, next?: CompiledArrangement) {
     const { id } = this.song.tracks[track];
     const key = JSON.stringify([id, patternId]);
-    let events = this.liveEvents.get(key);
+    let events = next ? undefined : this.liveEvents.get(key);
     if (!events) {
-      const song = this.live?.pattern(id, patternId);
+      const song = next ?? this.live?.pattern(id, patternId);
       const end = song?.duration ?? 0;
       events = song
         ? playbackEvents(song, { start: 0, end, loop: true }, this.mix.channels).map((event) => ({
@@ -1320,5 +1367,7 @@ export class Transport {
     this.leaving.clear();
     for (const source of this.sources.keys()) source.stop();
     this.sources.clear();
+    for (const source of this.clicks.keys()) source.stop();
+    this.clicks.clear();
   }
 }

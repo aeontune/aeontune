@@ -128,7 +128,23 @@ export function ProjectEditor({
     });
   };
 
+  /** Give the selected empty bar a pattern without notes, for a recording into it. */
+  function addPattern() {
+    if (!track) return undefined;
+    const added = newPattern(project, track);
+    const placed = edit({
+      type: 'place-pattern',
+      trackId: track.id,
+      startTick: column * project.ppq * 4,
+      patternId: added.id,
+      pattern: added,
+    });
+    return placed && { project: placed, patternId: added.id };
+  }
+
   function playedTick() {
+    const recorded = pattern && audio.recordedTick(pattern.id);
+    if (recorded !== undefined) return recorded;
     const tick = audio.position();
     if (tick === undefined || !track || !pattern) return undefined;
     if (audio.previewing) return tick % pattern.lengthTicks;
@@ -293,6 +309,13 @@ export function ProjectEditor({
                           </>
                         )
                       )}
+                      {!recordings &&
+                        pattern &&
+                        audio.patternRec(
+                          track,
+                          pattern.id === 'draft' ? undefined : pattern,
+                          addPattern,
+                        )}
                       {pattern && pattern.id !== 'draft' && !!track.moreLoops?.length && (
                         <Dropdown<string>
                           label="Loop of the pattern"
