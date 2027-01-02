@@ -9,12 +9,14 @@ import { ahjoVasaraKit } from './ahjo-vasara.js';
 import { colored, isPlain, strikeOf } from './shape.js';
 import { kohinaKit } from './kohina.js';
 import { sampsa } from './sampsa.js';
+import { kaleva } from './kaleva.js';
 import { tuoni } from './tuoni.js';
 import type { DrumShape } from '../../shared/drum-shapes.js';
 
 /** The sounds of each synthesised kit by the ID of the kit and the voice id of the drum table */
 export const SYNTH_KITS: Readonly<Record<string, Readonly<Record<string, Render>>>> = {
   'tr-808': tuoni,
+  'tr-909': kaleva,
   'cr-78': mielikki,
   'tr-606': sampsa,
   chip: chipKit,

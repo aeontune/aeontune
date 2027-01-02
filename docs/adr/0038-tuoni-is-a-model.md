@@ -13,6 +13,6 @@ Decision:
 Consequences:
 
 - Tuoni loads without a download. Its kick, snare and hats are made again at a new pitch or length, click and noise included, where the recordings had to be taken apart.
-- Kaleva is the only kit with recordings. `recorded.ts` and `recorded-hat.ts` stay for it.
+- Kaleva was then the only kit with recordings, until [ADR 0039](0039-kaleva-is-a-model.md).
 - The page computes the kit, 35 to 42 ms the first time on a fast machine. It was not measured on a phone.
 - Converted songs with Tuoni were matched to the recordings. Their drums can need another look by ear.

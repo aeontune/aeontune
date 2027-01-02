@@ -3,13 +3,13 @@
 // looping it would repeat its noise. A kick is almost one falling tone, so the
 // recording is taken apart: a tone with its overtones, whose pitch and level
 // follow smooth curves, and the rest, which is the click and the noise. The tone
-// is played again with other curves and the rest is added as it was. Hats are in recorded-hat.ts.
+// is played again with other curves and the rest is added as it was. Hats are in kaleva-takes-hat.ts.
 import type { DrumShape } from '../../shared/drum-shapes.js';
-import { seconds, seeded } from './dsp.js';
-import { hatAgain, takeHatApart } from './recorded-hat.js';
-import type { HatParts } from './recorded-hat.js';
-import { colored, isPlain, strikeOf } from './shape.js';
-import type { Strike } from './shape.js';
+import { seconds, seeded } from '../drum-synth/dsp.js';
+import { hatAgain, takeHatApart } from './kaleva-takes-hat.js';
+import type { HatParts } from './kaleva-takes-hat.js';
+import { colored, isPlain, strikeOf } from '../drum-synth/shape.js';
+import type { Strike } from '../drum-synth/shape.js';
 
 /** What is known of the recording of a drum: its tone, as it was measured */
 export interface Recording {

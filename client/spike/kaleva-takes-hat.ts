@@ -3,8 +3,8 @@
 // into those two: the texture at an even level, and the level over time. The texture is played at
 // another pitch and the level follows its own time, which needs nothing new while the texture lasts.
 // Where the hat is to last longer, the texture goes on as short pieces of itself.
-import { seconds, seeded } from './dsp.js';
-import type { Strike } from './shape.js';
+import { seconds, seeded } from '../drum-synth/dsp.js';
+import type { Strike } from '../drum-synth/shape.js';
 
 /** Seconds on each side of a moment over which its level is read, at the start and later */
 const ATTACK_SPAN = 0.001;
