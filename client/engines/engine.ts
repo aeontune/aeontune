@@ -105,6 +105,11 @@ export interface EngineVoice {
    * each ID in `automated`
    */
   lane?(name: string): AudioParam;
+  /**
+   * Only for a voice that hands its notes on ahead of their time: the seconds before a note
+   * starts from which on `clear` no longer takes it back
+   */
+  readonly committed?: number;
   add(note: EngineNote): void;
   /** Forget the notes that have not started. Sounding notes run to their end. */
   clear(): void;

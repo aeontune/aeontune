@@ -106,6 +106,18 @@ Open **Tone** on a mixer channel to correct its sound. The line shows what the l
 
 Open **Effects** on a mixer channel to insert **Delay**, **Overdrive**, **Reverb**, **Compressor** or **Vocal** while editing or listening. Use the arrows to change the processing order. **Wet mix** blends the effect with the incoming sound, and **Bypass** plays the incoming sound alone. **Time** and **Feedback** set the echoes of a delay, and **Drive** the level into an overdrive. **Decay** sets the length of a reverb, **Damping** how much sooner its treble fades, and **Pre-delay** the time before it begins. A compressor turns down what is louder than its **Threshold** by its **Ratio**, within the **Attack** and back within the **Release**, and **Make-up** raises the result. Choose a track in **Sidechain** to turn the channel down whenever that track sounds, such as a pad under the kick. The other track ducks the channel also while it is muted. If you delete it, the compressor is bypassed. Drag a knob up or right to turn it. You hear it at once, its name shows the value while it turns, and each turn is one Undo step. A double tap restores the first value. The chain is saved with the project and supports Undo and Redo.
 
+### Pattern Play
+
+**Pattern Play** in the transport bar plays the patterns of the project live ([#269](https://github.com/aeontune/aeontune/issues/269), [ADR 0036](adr/0036-pattern-play.md)). It opens a launch grid in place of the arrangement, with the mixer below it. Every track that plays notes has a column with a slot for each of its patterns, also those that are not placed in the song, and **Empty**, a silent loop of one bar. The numbers are those of the clips on the timeline. Audio tracks have no patterns and are left out.
+
+- While the music is stopped, choose a slot on each track that should play. The play button or the space bar starts all of them together on the first beat.
+- While it plays, a chosen slot waits under **Next** with the beats that are left, and starts when the pattern under **Playing** has come to its end. Each track switches by itself. A track that plays nothing starts on the next bar.
+- Choose another slot to replace the one that waits. Take it back with its cross, or by choosing it again. To choose the pattern that plays also takes it back.
+- The stop button of a track ends its loop at once, and the music goes on. Stop in the transport bar ends everything and forgets what waits.
+- **M**, **S** and the mixer change the sound and never the timing, so a track that was muted comes back in its place. These changes last until you leave Pattern Play, which brings back the mix of the project. They are not Undo steps.
+
+Nothing in Pattern Play changes clips, patterns or automation, and exports stay the same. Automation lanes belong to places in the song and do not move here, so each control keeps its own value. Recording, the note editor and the instruments are back with the arrangement.
+
 ### Groups of tracks
 
 Several tracks can play through one channel, such as the layers of a kick or a bass. Open the settings of a track on the timeline with the arrow at the end of its row, and choose **New group** or one of the groups in the menu that shows **No group**. A track is in one group at most. The tracks of a group stand next to each other, so a track that joins moves to the others. Joining, leaving and making a group are one Undo step each.

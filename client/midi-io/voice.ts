@@ -105,6 +105,11 @@ export class MidiVoice implements EngineVoice, Flushable {
     this.slot = values.slot ?? -1;
   }
 
+  /** Seconds before its time at which a note is sent, after which it cannot be taken back */
+  get committed() {
+    return this.host.hidden() ? HIDDEN_AHEAD : SEND_AHEAD;
+  }
+
   /** The fader level of the channel. A MIDI track has no audio to fade, so 0 holds its notes back. */
   level(gain: number) {
     const muted = !(gain > 0);
@@ -164,7 +169,7 @@ export class MidiVoice implements EngineVoice, Flushable {
     const now = this.host.now();
     const stamp = performanceTimeOf(this.context, now);
     const { currentTime } = this.context;
-    const horizon = currentTime + (this.host.hidden() ? HIDDEN_AHEAD : SEND_AHEAD);
+    const horizon = currentTime + this.committed;
     const due: { time: number; note: Queued; on: boolean }[] = [];
     for (const note of this.notes) {
       if (note.done) continue;

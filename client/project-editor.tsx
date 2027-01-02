@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { Activity, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { ArrangementEditor } from './arrangement-editor.js';
 import { trackColor, trackEditor } from './track-controls.js';
@@ -224,21 +224,25 @@ export function ProjectEditor({
       <StudioWorkspace
         timeline={
           <>
-            <ArrangementEditor
-              audio={audio}
-              lyrics={lyrics}
-              project={project}
-              loopBars={loopBars}
-              setLoopBars={setLoopBars}
-              playhead={playhead}
-              selectedBar={patterns ? column : undefined}
-              selectBar={choose}
-              activeTrack={track?.id}
-              clip={clip}
-              edit={edit}
-              select={select}
-              openNotes={openNotes}
-            />
+            {audio.patternPlay}
+            {/* The arrangement keeps its zoom and its open lanes while patterns are played live. */}
+            <Activity mode={audio.patternPlay ? 'hidden' : 'visible'}>
+              <ArrangementEditor
+                audio={audio}
+                lyrics={lyrics}
+                project={project}
+                loopBars={loopBars}
+                setLoopBars={setLoopBars}
+                playhead={playhead}
+                selectedBar={patterns ? column : undefined}
+                selectBar={choose}
+                activeTrack={track?.id}
+                clip={clip}
+                edit={edit}
+                select={select}
+                openNotes={openNotes}
+              />
+            </Activity>
             <p className="editor-status" role="status">
               {status}
             </p>
@@ -246,150 +250,153 @@ export function ProjectEditor({
         }
         panels={{
           ...(project.tracks.length > 0 && {
-            rack: { title: 'Instruments', content: audio.rack },
+            ...(!audio.patternPlay && { rack: { title: 'Instruments', content: audio.rack } }),
             mixer: { title: 'Mixer', content: audio.mixer },
           }),
-          ...(track && {
-            editor: {
-              title: 'Note editor',
-              content: (
-                <div
-                  className="editor-stack"
-                  style={{ '--track-color': trackColor(project, track) } as CSSProperties}
-                >
-                  <div className="editor-bar">
-                    <Dropdown
-                      label="Track to edit"
-                      value={track.id}
-                      options={project.tracks.map(({ id, name }) => ({ value: id, label: name }))}
-                      onChange={choose}
-                    />
-                    {recordings ? null : patterns ? (
-                      <PatternBar
+          ...(track &&
+            !audio.patternPlay && {
+              editor: {
+                title: 'Note editor',
+                content: (
+                  <div
+                    className="editor-stack"
+                    style={{ '--track-color': trackColor(project, track) } as CSSProperties}
+                  >
+                    <div className="editor-bar">
+                      <Dropdown
+                        label="Track to edit"
+                        value={track.id}
+                        options={project.tracks.map(({ id, name }) => ({ value: id, label: name }))}
+                        onChange={choose}
+                      />
+                      {recordings ? null : patterns ? (
+                        <PatternBar
+                          project={project}
+                          track={track}
+                          column={column}
+                          previewing={audio.previewing}
+                          preview={hear}
+                          saving={audio.savingWav}
+                          save={saveWav}
+                          select={choose}
+                          edit={edit}
+                        />
+                      ) : (
+                        pattern && (
+                          <>
+                            <PreviewButton on={audio.previewing} preview={hear} />
+                            <SaveWavButton
+                              track={track}
+                              disabled={!pattern.notes.length || audio.savingWav}
+                              save={saveWav}
+                            />
+                          </>
+                        )
+                      )}
+                      {pattern && pattern.id !== 'draft' && !!track.moreLoops?.length && (
+                        <Dropdown<string>
+                          label="Loop of the pattern"
+                          title="The loop that this pattern plays. A pattern that you have not changed takes the notes of the new one."
+                          value={patternLoop(track, pattern)}
+                          disabled={track.locked || pattern.notes.some(({ locked }) => locked)}
+                          options={[...trackLoops(track)].map(([id, loop], place) => ({
+                            value: id,
+                            label: `${place + 1}. ${loopName(loop, project.audio)}`,
+                          }))}
+                          onChange={(loopId) =>
+                            edit({
+                              type: 'set-pattern-loop',
+                              ...(clip ? { clipId: clip.id } : { patternId: pattern.id }),
+                              ...(loopId && { loopId }),
+                            })
+                          }
+                        />
+                      )}
+                      {randomLabel && (
+                        <button
+                          type="button"
+                          className="icon-button"
+                          aria-label={randomLabel}
+                          title={randomLabel}
+                          disabled={track.locked}
+                          onClick={writeRandom}
+                        >
+                          <Icon name="random" />
+                        </button>
+                      )}
+                      <h3 ref={heading} tabIndex={-1} className="editor-heading">
+                        {recordings
+                          ? 'Audio clips'
+                          : editor === 'drums'
+                            ? 'Drum sequencer'
+                            : editor === 'mono'
+                              ? track.presetId === 'acid'
+                                ? 'Hiisi sequencer'
+                                : 'Mono sequencer'
+                              : editor === 'chords'
+                                ? 'Chords'
+                                : track.presetId === SAMPLER_ID
+                                  ? 'Slices'
+                                  : 'Piano roll'}
+                      </h3>
+                      {!recordings && (editor === 'drums' || editor === 'mono') && pattern && (
+                        <button
+                          type="button"
+                          aria-pressed={freeNotes}
+                          title="Move and resize notes freely on a grid"
+                          onClick={() => setFreeNotes(!freeNotes)}
+                        >
+                          Note grid
+                        </button>
+                      )}
+                    </div>
+                    {pattern && !recordings && editor !== 'drums' && editor !== 'chords' && (
+                      <LyricsField
+                        key={`words-${editorKey}`}
+                        track={track}
+                        pattern={pattern}
+                        target={noteProps(pattern).target}
+                        edit={editNotes}
+                      />
+                    )}
+                    {recordings ? (
+                      <AudioEditor
                         project={project}
                         track={track}
-                        column={column}
-                        previewing={audio.previewing}
-                        preview={hear}
-                        saving={audio.savingWav}
-                        save={saveWav}
-                        select={choose}
+                        audio={audio.audioTracks}
                         edit={edit}
                       />
-                    ) : (
-                      pattern && (
-                        <>
-                          <PreviewButton on={audio.previewing} preview={hear} />
-                          <SaveWavButton
-                            track={track}
-                            disabled={!pattern.notes.length || audio.savingWav}
-                            save={saveWav}
-                          />
-                        </>
-                      )
-                    )}
-                    {pattern && pattern.id !== 'draft' && !!track.moreLoops?.length && (
-                      <Dropdown<string>
-                        label="Loop of the pattern"
-                        title="The loop that this pattern plays. A pattern that you have not changed takes the notes of the new one."
-                        value={patternLoop(track, pattern)}
-                        disabled={track.locked || pattern.notes.some(({ locked }) => locked)}
-                        options={[...trackLoops(track)].map(([id, loop], place) => ({
-                          value: id,
-                          label: `${place + 1}. ${loopName(loop, project.audio)}`,
-                        }))}
-                        onChange={(loopId) =>
-                          edit({
-                            type: 'set-pattern-loop',
-                            ...(clip ? { clipId: clip.id } : { patternId: pattern.id }),
-                            ...(loopId && { loopId }),
-                          })
-                        }
+                    ) : editor === 'chords' ? (
+                      <ChordEditor
+                        project={project}
+                        clip={clip}
+                        track={track}
+                        pattern={pattern}
+                        edit={edit}
                       />
-                    )}
-                    {randomLabel && (
-                      <button
-                        type="button"
-                        className="icon-button"
-                        aria-label={randomLabel}
-                        title={randomLabel}
-                        disabled={track.locked}
-                        onClick={writeRandom}
-                      >
-                        <Icon name="random" />
-                      </button>
-                    )}
-                    <h3 ref={heading} tabIndex={-1} className="editor-heading">
-                      {recordings
-                        ? 'Audio clips'
-                        : editor === 'drums'
-                          ? 'Drum sequencer'
-                          : editor === 'mono'
-                            ? track.presetId === 'acid'
-                              ? 'Hiisi sequencer'
-                              : 'Mono sequencer'
-                            : editor === 'chords'
-                              ? 'Chords'
-                              : track.presetId === SAMPLER_ID
-                                ? 'Slices'
-                                : 'Piano roll'}
-                    </h3>
-                    {!recordings && (editor === 'drums' || editor === 'mono') && pattern && (
-                      <button
-                        type="button"
-                        aria-pressed={freeNotes}
-                        title="Move and resize notes freely on a grid"
-                        onClick={() => setFreeNotes(!freeNotes)}
-                      >
-                        Note grid
-                      </button>
+                    ) : pattern && editor === 'drums' && !freeNotes ? (
+                      <DrumEditor key={editorKey} {...stepProps(pattern)} />
+                    ) : pattern && editor === 'mono' && !freeNotes ? (
+                      <AcidEditor
+                        key={editorKey}
+                        {...stepProps(pattern)}
+                        random={() => randomBar(project, track)}
+                      />
+                    ) : pattern ? (
+                      <Editor key={editorKey} {...noteProps(pattern)} />
+                    ) : (
+                      <p>Select a clip of this track on the timeline to edit its notes.</p>
                     )}
                   </div>
-                  {pattern && !recordings && editor !== 'drums' && editor !== 'chords' && (
-                    <LyricsField
-                      key={`words-${editorKey}`}
-                      track={track}
-                      pattern={pattern}
-                      target={noteProps(pattern).target}
-                      edit={editNotes}
-                    />
-                  )}
-                  {recordings ? (
-                    <AudioEditor
-                      project={project}
-                      track={track}
-                      audio={audio.audioTracks}
-                      edit={edit}
-                    />
-                  ) : editor === 'chords' ? (
-                    <ChordEditor
-                      project={project}
-                      clip={clip}
-                      track={track}
-                      pattern={pattern}
-                      edit={edit}
-                    />
-                  ) : pattern && editor === 'drums' && !freeNotes ? (
-                    <DrumEditor key={editorKey} {...stepProps(pattern)} />
-                  ) : pattern && editor === 'mono' && !freeNotes ? (
-                    <AcidEditor
-                      key={editorKey}
-                      {...stepProps(pattern)}
-                      random={() => randomBar(project, track)}
-                    />
-                  ) : pattern ? (
-                    <Editor key={editorKey} {...noteProps(pattern)} />
-                  ) : (
-                    <p>Select a clip of this track on the timeline to edit its notes.</p>
-                  )}
-                </div>
-              ),
+                ),
+              },
+            }),
+          ...(!audio.patternPlay && {
+            lyrics: {
+              title: 'Lyrics',
+              content: <LyricsPanel project={project} lyrics={lyrics} audio={audio} edit={edit} />,
             },
           }),
-          lyrics: {
-            title: 'Lyrics',
-            content: <LyricsPanel project={project} lyrics={lyrics} audio={audio} edit={edit} />,
-          },
         }}
       />
       <AssistantSidebar

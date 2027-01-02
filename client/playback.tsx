@@ -58,7 +58,11 @@ import { FIRST_LOOP, loopName, loopPattern, sliceOfPitch, trackLoops } from '../
 import type { SamplerLoop } from '../shared/sampler.js';
 import { DEFAULT_TB303 } from '../shared/tb303-settings.js';
 import type { Tb303Settings } from '../shared/tb303-settings.js';
-import { Transport } from './preview.js';
+import { LIVE_RANGE, Transport } from './preview.js';
+import { PatternPlay } from '../shared/pattern-play.js';
+import { liveProject } from './pattern-play/live-mix.js';
+import { PatternPlayView } from './pattern-play/pattern-play.js';
+import type { LiveActions } from './pattern-play/pattern-play.js';
 import { beatClock } from './beat-clock.js';
 import type { BeatClock } from './beat-clock.js';
 import type { Channel, Metered, Mix } from './preview.js';
@@ -161,6 +165,7 @@ function Mixer({
   peak,
   loudness,
   metering,
+  live,
 }: {
   project: Project;
   channels: readonly Channel[];
@@ -178,6 +183,8 @@ function Mixer({
   peak: (place: Metered) => number;
   loudness: () => MasterReading | undefined;
   metering: boolean;
+  /** Whether the changes last only as long as a performance */
+  live: boolean;
 }) {
   const { tracks, groups: projectGroups = NO_GROUPS } = project;
   // The panel below the channels: the tone or the effects of one of them
@@ -357,8 +364,9 @@ function Mixer({
         />
       )}
       <p>
-        Mixer changes are part of the project and support Undo. Bypassed automation is for this
-        session.
+        {live
+          ? 'Mixer changes are for this performance. Leaving Pattern Play brings back the mix of the project.'
+          : 'Mixer changes are part of the project and support Undo. Bypassed automation is for this session.'}
       </p>
     </div>
   );
@@ -491,6 +499,8 @@ export interface TimelineAudio {
   seek: (tick: number) => void;
   audition: (track: ProjectTrack, pitch: number, loop?: string) => void;
   mixer: ReactNode;
+  /** The launch grid of Pattern Play, which takes the place of the arrangement while it is open */
+  patternPlay?: ReactNode;
   /** The instruments of the tracks with their own controls */
   rack: ReactNode;
   /** The recordings of the audio tracks, their import and their recording */
@@ -564,7 +574,28 @@ export function Playback({
     () => preview && patternSong(project, preview.trackId, preview.patternId),
     [preview, project],
   );
-  const song = patternOnly ?? arrangement;
+  // Pattern Play: the tracks without the notes of the song, which plays what is launched
+  const [live, setLive] = useState(false);
+  const liveRef = useRef(false);
+  const [patternPlay] = useState(
+    () =>
+      new PatternPlay(
+        project.ppq,
+        (id) => current.current.project.patterns.find((pattern) => pattern.id === id)?.lengthTicks,
+      ),
+  );
+  useSyncExternalStore(patternPlay.subscribe, patternPlay.version);
+  // What the mixer previewed before the performance, which comes back after it
+  const mixBefore = useRef<Map<string, Partial<Channel>>>(new Map());
+  const liveSong = useMemo<CompiledArrangement>(
+    () => ({
+      ...arrangement,
+      sections: [],
+      tracks: arrangement.tracks.map(({ id, name, channel }) => ({ id, name, channel, notes: [] })),
+    }),
+    [arrangement],
+  );
+  const song = live ? liveSong : (patternOnly ?? arrangement);
   const context = useRef<AudioContext | null>(null);
   const transport = useRef<Transport | null>(null);
   const transportPreview = useRef(false);
@@ -653,22 +684,25 @@ export function Playback({
   );
   const channelOf = (owner: ChannelOwner): Partial<Channel> | undefined =>
     isTrack(owner) ? channels[tracks.indexOf(owner)] : groups.find(({ id }) => id === owner.id);
-  const mix: Mix = useMemo(
-    () => ({
-      // A pattern is heard on its own: without lanes, which belong to places in the song, and
-      // even when its track is muted.
-      channels: preview
-        ? channels.map((channel) => ({ ...channel, muted: false, solo: false, automation: {} }))
-        : channels,
-      groups: (preview
-        ? groups.map((group) => ({ ...group, muted: false, solo: false, automation: {} }))
-        : groups
-      ).map(groupChannel),
+  const mix: Mix = useMemo(() => {
+    // A pattern is heard without lanes, which belong to places in the song. Alone it is heard
+    // even when its track is muted.
+    const alone = preview
+      ? { muted: false, solo: false, automation: {} }
+      : live
+        ? { automation: {} }
+        : undefined;
+    return {
+      channels: alone ? channels.map((channel) => ({ ...channel, ...alone })) : channels,
+      groups: (alone ? groups.map((group) => ({ ...group, ...alone })) : groups).map(groupChannel),
       master,
       kits: banks,
       audio: audioTracks.buffers,
-    }),
-    [channels, groups, preview, master, banks, audioTracks.buffers],
+    };
+  }, [channels, groups, preview, live, master, banks, audioTracks.buffers]);
+  const mixedProject = useMemo(
+    () => (live ? liveProject(project, overrides) : project),
+    [live, project, overrides],
   );
 
   function playedRange(repeat: boolean, alone: boolean, played: CompiledArrangement) {
@@ -682,7 +716,7 @@ export function Playback({
   }, [mix, song, loading]);
 
   useEffect(() => {
-    if (mode === 'stopped' || loading || !transport.current) return;
+    if (mode === 'stopped' || loading || live || !transport.current) return;
     if (preview && !patternOnly) {
       stop();
       return;
@@ -701,7 +735,18 @@ export function Playback({
     } catch {
       setError('Too many notes in this playback range.');
     }
-  }, [bar, loop, loopBars.start, loopBars.end, mode, loading, song.duration, preview, patternOnly]);
+  }, [
+    bar,
+    loop,
+    loopBars.start,
+    loopBars.end,
+    mode,
+    loading,
+    live,
+    song.duration,
+    preview,
+    patternOnly,
+  ]);
 
   function audio() {
     playAsMedia();
@@ -718,12 +763,16 @@ export function Playback({
     if (cursorTick.current >= arrangement.duration) moveCursor(0);
   }, [arrangement.duration]);
 
-  /** Stop, and show the play marker at a tick: where it stood before the song played */
+  /**
+   * Stop, and show the play marker at a tick: where it stood before the song played. Patterns that
+   * were launched or wait are forgotten, unless playback starts with them.
+   */
   function stop(
-    tick = cursorTick.current,
-    starting: { startingWav?: boolean; startingMidi?: object } = {},
+    tick = liveRef.current ? 0 : cursorTick.current,
+    starting: { startingWav?: boolean; startingMidi?: object; staged?: boolean } = {},
   ) {
     generation.current++;
+    if (!starting.staged) patternPlay.stopAll();
     // A take ends with the song and becomes a clip.
     finishMidi();
     midiStarting.current = starting.startingMidi;
@@ -774,15 +823,25 @@ export function Playback({
     starting: { startingWav?: boolean; startingMidi?: object } = {},
   ) {
     if (loading) return;
-    const played = pattern ? patternSong(project, pattern.trackId, pattern.patternId) : arrangement;
+    if (live) {
+      // A device that starts the studio starts its clock, also before a pattern is chosen.
+      if (pattern || (!patternPlay.active && begin === undefined)) return;
+      repeat = false;
+    }
+    const played = live
+      ? liveSong
+      : pattern
+        ? patternSong(project, pattern.trackId, pattern.patternId)
+        : arrangement;
     if (!played) return;
-    const { start, end } = playedRange(repeat, !!pattern, played);
+    const { start, end } = live ? LIVE_RANGE : playedRange(repeat, !!pattern, played);
     // The song plays from its marker. A loop that the marker is outside of plays from its start.
     const marker = cursorTick.current;
-    const first = !pattern && marker > start && marker < end ? marker : start;
-    stop(first, starting);
+    const first = !live && !pattern && marker > start && marker < end ? marker : start;
+    stop(first, { ...starting, staged: live });
     setPreview(pattern);
-    setLoop(repeat);
+    // The loop of the arrangement stays chosen for the time after the performance.
+    if (!live) setLoop(repeat);
     setRange({ start, end });
     setError('');
     const request = generation.current;
@@ -810,16 +869,17 @@ export function Playback({
           setMode(clock.state === 'running' ? 'playing' : 'paused');
         }
       };
-      transportPreview.current = !!pattern;
+      // Only the arrangement can be recorded.
+      transportPreview.current = !!pattern || live;
       const player = new Transport(
         clock,
         played,
         { start, end, loop: repeat },
         { ...mix, kits: loaded },
         (tick) => {
-          if (!pattern) advanceCapture();
+          if (!pattern && !live) advanceCapture();
           beat.set(Math.floor(tick / song.ppq) * song.ppq);
-          if (!pattern) playhead(Math.floor(tick / bar) + 1);
+          if (!pattern && !live) playhead(Math.floor(tick / bar) + 1);
         },
         (message) => {
           stop();
@@ -834,6 +894,13 @@ export function Playback({
             audioTracks.finish(true);
           },
         },
+        live
+          ? {
+              play: patternPlay,
+              pattern: (trackId, patternId) =>
+                patternSong(current.current.project, trackId, patternId),
+            }
+          : undefined,
       );
       transport.current = player;
       player.start();
@@ -844,7 +911,52 @@ export function Playback({
     }
   }
 
+  /** Open the launch grid in place of the arrangement, or go back with the mix of the project. */
+  function showPatternPlay(on: boolean) {
+    if (on === live || loading) return;
+    stop();
+    if (on) {
+      // Nothing of a performance is recorded, so no track stays ready for it.
+      activate();
+      mixBefore.current = overrides;
+    } else {
+      setOverrides(mixBefore.current);
+      setMaster(undefined);
+    }
+    liveRef.current = on;
+    setLive(on);
+    beat.set(on ? 0 : cursorTick.current);
+  }
+
+  const liveActions: LiveActions = {
+    play: () => void play(false),
+    launch: (trackId, slot) => {
+      if (transport.current) transport.current.launch(trackId, slot);
+      else patternPlay.launch(trackId, slot, 0);
+    },
+    cancel: (trackId) => {
+      if (transport.current) transport.current.cancelLaunch(trackId);
+      else patternPlay.cancel(trackId, 0);
+    },
+    stop: (trackId) => {
+      if (transport.current) transport.current.stopTrack(trackId);
+      else patternPlay.stop(trackId);
+    },
+    stopAll: () => stop(),
+    mix: (trackId, mix) => {
+      const track = tracks.find(({ id }) => id === trackId);
+      if (track) commit(track, mix);
+    },
+  };
+
+  /** The tick of the performance that leaves the master bus now, or -1 before it starts */
+  const liveTick = () =>
+    transport.current && context.current
+      ? transport.current.tickAt(context.current.currentTime - masterDelay(context.current))
+      : -1;
+
   function seek(tick: number) {
+    if (live) return;
     const next = Math.max(0, Math.min(arrangement.duration - 1, Math.round(tick)));
     moveCursor(next);
     const player = transport.current;
@@ -943,6 +1055,10 @@ export function Playback({
     device.current = {
       begin: (pulses) => {
         if (loading || !tracks.length) return;
+        if (live) {
+          void play(false, undefined, pulses);
+          return;
+        }
         const tick = Math.round((pulses * arrangement.ppq) / 24);
         // The device is beyond the end of this song.
         if (tick >= arrangement.duration) return;
@@ -953,7 +1069,7 @@ export function Playback({
       stop: () => {
         if (mode === 'stopped') return;
         // The marker stays where the device stopped, since it may go on from there.
-        const tick = preview ? undefined : transport.current?.position();
+        const tick = preview || live ? undefined : transport.current?.position();
         if (tick !== undefined) moveCursor(tick);
         stop();
       },
@@ -1339,8 +1455,12 @@ export function Playback({
     });
   }
 
-  /** Save a mixer change and drop its preview so that Undo and Redo control the channel. */
+  /**
+   * Save a mixer change and drop its preview so that Undo and Redo control the channel. In Pattern
+   * Play this and the other changes of the mixer stay previews, which leaving it takes back.
+   */
   function commit(owner: ChannelOwner, mix: Partial<TrackMix>) {
+    if (live) return change(owner, mix);
     // The mixer saves a trim alone. One that came back to where it was is no step for Undo.
     const same = mix.trimDb !== undefined && mix.trimDb === (owner.trimDb ?? 0);
     if (!same) {
@@ -1395,12 +1515,14 @@ export function Playback({
   }
 
   function commitFilter(owner: ChannelOwner, filter: TrackFilter) {
+    if (live) return change(owner, { filter });
     if (isTrack(owner)) edit({ type: 'set-track-filter', trackId: owner.id, filter });
     else edit({ type: 'set-group', groupId: owner.id, changes: { filter } });
     drop(owner, ['filter']);
   }
 
   function commitTone(owner: ChannelOwner, tone: ChannelTone) {
+    if (live) return change(owner, { tone });
     if (isTrack(owner)) edit({ type: 'set-track-tone', trackId: owner.id, tone });
     else edit({ type: 'set-group', groupId: owner.id, changes: { tone } });
     drop(owner, ['tone']);
@@ -1417,6 +1539,7 @@ export function Playback({
   }
 
   function commitEffects(owner: ChannelOwner, effects: readonly ChannelEffect[]) {
+    if (live) return change(owner, { effects });
     if (isTrack(owner)) edit({ type: 'set-track-effects', trackId: owner.id, effects });
     else edit({ type: 'set-group', groupId: owner.id, changes: { effects } });
     drop(owner, ['effects']);
@@ -1451,6 +1574,7 @@ export function Playback({
   }
 
   function commitMaster(gain: number) {
+    if (live) return setMaster(gain);
     edit({ type: 'set-master-gain', gain });
     setMaster(undefined);
   }
@@ -1698,7 +1822,12 @@ export function Playback({
   }
 
   const active = mode !== 'stopped';
-  const looping = mode === 'playing' && loop && !preview;
+  const looping = mode === 'playing' && loop && !preview && !live;
+  const playName = live ? 'Play patterns' : 'Play song';
+  // The space bar starts what played last, and in Pattern Play only the patterns.
+  const spaceLoops = loop && !live;
+  const canReturn = live ? patternPlay.active : cursor > 0;
+  const stopName = active || live || !cursor ? 'Stop' : 'Back to the start';
 
   return (
     <div ref={root} className="playback" role="group" aria-label="Playback">
@@ -1707,11 +1836,11 @@ export function Playback({
           <button
             type="button"
             className="icon-button transport-play"
-            aria-label="Play song"
-            aria-keyshortcuts={loop ? undefined : 'Space'}
-            title={loop ? 'Play song' : 'Play song (Space)'}
-            data-on={(mode === 'playing' && !loop) || undefined}
-            disabled={loading || !tracks.length}
+            aria-label={playName}
+            aria-keyshortcuts={spaceLoops ? undefined : 'Space'}
+            title={spaceLoops ? playName : `${playName} (Space)`}
+            data-on={(mode === 'playing' && !spaceLoops) || undefined}
+            disabled={loading || !tracks.length || (live && (active || !patternPlay.active))}
             onClick={() => void play(false)}
           >
             <Icon name="play" />
@@ -1720,10 +1849,10 @@ export function Playback({
             type="button"
             className="icon-button transport-loop"
             aria-label="Play loop"
-            aria-keyshortcuts={loop ? 'Space' : undefined}
-            title={loop ? 'Play loop (Space)' : 'Play loop'}
+            aria-keyshortcuts={spaceLoops ? 'Space' : undefined}
+            title={spaceLoops ? 'Play loop (Space)' : 'Play loop'}
             data-on={looping || undefined}
-            disabled={loading || !tracks.length}
+            disabled={loading || !tracks.length || live}
             onClick={() => void play(true)}
           >
             <Icon name="loop" />
@@ -1743,10 +1872,10 @@ export function Playback({
           <button
             type="button"
             className="icon-button"
-            aria-label={active || !cursor ? 'Stop' : 'Back to the start'}
-            title={active || !cursor ? 'Stop' : 'Back to the start'}
-            disabled={!active && !cursor}
-            onClick={() => (active ? stop() : seek(0))}
+            aria-label={stopName}
+            title={stopName}
+            disabled={!active && !canReturn}
+            onClick={() => (active || live ? stop() : seek(0))}
           >
             <Icon name="stop" />
           </button>
@@ -1774,6 +1903,15 @@ export function Playback({
           </div>
         </dl>
         <SyncMenu />
+        <button
+          type="button"
+          aria-pressed={live}
+          title="Launch and mix patterns live, without changing the arrangement"
+          disabled={loading || !tracks.length}
+          onClick={() => showPatternPlay(!live)}
+        >
+          Pattern Play
+        </button>
         {title}
         {tools}
         {error && <p role="alert">{error}</p>}
@@ -1784,6 +1922,7 @@ export function Playback({
       {children({
         audition: (track, pitch, loop) => void audition(track, pitch, loop),
         preview: (pattern) => {
+          if (live) return;
           if (!pattern) stop();
           // A running preview moves to the other pattern without a gap.
           else if (preview && active) setPreview(pattern);
@@ -1795,22 +1934,34 @@ export function Playback({
         playing: mode === 'playing' && !loading,
         looping,
         playLoop: () => {
-          if (!looping) void play(true);
+          if (!looping && !live) void play(true);
         },
         stop: () => stop(),
-        playSong: () => void play(false),
+        playSong: () => {
+          if (!live) void play(false);
+        },
         // The marker shows what leaves the master bus, which is behind the clock by its limiter.
         position: () =>
           context.current
             ? transport.current?.tickAt(context.current.currentTime - masterDelay(context.current))
             : undefined,
         heard: (at) =>
-          preview || !context.current
+          preview || live || !context.current
             ? undefined
             : transport.current?.tickAt(heardTime(context.current, performance.now(), at)),
         cursor,
         seek,
         audioTracks,
+        patternPlay: live && (
+          <PatternPlayView
+            project={mixedProject}
+            play={patternPlay}
+            actions={liveActions}
+            tick={liveTick}
+            running={mode === 'playing' && !loading}
+            exit={() => showPatternPlay(false)}
+          />
+        ),
         recordingTrack,
         activateTrack: activate,
         noteControls,
@@ -1854,7 +2005,7 @@ export function Playback({
         ),
         mixer: (
           <Mixer
-            project={project}
+            project={mixedProject}
             channels={channels}
             groups={groups}
             change={change}
@@ -1869,6 +2020,7 @@ export function Playback({
             peak={(place) => transport.current?.peak(place) ?? 0}
             loudness={() => transport.current?.loudness()}
             metering={mode === 'playing' && !loading}
+            live={live}
           />
         ),
         armed: (trackId) => armed.has(trackId),
